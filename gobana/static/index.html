@@ -902,6 +902,7 @@ function showTab(t){
   renderSrvBar();
   if(t==="profile" && S.profiles && !S.profLoading) loadProfiles(false);   // always show fresh server numbers
   ({games:renderGames,play:renderPlay,bots:renderBots,watch:renderWatch,review:renderReview,profile:renderProfile,local:renderLocal,players:()=>{ if(!LANS.started&&!LANS.err) lanStart(); if(!RK.live) rkSoon(); renderPlayersTab(); }})[t]();
+  updDot(); pmBadge();                                           // (a tab's dot goes once it's open: gobana-reports#33)
 }
 
 /* ---------- profile: my account on every server ---------- */
@@ -974,9 +975,17 @@ function serverCard(c){
     <span class="grow" style="min-width:0"><span class="row" style="justify-content:space-between;gap:8px"><b style="font-size:16px">${esc(c.label)}${c.experimental?' <span class="sub">β</span>':""}</b><span class="sub mst">${esc(status)}</span></span>
     <span class="sub" style="display:block">${esc(line)}</span></span><span class="sub" aria-hidden="true" style="transform:rotate(${open?180:0}deg)">⌄</span></button>${body}</div>`;
 }
+/* Me's dot: an update to look at. Opening Me marks it seen; it comes back only for news: another version, or the
+   update needing something else from you (gobana-reports#33). */
+function updDotKey(){
+  const u=S.status?.update, a=u?.app; if(!u) return "";
+  return a ? (APP_DOT.has(a.status)?a.status+"|"+(a.offer?.version||""):"") : (u.available?"web|"+(u.latest||""):"");
+}
 function updDot(){
   const b=document.querySelector('nav button[data-t="profile"]'); if(!b) return;
-  const a=S.status?.update?.app, on=!!(S.status&&S.status.update&&(a?APP_DOT.has(a.status):S.status.update.available)), d=b.querySelector(".udot");
+  const key=updDotKey(); let seen=""; try{ seen=localStorage.getItem("cg_upd_seen")||""; }catch(e){}
+  if(key&&S.tab==="profile"&&!S.game&&key!==seen){ seen=key; try{ localStorage.setItem("cg_upd_seen",key); }catch(e){} }
+  const on=!!key&&key!==seen, d=b.querySelector(".udot");
   if(on&&!d){ const x=document.createElement("span"); x.className="udot"; x.setAttribute("aria-label","update available"); b.appendChild(x); }
   if(!on&&d) d.remove();
 }
@@ -4222,7 +4231,14 @@ const signedIn=k=>srvState(k)[0]==="ok";
 const pms=()=>{ try{ const v=JSON.parse(localStorage.getItem("cg_pms")||"[]"); return Array.isArray(v)?v:[]; }catch(e){ return []; } };
 const savePms=v=>{ try{ localStorage.setItem("cg_pms",JSON.stringify(v.slice(-400))); }catch(e){} };
 function pmUnread(){ return pms().filter(m=>!m.mine&&!m.read).length; }
-function pmBadge(){ const b=document.querySelector('nav button[data-t="players"]'); if(!b) return; const n=pmUnread(); let d=b.querySelector(".udot");
+/* The Players tab's dot: messages that came in since the tab was last open (gobana-reports#33). Opening the tab marks
+   them seen, so the dot goes; a conversation keeps its "n new" until it's opened. (Unread messages in a conversation
+   too old for the tab's list of eight kept the dot on for good.) */
+function pmUnseen(){ return pms().filter(m=>!m.mine&&!m.read&&!m.seen).length; }
+function pmSeenAll(){ const all=pms(); let ch=false; for(const m of all) if(!m.mine&&!m.read&&!m.seen){ m.seen=true; ch=true; } if(ch) savePms(all); }
+function pmBadge(){ const b=document.querySelector('nav button[data-t="players"]'); if(!b) return;
+  if(S.tab==="players"&&!S.game) pmSeenAll();
+  const n=pmUnseen(); let d=b.querySelector(".udot");
   if(n&&!d){ d=document.createElement("span"); d.className="udot"; b.appendChild(d); } if(d){ if(n) d.setAttribute("aria-label",n+" unread messages"); else d.remove(); } }
 function pmAdd(m){ const all=pms(); all.push(m); savePms(all); pmBadge(); }
 /** Change (fn) or remove (fn null) the stored message sent here with this local id. */
