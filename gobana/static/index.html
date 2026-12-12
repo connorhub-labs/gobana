@@ -3088,15 +3088,29 @@ async function boardPng(svg){
   const cv=document.createElement("canvas"); cv.width=w; cv.height=h; cv.getContext("2d").drawImage(img,0,0,w,h); URL.revokeObjectURL(url);
   return cv.toDataURL("image/png").split(",")[1];
 }
+/** A file name that ends in ext (".png", ".sgf") whatever it was given (gobana-reports#37) */
+function withExt(name,ext){ let n=String(name||"").replace(/[\\/:*?"<>|]+/g,"-").trim(); if(!n||n.toLowerCase()===ext) n="gobana"; return n.toLowerCase().endsWith(ext)?n:n.replace(/\.+$/,"")+ext; }
 async function saveBoardPicture(svg,name,how){
   if(!svg) return;
+  name=withExt(name,".png");
   toast("Drawing the picture…","wait",0);
-  try{ const b64=await boardPng(svg); await saveBinary(name,b64,"image/png",how||"save"); }
-  catch(e){ toast("Couldn't make the picture: "+(e.message||e),"bad",6000); }
+  let b64;
+  try{ b64=await boardPng(svg); if(!b64) throw new Error(tr("the picture came out empty")); }
+  catch(e){ toast("Couldn't make the picture: "+(e.message||e),"bad",6000); return; }
+  await saveBinary(name,b64,"image/png",how||"save");
+}
+/* the app on Android: saved in the background to Pictures/Gobana (a picture; then opened in the image viewer) or
+   Download/Gobana, with no file picker (that left the app and could leave an empty file: gobana-reports#35) */
+async function saveMedia(name,mime,ext,data,open){
+  toast(tr("Saving…"),"wait",0);
+  const r=await window.GobanaSaveMedia({name,mime,ext,...data,open:!!open});
+  const where=String(r?.folder||"").replace(/^Download\//,"Downloads/");
+  toast(open&&r?.opened?trT("Saved to {0} ✓ — opening it",where):trT("Saved {0} to {1} ✓",r?.name||name,where),"ok",6000);
 }
 async function saveBinary(name,b64,mime,how){
   try{
     if(how==="share"&&window.GobanaShareFile){ await window.GobanaShareFile(name,"",mime,b64); toast("Pick where to send it ✓","ok"); return; }
+    if(window.GobanaSaveMedia&&mime==="image/png"){ await saveMedia(name,mime,".png",{b64},true); return; }
     if(window.GobanaSaveFile){ await window.GobanaSaveFile(name,"",b64,mime); toast(`Saved ${name} ✓`,"ok",5000); return; }
     const bin=atob(b64), arr=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
     const file=new File([arr],name,{type:mime});

@@ -22,6 +22,9 @@ declare const __GOBANA_VERSION__: string;
 
 // game screen → SGF: the share sheet (save to Files or Drive, send, open in a Go app)
 (window as any).GobanaSaveFile = (name: string, text: string, b64?: string, mime?: string): Promise<{ uri: string }> => ConnorNet.saveFile({ name, text, b64, mime });
+// Android: a picture or a game record saved in the background, no picker, with its own type (gobana-reports#35, #37)
+if (Capacitor.getPlatform() === "android")
+  (window as any).GobanaSaveMedia = (o: { name: string; mime: string; ext: string; text?: string; b64?: string; open?: boolean }) => ConnorNet.saveToMedia(o);
 (window as any).GobanaSpeak = (text: string): void => { ConnorNet.speak({ text }).catch(() => {}); };
 // "Your move" notifications: the opponent moved in a game that isn't on screen; open = "server/gameid", opened on a tap
 (window as any).GobanaNotify = (id: number, title: string, text: string, open?: string): Promise<void> => ConnorNet.notify({ id, title, text, open });

@@ -2762,5 +2762,9 @@
 "Notifications are off for Gobana: allow them in Android's settings to hear when it's your move": "การแจ้งเตือนของ Gobana ปิดอยู่: อนุญาตในการตั้งค่า Android เพื่อให้รู้ว่าถึงตาคุณเมื่อไร",
 "Automatch found a game on {0} — it's on Home": "การจับคู่อัตโนมัติพบเกมบน {0} — อยู่ในหน้าแรก",
 "Game found": "พบเกมแล้ว",
-"Starting the game — it opens here in a moment.": "กำลังเริ่มเกม — จะเปิดที่นี่ในอีกครู่"
+"Starting the game — it opens here in a moment.": "กำลังเริ่มเกม — จะเปิดที่นี่ในอีกครู่",
+"Saved {0} to {1} ✓": "บันทึก {0} ไว้ที่ {1} แล้ว ✓",
+"Saved to {0} ✓ — opening it": "บันทึกไว้ที่ {0} แล้ว ✓ — กำลังเปิด",
+"Saving…": "กำลังบันทึก…",
+"the picture came out empty": "ภาพที่ได้ว่างเปล่า"
 }

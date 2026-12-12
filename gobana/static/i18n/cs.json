@@ -2762,5 +2762,9 @@
 "Notifications are off for Gobana: allow them in Android's settings to hear when it's your move": "Oznámení aplikace Gobana jsou vypnutá: povol je v nastavení Androidu, ať víš, kdy jsi na tahu",
 "Automatch found a game on {0} — it's on Home": "Automatické párování našlo partii na {0} — najdeš ji na kartě Domů",
 "Game found": "Partie nalezena",
-"Starting the game — it opens here in a moment.": "Partie začíná — za chvíli se tu otevře."
+"Starting the game — it opens here in a moment.": "Partie začíná — za chvíli se tu otevře.",
+"Saved {0} to {1} ✓": "{0} uloženo do {1} ✓",
+"Saved to {0} ✓ — opening it": "Uloženo do {0} ✓ — otevírám",
+"Saving…": "Ukládám…",
+"the picture came out empty": "obrázek vyšel prázdný"
 }

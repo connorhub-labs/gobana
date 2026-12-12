@@ -265,6 +265,93 @@ public class ConnorNetPlugin extends Plugin {
         }
     }
 
+    /** A file name Android takes, ending in ext (".png", ".sgf") whatever it was given. */
+    static String fileName(String name, String ext) {
+        String n = (name == null ? "" : name).replaceAll("[^A-Za-z0-9._ -]", "_").trim();
+        if (n.isEmpty() || n.equals(ext)) n = "gobana";
+        if (!n.toLowerCase(Locale.ROOT).endsWith(ext)) n = n.replaceAll("\\.+$", "") + ext;
+        return n;
+    }
+
+    /**
+     * Save a file in the background, with no picker and without leaving the app (gobana-reports#35, #37): a picture
+     * (image/...) to Pictures/Gobana, anything else (a game record) to Download/Gobana, through MediaStore with its own
+     * type, so Files and Photos show it as what it is. Android 8 and 9: the app's own Pictures/Download folder (no
+     * permission needed). open: then show it in the app for its type (a picture: the phone's image viewer).
+     * Answers {uri, folder, name, opened}; rejects if there's nothing to save or it couldn't be written.
+     */
+    @PluginMethod
+    public void saveToMedia(final PluginCall call) {
+        final String mime = call.getString("mime", "application/octet-stream");
+        final boolean picture = mime.startsWith("image/");
+        final String ext = call.getString("ext", picture ? ".png" : ".sgf");
+        final String name = fileName(call.getString("name", ""), ext);
+        final boolean open = Boolean.TRUE.equals(call.getBoolean("open", false));
+        final byte[] data;
+        try { data = fileBytes(call); } catch (Exception e) { call.reject("couldn't read the file: " + e.getMessage()); return; }
+        if (data.length == 0) { call.reject("there was nothing to save (the file came out empty)"); return; }
+        pool.execute(() -> {
+            android.content.Context c = getContext();
+            String dirType = picture ? android.os.Environment.DIRECTORY_PICTURES : android.os.Environment.DIRECTORY_DOWNLOADS;
+            String folder = dirType + "/Gobana";
+            String shown = name;
+            android.net.Uri uri = null;
+            try {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    android.content.ContentResolver cr = c.getContentResolver();
+                    android.content.ContentValues v = new android.content.ContentValues();
+                    v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+                    v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
+                    v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, folder);
+                    v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+                    android.net.Uri where = picture
+                            ? android.provider.MediaStore.Images.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                            : android.provider.MediaStore.Downloads.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY);
+                    uri = cr.insert(where, v);
+                    if (uri == null) throw new IOException("Android didn't make the file");
+                    try (OutputStream o = cr.openOutputStream(uri, "w")) {
+                        if (o == null) throw new IOException("the file didn't open");
+                        o.write(data);
+                    }
+                    v.clear();
+                    v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+                    cr.update(uri, v, null, null);
+                    // the name it got (with a file of that name there already, Android makes it "name (1).png")
+                    try (android.database.Cursor q = cr.query(uri, new String[]{android.provider.MediaStore.MediaColumns.DISPLAY_NAME}, null, null, null)) {
+                        if (q != null && q.moveToFirst() && q.getString(0) != null) shown = q.getString(0);
+                    }
+                } else {
+                    java.io.File dir = new java.io.File(c.getExternalFilesDir(dirType), "Gobana");
+                    if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("the folder couldn't be made");
+                    java.io.File f = new java.io.File(dir, name);
+                    try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(data); }
+                    uri = androidx.core.content.FileProvider.getUriForFile(c, c.getPackageName() + ".fileprovider", f);
+                    folder = dir.getAbsolutePath();
+                }
+            } catch (Exception e) {
+                if (uri != null && Build.VERSION.SDK_INT >= 29) try { c.getContentResolver().delete(uri, null, null); } catch (Exception ignored) { }
+                call.reject("couldn't save the file: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+                return;
+            }
+            boolean opened = false;
+            if (open) {
+                try {
+                    Intent view = new Intent(Intent.ACTION_VIEW);
+                    view.setDataAndType(uri, mime);
+                    view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    c.startActivity(view);
+                    opened = true;
+                } catch (Exception ignored) { }      // (no app for it: it's saved all the same)
+            }
+            JSObject ret = new JSObject();
+            ret.put("uri", uri.toString());
+            ret.put("folder", folder);
+            ret.put("name", shown);
+            ret.put("opened", opened);
+            call.resolve(ret);
+        });
+    }
+
     /** The file's bytes: base64 "b64" (a picture) when given, else the UTF-8 "text" (a game record). */
     private static byte[] fileBytes(PluginCall call) {
         String b = call.getString("b64", null);

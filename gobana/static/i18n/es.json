@@ -2762,5 +2762,9 @@
 "Notifications are off for Gobana: allow them in Android's settings to hear when it's your move": "Las notificaciones de Gobana están desactivadas: actívalas en los ajustes de Android para saber cuándo te toca",
 "Automatch found a game on {0} — it's on Home": "El emparejamiento automático encontró una partida en {0}: está en Inicio",
 "Game found": "Partida encontrada",
-"Starting the game — it opens here in a moment.": "Empieza la partida: se abrirá aquí en un momento."
+"Starting the game — it opens here in a moment.": "Empieza la partida: se abrirá aquí en un momento.",
+"Saved {0} to {1} ✓": "{0} guardado en {1} ✓",
+"Saved to {0} ✓ — opening it": "Guardado en {0} ✓: abriéndolo",
+"Saving…": "Guardando…",
+"the picture came out empty": "la imagen salió vacía"
 }

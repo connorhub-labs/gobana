@@ -2762,5 +2762,9 @@
 "Notifications are off for Gobana: allow them in Android's settings to hear when it's your move": "Gobana 알림이 꺼져 있어요. 내 차례를 알려면 Android 설정에서 알림을 허용하세요",
 "Automatch found a game on {0} — it's on Home": "자동 대국으로 {0}에서 대국을 찾았어요 — 홈에 있어요",
 "Game found": "대국을 찾았어요",
-"Starting the game — it opens here in a moment.": "대국을 시작하는 중 — 곧 여기에서 열려요."
+"Starting the game — it opens here in a moment.": "대국을 시작하는 중 — 곧 여기에서 열려요.",
+"Saved {0} to {1} ✓": "{0}을(를) {1}에 저장했어요 ✓",
+"Saved to {0} ✓ — opening it": "{0}에 저장했어요 ✓ — 여는 중",
+"Saving…": "저장 중…",
+"the picture came out empty": "그림이 비어 있어요"
 }

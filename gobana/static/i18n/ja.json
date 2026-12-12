@@ -2762,5 +2762,9 @@
 "Notifications are off for Gobana: allow them in Android's settings to hear when it's your move": "Gobanaの通知がオフです。手番を知らせるには、Androidの設定で通知を許可してください",
 "Automatch found a game on {0} — it's on Home": "自動マッチングで{0}の対局が見つかりました — 「ホーム」にあります",
 "Game found": "対局が見つかりました",
-"Starting the game — it opens here in a moment.": "対局を開始しています — まもなくここで開きます。"
+"Starting the game — it opens here in a moment.": "対局を開始しています — まもなくここで開きます。",
+"Saved {0} to {1} ✓": "{0}を{1}に保存しました ✓",
+"Saved to {0} ✓ — opening it": "{0}に保存しました ✓ — 開いています",
+"Saving…": "保存中…",
+"the picture came out empty": "画像が空になりました"
 }

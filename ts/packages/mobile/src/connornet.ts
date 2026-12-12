@@ -23,6 +23,10 @@ export interface ConnorNetPlugin {
   shareText(o: { text: string; subject?: string }): Promise<void>;
   /** Android: save a text file where the person picks (file picker). Rejects with code CANCELLED if they back out. */
   saveFile(o: { name: string; text: string; b64?: string; mime?: string }): Promise<{ uri: string }>;
+  /** Android: save a file in the background (no picker): a picture to Pictures/Gobana, else to Download/Gobana, with
+   *  its own type (MediaStore); open: then show it (a picture: the image viewer). name ends in ext (".png", ".sgf"). */
+  saveToMedia(o: { name: string; mime: string; ext: string; text?: string; b64?: string; open?: boolean }):
+    Promise<{ uri: string; folder: string; name: string; opened: boolean }>;
   /** Android: one line of Gobana's log to logcat (tag "Gobana"). */
   log(o: { level: string; text: string }): Promise<void>;
   /** Android: say a short phrase with the phone's text-to-speech. */

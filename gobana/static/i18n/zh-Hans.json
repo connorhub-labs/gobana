@@ -2762,5 +2762,9 @@
 "Notifications are off for Gobana: allow them in Android's settings to hear when it's your move": "Gobana 的通知已关闭：请在 Android 设置中允许通知，轮到你下时才能提醒你",
 "Automatch found a game on {0} — it's on Home": "自动匹配在 {0} 上找到了对局 — 已在“首页”",
 "Game found": "已找到对局",
-"Starting the game — it opens here in a moment.": "对局即将开始 — 稍后会在这里打开。"
+"Starting the game — it opens here in a moment.": "对局即将开始 — 稍后会在这里打开。",
+"Saved {0} to {1} ✓": "已将 {0} 保存到 {1} ✓",
+"Saved to {0} ✓ — opening it": "已保存到 {0} ✓ — 正在打开",
+"Saving…": "正在保存…",
+"the picture came out empty": "图片是空的"
 }
