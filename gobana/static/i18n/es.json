@@ -2847,5 +2847,10 @@
 "White to play": "Juega blanco",
 "White to play: kill Black's group.": "Juega blanco: mata el grupo negro.",
 "White's stone has one liberty left. Tap ▶ to see Black capture it.": "La piedra blanca tiene una sola libertad. Toca ▶ para ver cómo negro la captura.",
-"Your turn: capture White's stone and make a ponnuki.": "Tu turno: captura la piedra blanca y haz un ponnuki."
+"Your turn: capture White's stone and make a ponnuki.": "Tu turno: captura la piedra blanca y haz un ponnuki.",
+"Back to the game": "Volver a la partida",
+"Closing the game": "Cerrando la partida",
+"Still open": "Sigue abierta",
+"Stopped watching ✓": "Has dejado de mirarla ✓",
+"You're still watching this game": "Sigues mirando esta partida"
 }

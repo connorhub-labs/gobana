@@ -2847,5 +2847,10 @@
 "White to play": "Хід білих",
 "White to play: kill Black's group.": "Хід білих: убий групу чорних.",
 "White's stone has one liberty left. Tap ▶ to see Black capture it.": "У білого каменя залишилося одне даме. Натисни ▶, щоб побачити, як чорні його знімають.",
-"Your turn: capture White's stone and make a ponnuki.": "Твій хід: зніми білий камінь і збудуй понукі."
+"Your turn: capture White's stone and make a ponnuki.": "Твій хід: зніми білий камінь і збудуй понукі.",
+"Back to the game": "Повернутися до партії",
+"Closing the game": "Закриваю партію",
+"Still open": "Досі відкрита",
+"Stopped watching ✓": "Перегляд завершено ✓",
+"You're still watching this game": "Ти досі дивишся цю партію"
 }

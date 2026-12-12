@@ -703,6 +703,8 @@ function onEvent(m){
   if(m.ev==="pm"&&Object.prototype.hasOwnProperty.call(LABEL,m.server)&&typeof m.from==="string"){ try{ onPm(m); if(m.mailbox) mailboxDone(m.server,[m.id]); }catch(e){ console.error(e); } return; }
   // only known server names are used as keys (no "__proto__" from a stray message)
   if(m.server!==undefined && !Object.prototype.hasOwnProperty.call(LABEL,m.server)) return;
+  if(S.bgw) bgEv(m);                    // the watched game kept open in the background (gobana-reports#41)
+  const bgOne=S.bgw&&bgSame(m.server,m.game_id);   // (its chat and requests don't pop up)
   switch(m.ev){
     case "status": { S.status=m;
       if(Array.isArray(m.catalog)){ CAT=new Map(); for(const c of m.catalog) if(c&&typeof c.key==="string") CAT.set(c.key,c);
@@ -789,6 +791,7 @@ function onEvent(m){
         else if(Array.isArray(S.game.moves) && (m.game.moves||[]).length===S.game.moves.length+1){   // servers that send the whole game
           moveSound(m.game); }
         const keepView=S.view; S.game=m.game; S.clockT=0; S.sel=null; S.view=keepView; renderGame();
+        if(!m.game.me&&S.bgw) bgDrop();   // (another game to watch, sent after opening it: it takes the kept one's place)
         if(S.pending && S.game.moves.length){ const l=S.game.moves[S.game.moves.length-1]; if(l[0]===S.pending.x&&l[1]===S.pending.y){ toast(l[0]<0?"Pass played ✓":"Move played ✓","ok"); clearTimeout(S.pending.t); S.pending=null; } }
       } else if(m.game && m.game.me && m.game.phase!=="finished" && m.game.rematch_of!=null && S.game && !S.game.archived && S.game.server===m.server && S.game.id==m.game.rematch_of){
         // the rematch of the game on screen started (its own id): go to it, or its board takes no moves
@@ -831,22 +834,22 @@ function onEvent(m){
         let i=m.line.mine?c.findIndex(x=>x.pending&&x.text===m.line.text):-1;
         if(i<0&&m.line.mine) i=c.findIndex(x=>x.pending&&!x.failed&&!x.queued);
         if(i>=0) c[i]=m.line; else c.push(m.line); renderChat(); if(!m.line.mine) play("stone"); }
-      else if(m.line && !m.line.mine) toast(`${LABEL[m.server]} · ${m.line.user}: ${chatText(m.line)}`,"info",6000);
+      else if(m.line && !m.line.mine && !bgOne) toast(`${LABEL[m.server]} · ${m.line.user}: ${chatText(m.line)}`,"info",6000);
       break;
     case "undo": if(isCur(m,m.game_id)){ const was=S.game.undo; S.game.undo=m.undo; renderUndo();
         if(m.undo&&m.undo.state==="asked"&&m.undo.role!==S.game.me) toast(`${m.undo.by||"Your opponent"} asks to undo their last move`,"wait",8000);
         else if(!m.undo&&was&&was.role===S.game.me&&was.state==="asked") m.accepted?toast("Undo accepted ✓","ok",4000):toast(m.timed_out?"No answer in time — your undo request ran out":m.declined?"Undo declined":"Undo request closed","wait",4000); }
-      else if(m.undo&&m.undo.state==="asked") toast(`${LABEL[m.server]}: ${m.undo.by||"your opponent"} asks for an undo — open the game to answer`,"wait",8000);
+      else if(m.undo&&m.undo.state==="asked"&&!bgOne) toast(`${LABEL[m.server]}: ${m.undo.by||"your opponent"} asks for an undo — open the game to answer`,"wait",8000);
       break;
     case "draw": if(isCur(m,m.game_id)){ const was=S.game.draw; S.game.draw=m.draw; renderDraw();
         if(m.draw&&m.draw.state==="asked"&&m.draw.role!==S.game.me) toast(`${m.draw.by||"Your opponent"} offers a draw`,"wait",8000);
         else if(!m.draw&&was&&was.role===S.game.me&&was.state==="asked") toast(m.timed_out?"No answer in time — your draw offer ran out":m.declined?"Draw offer declined":"Draw offer closed","wait",4000); }
-      else if(m.draw&&m.draw.state==="asked") toast(`${LABEL[m.server]}: ${m.draw.by||"your opponent"} offers a draw — open the game to answer`,"wait",8000);
+      else if(m.draw&&m.draw.state==="asked"&&!bgOne) toast(`${LABEL[m.server]}: ${m.draw.by||"your opponent"} offers a draw — open the game to answer`,"wait",8000);
       break;
     case "count": if(isCur(m,m.game_id)){ S.game.count=m.count; renderCount();
         if(m.count&&m.count.state==="asked"&&m.count.role!==S.game.me) toast(`${m.count.by||"Your opponent"} asks to count the game`,"wait",8000);
         else if(m.count&&m.count.state==="result") toast(m.count.text||"Fox's count is ready","wait",8000); }
-      else if(m.count&&(m.count.state==="asked"||m.count.state==="result")) toast(`${LABEL[m.server]}: counting in one of your games — open it to answer`,"wait",8000);
+      else if(m.count&&(m.count.state==="asked"||m.count.state==="result")&&!bgOne) toast(`${LABEL[m.server]}: counting in one of your games — open it to answer`,"wait",8000);
       break;
     case "gameerror": if(isCur(m,m.game_id)){ toast("Server: "+m.error,"bad",6000); if(S.pending){clearTimeout(S.pending.t);S.pending=null;} } break;
   }
@@ -894,8 +897,9 @@ function srvNote(k, need){
 
 /* ---------- tabs ---------- */
 $("#tabs").onclick=e=>{const b=e.target.closest("button"); const t=b&&b.dataset.t; if(!t) return; showTab(t==="play"&&S.playMode==="bots"?"bots":t==="play"&&S.playMode==="local"?"local":t)};
-/** The logo and name in the header go Home from any screen: a game closes (as Back does), Home opens at the top */
-function goHome(){ showTab("games"); window.scrollTo(0,0); }
+/** The logo and name in the header go Home from any screen: a game closes (as Back does), Home opens at the top.
+ *  A game you're watching stays open in the background instead (bgOk, gobana-reports#41): Watch offers it back. */
+function goHome(){ if(bgOk(S.game)) closeGame(true,true); showTab("games"); window.scrollTo(0,0); }
 $("#hhome").onclick=goHome;
 $("#playseg").onclick=e=>{const b=e.target.closest("button"); if(!b) return; S.playMode=b.dataset.pm; try{localStorage.setItem("cg_pm",S.playMode)}catch(x){} showTab(S.playMode==="bots"?"bots":S.playMode==="local"?"local":"play")};
 function showTab(t){
@@ -2110,7 +2114,7 @@ function renderWatch(){
     W.srv=k; W.data=null; W.from=0; W.room=null; W.st=k==="all"?null:srvState(k)[0];
     const all=k==="all", phases=all||!NO_MOVES.has(k);
     if(!phases) W.phase="all";
-    el.innerHTML=(all?"":srvNote(k,false))+`<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap">
+    el.innerHTML=`<div id="wbg"></div>`+(all?"":srvNote(k,false))+`<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap">
         <div id="wphase" class="seg" role="tablist" aria-label="Game stage" style="grid-template-columns:repeat(3,minmax(0,1fr));width:100%"${phases?"":" hidden"}>${Object.entries(PHASE_SHORT).map(([v,l])=>`<button data-ph="${v}" role="tab" title="${esc(PHASE_LABEL[v])}">${l}</button>`).join("")}</div>
         <select id="wsize"><option value="all">All sizes</option><option value="19x19">19×19</option><option value="13x13">13×13</option><option value="9x9">9×9</option><option value="other">Other</option></select>
         ${k==="ogs"||k==="kgs"||k==="littlegolem"||all?`<select id="wbots"><option value="1">No bot games</option><option value="0">Include bots</option></select>`:""}
@@ -2124,9 +2128,10 @@ function renderWatch(){
     $("#wref").onclick=()=>{W.from=0; loadWatch(true)};
     if($("#wgo")) $("#wgo").onclick=()=>{ if(k==="playgo"){ const pm=$("#wid").value.trim().match(/([0-9a-f]{8,})\/?$/i); if(!pm){toast("Paste a PlayGo game link or ID","bad");return} openGame(k,pm[1].toLowerCase()); return; }
       const m=$("#wid").value.match(/(\d{1,})/); if(!m){toast(k==="ogs"?"Enter a game number or an OGS game link":"Enter a game number","bad");return} openGame(k,+m[1]); };
+    drawBgw();
     if(!all && srvState(k)[0]==="off"){ $("#wl").innerHTML=k==="kgs"&&!(S.saved||{}).kgs?.username?kgsWatchCard():`<div class="empty">${LABEL[k]} isn't connected.</div>`; return; }
     loadWatch(true);
-  } else drawWatch();
+  } else { drawWatch(); drawBgw(); }
 }
 /* KGS lets only its own apps (CGoban, KGS for Android) watch as a guest: the connection other apps get always asks for an account */
 function kgsWatchCard(){
@@ -2202,6 +2207,9 @@ async function openGame(srv,id){
   $("#game").hidden=false; $("#game").style.display="block"; $("#tabs").style.display="none"; document.body.classList.add("ingame");
   $("#boardwrap").innerHTML=`<div class="empty">Loading game…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").innerHTML=`<div class="gi-top"><span class="gi-srv">${esc(LABEL[srv]||srv)}</span></div>`;
   clearPlayers();
+  // the game kept open in the background (gobana-reports#41): back to it as it is now, no loading again
+  if(bgSame(srv,id)){ const g=S.bgw; S.bgw=null; S.game=g; S.clockT=g._clockT||0; history.replaceState(null,"","#"+srv+"/"+id); renderGame(); return; }
+  if(srv==="playok"&&S.bgw&&S.bgw.server==="playok") bgDrop();   // (PlayOK follows one table at a time)
   const req=S.game={server:srv,id,loading:true}; history.replaceState(null,"","#"+srv+"/"+id);
   // its server still connecting (the app just started, the network just came back): Gobana waits for it
   if(srvState(srv)[0]==="off") $("#boardwrap").innerHTML=`<div class="empty">${esc(trT("Connecting to {0}…",LABEL[srv]||srv))}</div>`;
@@ -2211,7 +2219,7 @@ async function openGame(srv,id){
     $("#boardwrap").innerHTML=`<div class="empty">${esc(trT("Couldn't open this game: {0}",tr(msg)))}<br><br><button class="b" id="gretry">Try again</button> <button class="b" id="gback2">← Back</button></div>`;
     const b=$("#gretry"); if(b) b.onclick=()=>openGame(srv,id); const bk=$("#gback2"); if(bk) bk.onclick=()=>closeGame(false); };
   try{ const g=await call("open",{server:srv,game_id:id});
-    if(g && S.game===req){S.game=g; renderGame();}
+    if(g && S.game===req){S.game=g; renderGame(); if(!g.me&&S.bgw) bgDrop();}   // (another game to watch: it takes the kept one's place)
     // some servers send the game a moment later: don't wait on "Loading game…" for ever
     else if(S.game===req) setTimeout(()=>{ if(S.game===req) failed(trT("no answer from {0} — the game may have ended or no longer exist",LABEL[srv]||srv)); },15000); }
   catch(e){ failed(e.message); }
@@ -2231,17 +2239,63 @@ async function openArchived(srv,id,log){
     if(S.game===req) $("#boardwrap").innerHTML=`<div class="empty">Couldn't load this game record: ${esc(e.message)}<br><br><button class="b" id="gretry">Try again</button></div>`;
     const b=$("#gretry"); if(b) b.onclick=()=>openArchived(srv,id,log); }
 }
-function closeGame(silent){
-  if(!S.game) return; const {server,id,archived}=S.game;
+function closeGame(silent,keep){
+  if(!S.game) return; const {server,id,archived}=S.game, was=S.game;
   // leaving an adjourned KGS game: KGS drops it once neither player is connected — said once per game (round 46)
   if(server==="kgs"&&!archived&&S.game.clock&&S.game.clock.adjourned){ S.dropWarned=S.dropWarned||{};
     if(!S.dropWarned[id]){ S.dropWarned[id]=1; toast(tr("If you both leave KGS, it may drop this adjourned game — keep Gobana connected to resume it"),"wait",8000); } }
   S.game=null; if(S.pending) clearTimeout(S.pending.t); S.pending=null;
   $("#game").style.display="none"; $("#tabs").style.display=""; document.body.classList.remove("ingame"); history.replaceState(null,"",location.pathname);
-  if(!archived) call("close",{server,game_id:id}).catch(()=>{});
+  if(keep) bgKeep(was);                       // (still subscribed: see "a watched game kept open" below)
+  else if(!archived) call("close",{server,game_id:id}).catch(()=>{});
   if(!silent) showTab(S.tab);
 }
 $("#back").onclick=()=>closeGame(false);
+/* ---------- a watched game kept open in the background (gobana-reports#41) ----------
+   Home (the logo) from a game you're watching doesn't close it: Gobana stays subscribed on every server (the core's
+   "close" is what unsubscribes, and it isn't sent), keeps its moves, clock and phase up to date here, and the Watch page
+   shows it at the top to go back to, where it was, without loading it again. One at a time: opening another game to
+   watch closes it (PlayOK follows one table at a time anyway, so a PlayOK one goes as soon as another PlayOK game is
+   opened); Back from the game, or Close on its card, closes it for good. It's never your game, so it never makes "your
+   move" alerts (those come from your own games list), and its chat and requests don't pop up. */
+const bgOk=g=>!!(ready(g)&&!g.archived&&!g.me&&g.phase!=="finished"&&Object.prototype.hasOwnProperty.call(LABEL,g.server));
+const bgSame=(srv,id)=>!!(S.bgw&&S.bgw.server===srv&&id!=null&&String(S.bgw.id)===String(id));
+function bgKeep(g){ if(S.bgw&&!bgSame(g.server,g.id)) bgDrop(); S.bgw=g; }
+/** Stop watching the kept game (quietly: another game to watch took its place) */
+function bgDrop(){ const g=S.bgw; if(!g) return; S.bgw=null; call("close",{server:g.server,game_id:g.id}).catch(()=>{}); drawBgw(); }
+/** Its card's Close */
+async function bgClose(){ const g=S.bgw; if(!g) return;
+  try{ await submit("Closing the game","close",{server:g.server,game_id:g.id},tr("Stopped watching ✓")); if(S.bgw===g) S.bgw=null; drawBgw(); }catch(e){} }
+/** An event for the kept game: keep it up to date (the switch in onEvent only touches the game on screen) */
+function bgEv(m){
+  const g=S.bgw, id=m.game_id??m.game?.id; if(!g||m.ev==="games"||!bgSame(m.server,id)) return;
+  switch(m.ev){
+    case "game": if(m.game) S.bgw=Object.assign(m.game,{_clockT:0}); break;
+    case "move": { const mv=g.moves||(g.moves=[]), lm=mv[mv.length-1];
+      if(m.x>=0&&lm&&lm[0]===m.x&&lm[1]===m.y) return;               // a repeat of the last stone
+      mv.push([m.x,m.y]);
+      if(g.clock&&g.clock.to_move&&!(Date.now()-(g._clockT||0)<1500)) g.clock.to_move=g.clock.to_move==="black"?"white":"black";
+      g._clockT=0; break; }
+    case "clock": g.clock=m.clock; g._clockT=Date.now(); break;
+    case "phase": g.phase=m.phase; break;
+    case "removed": g.removed=m.removed; break;
+    case "chat": { const c=g.chat||(g.chat=[]); if(m.line&&!c.some(x=>!x.pending&&sameChatLine(x,m.line))) c.push(m.line); break; }
+    default: return;
+  }
+  if(S.tab==="watch"&&!S.game) drawBgw();
+}
+/** The kept game's card at the top of Watch: back to it, or close it */
+function drawBgw(){
+  const el=$("#wbg"); if(!el) return; const g=S.bgw;
+  if(!g){ el.innerHTML=""; return; }
+  const nm=p=>`<b>${esc(p&&p.name||"?")}</b>${p&&p.rank?` <span class="sub">${esc(rankShow(p.rank))}</span>`:""}`;
+  el.innerHTML=`<div class="card" id="wbgc" style="border-color:var(--accent)"><div class="row"><div class="grow"><b>${esc(tr("Still open"))}</b> <span class="sub">${esc(tr("You're still watching this game"))}</span></div><span class="pill">${esc(LABEL[g.server]||g.server)}</span></div>
+    <div class="row" style="margin-top:6px"><div class="grow"><span class="dot k"></span>${nm(g.black)}</div><div class="sub">${esc(g.width)}×${esc(g.height)}</div></div>
+    <div class="row"><div class="grow"><span class="dot w"></span>${nm(g.white)}</div><div class="sub">${g.phase==="finished"?esc(tr("Finished")):esc(trT("move {0}",(g.moves||[]).length))}</div></div>
+    <div class="actions" style="margin-top:8px"><button class="b pri" id="wbgo">Back to the game</button><button class="b" id="wbgx">Close</button></div></div>`;
+  $("#wbgo").onclick=()=>openGame(g.server,g.id);
+  $("#wbgx").onclick=()=>bgClose();
+}
 /* ---------- the phone's back button (Android, gobana-reports#18) ----------
    The app asks GobanaBack() on each press instead of leaving: the top-most card closes first, then a step back within
    the screen (a game → where it was opened from, a problem → the collections, Joseki → one move, a Study tab → Reviews,

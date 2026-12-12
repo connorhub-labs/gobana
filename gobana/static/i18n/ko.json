@@ -2847,5 +2847,10 @@
 "White to play": "백 차례",
 "White to play: kill Black's group.": "백 차례: 흑을 잡으세요.",
 "White's stone has one liberty left. Tap ▶ to see Black capture it.": "백돌은 활로가 하나 남았습니다. ▶을 눌러 흑이 잡는 것을 보세요.",
-"Your turn: capture White's stone and make a ponnuki.": "내 차례: 백돌을 잡아 빵따냄을 만드세요."
+"Your turn: capture White's stone and make a ponnuki.": "내 차례: 백돌을 잡아 빵따냄을 만드세요.",
+"Back to the game": "대국으로 돌아가기",
+"Closing the game": "대국을 닫는 중",
+"Still open": "아직 열려 있음",
+"Stopped watching ✓": "관전을 멈췄어요 ✓",
+"You're still watching this game": "이 대국을 아직 관전하고 있어요"
 }

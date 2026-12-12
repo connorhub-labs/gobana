@@ -81,7 +81,8 @@ test("gobana-reports#30: the logo and name in the header go Home from every scre
   assert.match(PAGE, /<header>\s*<h1><button type="button" id="hhome" title="Home"><svg[^>]*>[\s\S]*?<\/svg>Gobana<\/button><\/h1>/, "the logo is a button");
   assert.ok(PAGE.includes('$("#hhome").onclick=goHome;'));
   const calls: string[] = [];
-  const ctx: any = { showTab: (t: string) => calls.push("tab:" + t), window: { scrollTo: (x: number, y: number) => calls.push(`top:${x},${y}`) } };
+  // (a game you're watching stays open in the background on the way: gobana-reports#41, watch-background.test.ts)
+  const ctx: any = { S: { game: null }, bgOk: () => false, showTab: (t: string) => calls.push("tab:" + t), window: { scrollTo: (x: number, y: number) => calls.push(`top:${x},${y}`) } };
   vm.createContext(ctx);
   vm.runInContext(fnSrc("goHome") + "this.f=goHome;", ctx);
   ctx.f();
