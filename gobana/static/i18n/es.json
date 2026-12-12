@@ -2759,5 +2759,8 @@
 "Board: 19×19 only": "Tablero: solo 19×19",
 "KGS automatch only plays 19×19: for 9×9 or 13×13, post an open game": "El emparejamiento automático de KGS solo juega 19×19: para 9×9 o 13×13, publica una partida abierta",
 "Search for 19×19": "Buscar 19×19",
-"Notifications are off for Gobana: allow them in Android's settings to hear when it's your move": "Las notificaciones de Gobana están desactivadas: actívalas en los ajustes de Android para saber cuándo te toca"
+"Notifications are off for Gobana: allow them in Android's settings to hear when it's your move": "Las notificaciones de Gobana están desactivadas: actívalas en los ajustes de Android para saber cuándo te toca",
+"Automatch found a game on {0} — it's on Home": "El emparejamiento automático encontró una partida en {0}: está en Inicio",
+"Game found": "Partida encontrada",
+"Starting the game — it opens here in a moment.": "Empieza la partida: se abrirá aquí en un momento."
 }

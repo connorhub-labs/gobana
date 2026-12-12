@@ -2759,5 +2759,8 @@
 "Board: 19×19 only": "Bàn: chỉ 19×19",
 "KGS automatch only plays 19×19: for 9×9 or 13×13, post an open game": "Ghép trận tự động của KGS chỉ chơi 19×19: muốn 9×9 hoặc 13×13, hãy đăng ván chờ",
 "Search for 19×19": "Tìm ván 19×19",
-"Notifications are off for Gobana: allow them in Android's settings to hear when it's your move": "Thông báo của Gobana đang tắt: hãy bật trong cài đặt Android để biết khi đến lượt bạn"
+"Notifications are off for Gobana: allow them in Android's settings to hear when it's your move": "Thông báo của Gobana đang tắt: hãy bật trong cài đặt Android để biết khi đến lượt bạn",
+"Automatch found a game on {0} — it's on Home": "Ghép trận tự động đã tìm thấy ván trên {0} — có ở Trang chủ",
+"Game found": "Đã tìm thấy ván",
+"Starting the game — it opens here in a moment.": "Ván đang bắt đầu — sẽ mở ở đây trong giây lát."
 }

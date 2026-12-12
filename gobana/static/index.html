@@ -722,11 +722,16 @@ function onEvent(m){
     case "games": {
         // a game of mine that wasn't there before (automatch found someone, a seek or challenge was accepted): open it
         S.seenGames=S.seenGames||new Set(); const first=!S.gamesLoaded?.has(m.server);
-        const fresh=(m.games||[]).filter(g=>!S.seenGames.has(m.server+":"+g.id) && g.phase!=="finished" && !g.adjourned && g.speed!=="correspondence");
+        // (an automatch just found a game here, gobana-reports#32: its game opens even if it's a correspondence one, or
+        // this is the first list from the server; the newest game, the one with fewest moves)
+        const af=amFoundFor(m.server);
+        const fresh=(m.games||[]).filter(g=>!S.seenGames.has(m.server+":"+g.id) && g.phase!=="finished" && !g.adjourned && (af||g.speed!=="correspondence"))
+          .sort((a,b)=>af?(+a.moves||0)-(+b.moves||0):0);
         (m.games||[]).forEach(g=>S.seenGames.add(m.server+":"+g.id)); (S.gamesLoaded=S.gamesLoaded||new Set()).add(m.server);
         S.games.set(m.server,m.games); if(S.tab==="games"&&!S.game) renderGames(); updateTitle();
         const g=fresh[0], already=g && S.game && S.game.server===m.server && S.game.id==g.id;
-        if(!first && g && !already){
+        if(af&&g) delete S.amFound[m.server];
+        if((!first||af) && g && !already){
           const busy=S.game && S.game.phase==="play" && S.game.me && !S.game.archived;
           if(busy) toast(`New game on ${LABEL[m.server]} vs ${g.opponent||"?"} — it's on Home`,"wait",8000);
           else { toast(`Game found on ${LABEL[m.server]} — opening it`,"ok"); openGame(m.server,g.id); }
@@ -762,6 +767,7 @@ function onEvent(m){
       break;
     case "invite_gone": S.invites=(S.invites||[]).filter(i=>!(i.server===m.server&&i.challenge_id===m.challenge_id)); renderInvites(); redrawHome(); renderOffer(); break;
     case "automatch": { const sv=Object.entries(S.status?.servers||{}).find(([k])=>k===m.server)?.[1]; if(sv) sv.automatch=m.on;
+      if(m.on) delete (S.amFound||{})[m.server]; else if(m.found||m.game_id!=null) amFound(m);
       if(S.tab==="play"&&S.srv===m.server&&!S.game&&$("#amcard")){ $("#amcard").outerHTML=automatchHTML(m.server); wireAutomatch(m.server); } } break;
     case "history_stale": markHistStale(); break;   // games that ended while Gobana was closed went to Completed
     case "game":
@@ -1805,12 +1811,31 @@ setInterval(()=>{
   const boxed=(S.invites||[]).filter(i=>i._until||i.anywhere);     // (the cards' order in the top box)
   document.querySelectorAll("#tinvites [data-left]").forEach(el=>{ const i=boxed[+el.dataset.left]; if(i&&i._until) el.textContent=trT("{0} s left to answer",invLeft(i)); });
 },1000);
+/* An automatch found a game (gobana-reports#32). The server said which game (OGS, IGS, Fox, PlayGo): it opens at once,
+   or, while a game of yours is being played on screen, a toast says it's on Home. Otherwise (KGS) the games list that
+   follows opens it (onEvent "games", amFoundFor). Until then the Automatch card says a game was found. */
+function amFound(m){
+  (S.amFound=S.amFound||{})[m.server]={at:Date.now(),game_id:m.game_id??null};
+  if(m.game_id==null) return;
+  delete S.amFound[m.server];
+  if(S.game&&S.game.server===m.server&&S.game.id==m.game_id) return;
+  (S.seenGames=S.seenGames||new Set()).add(m.server+":"+m.game_id);   // (the games list doesn't open it a second time)
+  const busy=S.game && S.game.phase==="play" && S.game.me && !S.game.archived;
+  if(busy){ toast(trT("Automatch found a game on {0} — it's on Home",LABEL[m.server]),"wait",8000); return; }
+  toast(`Game found on ${LABEL[m.server]} — opening it`,"ok"); openGame(m.server,m.game_id);
+}
+/** A game found by automatch on this server that hasn't opened yet (for two minutes at most) */
+function amFoundFor(k){ const f=S.amFound?.[k]; return !!f && Date.now()-f.at<120000; }
+function amFoundLine(k){ return amFoundFor(k)?`<div class="sub" id="am_found" style="margin:4px 0 8px"><span class="pill ok">Game found</span> <span>Starting the game — it opens here in a moment.</span></div>`:""; }
 /* while searching: Update search, shown once a setting is changed (wireAutomatch) */
 const amUpd=on=>on?`<button class="b pri" id="am_upd" hidden>Update search</button>`:"";
 function automatchHTML(k){
+  return automatchCard(k).replace("<!--found-->",amFoundLine(k));
+}
+function automatchCard(k){
   const on=!!S.status?.servers?.[k]?.automatch;
   let saved={}; try{ saved=JSON.parse(localStorage.getItem("cg_am_"+k)||"{}"); }catch(e){}
-  if(k==="ogs") return `<div class="card" id="amcard"><b>Automatch</b> ${on?'<span class="pill ok">searching</span>':""}
+  if(k==="ogs") return `<div class="card" id="amcard"><b>Automatch</b> ${on?'<span class="pill ok">searching</span>':""}<!--found-->
     <div class="sub" style="margin-bottom:8px">OGS pairs you with someone near your rank. The game opens here when it starts; keep this page open.</div>
     <div class="row" style="gap:10px;flex-wrap:wrap">${["9x9","13x13","19x19"].map(v=>`<label class="sub"><input type="checkbox" class="am_sz" value="${v}" ${(saved.sizes||["19x19"]).includes(v)?"checked":""}> ${v.replace("x","×")}</label>`).join("")}</div>
     <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:6px">${[["blitz","Blitz"],["rapid","Rapid"],["live","Live"],["correspondence","Correspondence"]].map(([v,l])=>`<label class="sub"><input type="checkbox" class="am_sp" value="${v}" ${(saved.speeds||["rapid"]).includes(v)?"checked":""}> ${l}</label>`).join("")}</div>
@@ -1818,13 +1843,13 @@ function automatchHTML(k){
     <label class="f">Handicap<select id="am_hc"><option value="1">Allowed</option><option value="0"${saved.handicap===false?" selected":""}>Even games only</option></select></label></div>
     <div class="actions"><button class="b ${on?"danger":"pri"}" id="am_go">${on?"Stop searching":"Start automatch"}</button>${amUpd(on)}</div></div>`;
   if(k==="igs"){ const cf=S.status?.servers?.igs?.seek_configs||[], min=s=>Math.round(s/60);
-    return `<div class="card" id="amcard"><b>Automatch</b> ${on?'<span class="pill ok">searching</span>':""}
+    return `<div class="card" id="amcard"><b>Automatch</b> ${on?'<span class="pill ok">searching</span>':""}<!--found-->
     <div class="sub" style="margin-bottom:8px">${esc(LABEL[k])} pairs you with someone near your rank. The game opens here when it starts; keep this page open.</div>
     <div class="grid2"><label class="f">Time<select id="am_cf">${cf.map(c=>`<option value="${c.id}"${c.id===saved.config?" selected":""}>${esc(c.stones>0?trT("{0} min + {1} stones / {2} min",min(c.main),c.stones,min(c.period)):trT("{0} min",min(c.main)))}</option>`).join("")}</select></label>
     <label class="f">Opponent within<select id="am_rr">${[1,2,5,9].map(n=>`<option value="${n}"${n===(saved.rank_range??2)?" selected":""}>±${n} ranks</option>`).join("")}</select></label></div>
     <div class="actions"><button class="b ${on?"danger":"pri"}" id="am_go">${on?"Stop searching":"Start automatch"}</button>${amUpd(on)}</div></div>`; }
   const rk=saved.rank||"20k";
-  return `<div class="card" id="amcard"><b>Automatch</b> ${on?'<span class="pill ok">searching</span>':""}
+  return `<div class="card" id="amcard"><b>Automatch</b> ${on?'<span class="pill ok">searching</span>':""}<!--found-->
     <div class="sub" style="margin-bottom:8px">${esc(LABEL[k])} pairs you with someone near the rank you give. The game opens here when it starts; keep this page open.</div>
     ${amOnly19(k)?`<div class="sub" style="margin-bottom:8px"><b>Board: 19×19 only</b> · <span>${esc(LABEL[k])} automatch can't be asked for another size. For 9×9 or 13×13, post an open game above.</span></div>`:""}
     <div class="grid2"><label class="f">Your rank<select id="am_rank">${[...Array(30)].map((_,i)=>(30-i)+"k").map(r=>`<option value="${r}"${r===rk?" selected":""}>${esc(rankShow(r))}</option>`).join("")}</select></label>

@@ -538,10 +538,15 @@ class Fox:
             d = pd(payload)
             if d.get(1, 0) == 0 and d.get(2):
                 gid = f"{d[2]}-{d.get(3, 0)}-{d.get(4, 0)}-{d.get(7, 0)}"
+                was = self.seeking
                 self.seeking = None
                 await self.hub.broadcast(self.seeks_msg())
                 await self.start_my_game(gid, d[2], d.get(3, 0), users=pl(payload, 5))
-                await self.hub.broadcast({"ev": "notice", "server": self.name, "text": "Your Fox game has started — it's on Home"})
+                # automatch found it: the page opens the game at once (gobana-reports#32)
+                if was:
+                    await self.hub.broadcast({"ev": "automatch", "server": self.name, "on": False, "found": True, "game_id": gid})
+                else:
+                    await self.hub.broadcast({"ev": "notice", "server": self.name, "text": "Your Fox game has started — it's on Home"})
             return
         if msg_id in (100132, 100141):          # automatch timed out / cancelled
             self.seeking = None

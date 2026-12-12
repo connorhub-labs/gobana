@@ -2759,5 +2759,8 @@
 "Board: 19×19 only": "Доска: только 19×19",
 "KGS automatch only plays 19×19: for 9×9 or 13×13, post an open game": "Автоподбор KGS играет только 19×19: для 9×9 или 13×13 создай открытую партию",
 "Search for 19×19": "Искать 19×19",
-"Notifications are off for Gobana: allow them in Android's settings to hear when it's your move": "Уведомления Gobana выключены: разреши их в настройках Android, чтобы знать, когда твой ход"
+"Notifications are off for Gobana: allow them in Android's settings to hear when it's your move": "Уведомления Gobana выключены: разреши их в настройках Android, чтобы знать, когда твой ход",
+"Automatch found a game on {0} — it's on Home": "Автоподбор нашёл партию на {0} — она на «Главной»",
+"Game found": "Партия найдена",
+"Starting the game — it opens here in a moment.": "Партия начинается — сейчас она откроется здесь."
 }

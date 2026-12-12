@@ -1136,7 +1136,9 @@ export class KGS implements Adapter {
       const on = Boolean(m.enabled);
       if (on !== Boolean(this.automatch)) {
         this.automatch = on ? (this.automatch || {}) : null;
-        await this.hub.broadcast({ ev: "automatch", server: this.name, on, prefs: this.automatch });
+        // (off by itself, not by automatch_stop, which clears this.automatch first: it found a game; the page opens it
+        // from the games list that follows, gobana-reports#32)
+        await this.hub.broadcast({ ev: "automatch", server: this.name, on, prefs: this.automatch, ...(on ? {} : { found: true }) });
       }
     } else if (ty === "FRIEND_ADD_SUCCESS" || ty === "FRIEND_REMOVE_SUCCESS") {
       this.setFriend(m.user, m.friendType, ty === "FRIEND_ADD_SUCCESS");

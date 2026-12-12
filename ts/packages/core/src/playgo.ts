@@ -510,7 +510,8 @@ export class PlayGo implements Adapter {
       this.logMine(gid, "automatch found a game");
       this.watching.add(gid);
       await this.connectGame(gid);
-      await this.hub.broadcast({ ev: "notice", server: this.name, text: "PlayGo found you a game — it's on Home" });
+      // the page opens the game at once (gobana-reports#32)
+      await this.hub.broadcast({ ev: "automatch", server: this.name, on: false, found: true, game_id: gid });
       this.refreshOverviewSoon();
     } else if (ty === "error") {
       // "game not found" for a game of ours that's still going (live test, after a short network drop: "that game is

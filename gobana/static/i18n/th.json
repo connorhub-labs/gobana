@@ -2759,5 +2759,8 @@
 "Board: 19×19 only": "กระดาน: 19×19 เท่านั้น",
 "KGS automatch only plays 19×19: for 9×9 or 13×13, post an open game": "การจับคู่อัตโนมัติของ KGS เล่นได้แค่ 19×19: ถ้าต้องการ 9×9 หรือ 13×13 ให้โพสต์เกมเปิดรับ",
 "Search for 19×19": "หาเกม 19×19",
-"Notifications are off for Gobana: allow them in Android's settings to hear when it's your move": "การแจ้งเตือนของ Gobana ปิดอยู่: อนุญาตในการตั้งค่า Android เพื่อให้รู้ว่าถึงตาคุณเมื่อไร"
+"Notifications are off for Gobana: allow them in Android's settings to hear when it's your move": "การแจ้งเตือนของ Gobana ปิดอยู่: อนุญาตในการตั้งค่า Android เพื่อให้รู้ว่าถึงตาคุณเมื่อไร",
+"Automatch found a game on {0} — it's on Home": "การจับคู่อัตโนมัติพบเกมบน {0} — อยู่ในหน้าแรก",
+"Game found": "พบเกมแล้ว",
+"Starting the game — it opens here in a moment.": "กำลังเริ่มเกม — จะเปิดที่นี่ในอีกครู่"
 }

@@ -2759,5 +2759,8 @@
 "Board: 19×19 only": "棋盘：仅19×19",
 "KGS automatch only plays 19×19: for 9×9 or 13×13, post an open game": "KGS的自动匹配只下19×19：想下9×9或13×13，请发布公开约战",
 "Search for 19×19": "匹配19×19",
-"Notifications are off for Gobana: allow them in Android's settings to hear when it's your move": "Gobana 的通知已关闭：请在 Android 设置中允许通知，轮到你下时才能提醒你"
+"Notifications are off for Gobana: allow them in Android's settings to hear when it's your move": "Gobana 的通知已关闭：请在 Android 设置中允许通知，轮到你下时才能提醒你",
+"Automatch found a game on {0} — it's on Home": "自动匹配在 {0} 上找到了对局 — 已在“首页”",
+"Game found": "已找到对局",
+"Starting the game — it opens here in a moment.": "对局即将开始 — 稍后会在这里打开。"
 }

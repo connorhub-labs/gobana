@@ -853,7 +853,8 @@ export class IGS implements Adapter {
         if (c && !this.seekConfigs.some((x) => x.id === c.id)) this.seekConfigs.push(c);
       } else if (["OPPONENT_FOUND", "ENTRY_CANCEL", "ERROR"].includes(what) && this.seeking) {
         this.seeking = null;
-        await this.hub.broadcast({ ev: "automatch", server: this.name, on: false });
+        // (found: the page says so on the Automatch card until the game opens, gobana-reports#32)
+        await this.hub.broadcast({ ev: "automatch", server: this.name, on: false, ...(what === "OPPONENT_FOUND" ? { found: true } : {}) });
         if (what === "ERROR" && this.collect === null)
           await this.hub.broadcast({ ev: "notice", server: this.name, text: "IGS: " + rest.join(" ") });
       }
@@ -903,7 +904,7 @@ export class IGS implements Adapter {
       this.watching.add(gid);
       void this.fetchInfo(gid).catch(() => {});
       if (this.looking) void this.setLooking(false).catch(() => {});
-      if (this.seeking) { this.seeking = null; await this.hub.broadcast({ ev: "automatch", server: this.name, on: false }); }
+      if (this.seeking) { this.seeking = null; await this.hub.broadcast({ ev: "automatch", server: this.name, on: false, found: true, game_id: gid }); }
       await this.hub.broadcast(this.seeksMsg());
       return;
     }
