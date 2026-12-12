@@ -81,6 +81,38 @@ o.bots = {"1": {"id": 1, "username": "weak", "ranking": 10, "config": {"allowed_
 ov_e = {"id": 99, "name": "", "json": gd}
 ogs = {"gamedata": gd, "user": o.user, "norm": o.norm(99), "seeks": o.seeks_msg(), "bots": o.bots_msg(),
        "summary": o.summary(99, ov_e, gd), "seeks_in": list(seeks.values()), "bots_in": o.bots}
+# OGS rengo (gobana-reports#44): chris (7) plays Black with 9; 8 and 10 play White. Frames in OGS's shape (goban
+# ServerToClient: gamedata rengo/rengo_teams, game/N/player_update, seekgraph rengo fields and game_started)
+import copy
+rp = lambda i, n, r: {"id": i, "username": n, "ranking": r}
+gr = {"game_id": 120, "game_name": "Rengo!", "width": 19, "height": 19, "rengo": True, "rengo_casual_mode": True,
+      "rengo_teams": {"black": [rp(9, "mate", 27), rp(7, "chris", 25.2)], "white": [rp(8, "opp", 31), rp(10, "opp2", 20)]},
+      "players": {"black": rp(9, "mate", 27), "white": rp(8, "opp", 31)},
+      "initial_state": {"black": "", "white": ""}, "initial_player": "black", "handicap": 0, "komi": 6.5, "rules": "japanese",
+      "moves": [[3, 3, 1000], [15, 15, 900]], "phase": "play", "removed": "", "outcome": "",
+      "clock": {"current_player": 9, "black_player_id": 9, "white_player_id": 8, "now": 1000000, "last_move": 994000,
+                "black_time": 600, "white_time": 590},
+      "time_control": {"speed": "live", "system": "simple", "per_move": 60}}
+pu = {"players": {"black": 7, "white": 10}, "rengo_teams": {"black": [7, 9], "white": [10, 8]}}
+o.games[120] = copy.deepcopy(gr)
+rengo = {"gamedata": gr, "norm": o.norm(120), "summary": o.summary(120, {"id": 120, "name": "", "json": gr}, gr),
+         "player_update": pu}
+server.ogs_apply_player_update(o.games[120], pu)
+o.games[120]["clock"] = dict(gr["clock"], current_player=7, black_player_id=9)    # (the clock still names the first player)
+rengo["clock_in"] = o.games[120]["clock"]
+rengo["norm_after"] = o.norm(120)
+rengo["clock_after"] = o.norm_clock(o.games[120]["clock"], server.ogs_rengo_ids(o.games[120]))
+rs = {"challenge_id": 31, "user_id": 11, "username": "host", "rank": 28, "width": 9, "height": 9, "ranked": False, "handicap": 0,
+      "rules": "japanese", "time_control_parameters": {"speed": "live", "system": "simple", "per_move": 60}, "min_rank": -1000,
+      "max_rank": 1000, "name": "Rengo friendly", "challenger_color": "automatic", "rengo": True, "rengo_casual_mode": True,
+      "rengo_auto_start": 0, "rengo_nominees": [12], "rengo_black_team": [11], "rengo_white_team": [], "rengo_participants": [11, 12]}
+o.seeks = {31: rs}
+rengo["seek_in"] = rs
+rengo["seeks"] = o.seeks_msg()
+o.seeks[31] = dict(rs, rengo_participants=[11, 12, 7], rengo_nominees=[12, 7])
+rengo["seeks_joined"] = o.seeks_msg()
+o.seeks = seeks
+ogs["rengo"] = rengo
 (OUT / "ogs.json").write_text(json.dumps(ogs, indent=1))
 print("fixtures written to", OUT)
 

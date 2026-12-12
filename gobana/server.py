@@ -580,6 +580,7 @@ class OGS:
                 if s.get("delete") or s.get("game_started"):
                     if s.get("game_started"):
                         self.drop_keepalive(cid, "game started (seek graph)")
+                        await self.rengo_started(s, self.seeks.get(cid))
                     changed |= self.seeks.pop(cid, None) is not None
                 elif cid:
                     self.seeks[cid] = s
@@ -626,9 +627,18 @@ class OGS:
                 await self.hub.broadcast({"ev": "move", "server": self.name, "game_id": gid,
                                           "move_number": data.get("move_number"),
                                           "x": mv[0] if mv else -1, "y": mv[1] if len(mv) > 1 else -1})
+                # rengo: the move can say who of each team plays next (as ogs.ts)
+                if isinstance(data.get("player_update"), dict):
+                    ogs_apply_player_update(g, data["player_update"])
+                    await self.hub.broadcast({"ev": "game", "server": self.name, "game": self.norm(gid)})
+            elif kind == "player_update":
+                # rengo: the active player of each team and the teams' order changed (as ogs.ts)
+                ogs_apply_player_update(g, data)
+                await self.hub.broadcast({"ev": "game", "server": self.name, "game": self.norm(gid)})
             elif kind == "clock":
                 g["clock"] = data
-                await self.hub.broadcast({"ev": "clock", "server": self.name, "game_id": gid, "clock": self.norm_clock(data)})
+                await self.hub.broadcast({"ev": "clock", "server": self.name, "game_id": gid,
+                                          "clock": self.norm_clock(data, ogs_rengo_ids(g))})
             elif kind == "phase":
                 g["phase"] = data
                 g.pop("accepted_marks", None)        # (a new scoring round needs a new accept)
@@ -648,7 +658,7 @@ class OGS:
                 await self.hub.broadcast({"ev": "gameerror", "server": self.name, "game_id": gid, "error": str(data)})
 
     # ---------- normalising ----------
-    def norm_clock(self, c):
+    def norm_clock(self, c, teams=None):
         if not c:
             return None
         cur = c.get("current_player")
@@ -659,6 +669,10 @@ class OGS:
             return {"main": t.get("thinking_time", 0), "periods": t.get("periods", 0),
                     "period_time": t.get("period_time", 0), "moves_left": t.get("moves_left")}
         to_move = "black" if cur == c.get("black_player_id") else "white" if cur == c.get("white_player_id") else None
+        # rengo: whoever's team the player to move is on (as ogs.ts)
+        if teams and cur is not None:
+            n = _num(cur)
+            to_move = "black" if n in teams["black"] else "white" if n in teams["white"] else to_move
         paused = bool(c["pause"].get("paused")) if isinstance(c.get("pause"), dict) else bool(c.get("paused_since"))
         # OGS stopped the clock by itself (a weekend, a vacation): said instead of "Either player can resume it" (as ogs.ts)
         pc = c["pause"].get("pause_control") if isinstance(c.get("pause"), dict) else None
@@ -673,7 +687,10 @@ class OGS:
         return {"to_move": to_move, "black": side(c.get("black_time")), "white": side(c.get("white_time")),
                 "last_move": c.get("last_move"), "paused": paused, **({"pause_text": why} if why else {}),
                 # seconds the player to move has used since their clock was last set
-                "elapsed": max(0.0, ((c.get("now") or time.time() * 1000) - (c.get("last_move") or time.time() * 1000)) / 1000)}
+                "elapsed": max(0.0, ((c.get("now") or time.time() * 1000) - (c.get("last_move") or time.time() * 1000)) / 1000),
+                # rengo: your team's turn isn't yet yours; only the player OGS names moves (as ogs.ts)
+                **({"current_player": cur, "rengo_turn": bool(self.user and cur is not None and _num(cur) == _num(self.user["id"]))}
+                   if teams else {})}
 
     def norm(self, gid):
         g = self.games.get(gid) or {}
@@ -687,6 +704,17 @@ class OGS:
         winner = None if "cancel" in str(g.get("outcome") or "").lower() else (
             "black" if g.get("winner") is not None and g.get("winner") == players.get("black", {}).get("id")
             else "white" if g.get("winner") is not None and g.get("winner") == players.get("white", {}).get("id") else None)
+        # rengo: you play for your team's colour, whoever of it is to move now; both teams in playing order (as ogs.ts)
+        teams = ogs_rengo_ids(g)
+        my_id = _num(self.user["id"]) if self.user else None
+        me = ("black" if self.user and players.get("black", {}).get("id") == self.user["id"]
+              else "white" if self.user and players.get("white", {}).get("id") == self.user["id"] else None)
+        if teams and my_id is not None:
+            me = "black" if my_id in teams["black"] else "white" if my_id in teams["white"] else me
+        def team(c):
+            return [{"id": p.get("id"), "name": p.get("username"), "rank": rank_str(p.get("ranking") or p.get("rank"))}
+                    if isinstance(p, dict) else {"id": p, "name": None, "rank": ""}
+                    for p in ((g.get("rengo_teams") or {}).get(c) or [])]
         return {
             "server": self.name, "id": gid, "name": g.get("game_name"),
             "width": g.get("width", 19), "height": g.get("height", 19),
@@ -700,11 +728,12 @@ class OGS:
             # "W+Resign", "B+12.5" (as ogs.ts)
             "outcome": __import__("sgf").result_code(winner, g.get("outcome") or "") if winner else g.get("outcome"),
             "winner": winner,
-            "clock": self.norm_clock(g.get("clock")),
+            "clock": self.norm_clock(g.get("clock"), teams),
             "speed": tcp.get("speed"), "time": tc_str(tcp),
-            "me": ("black" if self.user and players.get("black", {}).get("id") == self.user["id"]
-                   else "white" if self.user and players.get("white", {}).get("id") == self.user["id"] else None),
+            "me": me,
             "url": f"{self.base}/game/{gid}", "can_mark": True,
+            **({"rengo": {"black": team("black"), "white": team("white"), "casual": bool(g.get("rengo_casual_mode"))},
+                "me_id": my_id} if teams else {}),
             **({"accepted": True} if g.get("phase") == "stone removal" and g.get("accepted_marks") is not None
                and g.get("accepted_marks") == (g.get("removed") or "") else {}),
         }
@@ -719,7 +748,60 @@ class OGS:
                         "speed": tcp.get("speed"), "time": tc_str(tcp), "min_rank": s.get("min_rank"),
                         "max_rank": s.get("max_rank"), "mine": bool(self.user and s.get("user_id") == self.user["id"]),
                         "name": s.get("name"), "color": s.get("challenger_color")})
+            # a rengo challenge: joined, not accepted; its creator starts it once the teams are set (as ogs.ts)
+            if s.get("rengo"):
+                ids = lambda k: [_num(i) for i in (s.get(k) if isinstance(s.get(k), list) else [])]
+                out[-1].update({"rengo": True, "players": len(ids("rengo_participants")), "black_team": len(ids("rengo_black_team")),
+                                "white_team": len(ids("rengo_white_team")), "casual": bool(s.get("rengo_casual_mode")),
+                                "joined": bool(self.user and _num(self.user["id"]) in ids("rengo_participants"))})
         return {"ev": "seeks", "server": self.name, "seeks": out}
+
+    async def rengo_join(self, cid, join):
+        """Join (PUT) or leave (DELETE) a rengo challenge, as online-go.com does (challenges/{id}/join; as ogs.ts)."""
+        if not self.user:
+            raise RuntimeError("Sign in to OGS first")
+        log.info("OGS %s rengo challenge %s", "joining" if join else "leaving", cid)
+        r = await self.rest("PUT" if join else "DELETE", f"/api/v1/challenges/{cid}/join", {})
+        s, me = self.seeks.get(cid), _num(self.user["id"])
+        keys = ("rengo_nominees", "rengo_black_team", "rengo_white_team")
+        ids = lambda l: [_num(i) for i in (l if isinstance(l, list) else [])]
+        if s:
+            for k in keys:
+                if isinstance(r, dict) and isinstance(r.get(k), list):
+                    s[k] = ids(r[k])
+            allp = list(dict.fromkeys(ids(s.get("rengo_participants")) + sum((ids(s.get(k)) for k in keys), [])))
+            if join:
+                if me not in allp:
+                    allp.append(me)
+            else:
+                allp = [i for i in allp if i != me]
+                for k in keys:
+                    s[k] = [i for i in ids(s.get(k)) if i != me]
+            s["rengo_participants"] = allp
+            await self.hub.broadcast(self.seeks_msg())
+        return {"rengo": True, "joined": join, "challenge_id": cid, "players": len(s["rengo_participants"]) if s else None}
+
+    async def rengo_started(self, s, was):
+        """A rengo game we're on a team of started: the page opens it (as ogs.ts)."""
+        if not self.user or not (s.get("rengo") or (was or {}).get("rengo")):
+            return
+        me = _num(self.user["id"])
+        try:
+            gid = int(s.get("game_id") or 0)
+        except (TypeError, ValueError):
+            gid = 0
+        team = [_num(i) for i in (s.get("rengo_black_team") if isinstance(s.get("rengo_black_team"), list) else [])
+                + (s.get("rengo_white_team") if isinstance(s.get("rengo_white_team"), list) else [])]
+        joined = bool(was and me in [_num(i) for i in (was.get("rengo_participants") if isinstance(was.get("rengo_participants"), list) else [])])
+        if not gid or (me not in team and not joined):
+            return
+        if team and me not in team:
+            await self.hub.broadcast({"ev": "notice", "server": self.name,
+                                      "text": "The OGS rengo game started without you: its creator didn't put you on a team"})
+            return
+        log.info("OGS rengo challenge %s started: game %s", s.get("challenge_id"), gid)
+        await self.hub.broadcast({"ev": "rengo_started", "server": self.name, "challenge_id": s.get("challenge_id"), "game_id": gid})
+        asyncio.create_task(self.refresh_overview(delay=1))
 
     def bots_msg(self):
         out = []
@@ -760,13 +842,21 @@ class OGS:
                 me_color = "black"
             elif (players.get("white") or {}).get("id") == self.user["id"]:
                 me_color = "white"
+        # rengo: your team's colour; your turn only when OGS names you (as ogs.ts)
+        teams = ogs_rengo_ids(j)
+        if teams and self.user:
+            me = _num(self.user["id"])
+            me_color = "black" if me in teams["black"] else "white" if me in teams["white"] else me_color
         my_turn = bool(self.user and clock.get("current_player") == self.user["id"] and j.get("phase") == "play")
         opp = players.get("white" if me_color == "black" else "black") or {}
+        other = [p.get("username") for p in ((j.get("rengo_teams") or {}).get("white" if me_color == "black" else "black") or [])
+                 if isinstance(p, dict) and p.get("username")] if teams else []
         return {"server": self.name, "id": gid, "name": e.get("name") or j.get("game_name"),
-                "size": f"{j.get('width')}x{j.get('height')}", "opponent": opp.get("username"),
-                "opponent_rank": rank_str(opp.get("ranking") or opp.get("rank")),
+                "size": f"{j.get('width')}x{j.get('height')}", "opponent": ", ".join(other) if other else opp.get("username"),
+                "opponent_rank": "" if len(other) > 1 else rank_str(opp.get("ranking") or opp.get("rank")),
                 "color": me_color, "my_turn": my_turn, "phase": j.get("phase"),
-                "speed": (j.get("time_control") or {}).get("speed"), "moves": len(j.get("moves") or [])}
+                "speed": (j.get("time_control") or {}).get("speed"), "moves": len(j.get("moves") or []),
+                **({"rengo": True} if teams else {})}
 
     async def watchlist(self, m):
         """Games other people are playing right now (OGS gamelist, strongest first)."""
@@ -875,9 +965,14 @@ class OGS:
             return self.seeks_msg()["seeks"]
         if op == "bots":
             return self.bots_msg()["bots"]
+        if op in ("rengo_join", "rengo_leave"):
+            return await self.rengo_join(int(m["challenge_id"]), op == "rengo_join")
         if op == "accept_seek":
             if not self.user:
                 raise RuntimeError("Sign in to OGS first")
+            # a rengo challenge can't be accepted: it's joined (gobana-reports#44, as ogs.ts)
+            if (self.seeks.get(int(m["challenge_id"])) or {}).get("rengo"):
+                return await self.rengo_join(int(m["challenge_id"]), True)
             r = await self.rest("POST", f"/api/v1/challenges/{int(m['challenge_id'])}/accept", {})
             asyncio.create_task(self.refresh_overview(delay=1))
             return {"game_id": (r or {}).get("game") or (r or {}).get("game_id")}
@@ -936,6 +1031,59 @@ def challenge_body(m):
                  "private": False, "time_control": tcp["system"], "time_control_parameters": tcp,
                  "pause_on_weekends": tcp["pause_on_weekends"]},
     }
+
+
+def _num(v):
+    """A player id as a number, the way JavaScript's Number() reads it (ogs.ts compares ids that way)."""
+    if isinstance(v, bool):
+        return int(v)
+    if isinstance(v, (int, float)):
+        return v
+    try:
+        t = str(v).strip()
+        return int(t) if t.lstrip("-").isdigit() else float(t)
+    except (TypeError, ValueError):
+        return float("nan")
+
+
+def ogs_rengo_ids(g):
+    """OGS rengo (gobana-reports#44): each team's player ids in playing order, or None when it isn't a rengo game.
+    One player of each team is active at a time (players.black/white); the clock's current_player moves next."""
+    if not isinstance(g, dict) or not g.get("rengo") or not isinstance(g.get("rengo_teams"), dict):
+        return None
+    def ids(lst):
+        out = []
+        for p in lst if isinstance(lst, list) else []:
+            v = p.get("id") if isinstance(p, dict) else p
+            if isinstance(v, bool):
+                continue
+            if isinstance(v, (int, float)):
+                out.append(v)
+            elif isinstance(v, str) and v.isdigit():
+                out.append(int(v))
+        return out
+    return {"black": ids(g["rengo_teams"].get("black")), "white": ids(g["rengo_teams"].get("white"))}
+
+
+def ogs_apply_player_update(g, pu):
+    """A rengo player_update: the active player of each team and the teams' order (as ogs.ts applyPlayerUpdate)."""
+    if not isinstance(g, dict) or not isinstance(pu, dict):
+        return
+    t = g.get("rengo_teams") if isinstance(g.get("rengo_teams"), dict) else {}
+    pool = {}
+    for p in (t.get("black") if isinstance(t.get("black"), list) else []) + (t.get("white") if isinstance(t.get("white"), list) else []) \
+            + [(g.get("players") or {}).get("black"), (g.get("players") or {}).get("white")]:
+        if isinstance(p, dict) and p.get("id") is not None:
+            pool[_num(p["id"])] = p
+    one = lambda i: pool.get(_num(i)) or {"id": _num(i)}
+    if isinstance(pu.get("players"), dict):
+        g["players"] = dict(g.get("players") or {})
+        for c in ("black", "white"):
+            if pu["players"].get(c) is not None:
+                g["players"][c] = one(pu["players"][c])
+    if isinstance(pu.get("rengo_teams"), dict):
+        g["rengo_teams"] = {"black": [one(i) for i in pu["rengo_teams"].get("black") or []],
+                            "white": [one(i) for i in pu["rengo_teams"].get("white") or []]}
 
 
 def dec_list(s):

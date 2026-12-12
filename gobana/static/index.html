@@ -756,6 +756,14 @@ function onEvent(m){
       if(S.game&&(hadReq||(m.seeks||[]).some(s=>s.request))) renderOffer(); } break;                                       // (an IGS rematch is a request)
     case "bots": S.bots.set(m.server,m.bots); if(S.tab==="bots"&&!S.game&&S.srv===m.server) renderBots(); break;
     case "notice": toast(m.text,"wait",6000); break;
+    case "rengo_started": {   // an OGS rengo game you joined: its creator started it (gobana-reports#44)
+      if(m.game_id==null||(S.game&&S.game.server===m.server&&S.game.id==m.game_id)) break;
+      (S.seenGames=S.seenGames||new Set()).add(m.server+":"+m.game_id);
+      const busy=S.game&&S.game.phase==="play"&&S.game.me&&!S.game.archived;
+      play("start");
+      if(busy) toast(trT("Your rengo game on {0} started — it's on Home",LABEL[m.server]),"wait",8000);
+      else { toast(tr("Your rengo game is starting ✓"),"ok"); openGame(m.server,m.game_id); }
+    } break;
     case "game_continued": // the server restarted a game under a new number (IGS 'load'): the open view follows it
       (S.seenGames=S.seenGames||new Set()).add(m.server+":"+m.game_id);
       if(S.game && S.game.server===m.server && S.game.id==m.old_id) openGame(m.server,m.game_id);
@@ -813,7 +821,8 @@ function onEvent(m){
         if(S.pending && S.pending.x===m.x && S.pending.y===m.y){ toast(m.x<0?"Pass played ✓":"Move played ✓","ok"); clearTimeout(S.pending.t); S.pending=null; turnClear(m.server,m.game_id); }
         else if(S.view!=null) toast("New move played — ▶| for the latest","wait");
         // some servers (OGS) send the clock update — already naming who's next — before the move itself
-        if(S.game.clock && S.game.clock.to_move && !(Date.now()-(S.clockT||0)<1500)) S.game.clock.to_move = S.game.clock.to_move==="black"?"white":"black";
+        if(S.game.clock && S.game.clock.to_move && !(Date.now()-(S.clockT||0)<1500)){ S.game.clock.to_move = S.game.clock.to_move==="black"?"white":"black";
+          if(S.game.rengo) S.game.clock.rengo_turn=false; }   // (rengo: who of the team plays next comes with the clock)
         S.clockT=0;
         renderGame(); } break;
     case "clock": if(isCur(m,m.game_id)){ S.game.clock=m.clock; S.clockT=Date.now(); renderPlayers(); renderActions(); } break;
@@ -1962,7 +1971,7 @@ function renderSeeks(){
   const carded=new Set((S.invites||[]).filter(i=>i.server===k).map(i=>String(i.challenge_id)));
   let ss=(S.seeks.get(k)||[]).filter(s=>!carded.has(String(s.id))).filter(s=>pl?igsPass(s):(playFilter.size==="all"||!s.width||s.width==+playFilter.size)&&(playFilter.speed==="all"||!$("#fsp")||s.speed===playFilter.speed));
   const mr=k==="ogs"?myRank():null;
-  ss.sort((a,b)=>(!!b.request-!!a.request)||(b.mine-a.mine));
+  ss.sort((a,b)=>(!!b.request-!!a.request)||(b.mine-a.mine)||(!!b.joined-!!a.joined));   // (a rengo game you joined: near the top)
   // requests for you (someone wants to play you) go at the very top of Play, not under the settings and the long
   // player list (round 42: the IGS card sat out of view on a phone after the "see Play" toast)
   const top=$("#reqtop"), reqs=top?ss.filter(s=>s.request&&!s.mine):[];
@@ -1978,10 +1987,21 @@ function renderSeeks(){
     else if(s.mine) btn=(s.invited?`<button class="b" data-reinv="${esc(s.id)}">Re-send invite</button>`:"")+`<button class="b danger" data-cancel="${esc(s.id)}">${k==="playok"?"Leave table":"Cancel"}</button>`;
     else if(s.request) btn=`<button class="b pri" data-acc="${esc(s.id)}">Accept</button><button class="b" data-cancel="${esc(s.id)}">Decline</button>`;
     else if(s.player) btn=`<button class="b pri" data-acc="${esc(s.id)}">Challenge</button>`;
+    // OGS rengo (gobana-reports#44): teams, so it's joined (and left), not accepted; its creator starts it
+    else if(s.rengo) btn=s.joined?`<button class="b" data-rleave="${esc(s.id)}">Leave</button>`:`<button class="b pri" data-rjoin="${esc(s.id)}" ${can?"":"disabled"}>Join</button>`;
     else btn=`<button class="b pri" data-acc="${esc(s.id)}" ${can?"":"disabled"}>${k==="dgs"?"Join":k==="playok"?"Sit down":"Accept"}</button>`;
     const sub = (s.player||s.id==="looking") ? `${esc(s.time)}` : s.request ? `${esc(s.size)}`+(k==="igs"?`<div class="sub">When your ranks differ, IGS gives handicap and komi and picks the colours (the weaker player gets Black).</div>`:"") :`${esc(s.size)} · ${esc(SPEED_WORD[s.speed]||s.speed)} · ${esc(s.time==="none"?"No time limit":tTime(s.time))}${s.rules?" · "+esc(RULES_WORD[String(s.rules).toLowerCase()]||s.rules):""}${s.handicap>0?" · H"+s.handicap:""}${s.name?" · "+esc(s.name):""}`;
-    return `<div class="card row"><div class="grow"><div><b>${esc(s.user)}</b> <span class="sub">${esc(rankShow(s.rank))}</span>${s.ranked&&!s.player&&!s.request?' <span class="pill">Ranked</span>':""}${s.request?(s.offer?' <span class="pill ok">game settings — accept?</span>':' <span class="pill ok">wants to play you</span>'):""}</div>
-      <div class="sub">${sub}</div></div><div class="row" style="gap:6px">${btn}</div></div>`; }
+    const rengo=s.rengo?rengoLine(s):"";
+    return `<div class="card row"${s.joined?' style="border-color:var(--accent)"':""}><div class="grow"><div><b>${esc(s.user)}</b> <span class="sub">${esc(rankShow(s.rank))}</span>${s.rengo?` <span class="pill ok">${esc(tr("Rengo"))}</span>`:""}${s.ranked&&!s.player&&!s.request?' <span class="pill">Ranked</span>':""}${s.request?(s.offer?' <span class="pill ok">game settings — accept?</span>':' <span class="pill ok">wants to play you</span>'):""}</div>
+      <div class="sub">${sub}</div>${rengo}</div><div class="row" style="gap:6px">${btn}</div></div>`; }
+}
+/** An OGS rengo challenge's line in the list (gobana-reports#44): pair go in teams, how many have joined and are on
+ *  each team, and once you've joined, that you're waiting for its creator to start it (then the game opens). */
+function rengoLine(s){
+  const bits=[tr("Teams take turns"),trT("{0} joined",s.players||0)];
+  if(s.black_team||s.white_team) bits.push(trT("Black team {0} · White team {1}",s.black_team||0,s.white_team||0));
+  if(s.casual) bits.push(tr("Casual"));
+  return `<div class="sub">${esc(bits.join(" · "))}</div>`+(s.joined?`<div class="sub" style="color:var(--accent)"><b>${esc(tr("You've joined"))}</b> — ${esc(trT("waiting for {0} to start the game; it opens here when they do",s.user||"?"))}</div>`:"");
 }
 function bindSeekButtons(box,k,ss){
   box.querySelectorAll("[data-acc]").forEach(b=>b.onclick=async()=>{
@@ -1991,6 +2011,14 @@ function bindSeekButtons(box,k,ss){
     try{ const d=await submit(s.player?"Sending challenge":s.request?"Accepting":"Joining game","accept_seek",args,
           s.player?`Challenge sent ✓ — waiting for ${s.user}`:"Game accepted ✓");
          if(d&&d.game_id) openGame(k,d.game_id); else b.textContent=s.player?"Sent ✓":"Done ✓"; }
+    catch(e){ b.disabled=false; b.textContent=lbl; }
+  });
+  // OGS rengo: Join and Leave (OGS's challenges/{id}/join), not accept
+  box.querySelectorAll("[data-rjoin],[data-rleave]").forEach(b=>b.onclick=async()=>{
+    const join=!!b.dataset.rjoin, id=+(b.dataset.rjoin||b.dataset.rleave), lbl=b.textContent;
+    b.disabled=true; b.textContent=tr("Sending…");
+    try{ await submit(join?"Joining the rengo game":"Leaving the rengo game",join?"rengo_join":"rengo_leave",{challenge_id:id},
+           tr(join?"Joined ✓ — the game opens when its creator starts it":"Left the rengo game ✓")); }
     catch(e){ b.disabled=false; b.textContent=lbl; }
   });
   // (PlayOK: a private table's invitation, again — the invited player may not have been online the first time)
@@ -2510,6 +2538,7 @@ function ginfoHTML(g){
   return `<div class="gi-top"><span class="gi-srv">${esc(LABEL[g.server]||g.server)}</span><span class="gi-who">${who}</span>${g.name?`<span class="gi-name" data-noi18n>${esc(String(g.name).slice(0,60))}</span>`:""}</div>
     <div class="gi-row"><span class="gi-k">Board</span><span>${board}</span></div>
     ${g.time?`<div class="gi-row"><span class="gi-k">Time</span><span>${esc(tTime(g.time))}</span></div>`:""}
+    ${g.rengo?rengoTeams(g):""}
     ${links.length?`<div class="gi-links">${links.join("")}</div>`:""}`;
 }
 function renderGame(){
@@ -2585,7 +2614,18 @@ document.addEventListener("keydown",e=>{
   if(e.key==="ArrowLeft"){goMove(cur-1);e.preventDefault()} else if(e.key==="ArrowRight"){goMove(cur+1);e.preventDefault()}
   else if(e.key==="Home"){goMove(0)} else if(e.key==="End"){goMove(n)}
 });
-function myTurn(g){ return g.phase==="play" && g.me && g.clock && g.clock.to_move===g.me; }
+/* OGS rengo (gobana-reports#44): the teams take turns, and within a team the players do; the clock names exactly who
+   moves (rengo_turn). Your colour to move isn't enough: a team mate may be the one to play. */
+const rengoMine=g=>!g.rengo||!!(g.clock&&g.clock.rengo_turn);
+function myTurn(g){ return g.phase==="play" && g.me && g.clock && g.clock.to_move===g.me && rengoMine(g); }
+/** Rengo: the team mate who plays your colour now (or null) */
+function rengoMate(g){ if(!g.rengo||!g.me||!g.clock||g.clock.to_move!==g.me||g.clock.rengo_turn) return null;
+  const p=(g.rengo[g.me]||[]).find(x=>x.id!=null&&x.id==g.clock.current_player)||g[g.me]; return p&&p.name||"?"; }
+/** Rengo: both teams in playing order, the one to move now in bold, you marked */
+function rengoTeams(g){ if(!g.rengo) return "";
+  const one=c=>(g.rengo[c]||[]).map(p=>{ const now=g.phase==="play"&&g.clock&&g.clock.current_player!=null&&p.id==g.clock.current_player, you=g.me_id!=null&&p.id==g.me_id;
+    const t=esc(you?trT("{0} (you)",p.name||"?"):(p.name||"?")); return now?`<b>${t}</b>`:t; }).join(", ");
+  return `<div class="gi-row"><span class="gi-k">${esc(tr("Black team"))}</span><span>${one("black")}</span></div><div class="gi-row"><span class="gi-k">${esc(tr("White team"))}</span><span>${one("white")}</span></div>`; }
 function boardTap(ev,pad,c){
   const g=S.game; if(!g) return;
   if(S.view!=null){ goMove(g.moves.length); toast("Back to the latest move","wait"); return; }
@@ -2639,7 +2679,7 @@ function renderActions(){
       stt.innerHTML = (!g.archived&&srvState(g.server)[0]==="off") ? `<b>${esc(trT("Connection to {0} lost — reconnecting…",LABEL[g.server]))}</b>`
         : g.halted ? (g.dropped?`<b>Reconnecting to Tygem…</b> The game is paused until you're back in the room.`:`<b>Game paused.</b> Your opponent's connection dropped: Tygem gives them 3 minutes to come back, then you win.`)
         : (g.clock&&g.clock.adjourned) ? (g.server==="kgs"?(g.opp_away?`<b>${esc(trT("Game adjourned — {0} left",g.opp_away))}</b> Resume when they're back, or later from Home → Active.`:`<b>Adjourned — a player left.</b> Resume when both are back, or later from Home → Active.`)+`<div class="sub">${esc(tr("If you both leave, KGS may drop this game."))}</div>`:`<b>Adjourned.</b> A player left, so ${esc(LABEL[g.server]||g.server)} put the game away. Resume, and the game goes on once both players are online.`)
-        : (g.clock&&g.clock.paused&&g.undo&&g.undo.state==="asked") ? `<b>Clock stopped</b> while the undo request is open.` : g.status_note ? `<b>${esc(Array.isArray(g.status_vars)?trT(g.status_note,...g.status_vars):tr(g.status_note))}</b>` : (g.clock&&g.clock.paused&&g.clock.pause_text) ? `<b>${esc(tr(g.clock.pause_text))}</b>` : (g.clock&&g.clock.paused) ? `<b>Clock paused.</b> Either player can resume it.` : myTurn(g) ? `<span class="turn">Your move</span> — tap a point, then tap again (or Confirm) to play`+(S.sel?` · <b>${coord(g,S.sel[0],S.sel[1])}</b>`:"") : "Waiting for opponent…";
+        : (g.clock&&g.clock.paused&&g.undo&&g.undo.state==="asked") ? `<b>Clock stopped</b> while the undo request is open.` : g.status_note ? `<b>${esc(Array.isArray(g.status_vars)?trT(g.status_note,...g.status_vars):tr(g.status_note))}</b>` : (g.clock&&g.clock.paused&&g.clock.pause_text) ? `<b>${esc(tr(g.clock.pause_text))}</b>` : (g.clock&&g.clock.paused) ? `<b>Clock paused.</b> Either player can resume it.` : myTurn(g) ? `<span class="turn">Your move</span> — tap a point, then tap again (or Confirm) to play`+(S.sel?` · <b>${coord(g,S.sel[0],S.sel[1])}</b>`:"") : rengoMate(g) ? esc(trT("Your team's move: {0} plays it",rengoMate(g))) : "Waiting for opponent…";
       if(g.server==="igs" && g.moves.length && g.moves[g.moves.length-1][0]<0) stt.innerHTML+=`<div class="sub">IGS starts counting after three passes in a row.</div>`;
       if(g.server==="fox" && g.moves.length && g.moves[g.moves.length-1][0]<0) stt.innerHTML+=`<div class="sub">If you pass too, the game ends and Fox counts it.</div>`;
       h+=`<button class="b pri" id="a-conf" ${S.sel&&myTurn(g)?"":"disabled"}>Confirm${S.sel?" "+coord(g,S.sel[0],S.sel[1]):""}</button>`;
@@ -5008,7 +5048,9 @@ function renderPlayers(){
     el.classList.toggle("stopped", stopped);
     el.classList.toggle("me", g.me===color);
     const n=el.querySelector(".n"), tap=p.name&&g.me!==color&&INFO_SERVERS.has(g.server);
-    n.innerHTML=`<span class="dot ${dot}"></span>${tap?`<span style="text-decoration:underline dotted;cursor:pointer" title="Player">${esc(p.name)}</span>`:esc(p.name)} <span class="sub">${esc(rankShow(p.rank))}</span>${g.me===color?` <span class="sub">· ${"you"}</span>`:""}`;
+    // (rengo: the player of each team to move now; on your team it may be a team mate)
+    const mine=g.me===color?(g.rengo&&g.me_id!=null&&p.id!=g.me_id?tr("your team"):"you"):"";
+    n.innerHTML=`<span class="dot ${dot}"></span>${tap?`<span style="text-decoration:underline dotted;cursor:pointer" title="Player">${esc(p.name)}</span>`:esc(p.name)} <span class="sub">${esc(rankShow(p.rank))}</span>${mine?` <span class="sub">· ${mine}</span>`:""}`;
     n.onclick=tap?()=>playerInfo(g.server,p.name,p.id):null;
     const [txt,low]=clockText(cl,color); const c=el.querySelector(".c");
     c.textContent=txt+(stopped?" · "+tr("paused"):"")+(st.caps[ci]?"  · "+trT("{0} cap",st.caps[ci]):""); c.classList.toggle("low",low&&!stopped);

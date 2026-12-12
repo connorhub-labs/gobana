@@ -582,6 +582,7 @@ export class OGS implements Adapter {
         const cid = s.challenge_id;
         if (s.delete || s.game_started) {
           if (s.game_started) this.dropKeepalive(cid, true, "game started (seek graph)");
+          if (s.game_started) await this.rengoStarted(s, this.seeks.get(cid));
           changed = this.seeks.delete(cid) || changed;
         } else if (cid) {
           this.seeks.set(cid, s);
@@ -715,9 +716,18 @@ export class OGS implements Adapter {
         // can_cancel: the page only learns it from the game snapshot otherwise, so "Cancel game" would stay up all game
         await this.hub.broadcast({ ev: "move", server: this.name, game_id: gid, move_number: data.move_number ?? null,
                                    x: mv.length ? mv[0] : -1, y: mv.length > 1 ? mv[1] : -1, can_cancel: this.canCancel(g) });
+        // rengo: the move can say who of each team plays next (goban's the_move.player_update)
+        if (isObj(data.player_update)) {
+          OGS.applyPlayerUpdate(g, data.player_update);
+          await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
+        }
+      } else if (kind === "player_update") {
+        // rengo: the active player of each team and the teams' order changed (every move rotates them)
+        OGS.applyPlayerUpdate(g, data);
+        await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
       } else if (kind === "clock") {
         g.clock = data;
-        await this.hub.broadcast({ ev: "clock", server: this.name, game_id: gid, clock: this.normClock(data) });
+        await this.hub.broadcast({ ev: "clock", server: this.name, game_id: gid, clock: this.normClock(data, OGS.rengoIds(g)) });
       } else if (kind === "phase") {
         g.phase = data;
         delete this.ex(gid).acceptedMarks;            // (a new scoring round needs a new accept)
@@ -760,7 +770,33 @@ export class OGS implements Adapter {
     return null;
   }
 
-  normClock(c: Json): Json {
+  /** OGS rengo (gobana-reports#44): each team's player ids in the order they play (gamedata rengo_teams: players, or
+   *  ids after a player_update), or null when it isn't a rengo game. One player of each team is active at a time:
+   *  players.black / players.white, and the clock's current_player is exactly who moves next. */
+  static rengoIds(g: Json): { black: number[]; white: number[] } | null {
+    if (!g?.rengo || !isObj(g.rengo_teams)) return null;
+    const ids = (l: Json) => (Array.isArray(l) ? l : []).map((p: Json) => isObj(p) ? p.id : p)
+      .filter((v: Json) => typeof v === "number" || (typeof v === "string" && /^\d+$/.test(v))).map(Number);
+    return { black: ids(g.rengo_teams.black), white: ids(g.rengo_teams.white) };
+  }
+
+  /** A rengo player_update (its own frame, or inside a move): the active player of each team and the teams' order. */
+  static applyPlayerUpdate(g: Json, pu: Json): void {
+    if (!isObj(g) || !isObj(pu)) return;
+    const pool = new Map<number, Json>();
+    const t = isObj(g.rengo_teams) ? g.rengo_teams : {};
+    for (const p of [...(Array.isArray(t.black) ? t.black : []), ...(Array.isArray(t.white) ? t.white : []),
+                     (g.players || {}).black, (g.players || {}).white]) if (isObj(p) && p.id != null) pool.set(Number(p.id), p);
+    const one = (id: Json) => pool.get(Number(id)) ?? { id: Number(id) };
+    if (isObj(pu.players)) {
+      g.players = { ...(g.players || {}) };
+      for (const c of ["black", "white"]) if (pu.players[c] != null) g.players[c] = one(pu.players[c]);
+    }
+    if (isObj(pu.rengo_teams))
+      g.rengo_teams = { black: (pu.rengo_teams.black || []).map(one), white: (pu.rengo_teams.white || []).map(one) };
+  }
+
+  normClock(c: Json, teams: { black: number[]; white: number[] } | null = null): Json {
     if (!c) return null;
     const cur = c.current_player;
     const side = (t: Json) => {
@@ -769,7 +805,9 @@ export class OGS implements Adapter {
       return { main: t.thinking_time ?? 0, periods: t.periods ?? 0, period_time: t.period_time ?? 0,
                moves_left: t.moves_left ?? null };
     };
-    const toMove = cur === c.black_player_id ? "black" : cur === c.white_player_id ? "white" : null;
+    let toMove = cur === c.black_player_id ? "black" : cur === c.white_player_id ? "white" : null;
+    // rengo: whoever's team the player to move is on (the clock may name a team's first player only)
+    if (teams && cur != null) toMove = teams.black.includes(Number(cur)) ? "black" : teams.white.includes(Number(cur)) ? "white" : toMove;
     const now = Date.now();
     // OGS keeps paused_since after a resume; pause.paused says whether it's paused now
     const paused = isObj(c.pause) ? Boolean(c.pause.paused) : Boolean(c.paused_since);
@@ -779,7 +817,9 @@ export class OGS implements Adapter {
              paused, ...(why ? { pause_text: why } : {}),
              pauses_left: this.pausesLeft(c),
              // seconds the player to move has used since their clock was last set
-             elapsed: Math.max(0, ((c.now || now) - (c.last_move || now)) / 1000) };
+             elapsed: Math.max(0, ((c.now || now) - (c.last_move || now)) / 1000),
+             // rengo: your team's turn isn't yet yours; only the player OGS names moves
+             ...(teams ? { current_player: cur ?? null, rengo_turn: Boolean(this.user && cur != null && Number(cur) === Number(this.user.id)) } : {}) };
   }
 
   norm(gid: number): Json {
@@ -795,6 +835,11 @@ export class OGS implements Adapter {
     // OGS names a "winner" of a cancelled game too ("White wins by Cancellation"): a cancelled game has none
     const winner = /cancel/i.test(String(g.outcome ?? "")) ? null
       : g.winner !== undefined && g.winner === bid ? "black" : g.winner !== undefined && g.winner === wid ? "white" : null;
+    // rengo: you play for your team's colour, whoever of it is to move now; both teams, in their playing order
+    const teams = OGS.rengoIds(g), myId = this.user ? Number(this.user.id) : null;
+    const team = (c: "black" | "white") => ((g.rengo_teams || {})[c] || []).map((p: Json) => isObj(p) ? { id: p.id ?? null, name: p.username ?? null, rank: this.rankOf(p) } : { id: p, name: null, rank: "" });
+    let me: string | null = this.user && bid === this.user.id ? "black" : this.user && wid === this.user.id ? "white" : null;
+    if (teams && myId !== null) me = teams.black.includes(myId) ? "black" : teams.white.includes(myId) ? "white" : me;
     return {
       server: this.name, id: gid, name: g.game_name ?? null,
       width: g.width ?? 19, height: g.height ?? 19,
@@ -807,10 +852,11 @@ export class OGS implements Adapter {
       phase: g.phase ?? null, removed: decList(g.removed || ""),
       outcome: winner ? resultCode(winner, g.outcome ?? "") : (g.outcome ?? null),      // "W+Resign", "B+12.5"
       winner,
-      clock: this.normClock(g.clock),
+      clock: this.normClock(g.clock, teams),
       speed: tcp.speed ?? null, time: tcStr(tcp),
-      me: this.user && bid === this.user.id ? "black" : this.user && wid === this.user.id ? "white" : null,
+      me,
       url: `${this.base}/game/${gid}`, can_mark: true,
+      ...(teams ? { rengo: { black: team("black"), white: team("white"), casual: Boolean(g.rengo_casual_mode) }, me_id: myId } : {}),
       caps: OGS_CAPS, chat: this.ex(gid).chat.slice(-100), undo: this.ex(gid).undo,
       can_cancel: this.canCancel(g),
       ...(g.phase === "stone removal" && this.ex(gid).acceptedMarks !== undefined && this.ex(gid).acceptedMarks === (g.removed || "") ? { accepted: true } : {}),
@@ -826,6 +872,8 @@ export class OGS implements Adapter {
   meIn(gid: number): "black" | "white" | null {
     const g = this.games.get(gid) || {}, p = g.players || {};
     if (!this.user) return null;
+    const teams = OGS.rengoIds(g), me = Number(this.user.id);
+    if (teams && (teams.black.includes(me) || teams.white.includes(me))) return teams.black.includes(me) ? "black" : "white";
     return (p.black || {}).id === this.user.id ? "black" : (p.white || {}).id === this.user.id ? "white" : null;
   }
 
@@ -1032,14 +1080,60 @@ export class OGS implements Adapter {
     const out: Json[] = [];
     for (const s of this.seeks.values()) {
       const tcp = s.time_control_parameters || {};
-      out.push({ id: s.challenge_id ?? null, user: s.username ?? null, rank: rankStr(s.rank),
+      const row: Json = { id: s.challenge_id ?? null, user: s.username ?? null, rank: rankStr(s.rank),
                  size: `${s.width}x${s.height}`, width: s.width ?? null,
                  ranked: s.ranked ?? null, handicap: s.handicap ?? null, rules: s.rules ?? null,
                  speed: tcp.speed ?? null, time: tcStr(tcp), min_rank: s.min_rank ?? null,
                  max_rank: s.max_rank ?? null, mine: Boolean(this.user && s.user_id === this.user.id),
-                 name: s.name ?? null, color: s.challenger_color ?? null });
+                 name: s.name ?? null, color: s.challenger_color ?? null };
+      // a rengo challenge (gobana-reports#44): joined, not accepted; its creator starts it once the teams are set
+      if (s.rengo) {
+        const ids = (l: Json) => (Array.isArray(l) ? l : []).map(Number);
+        Object.assign(row, { rengo: true, players: ids(s.rengo_participants).length, black_team: ids(s.rengo_black_team).length,
+                             white_team: ids(s.rengo_white_team).length, casual: Boolean(s.rengo_casual_mode),
+                             joined: Boolean(this.user && ids(s.rengo_participants).includes(Number(this.user.id))) });
+      }
+      out.push(row);
     }
     return { ev: "seeks", server: this.name, seeks: out };
+  }
+
+  /** Join (PUT) or leave (DELETE) a rengo challenge, as online-go.com does (rengo_utils nominateForRengoChallenge /
+   *  unNominate: challenges/{id}/join). OGS answers with the challenge's nominees and teams; the list shows them at
+   *  once (the seek graph sends the challenge again too). */
+  async rengoJoin(cid: number, join: boolean): Promise<Json> {
+    if (!this.user) throw new Error("Sign in to OGS first");
+    this.hub.platform.log.info(`OGS ${join ? "joining" : "leaving"} rengo challenge ${cid}`);
+    const r = await this.rest(join ? "PUT" : "DELETE", `/api/v1/challenges/${cid}/join`, {});
+    const s = this.seeks.get(cid), me = Number(this.user.id);
+    if (s) {
+      const ids = (l: Json) => (Array.isArray(l) ? l : []).map(Number);
+      for (const k of ["rengo_nominees", "rengo_black_team", "rengo_white_team"]) if (isObj(r) && Array.isArray(r[k])) s[k] = ids(r[k]);
+      const all = new Set<number>([...ids(s.rengo_participants), ...ids(s.rengo_nominees), ...ids(s.rengo_black_team), ...ids(s.rengo_white_team)]);
+      if (join) all.add(me);
+      else { all.delete(me); for (const k of ["rengo_nominees", "rengo_black_team", "rengo_white_team"]) s[k] = ids(s[k]).filter((i) => i !== me); }
+      s.rengo_participants = [...all];
+      await this.hub.broadcast(this.seeksMsg());
+    }
+    return { rengo: true, joined: join, challenge_id: cid, players: s ? s.rengo_participants.length : null };
+  }
+
+  /** A challenge's game started (seek graph game_started): a rengo one we're on a team of opens on the page, as
+   *  online-go.com sends its other players to the game (SeekGraph onSeekgraphGlobal); joined but left off both teams:
+   *  said so. */
+  async rengoStarted(s: Json, was: Json): Promise<void> {
+    if (!this.user || !(s.rengo || was?.rengo)) return;
+    const me = Number(this.user.id), gid = pyInt(s.game_id, 0);
+    const team = [...(Array.isArray(s.rengo_black_team) ? s.rengo_black_team : []), ...(Array.isArray(s.rengo_white_team) ? s.rengo_white_team : [])].map(Number);
+    const joined = Boolean(was && (Array.isArray(was.rengo_participants) ? was.rengo_participants : []).map(Number).includes(me));
+    if (!gid || (!team.includes(me) && !joined)) return;
+    if (team.length && !team.includes(me)) {
+      await this.hub.broadcast({ ev: "notice", server: this.name, text: "The OGS rengo game started without you: its creator didn't put you on a team" });
+      return;
+    }
+    this.hub.platform.log.info(`OGS rengo challenge ${s.challenge_id} started: game ${gid}`);
+    await this.hub.broadcast({ ev: "rengo_started", server: this.name, challenge_id: s.challenge_id ?? null, game_id: gid });
+    void this.refreshOverview(1000);
   }
 
   botsMsg(): Json {
@@ -1089,12 +1183,16 @@ export class OGS implements Adapter {
       if ((players.black || {}).id === this.user.id) meColor = "black";
       else if ((players.white || {}).id === this.user.id) meColor = "white";
     }
+    // rengo (gobana-reports#44): your team's colour; it's your turn only when OGS names you, not a team mate
+    const teams = OGS.rengoIds(j);
+    if (teams && this.user) { const me = Number(this.user.id); meColor = teams.black.includes(me) ? "black" : teams.white.includes(me) ? "white" : meColor; }
     const myTurn = Boolean(this.user && clock.current_player === this.user.id && j.phase === "play");
     const opp = players[meColor === "black" ? "white" : "black"] || {};
+    const other = teams ? (((j.rengo_teams || {})[meColor === "black" ? "white" : "black"]) || []).map((p: Json) => isObj(p) ? p.username : null).filter(Boolean) : [];
     return { server: this.name, id: gid, name: e.name || j.game_name || null,
-             size: `${j.width}x${j.height}`, opponent: opp.username ?? null,
-             opponent_rank: this.rankOf(opp), color: meColor, my_turn: myTurn, phase: j.phase ?? null,
-             speed: (j.time_control || {}).speed ?? null, moves: (j.moves || []).length };
+             size: `${j.width}x${j.height}`, opponent: other.length ? other.join(", ") : (opp.username ?? null),
+             opponent_rank: other.length > 1 ? "" : this.rankOf(opp), color: meColor, my_turn: myTurn, phase: j.phase ?? null,
+             speed: (j.time_control || {}).speed ?? null, moves: (j.moves || []).length, ...(teams ? { rengo: true } : {}) };
   }
 
   /** Games other people are playing right now (OGS gamelist, strongest first). */
@@ -1357,9 +1455,14 @@ export class OGS implements Adapter {
         return this.seeksMsg().seeks;
       case "bots":
         return this.botsMsg().bots;
+      case "rengo_join":
+      case "rengo_leave":
+        return this.rengoJoin(need("challenge_id"), op === "rengo_join");
       case "accept_seek": {
         if (!this.user) throw new Error("Sign in to OGS first");
         const cid = need("challenge_id");
+        // a rengo challenge can't be accepted ("Rengo challenges cannot be accepted"): it's joined (gobana-reports#44)
+        if (this.seeks.get(cid)?.rengo) return this.rengoJoin(cid, true);
         const direct = Boolean(m.direct) || this.invites.has(cid);
         const inv = this.invites.get(cid);
         this.hub.platform.log.info(`OGS accepting ${direct ? "direct challenge" : "open challenge"} ${cid}`);
