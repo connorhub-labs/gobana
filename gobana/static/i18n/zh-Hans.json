@@ -2766,5 +2766,6 @@
 "Saved {0} to {1} ✓": "已将 {0} 保存到 {1} ✓",
 "Saved to {0} ✓ — opening it": "已保存到 {0} ✓ — 正在打开",
 "Saving…": "正在保存…",
-"the picture came out empty": "图片是空的"
+"the picture came out empty": "图片是空的",
+"Couldn't save the game record: it's empty": "无法保存棋谱：内容为空"
 }

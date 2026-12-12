@@ -2766,5 +2766,6 @@
 "Saved {0} to {1} ✓": "Đã lưu {0} vào {1} ✓",
 "Saved to {0} ✓ — opening it": "Đã lưu vào {0} ✓ — đang mở",
 "Saving…": "Đang lưu…",
-"the picture came out empty": "ảnh bị trống"
+"the picture came out empty": "ảnh bị trống",
+"Couldn't save the game record: it's empty": "Không lưu được kỳ phổ: tệp trống"
 }

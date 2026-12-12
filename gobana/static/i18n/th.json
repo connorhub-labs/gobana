@@ -2766,5 +2766,6 @@
 "Saved {0} to {1} ✓": "บันทึก {0} ไว้ที่ {1} แล้ว ✓",
 "Saved to {0} ✓ — opening it": "บันทึกไว้ที่ {0} แล้ว ✓ — กำลังเปิด",
 "Saving…": "กำลังบันทึก…",
-"the picture came out empty": "ภาพที่ได้ว่างเปล่า"
+"the picture came out empty": "ภาพที่ได้ว่างเปล่า",
+"Couldn't save the game record: it's empty": "บันทึกเกมไม่ได้: ไฟล์ว่างเปล่า"
 }

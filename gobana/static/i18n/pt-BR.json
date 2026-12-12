@@ -2766,5 +2766,6 @@
 "Saved {0} to {1} ✓": "{0} salvo em {1} ✓",
 "Saved to {0} ✓ — opening it": "Salvo em {0} ✓ — abrindo",
 "Saving…": "Salvando…",
-"the picture came out empty": "a imagem saiu vazia"
+"the picture came out empty": "a imagem saiu vazia",
+"Couldn't save the game record: it's empty": "Não foi possível salvar o registro da partida: está vazio"
 }

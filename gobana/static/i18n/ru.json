@@ -2766,5 +2766,6 @@
 "Saved {0} to {1} ✓": "{0} сохранён в {1} ✓",
 "Saved to {0} ✓ — opening it": "Сохранено в {0} ✓ — открываем",
 "Saving…": "Сохраняем…",
-"the picture came out empty": "картинка получилась пустой"
+"the picture came out empty": "картинка получилась пустой",
+"Couldn't save the game record: it's empty": "Не удалось сохранить запись партии: она пустая"
 }

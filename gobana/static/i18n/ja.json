@@ -2766,5 +2766,6 @@
 "Saved {0} to {1} ✓": "{0}を{1}に保存しました ✓",
 "Saved to {0} ✓ — opening it": "{0}に保存しました ✓ — 開いています",
 "Saving…": "保存中…",
-"the picture came out empty": "画像が空になりました"
+"the picture came out empty": "画像が空になりました",
+"Couldn't save the game record: it's empty": "棋譜を保存できませんでした：空です"
 }

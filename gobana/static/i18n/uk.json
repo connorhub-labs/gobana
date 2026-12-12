@@ -2766,5 +2766,6 @@
 "Saved {0} to {1} ✓": "{0} збережено в {1} ✓",
 "Saved to {0} ✓ — opening it": "Збережено в {0} ✓ — відкриваємо",
 "Saving…": "Зберігаємо…",
-"the picture came out empty": "зображення вийшло порожнім"
+"the picture came out empty": "зображення вийшло порожнім",
+"Couldn't save the game record: it's empty": "Не вдалося зберегти запис партії: він порожній"
 }

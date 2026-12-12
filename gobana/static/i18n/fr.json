@@ -2766,5 +2766,6 @@
 "Saved {0} to {1} ✓": "{0} enregistré dans {1} ✓",
 "Saved to {0} ✓ — opening it": "Enregistré dans {0} ✓ — ouverture",
 "Saving…": "Enregistrement…",
-"the picture came out empty": "l’image est vide"
+"the picture came out empty": "l’image est vide",
+"Couldn't save the game record: it's empty": "Impossible d’enregistrer la partie : le fichier est vide"
 }

@@ -712,6 +712,7 @@
 "Couldn't save a file, so the SGF is copied: paste it anywhere ✓",
 "Couldn't save it:",
 "Couldn't save the game record:",
+"Couldn't save the game record: it's empty",
 "Couldn't scan:",
 "Couldn't scan: {0}",
 "Couldn't send:",

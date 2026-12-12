@@ -2766,5 +2766,6 @@
 "Saved {0} to {1} ✓": "{0} in {1} gespeichert ✓",
 "Saved to {0} ✓ — opening it": "In {0} gespeichert ✓ — wird geöffnet",
 "Saving…": "Wird gespeichert…",
-"the picture came out empty": "das Bild ist leer geworden"
+"the picture came out empty": "das Bild ist leer geworden",
+"Couldn't save the game record: it's empty": "Die Partie konnte nicht gespeichert werden: sie ist leer"
 }

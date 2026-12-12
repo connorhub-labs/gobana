@@ -2668,7 +2668,11 @@ function gameSgf(g){
 }
 /* ---------- saving a game record: a file where you pick, or the share sheet ---------- */
 async function saveText(name, text, how){
+  // a game record: application/x-go-sgf, a name ending in .sgf; in the Android app saved in the background to
+  // Download/Gobana with that type (the file picker saved it untyped, shown as "MTP host": gobana-reports#37)
   const mime="application/x-go-sgf";
+  name=withExt(name,".sgf");
+  if(!String(text||"").trim()){ toast(tr("Couldn't save the game record: it's empty"),"bad",6000); return; }
   toast(how==="share"?"Getting it ready to share…":`Saving ${name}…`,"wait",0);
   try{
     if(how==="share"){
@@ -2677,7 +2681,8 @@ async function saveText(name, text, how){
       if(navigator.canShare&&navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:name}); toast("Shared ✓","ok"); return; }
       how="save";
     }
-    if(window.GobanaSaveFile){ await window.GobanaSaveFile(name,text); toast(`Saved ${name} ✓`,"ok",5000); return; }
+    if(window.GobanaSaveMedia){ await saveMedia(name,mime,".sgf",{text},false); return; }
+    if(window.GobanaSaveFile){ await window.GobanaSaveFile(name,text,undefined,mime); toast(`Saved ${name} ✓`,"ok",5000); return; }
     const blob=new Blob([text],{type:mime}), a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),5000); toast(`Saved ${name} (your downloads) ✓`,"ok",5000);
   }catch(e){

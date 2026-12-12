@@ -32,7 +32,7 @@ function load(opts: { app?: boolean; png?: string; fail?: boolean } = {}) {
     return { uri: "content://media/external/images/media/9", folder: o.mime === "image/png" ? "Pictures/Gobana" : "Download/Gobana", name: o.name, opened: !!o.open };
   };
   vm.createContext(ctx);
-  vm.runInContext(cut("/** A file name that ends in ext", "/* ---------- play on this device"), ctx);
+  vm.runInContext(cut("/** A file name that ends in ext", "/* ---------- play on this device") + cut("/* ---------- saving a game record", "const canShare="), ctx);
   return { ctx, toasts, saved, clicked };
 }
 
@@ -69,10 +69,21 @@ test("Android: a failure says so", async () => {
   assert.match(f.toasts.at(-1)![1], /disk full/);
 });
 
+test("Android: a game record goes to Downloads/Gobana as application/x-go-sgf, not opened; an empty one isn't saved", async () => {
+  const t = load({ app: true });
+  await t.ctx.saveText("ogs-1-a-vs-b", "(;GM[1])", "save");
+  assert.deepEqual({ ...t.saved[0] }, { name: "ogs-1-a-vs-b.sgf", mime: "application/x-go-sgf", ext: ".sgf", text: "(;GM[1])", open: false });
+  assert.match(t.toasts.at(-1)![1], /Saved ogs-1-a-vs-b\.sgf to Downloads\/Gobana ✓/);
+  await t.ctx.saveText("x.sgf", "  ", "save");
+  assert.equal(t.saved.length, 1);
+  assert.deepEqual(t.toasts.at(-1), ["bad", "Couldn't save the game record: it's empty"]);
+});
+
 test("in a browser: a download with the right name", async () => {
   const t = load();
   await t.ctx.saveBoardPicture({}, "board", "save");
-  assert.deepEqual(t.clicked, ["board.png"]);
+  await t.ctx.saveText("game", "(;GM[1])", "save");
+  assert.deepEqual(t.clicked, ["board.png", "game.sgf"]);
 });
 
 test("the app's plugin saves through MediaStore with the file's own type, no picker", () => {
