@@ -2770,5 +2770,8 @@
 "Couldn't save the game record: it's empty": "Die Partie konnte nicht gespeichert werden: sie ist leer",
 "Couldn't open that game record: {0}": "Die Partie ließ sich nicht öffnen: {0}",
 "Opening the game record…": "Partie wird geöffnet…",
-"at move {0}": "bei Zug {0}"
+"at move {0}": "bei Zug {0}",
+"Game record": "Partieaufzeichnung",
+"Watching": "Zuschauen",
+"Your game": "Deine Partie"
 }

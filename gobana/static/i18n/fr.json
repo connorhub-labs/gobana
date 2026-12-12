@@ -2770,5 +2770,8 @@
 "Couldn't save the game record: it's empty": "Impossible d’enregistrer la partie : le fichier est vide",
 "Couldn't open that game record: {0}": "Impossible d’ouvrir cette partie : {0}",
 "Opening the game record…": "Ouverture de la partie…",
-"at move {0}": "au coup {0}"
+"at move {0}": "au coup {0}",
+"Game record": "Enregistrement de partie",
+"Watching": "En observation",
+"Your game": "Ta partie"
 }

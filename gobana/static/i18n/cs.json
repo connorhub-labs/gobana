@@ -2770,5 +2770,8 @@
 "Couldn't save the game record: it's empty": "Záznam partie se nepodařilo uložit: je prázdný",
 "Couldn't open that game record: {0}": "Ten záznam partie se nepodařilo otevřít: {0}",
 "Opening the game record…": "Otevírám záznam partie…",
-"at move {0}": "po tahu {0}"
+"at move {0}": "po tahu {0}",
+"Game record": "Záznam partie",
+"Watching": "Sleduješ",
+"Your game": "Tvoje partie"
 }

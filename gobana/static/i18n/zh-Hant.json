@@ -2770,5 +2770,8 @@
 "Couldn't save the game record: it's empty": "無法儲存棋譜：內容是空的",
 "Couldn't open that game record: {0}": "無法開啟這份棋譜：{0}",
 "Opening the game record…": "正在開啟棋譜…",
-"at move {0}": "第 {0} 手時"
+"at move {0}": "第 {0} 手時",
+"Game record": "棋譜",
+"Watching": "觀戰中",
+"Your game": "你的對局"
 }

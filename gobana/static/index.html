@@ -94,7 +94,18 @@ svg{display:block;width:100%;height:100%}
 .sd{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#555;vertical-align:1px}
 .sd.ok{background:#5fd3a1}.sd.guest{background:#e0a84f}.sd.off{background:#a05050}
 #srv{white-space:normal;text-align:right;max-width:60vw}
-#hrep{white-space:nowrap;flex:none}   /* 🐞 Bug stays on one line; the server line beside it wraps instead */
+#hrep{white-space:nowrap;flex:none}
+#ginfo{margin:0 0 8px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:13px;line-height:1.45}
+#ginfo:empty{display:none}
+#gest{text-align:center;margin:4px 0}
+#ginfo .gi-top{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-bottom:3px}
+#ginfo .gi-srv{font-weight:700;font-size:14px;padding:1px 10px;border-radius:99px;background:var(--accent);color:#0e1013}
+#ginfo .gi-who{color:var(--text);font-weight:600}
+#ginfo .gi-name{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 8em}
+#ginfo .gi-row{display:flex;gap:8px;color:var(--text)}
+#ginfo .gi-k{flex:none;width:3.4em;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding-top:2px}
+#ginfo .gi-links{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}
+#ginfo .gi-links a{color:var(--accent)}   /* 🐞 Bug stays on one line; the server line beside it wraps instead */
 /* ---- 2026-11 redesign: four bottom tabs (Home, Play, Watch, Me) ---- */
 html,body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 [hidden]{display:none!important}
@@ -177,7 +188,7 @@ body.ingame #idlebar{display:none}
 @media (orientation:landscape) and (max-height:560px){
   body.ingame header{display:none}
   body.ingame main{max-width:none;padding:8px calc(8px + env(safe-area-inset-right)) 8px calc(8px + env(safe-area-inset-left))}
-  body.ingame #game:not([hidden]){display:grid!important;grid-template-columns:min(calc(100vh - 16px),58vw) minmax(0,1fr);grid-template-rows:repeat(14,min-content) 1fr;column-gap:12px;align-items:start}
+  body.ingame #game:not([hidden]){display:grid!important;grid-template-columns:min(calc(100vh - 16px),58vw) minmax(0,1fr);grid-template-rows:repeat(16,min-content) 1fr;column-gap:12px;align-items:start}
   /* the board spans into the last, flexible row, so its height doesn't spread gaps between the items beside it */
   body.ingame #game>*{grid-column:2;min-width:0}
   body.ingame #boardwrap{grid-column:1;grid-row:1/-1;max-width:none;width:100%;position:sticky;top:8px}
@@ -223,9 +234,9 @@ body.ingame #idlebar{display:none}
       <button class="b" id="grev" style="margin-left:6px">Review</button>
       <button class="b" id="gestb" style="margin-left:6px" hidden aria-pressed="false">Estimate score</button>
       <span id="goff" role="status" hidden></span>
-      <!-- the game's details and links: beside the buttons when there's room, otherwise on their own full-width line below -->
-      <div class="sub" id="ginfo" style="text-align:right;flex:1 1 15em;min-width:0"></div>
     </div>
+    <!-- the game's details and links (ginfoHTML): the server first, then the board and the time -->
+    <div id="ginfo"></div>
     <div id="gresult" hidden></div>
     <div class="pl" id="ptop"><div class="n"></div><div class="c" data-noi18n></div></div>
     <div id="boardwrap"></div>
@@ -2189,7 +2200,7 @@ async function openGame(srv,id){
   document.querySelectorAll("main>section").forEach(s=>s.hidden=true);
   $("#srvbar").hidden=true; $("#playseg").hidden=true;
   $("#game").hidden=false; $("#game").style.display="block"; $("#tabs").style.display="none"; document.body.classList.add("ingame");
-  $("#boardwrap").innerHTML=`<div class="empty">Loading game…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").textContent=LABEL[srv]||"";
+  $("#boardwrap").innerHTML=`<div class="empty">Loading game…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").innerHTML=`<div class="gi-top"><span class="gi-srv">${esc(LABEL[srv]||srv)}</span></div>`;
   clearPlayers();
   const req=S.game={server:srv,id,loading:true}; history.replaceState(null,"","#"+srv+"/"+id);
   // its server still connecting (the app just started, the network just came back): Gobana waits for it
@@ -2210,7 +2221,7 @@ async function openArchived(srv,id,log){
   document.querySelectorAll("main>section").forEach(s=>s.hidden=true);
   $("#srvbar").hidden=true; $("#playseg").hidden=true;
   $("#game").hidden=false; $("#game").style.display="block"; $("#tabs").style.display="none"; document.body.classList.add("ingame");
-  $("#boardwrap").innerHTML=`<div class="empty">Loading game record…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").textContent=LABEL[srv]||"";
+  $("#boardwrap").innerHTML=`<div class="empty">Loading game record…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").innerHTML=`<div class="gi-top"><span class="gi-srv">${esc(LABEL[srv]||srv)}</span></div>`;
   clearPlayers();
   const req=S.game={server:srv,id,loading:true,archived:true};
   // (log: the file the Completed row came from — two games can share an id when a server reuses its numbers)
@@ -2431,10 +2442,26 @@ async function showGameNotes(g){
     t.className=r&&r.notes?"":"sub"; t.textContent=r&&r.notes?r.notes:tr("No notes on this game yet."); }
   catch(e){ el.remove(); toast(trT("Couldn't load your notes: {0}",tr(e.message)),"bad",6000); }
 }
+/* The game's details above the board (gobana-reports#40): the server first, as a badge, with what this game is to
+   you; then the board (size, rules, handicap, komi) and the time, each on its own labelled line; then the links. The
+   players and their clocks are beside the board. */
+function ginfoHTML(g){
+  const board=[`${esc(g.width)}×${esc(g.height)}`, g.rules?esc(RULES_WORD[String(g.rules).toLowerCase()]||g.rules):"",
+    g.handicap>1?esc(trT("handicap {0}",g.handicap)):"", g.komi!=null?esc(g.komi<0?trT("komi {0} to Black",-g.komi):trT("komi {0}",g.komi)):""].filter(Boolean).join(" · ");
+  const who=g.archived?"Game record":g.phase==="finished"?"Finished":g.me?"Your game":"Watching";
+  const links=[];
+  if(g.url) links.push(`<a href="${esc(g.url)}" target="_blank" rel="noopener">open on ${esc(LABEL[g.server])}</a>${g.url_note?` <span class="sub">(${esc(tr(g.url_note))})</span>`:""}`);
+  if(g.server==="dgs"&&g.me&&!g.archived) links.push(`<a href="#" id="gnotes">Notes</a>`);
+  if(!myActive(g)) links.push(`<a href="#" id="gsgf">Save SGF</a>`,...(canShare()?[`<a href="#" id="gshare">Share</a>`]:[]),`<a href="#" id="gai">Analyze with AI</a>`,`<a href="#" id="gpic">Picture</a>`);
+  return `<div class="gi-top"><span class="gi-srv">${esc(LABEL[g.server]||g.server)}</span><span class="gi-who">${who}</span>${g.name?`<span class="gi-name" data-noi18n>${esc(String(g.name).slice(0,60))}</span>`:""}</div>
+    <div class="gi-row"><span class="gi-k">Board</span><span>${board}</span></div>
+    ${g.time?`<div class="gi-row"><span class="gi-k">Time</span><span>${esc(tTime(g.time))}</span></div>`:""}
+    ${links.length?`<div class="gi-links">${links.join("")}</div>`:""}`;
+}
 function renderGame(){
   renderOffline();
   const g=S.game; if(!ready(g)) return;
-  $("#ginfo").innerHTML=`${esc(LABEL[g.server])} · ${esc(g.width)}×${esc(g.height)}${g.rules?" · "+esc(RULES_WORD[String(g.rules).toLowerCase()]||g.rules):""}${g.handicap>1?" · "+esc(trT("handicap {0}",g.handicap)):""}${g.komi!=null?" · "+esc(g.komi<0?trT("komi {0} to Black",-g.komi):trT("komi {0}",g.komi)):""}${g.time?" · "+esc(tTime(g.time)):""}${g.url?` · <a href="${esc(g.url)}" target="_blank" style="color:var(--dim)">open on ${esc(LABEL[g.server])}</a>${g.url_note?` <span class="sub">(${esc(tr(g.url_note))})</span>`:""}`:""}${g.server==="dgs"&&g.me&&!g.archived?` · <a href="#" id="gnotes" style="color:var(--accent)">Notes</a>`:""}${myActive(g)?"":` · <a href="#" id="gsgf" style="color:var(--accent)">Save SGF</a>${canShare()?` · <a href="#" id="gshare" style="color:var(--accent)">Share</a>`:""} · <a href="#" id="gai" style="color:var(--accent)">Analyze with AI</a> · <a href="#" id="gpic" style="color:var(--accent)">Picture</a>`}`;
+  $("#ginfo").innerHTML=ginfoHTML(g);
   $("#grev").hidden=myActive(g);
   // the score estimate (the one Study's review has) for games you watch and your finished ones; not for your own
   // game while it's going (fair play, like Review and AI): gobana-reports#38

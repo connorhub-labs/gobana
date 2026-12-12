@@ -24,7 +24,7 @@ function load(game: any) {
     renderOffline() {}, renderPlayers() {}, renderActions() {}, renderNav() {}, boardTap() {}, document: { querySelector: () => null },
   };
   vm.createContext(ctx);
-  vm.runInContext(cut("function boardState(g,upto){", "/* the game's server isn't connected") + cut("function renderGame(){", "/* ---------- move history")
+  vm.runInContext(cut("function boardState(g,upto){", "/* the game's server isn't connected") + cut("/* The game's details above the board", "/* ---------- move history")
     + cut("/* ---------- score estimate without AI", "/* ---------- AI analysis"), ctx);
   const tap = () => { const g = ctx.S.game; const k = g.server + ":" + g.id; ctx.S.gest = ctx.S.gest === k ? null : k; ctx.renderGame(); };
   return { ctx, el, tap };

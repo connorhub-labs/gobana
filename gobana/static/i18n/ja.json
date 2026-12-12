@@ -2770,5 +2770,8 @@
 "Couldn't save the game record: it's empty": "棋譜を保存できませんでした：空です",
 "Couldn't open that game record: {0}": "その棋譜を開けませんでした：{0}",
 "Opening the game record…": "棋譜を開いています…",
-"at move {0}": "{0}手目の時点"
+"at move {0}": "{0}手目の時点",
+"Game record": "棋譜",
+"Watching": "観戦中",
+"Your game": "あなたの対局"
 }
