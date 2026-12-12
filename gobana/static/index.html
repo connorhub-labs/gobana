@@ -94,7 +94,7 @@ svg{display:block;width:100%;height:100%}
 .sd{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#555;vertical-align:1px}
 .sd.ok{background:#5fd3a1}.sd.guest{background:#e0a84f}.sd.off{background:#a05050}
 #srv{white-space:normal;text-align:right;max-width:60vw}
-#hrep,#grep{white-space:nowrap;flex:none}   /* 🐞 Bug stays on one line; the server line beside it wraps instead */
+#hrep{white-space:nowrap;flex:none}   /* 🐞 Bug stays on one line; the server line beside it wraps instead */
 /* ---- 2026-11 redesign: four bottom tabs (Home, Play, Watch, Me) ---- */
 html,body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 [hidden]{display:none!important}
@@ -221,8 +221,6 @@ body.ingame #idlebar{display:none}
       <button class="b" id="back">← Back</button>
       <button class="b" id="snd" title="Game sounds on/off" style="margin-left:6px">🔊</button>
       <button class="b" id="grev" style="margin-left:6px">Review</button>
-      <button class="b" id="glog" style="margin-left:6px" title="Connection log: what Gobana sent to the server and got back for this game">Log</button>
-      <button class="b" id="grep" hidden style="margin-left:6px" aria-label="Report a bug in Gobana" title="Report a bug in Gobana with this game: sends a screenshot, what you write and this game's connection log to Gobana's developers"><span aria-hidden="true">🐞</span> Bug</button>
       <span id="goff" role="status" hidden></span>
       <!-- the game's details and links: beside the buttons when there's room, otherwise on their own full-width line below -->
       <div class="sub" id="ginfo" style="text-align:right;flex:1 1 15em;min-width:0"></div>
@@ -2264,37 +2262,18 @@ window.GobanaBack=function(){
   return step==="exit"?"exit":"handled";
 };
 $("#grev").onclick=()=>{ const g=S.game; if(!ready(g)) return; openReviewFromGame(g); };
-$("#glog").onclick=()=>{ const g=S.game; if(ready(g)) connLog(g.server,g.id); };
-/** The game's Connection log: the frames Gobana sent (→) and got (←) for it, and what it was asked to do (•), from
- *  its own game log with secrets taken out — to check from Gobana's side what reached the server. */
-async function connLog(k,id){
-  const b=$("#glog"); if(b){ b.disabled=true; b.textContent=tr("Loading…"); }
-  let r; try{ r=await call("connection_log",{server:k,game_id:id,limit:300}); }
-  catch(e){ toast(tr("Couldn't load the connection log")+": "+(e.message||e),"bad",6000); return; }
-  finally{ if(b){ b.disabled=false; b.textContent=tr("Log"); } }
-  const fr=(r&&Array.isArray(r.frames))?r.frames:[];
-  const line=f=>`${String(f.iso||"").replace("T"," ").slice(0,19)} ${f.dir==="out"?"→":f.dir==="in"?"←":"•"} ${JSON.stringify(f.data)}`;
-  const text=fr.map(line).join("\n");
-  const el=sheet("connlog","Connection log",`<div class="row" style="gap:8px"><b class="grow">Connection log <span class="sub">${esc(LABEL[k]||k)} · ${esc(String(id))}</span></b><button class="b" id="clcopy" ${fr.length?"":"disabled"}>Copy</button><button class="b" id="clx">Close</button></div>
-    <div class="sub" style="margin:4px 0">→ sent by Gobana · ← from the server · • what you asked Gobana to do. Passwords and tokens are left out.</div>
-    ${fr.length?`<pre data-noi18n id="clpre" style="max-height:60vh;overflow:auto;white-space:pre-wrap;word-break:break-all;font-size:11px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin:0">${esc(text)}</pre>`
-      :`<div class="sub">Nothing logged for this game. Gobana logs the traffic of your own games only.</div>`}`);
-  el.querySelector("#clx").onclick=()=>el.remove();
-  const pre=el.querySelector("#clpre"); if(pre) pre.scrollTop=pre.scrollHeight;
-  el.querySelector("#clcopy").onclick=async()=>{ try{ await navigator.clipboard.writeText(text); toast("Copied ✓","ok",1500); }catch(e){ toast(tr("Couldn't copy")+": "+(e.message||e),"bad",5000); } };
-}
 /* ---------- the Report button (while Gobana is in testing) ----------
    The switch is TESTING_REPORTS in ts/packages/core/src/report.ts; the page learns it from /api/report/status. On:
-   the game's Log button becomes Report, and Report sits in the top bar and on every card. Off (or a Gobana that
-   doesn't know it): the Log button as before. Report takes a screenshot of the whole page first, then asks what's
+   🐞 Bug sits in the top bar (one button, on the game page too) and on every card. Off (or a Gobana that doesn't
+   know it): no Bug button. The game page has no Log button: a report carries the game's log (gobana-reports#34; don't
+   add one back). Report takes a screenshot of the whole page first, then asks what's
    wrong; the core adds the page's log and the diagnostics, redacted, and sends it to the report relay. */
 var REPORT_ON=false;                         // (var: sheet() reads it, and may run before this line)
 function setReportMode(on){
   REPORT_ON=!!on;
-  const l=$("#glog"), g=$("#grep"), h=$("#hrep");
-  if(l) l.hidden=REPORT_ON; if(g) g.hidden=!REPORT_ON; if(h) h.hidden=!REPORT_ON;
+  const h=$("#hrep"); if(h) h.hidden=!REPORT_ON;
 }
-$("#grep").onclick=()=>openReport(); $("#hrep").onclick=()=>openReport();
+$("#hrep").onclick=()=>openReport();
 const PAGE_NAMES={games:"home",play:"play",bots:"bots",watch:"watch",review:"study",local:"wifi-clubs",players:"players",profile:"me"};
 /** Where the person is, for the report: the page, its tab, server and game, an open card, a message on screen.
  *  no-i18n: written for the developers, in English. */

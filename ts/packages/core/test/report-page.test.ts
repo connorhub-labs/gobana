@@ -155,21 +155,21 @@ function fn(name: string): string {
   throw new Error(`no end for ${name}`);
 }
 
-test("the switch: Report buttons while on, the Log button exactly as before while off", () => {
-  // as the page starts (and on a Gobana that doesn't know the switch): Log shows, the Report buttons are hidden
-  assert.match(PAGE, /<button class="b" id="glog" style="margin-left:6px" title="Connection log[^"]*">Log<\/button>/);
-  assert.match(PAGE, /<button class="b" id="grep" hidden [^>]*aria-label="Report a bug in Gobana"[^>]*><span aria-hidden="true">🐞<\/span> Bug<\/button>/);
+test("the switch: one Bug button, in the top bar, while on; the game page has no second Bug button and no Log button (gobana-reports#34)", () => {
   assert.match(PAGE, /<button class="b" id="hrep" hidden [^>]*aria-label="Report a bug in Gobana"[^>]*><span aria-hidden="true">🐞<\/span> Bug<\/button>/);
   assert.ok(/<header>[\s\S]*id="hrep"[\s\S]*<\/header>/.test(PAGE), "Report is in the top bar");
+  assert.equal((PAGE.match(/<span aria-hidden="true">🐞<\/span> Bug<\/button>/g) || []).length, 1, "one Bug button");
+  const game = PAGE.slice(PAGE.indexOf('<section id="game">'), PAGE.indexOf("</section>", PAGE.indexOf('<section id="game">')));
+  assert.ok(!/id="(grep|glog)"/.test(game) && !/>Log<\/button>/.test(game), "no Bug or Log button of its own on the game page");
   assert.match(PAGE, /fetch\("\/api\/report\/status"[^\n]*setReportMode\(d&&d\.testing===true\)/);
-  const els: Record<string, { hidden: boolean }> = { glog: { hidden: false }, grep: { hidden: true }, hrep: { hidden: true } };
+  const els: Record<string, { hidden: boolean }> = { hrep: { hidden: true } };
   const sb: any = { $: (s: string) => els[s.slice(1)] ?? null };
   vm.createContext(sb);
   vm.runInContext("var REPORT_ON=false;\n" + fn("setReportMode") + "this.on=()=>REPORT_ON;", sb);
   sb.setReportMode(true);
-  assert.deepEqual([els.glog.hidden, els.grep.hidden, els.hrep.hidden, sb.on()], [true, false, false, true]);
+  assert.deepEqual([els.hrep.hidden, sb.on()], [false, true]);
   sb.setReportMode(false);
-  assert.deepEqual([els.glog.hidden, els.grep.hidden, els.hrep.hidden, sb.on()], [false, true, true, false]);
+  assert.deepEqual([els.hrep.hidden, sb.on()], [true, false]);
 });
 
 test("it reads as a bug report about Gobana, not reporting a player or a game (gobana-reports#14)", () => {
