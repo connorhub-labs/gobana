@@ -3491,6 +3491,122 @@ function renderPuzzle(el,head){
     const x=Math.round((q.x-30)/30), y=Math.round((q.y-30)/30); if(x<0||y<0||x>=rv.W||y>=rv.H) return; pzPlay(x,y); };
 }
 
+/* ---------- Study → Lessons (gobana-reports#39): short lessons by level, each a few steps of text with a board ----------
+   To add a lesson, add an entry to LESSONS: {id, level: "beginner"|"intermediate"|"advanced", title, about, steps}.
+   A step: {text: a sentence or a list of paragraphs, size (9 if left out), b: "D4 E5" Black stones, w: "D5" White
+   stones, lb: {"E5":"a"} letters on points, moves: ["B E4", ...] (stepped through with ◀ ▶), tryit: {c: 1 Black / 2
+   White to play, right: ["D6"], ok: "said when right", no: "said when wrong" (optional), say: {"E4": "said for that
+   point"}}}. Points are written as on the board (A–J without I, 1 at the bottom). Text is shown as written and
+   translated like the rest of the page (gobana/static/i18n), so new lesson text needs translations too.
+   The text is Gobana's own. */
+const LESSON_LEVELS=[["beginner","Beginner"],["intermediate","Intermediate"],["advanced","Advanced"]];
+const LESSONS=[
+  {id:"hane",level:"beginner",title:"Hane",about:"Bending around the opponent's stone",steps:[
+    {b:"D4",w:"D5",lb:{"E5":"a","C5":"b"},text:"A hane bends around an opponent's stone: it's diagonal to one of your stones and touches the enemy stone next to it. Here Black's stone is under White's, and a or b would be a hane."},
+    {b:"E4 E5",w:"D4 D5",text:"A proverb says: hane at the head of two stones. White's two stones point up the board. Black to play: stop them where it hurts most.",
+      tryit:{c:1,right:["D6"],ok:"Right. Black's hane at D6 bends around the head of White's two stones: White is held low, and Black faces open space.",no:"Not this one. Look for the point that stops White's two stones growing upward."}}]},
+  {id:"tiger",level:"beginner",title:"Tiger's mouth",about:"A connection that bites",steps:[
+    {b:"D4 F4 E5",lb:{"E4":"a"},text:"Three stones around an empty point, open on one side, make a tiger's mouth (a hanging connection). If White plays at a, that stone has one liberty left and Black captures it at once."},
+    {b:"D4 E5",w:"D5",text:"White threatens to cut at E4, between Black's two stones. Protect the cut with a tiger's mouth.",
+      tryit:{c:1,right:["F4","E3"],ok:"Right. Now if White plays at E4, Black captures it.",say:{"E4":"That connects too, solidly. A tiger's mouth (F4 or E3) protects the cut just as well and reaches further. Try one."}}}]},
+  {id:"bamboo",level:"beginner",title:"Bamboo joint",about:"Two pairs that can't be cut",steps:[
+    {b:"D3 E3 D5 E5",lb:{"D4":"a","E4":"b"},text:"Two pairs of stones side by side with a line between them make a bamboo joint. It can't be cut: if the opponent plays at a, you play at b, and the other way round."},
+    {b:"D3 E3 D5 E5",w:"D4",text:"White has pushed into one of the gaps. Keep Black's stones together.",
+      tryit:{c:1,right:["E4"],ok:"Right. E4 joins the two pairs: the bamboo joint did its job."}}]},
+  {id:"ponnuki",level:"beginner",title:"Ponnuki",about:"The diamond left by a capture",steps:[
+    {b:"D5 F5 E6",w:"E5",moves:["B E4"],text:["White's stone has one liberty left. Tap ▶ to see Black capture it.","The four Black stones around the empty point make a ponnuki: a diamond with no weak points, facing every direction. A proverb says a ponnuki is worth thirty points."]},
+    {b:"C4 E4 D3",w:"D4",text:"Your turn: capture White's stone and make a ponnuki.",
+      tryit:{c:1,right:["D5"],ok:"Right: a ponnuki, strong in every direction."}}]},
+  {id:"triangle",level:"beginner",title:"Empty triangle",about:"The best-known bad shape",steps:[
+    {b:"D4 E4 D5",lb:{"E5":"a"},text:"Three stones in an L, with the fourth corner (a) empty, are an empty triangle. It's the best-known bad shape: the stones are bunched up and have fewer liberties than they could."},
+    {b:"B3 C3 B4 F3 F4 F5",text:"Count the liberties. The empty triangle on the left has 7. The three stones in a line on the right have 8, and reach further."}]},
+  {id:"dumpling",level:"beginner",title:"Dumpling",about:"Many stones, little work",steps:[
+    {b:"D4 E4 D5 E5 D6",text:"A clump like this is a dumpling: five stones but only 9 liberties, doing the work of two or three. You get one when you have to keep adding stones to a heavy group."},
+    {b:"D2 D3 D4 D5 D6",text:"The same five stones in a line have 12 liberties and cover much more of the board. Avoid making dumplings, and look for ways to push the opponent into one."}]},
+  {id:"knight",level:"beginner",title:"Knight's move",about:"A light, fast link, and how it's cut",steps:[
+    {b:"D3 E5",lb:{"D4":"a","E4":"b"},text:"A knight's move (keima) is a stone two lines along and one across from your own, like the knight in chess. It's light and quick, and usually hard to cut."},
+    {b:"D3 E5",w:"D4 E4",text:"But if White gets both a and b, Black's stones are cut apart. That's the knight's move cut: pushing through between the stones."},
+    {b:"D3 E5",w:"D4",text:"White pushes in at D4. Black to play: don't let White get both points.",
+      tryit:{c:1,right:["E4"],ok:"Right. With E4, Black keeps the stones in touch: White can't push through both points any more."}}]},
+  {id:"goodbad",level:"beginner",title:"Good shape and bad shape",about:"Spread out, don't pile up",steps:[
+    {b:"B4 D4 C5 F4 G4 F5",text:"Side by side: on the left a tiger's mouth, on the right an empty triangle. The same three stones, but the tiger's mouth covers more ground and leaves no cut the opponent can use. Good shape spreads out; bad shape piles up."},
+    {b:"D3 D4",lb:{"E3":"a","E4":"b","F3":"c"},text:"Black's two stones want to reach to the right. Which is good shape: a, b or c?",
+      tryit:{c:1,right:["F3"],ok:"Right: c is a light jump that stays linked to both stones. a and b would each make an empty triangle.",
+        say:{"E3":"That makes an empty triangle with D3 and D4. Look for a lighter move.","E4":"That makes an empty triangle with D3 and D4. Look for a lighter move."}}}]},
+  {id:"jump",level:"intermediate",title:"One-point jump",about:"Moving fast without being cut",steps:[
+    {b:"D4 D6",lb:{"D5":"a"},text:"A one-point jump leaves one space between your stones. It moves twice as fast as crawling a line at a time, and it's hard to cut: a stone at a touches both of yours."},
+    {b:"D4 D6",w:"E5",text:"White peeps at E5, threatening to cut at D5. Black to play.",
+      tryit:{c:1,right:["D5"],ok:"Right. Answer a peep by connecting: there's rarely anything better."}}]},
+  {id:"crawl",level:"intermediate",title:"Crawling on the second line",about:"Safe, but small",steps:[
+    {b:"C2 D2 E2 F2",w:"C3 D3 E3 F3 G3",text:"Black's four stones on the second line are safe, but they've made only a sliver of territory, while White's stones on the third line face the whole board. Don't crawl along the second line if you can help it: the third and fourth lines balance territory and strength."}]},
+  {id:"three",level:"advanced",title:"The vital point of three",about:"Life and death: the middle point",steps:[
+    {b:"A2 B2 C2 D2 D1",w:"A3 B3 C3 D3 E3 E2 E1",lb:{"B1":"a"},text:"Black's group has three empty points in a row inside it: a straight three. If Black plays at a, it has two eyes and lives. If White plays there first, Black can't make two eyes. The middle of a three-point space is its vital point."},
+    {b:"A2 B2 C2 D2 D1",w:"A3 B3 C3 D3 E3 E2 E1",text:"White to play: kill Black's group.",
+      tryit:{c:2,right:["B1"],ok:"Right. With White at B1, Black's space can make only one eye: the group is dead.",
+        say:{"A1":"Black answers at B1 and has two eyes. Try the middle point.","C1":"Black answers at B1 and has two eyes. Try the middle point."}}}]},
+];
+const LS={id:null,step:0,k:0,tried:null};
+const lsDone=()=>{ try{ return JSON.parse(localStorage.getItem("cg_lessons")||"{}")||{}; }catch(e){ return {}; } };
+function lsMarkDone(id){ const d=lsDone(); d[id]=Date.now(); try{ localStorage.setItem("cg_lessons",JSON.stringify(d)); }catch(e){} }
+/** A point on the board ("D4", 1 at the bottom, no I) as [x,y] from the top left; null if it isn't on it. */
+function lsPt(p,size){ const m=/^([A-HJ-T])(\d{1,2})$/.exec(String(p||"").trim().toUpperCase()); if(!m) return null;
+  const x=LET.indexOf(m[1]), y=size-(+m[2]); return x>=0&&x<size&&y>=0&&y<size?[x,y]:null; }
+/** The step's board as a review (the board component Study uses): its stones and letters, its moves to step through,
+    and the try-it move when one was played. */
+function lsReview(st,k,tried){
+  const n=st.size||9, pts=s=>String(s||"").split(/\s+/).map(p=>lsPt(p,n)).filter(Boolean);
+  const rv=newReview({W:n,H:n,initial:{black:pts(st.b),white:pts(st.w)},firstColor:1});
+  const mk={}; for(const [p,l] of Object.entries(st.lb||{})){ const q=lsPt(p,n); if(q) mk[q.join(",")]="LB:"+String(l).slice(0,2); }
+  rv.root.mk=mk;
+  let node=rv.root;
+  for(const m of (st.moves||[]).slice(0,k)){ const [c,p]=String(m).split(/\s+/), q=lsPt(p,n); if(!q) continue;
+    const ch={m:q,c:c==="W"?2:1,ch:[],mk,cm:""}; node.ch.push(ch); node=ch; rv.path.push(0); }
+  if(tried){ const ch={m:[tried.x,tried.y],c:st.tryit.c===2?2:1,ch:[],mk:{},cm:""}; node.ch.push(ch); rv.path.push(0); }
+  return rv;
+}
+const lsText=t=>(Array.isArray(t)?t:[t]).map(p=>`<p style="margin:0 0 6px">${esc(p)}</p>`).join("");
+function renderLessons(el,head){
+  const L=LESSONS.find(x=>x.id===LS.id);
+  if(!L){
+    const done=lsDone();
+    el.innerHTML=head+`<div class="card" style="padding:10px 12px"><b>Lessons</b><div class="sub">Short lessons with boards to try things on, for every level. Start with shape: the patterns stones make, good and bad.</div></div>`+
+      LESSON_LEVELS.map(([lv,name])=>{ const ls=LESSONS.filter(x=>x.level===lv); if(!ls.length) return "";
+        return `<div class="sect">${name}</div>`+ls.map(x=>`<div class="card game" data-lsn="${esc(x.id)}" role="button" tabindex="0" style="cursor:pointer"><div class="row" style="gap:8px"><b class="grow">${esc(x.title)}</b>${done[x.id]?`<span class="pill ok">done ✓</span>`:""}</div><div class="sub">${esc(x.about)}</div></div>`).join(""); }).join("");
+    el.querySelectorAll("[data-lsn]").forEach(c=>c.onclick=c.onkeydown=e=>{ if(e.type==="keydown"&&e.key!=="Enter"&&e.key!==" ") return; LS.id=c.dataset.lsn; LS.step=0; LS.k=0; LS.tried=null; renderStudy(); window.scrollTo(0,0); });
+    return;
+  }
+  const i=Math.min(LS.step,L.steps.length-1), st=L.steps[i], n=st.size||9, mv=st.moves||[], t=st.tryit, tr0=LS.tried;
+  const rv=lsReview(st,LS.k,tr0), pos=rvPos(rv), svg=rvBoardSvg(rv,pos,null), lvName=LESSON_LEVELS.find(([k])=>k===L.level)?.[1]||"";
+  const toPlay=t&&(t.c===2?"White to play":"Black to play");
+  el.innerHTML=head+`<div class="card" style="padding:10px 12px"><div class="row" style="gap:8px"><div class="grow"><b>${esc(L.title)}</b><div class="sub">${esc(lvName)} · <span>${esc(trT("Step {0} of {1}",i+1,L.steps.length))}</span></div></div><button class="b" id="lslist">All lessons</button></div></div>
+    <div id="rvboard">${svg}</div>
+    ${mv.length?`<div class="actions" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center"><button class="b" id="lsmp"${LS.k<=0?" disabled":""} aria-label="Back one move">◀</button><span class="sub" style="text-align:center">${esc(trT("Move {0} of {1}",LS.k,mv.length))}</span><button class="b" id="lsmn"${LS.k>=mv.length?" disabled":""} aria-label="Forward one move">▶</button></div>`:""}
+    <div class="card" style="padding:10px 12px">${lsText(st.text)}</div>
+    ${t?`<div class="card" id="lstry" role="status" aria-live="polite" style="padding:10px 12px;border-color:${tr0?.ok?"var(--accent)":tr0?"var(--bad)":"var(--line)"}"><b>${tr0?.ok?"Correct ✓":tr0?"Not quite":toPlay}</b>
+      <div class="sub">${tr0?esc(tr0.msg):"Tap the board to play your move."}</div>${tr0&&!tr0.ok?`<div class="actions"><button class="b" id="lsagain">Try again</button></div>`:""}</div>`:""}
+    <div class="actions" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr))"><button class="b" id="lsprev"${i<=0?" disabled":""}>◀ Back</button><button class="b pri" id="lsnext">${i>=L.steps.length-1?"Finish ✓":"Next ▶"}</button></div>`;
+  const go=s=>{ LS.step=s; LS.k=0; LS.tried=null; renderStudy(); };
+  $("#lslist").onclick=()=>{ LS.id=null; renderStudy(); };
+  $("#lsprev").onclick=()=>{ if(i>0) go(i-1); };
+  $("#lsnext").onclick=()=>{ if(i<L.steps.length-1) return go(i+1); lsMarkDone(L.id); LS.id=null; renderStudy(); toast(trT("Lesson done: {0} ✓",tr(L.title)),"ok",3000); };
+  if($("#lsmp")) $("#lsmp").onclick=()=>{ LS.k=Math.max(0,LS.k-1); renderStudy(); };
+  if($("#lsmn")) $("#lsmn").onclick=()=>{ LS.k=Math.min(mv.length,LS.k+1); renderStudy(); };
+  if($("#lsagain")) $("#lsagain").onclick=()=>{ LS.tried=null; renderStudy(); };
+  $("#rhit").onclick=ev=>{
+    if(!t) return toast(mv.length&&LS.k<mv.length?"Tap ▶ to see the next move":"This board is to look at: tap Next ▶","wait",1800);
+    if(tr0) return toast(tr0.ok?"Solved: tap Next ▶":"Tap Try again","wait",1800);
+    const svgEl=$("#rsvg"), p=svgEl.createSVGPoint(); p.x=ev.clientX; p.y=ev.clientY; const q=p.matrixTransform(svgEl.getScreenCTM().inverse());
+    const x=Math.round((q.x-30)/30), y=Math.round((q.y-30)/30); lsTry(L,st,x,y,pos);
+  };
+}
+/** A move on a try-it board: right, a point the lesson has something to say about, or not this one. */
+function lsTry(L,st,x,y,pos){
+  const n=st.size||9, t=st.tryit; if(x<0||y<0||x>=n||y>=n||pos.b[y][x]) return;
+  const name=LET[x]+(n-y), right=(t.right||[]).includes(name);
+  LS.tried={x,y,ok:right,msg:right?t.ok:(t.say||{})[name]||t.no||"Not this one. Have another look and try again."};
+  renderStudy();
+}
+
 /* ---------- joseki explorer: OGS's public joseki dictionary ---------- */
 const JS={path:[],nodes:{},loading:false};
 const J_LET="ABCDEFGHJKLMNOPQRST";
@@ -3546,8 +3662,9 @@ function libraryHtml(){
 function renderStudy(){
   const el=$("#v-review"); if(!el) return;
   RV.mode=RV.mode||"reviews";
-  const head=`<div class="seg" role="tablist" aria-label="Study" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:10px">${[["reviews","Reviews"],["problems","Problems"],["joseki","Joseki"],["library","Pro games"]].map(([k,l])=>`<button data-sm="${k}" role="tab" aria-selected="${RV.mode===k}" class="${RV.mode===k?"on":""}">${l}</button>`).join("")}</div>`;
+  const head=`<div class="seg" role="tablist" aria-label="Study" style="grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:10px">${[["reviews","Reviews"],["lessons","Lessons"],["problems","Problems"],["joseki","Joseki"],["library","Pro games"]].map(([k,l])=>`<button data-sm="${k}" role="tab" aria-selected="${RV.mode===k}" class="${RV.mode===k?"on":""}">${l}</button>`).join("")}</div>`;
   const bindHead=()=>el.querySelectorAll("[data-sm]").forEach(b=>b.onclick=()=>{ RV.mode=b.dataset.sm; if(RV.mode!=="reviews") rvUnsub(); renderStudy(); });
+  if(RV.mode==="lessons"){ rvUnsub(); renderLessons(el,head); bindHead(); return; }
   if(RV.mode==="problems"){ rvUnsub(); renderProblems(el,head).then(bindHead); bindHead(); return; }
   if(RV.mode==="joseki"){ rvUnsub(); renderJoseki(el,head).then(bindHead); bindHead(); return; }
   if(RV.mode==="library"){ rvUnsub(); el.innerHTML=head+libraryHtml(); bindHead(); el.querySelector("#libopen").onclick=()=>{ RV.mode="reviews"; RV.cur="__new"; renderStudy(); const b=$("#rvopen"); if(b) b.click(); }; return; }
