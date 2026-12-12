@@ -2,7 +2,7 @@
  * Gobana command line (the same commands as the Python version):
  *   gobana                 run Gobana (open http://localhost:8101)
  *   gobana --open          run it and open the page
- *   gobana open            open Gobana in its own app window (starting it first if needed)
+ *   gobana open [f.sgf]    open Gobana in its own app window (starting it first if needed); with a game record, in Study
  *   gobana autostart on|off|status
  *   gobana status          is Gobana running?
  *   gobana doctor          a diagnostic summary for bug reports (no passwords, usernames or tokens)
@@ -15,6 +15,7 @@ import { homedir } from "node:os";
 import { createInterface } from "node:readline/promises";
 import { autostart, windowsStopAll, winVbs } from "./autostart";
 import { openApp } from "./appwindow";
+import { stashSgf } from "./opensgf";
 import { diagnostics } from "./diag-node";
 import { ENTRY, HOME, NODE, PROBE, URL_, migrateHome, running, version } from "./paths";
 import { report } from "@gobana/core";
@@ -27,6 +28,7 @@ const HELP = `Gobana ${version()}
   gobana                 run Gobana (open ${URL_})
   gobana --open          run it and open the page
   gobana open            open Gobana in its own app window (starts it if it isn't running)
+  gobana open FILE.sgf   open a game record in Study (what opening a .sgf file with Gobana does)
   gobana autostart on    start Gobana now and every time you log in
   gobana autostart off   stop starting it at login (and stop the running copy)
   gobana status          is Gobana running?
@@ -119,8 +121,14 @@ export async function cli(args: string[]): Promise<number | null> {
     console.log("Gobana is not running"); return 1;
   }
   if (cmd === "open") {
+    // `gobana open game.sgf` (a .sgf file opened with Gobana: gobana-reports#36): Study shows it
+    let hash = "";
+    if (args[1]) {
+      try { hash = "#open-sgf=" + stashSgf(HOME, args[1]); }
+      catch (e) { console.log(`Couldn't open ${args[1]}: ${(e as Error).message}`); }
+    }
     if (!(await startIfNeeded())) { console.log("Gobana didn't start; see `gobana doctor`"); return 1; }
-    openApp(URL_); return 0;
+    openApp(URL_ + "/" + hash); return 0;
   }
   if (cmd === "doctor") { console.log(await summaryText()); return 0; }
   if (cmd === "report") return sendReport(args.slice(1));

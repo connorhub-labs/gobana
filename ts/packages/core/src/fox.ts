@@ -580,10 +580,13 @@ export class Fox implements Adapter {
       const d = pd(payload);
       if (pn(d, 1) === 0 && pn(d, 2)) {
         const gid = `${pn(d, 2)}-${pn(d, 3)}-${pn(d, 4)}-${pn(d, 7)}`;
+        const was = this.seeking;
         this.seeking = null;
         await this.hub.broadcast(this.seeksMsg());
         await this.startMyGame(gid, pn(d, 2), pn(d, 3), { users: pbList(payload, 5) });
-        await this.hub.broadcast({ ev: "notice", server: this.name, text: "Your Fox game has started — it's on Home" });
+        // automatch found it: the page opens the game at once (gobana-reports#32)
+        if (was) await this.hub.broadcast({ ev: "automatch", server: this.name, on: false, found: true, game_id: gid });
+        else await this.hub.broadcast({ ev: "notice", server: this.name, text: "Your Fox game has started — it's on Home" });
       }
       return;
     }

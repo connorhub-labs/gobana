@@ -496,7 +496,8 @@ class PlayGo:
             self.log_mine(gid, "automatch found a game")
             self.watching.add(gid)
             await self.connect_game(gid)
-            await self.hub.broadcast({"ev": "notice", "server": self.name, "text": "PlayGo found you a game — it's on Home"})
+            # the page opens the game at once (gobana-reports#32)
+            await self.hub.broadcast({"ev": "automatch", "server": self.name, "on": False, "found": True, "game_id": gid})
             self.refresh_overview_soon()
         elif ty == "error":
             text = err_words(d.get("message") or d.get("error"))

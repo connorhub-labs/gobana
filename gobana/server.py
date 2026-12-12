@@ -1366,6 +1366,22 @@ def same_origin(request):
     return bool(origin) and origin.split("://", 1)[-1] == request.host and host_allowed(request.host)
 
 
+async def api_open_sgf(request):
+    """A .sgf file opened with Gobana (opensgf.py), once."""
+    import opensgf
+    if not same_origin(request):
+        return web.json_response({"ok": False, "error": "bad origin"}, status=403)
+    try:
+        b = await request.json()
+    except Exception:
+        b = {}
+    got = opensgf.take_sgf(HOME_DIR, b.get("id") if isinstance(b, dict) else None)
+    if not got:
+        return web.json_response({"ok": False, "error": "that file was opened already, or has gone"}, status=404,
+                                 headers={"Cache-Control": "no-store"})
+    return web.json_response({"ok": True, **got}, headers={"Cache-Control": "no-store"})
+
+
 async def api_logins(request):
     """List which servers have a saved login (usernames only, never passwords)."""
     out = {}
@@ -1916,6 +1932,7 @@ def main():
     app.router.add_get("/ws", ws_handler)
     app.router.add_post("/api/copy/start", api_copy_start)
     app.router.add_post("/api/copy/receive", api_copy_receive)
+    app.router.add_post("/api/open-sgf", api_open_sgf)
     app.router.add_get("/api/copy/{oid}", api_copy_get)
     app.router.add_get("/api/logins", api_logins)
     app.router.add_post("/api/login", api_login)

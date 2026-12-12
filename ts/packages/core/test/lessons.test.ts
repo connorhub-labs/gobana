@@ -1,0 +1,68 @@
+/** gobana-reports#39: Study → Lessons: lessons for every level (shape first), each step a board made from the lesson's
+ * data with the review board, and try-it moves that say right or wrong. Checks every lesson's data is usable. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import vm from "node:vm";
+
+const ROOT = join(__dirname, "..", "..", "..", "..", "..");
+const PAGE = readFileSync(join(ROOT, "gobana", "static", "index.html"), "utf8").replace(/\r\n/g, "\n");
+const cut = (a: string, b: string) => { const i = PAGE.indexOf(a), j = PAGE.indexOf(b, i); assert.ok(i > 0 && j > i, a); return PAGE.slice(i, j); };
+
+function load() {
+  const ctx: any = { renderStudy() { ctx.renders++; }, renders: 0, localStorage: { getItem: () => null, setItem() {} }, JSON };
+  vm.createContext(ctx);
+  vm.runInContext(cut("function nb(x,y,W,H)", "/* the game's server isn't connected") + cut("function rvNode(rv,path)", "/** A player's name in a review")
+    + cut("/* ---------- Study → Lessons", "function renderLessons(") + cut("/** A move on a try-it board", "/* ---------- joseki explorer")
+    + "\nthis.LESSONS=LESSONS; this.LS=LS;", ctx);
+  return ctx;
+}
+
+test("every level has lessons; shape lessons for beginners", () => {
+  const c = load();
+  for (const lv of ["beginner", "intermediate", "advanced"]) assert.ok(c.LESSONS.some((l: any) => l.level === lv), lv);
+  const ids = c.LESSONS.map((l: any) => l.id);
+  for (const id of ["hane", "tiger", "bamboo", "ponnuki", "triangle", "dumpling", "knight", "goodbad"]) assert.ok(ids.includes(id), id);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test("every step's board is sound: points on the board, no stone twice, try-it answers on empty points, moves legal", () => {
+  const c = load();
+  for (const L of c.LESSONS) for (const [i, st] of L.steps.entries()) {
+    const where = `${L.id} step ${i + 1}`, n = st.size || 9;
+    assert.ok(typeof st.text === "string" || Array.isArray(st.text), where);
+    const all = [...String(st.b || "").split(/\s+/), ...String(st.w || "").split(/\s+/)].filter(Boolean);
+    for (const p of all) assert.ok(c.lsPt(p, n), `${where}: ${p}`);
+    assert.equal(new Set(all).size, all.length, `${where}: a stone twice`);
+    for (const p of Object.keys(st.lb || {})) assert.ok(c.lsPt(p, n) && !all.includes(p), `${where}: label ${p}`);
+    const rv = c.lsReview(st, (st.moves || []).length, null), pos = c.rvPos(rv);
+    assert.equal(rv.path.length, (st.moves || []).length, `${where}: moves`);
+    if (st.tryit) for (const p of [...st.tryit.right, ...Object.keys(st.tryit.say || {})]) {
+      const q = c.lsPt(p, n); assert.ok(q && !pos.b[q[1]][q[0]], `${where}: try ${p}`);
+    }
+  }
+});
+
+test("the ponnuki capture happens on the board; try-it: right, a point with its own word, and wrong", () => {
+  const c = load();
+  const P = c.LESSONS.find((l: any) => l.id === "ponnuki").steps[0];
+  assert.equal(c.rvPos(c.lsReview(P, 0, null)).b[4][4], 2);          // E5 white before
+  assert.equal(c.rvPos(c.lsReview(P, 1, null)).b[4][4], 0);          // captured
+  const T = c.LESSONS.find((l: any) => l.id === "tiger"), st = T.steps[1], pos = c.rvPos(c.lsReview(st, 0, null));
+  const at = (p: string) => { const q = c.lsPt(p, 9); c.lsTry(T, st, q[0], q[1], pos); return { ...c.LS.tried }; };
+  assert.equal(at("F4").ok, true);
+  const e4 = at("E4"); assert.equal(e4.ok, false); assert.match(e4.msg, /connects too, solidly/);
+  assert.match(at("A9").msg, /Not this one/);
+  const before = c.LS.tried; c.lsTry(T, st, 3, 5, pos); assert.equal(c.LS.tried, before);   // D4 has a stone: nothing
+  // the straight three: White's move kills at the middle
+  const three = c.LESSONS.find((l: any) => l.id === "three"), s3 = three.steps[1];
+  c.lsTry(three, s3, 1, 8, c.rvPos(c.lsReview(s3, 0, null)));
+  assert.equal(c.LS.tried.ok, true);
+  assert.equal(c.rvPos(c.lsReview(s3, 0, c.LS.tried)).b[8][1], 2);
+});
+
+test("Study has a Lessons tab", () => {
+  assert.ok(PAGE.includes('[["reviews","Reviews"],["lessons","Lessons"],["problems","Problems"]'));
+  assert.ok(PAGE.includes('if(RV.mode==="lessons"){ rvUnsub(); renderLessons(el,head);'));
+});

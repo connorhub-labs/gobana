@@ -22,6 +22,9 @@ declare const __GOBANA_VERSION__: string;
 
 // game screen → SGF: the share sheet (save to Files or Drive, send, open in a Go app)
 (window as any).GobanaSaveFile = (name: string, text: string, b64?: string, mime?: string): Promise<{ uri: string }> => ConnorNet.saveFile({ name, text, b64, mime });
+// Android: a picture or a game record saved in the background, no picker, with its own type (gobana-reports#35, #37)
+if (Capacitor.getPlatform() === "android")
+  (window as any).GobanaSaveMedia = (o: { name: string; mime: string; ext: string; text?: string; b64?: string; open?: boolean }) => ConnorNet.saveToMedia(o);
 (window as any).GobanaSpeak = (text: string): void => { ConnorNet.speak({ text }).catch(() => {}); };
 // "Your move" notifications: the opponent moved in a game that isn't on screen; open = "server/gameid", opened on a tap
 (window as any).GobanaNotify = (id: number, title: string, text: string, open?: string): Promise<void> => ConnorNet.notify({ id, title, text, open });
@@ -54,6 +57,18 @@ async function takeShared(): Promise<void> {
 }
 void ConnorNet.addListener("shared", () => void takeShared()).catch(() => {});
 void takeShared();
+
+// Android: a .sgf file opened with Gobana (Files, a download, a chat app): Study shows it (gobana-reports#36)
+async function takeSgf(): Promise<void> {
+  try {
+    const r = await ConnorNet.takeSgf();
+    if (!r || (!r.text && !r.error)) return;
+    const w = window as any;
+    if (typeof w.GobanaOpenSgf === "function") w.GobanaOpenSgf(r); else w.__cgSgf = r;
+  } catch { /* not on this platform */ }
+}
+void ConnorNet.addListener("sgf", () => void takeSgf()).catch(() => {});
+void takeSgf();
 
 // the app's log: in memory (reports, Me → App log), to logcat with tag Gobana (`adb logcat -s Gobana`), and to
 // gobana/gobana.log in the app's data (round 37: release builds don't pass the WebView console to logcat)

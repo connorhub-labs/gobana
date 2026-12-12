@@ -47,6 +47,44 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
 
+            <!-- Open with → Gobana: a .sgf game record opens in Study (gobana-reports#36). By its type... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/x-go-sgf" />
+                <data android:mimeType="application/sgf" />
+                <data android:mimeType="application/x-sgf" />
+            </intent-filter>
+            <!-- ...or by its name, when whoever sent it didn't know the type (application/octet-stream, text/plain) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="text/plain" />
+                <data android:pathPattern=".*\\.sgf" />
+                <data android:pathPattern=".*\\..*\\.sgf" />
+                <data android:pathPattern=".*\\..*\\..*\\.sgf" />
+                <data android:pathPattern=".*\\.SGF" />
+                <data android:pathPattern=".*\\..*\\.SGF" />
+            </intent-filter>
+            <!-- ...and a file:// with no type at all -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:pathPattern=".*\\.sgf" />
+                <data android:pathPattern=".*\\..*\\.sgf" />
+                <data android:pathPattern=".*\\.SGF" />
+            </intent-filter>
+
         </activity>
 
         <service

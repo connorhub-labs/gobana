@@ -633,7 +633,8 @@ export class OGS implements Adapter {
       }
     } else if (ev === "automatch/start") {
       this.automatch = null;
-      await this.hub.broadcast({ ev: "automatch", server: this.name, on: false, game_id: (data || {}).game_id ?? null });
+      // (found: the page opens the game at once, gobana-reports#32)
+      await this.hub.broadcast({ ev: "automatch", server: this.name, on: false, found: true, game_id: (data || {}).game_id ?? null });
       void this.refreshOverview(500);
     } else if (ev === "automatch/cancel") {
       if (this.automatch && (!data || !data.uuid || data.uuid === this.automatch.uuid)) {

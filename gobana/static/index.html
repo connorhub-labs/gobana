@@ -94,7 +94,18 @@ svg{display:block;width:100%;height:100%}
 .sd{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#555;vertical-align:1px}
 .sd.ok{background:#5fd3a1}.sd.guest{background:#e0a84f}.sd.off{background:#a05050}
 #srv{white-space:normal;text-align:right;max-width:60vw}
-#hrep,#grep{white-space:nowrap;flex:none}   /* 🐞 Bug stays on one line; the server line beside it wraps instead */
+#hrep{white-space:nowrap;flex:none}
+#ginfo{margin:0 0 8px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:13px;line-height:1.45}
+#ginfo:empty{display:none}
+#gest{text-align:center;margin:4px 0}
+#ginfo .gi-top{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-bottom:3px}
+#ginfo .gi-srv{font-weight:700;font-size:14px;padding:1px 10px;border-radius:99px;background:var(--accent);color:#0e1013}
+#ginfo .gi-who{color:var(--text);font-weight:600}
+#ginfo .gi-name{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 8em}
+#ginfo .gi-row{display:flex;gap:8px;color:var(--text)}
+#ginfo .gi-k{flex:none;width:3.4em;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding-top:2px}
+#ginfo .gi-links{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}
+#ginfo .gi-links a{color:var(--accent)}   /* 🐞 Bug stays on one line; the server line beside it wraps instead */
 /* ---- 2026-11 redesign: four bottom tabs (Home, Play, Watch, Me) ---- */
 html,body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 [hidden]{display:none!important}
@@ -177,7 +188,7 @@ body.ingame #idlebar{display:none}
 @media (orientation:landscape) and (max-height:560px){
   body.ingame header{display:none}
   body.ingame main{max-width:none;padding:8px calc(8px + env(safe-area-inset-right)) 8px calc(8px + env(safe-area-inset-left))}
-  body.ingame #game:not([hidden]){display:grid!important;grid-template-columns:min(calc(100vh - 16px),58vw) minmax(0,1fr);grid-template-rows:repeat(14,min-content) 1fr;column-gap:12px;align-items:start}
+  body.ingame #game:not([hidden]){display:grid!important;grid-template-columns:min(calc(100vh - 16px),58vw) minmax(0,1fr);grid-template-rows:repeat(16,min-content) 1fr;column-gap:12px;align-items:start}
   /* the board spans into the last, flexible row, so its height doesn't spread gaps between the items beside it */
   body.ingame #game>*{grid-column:2;min-width:0}
   body.ingame #boardwrap{grid-column:1;grid-row:1/-1;max-width:none;width:100%;position:sticky;top:8px}
@@ -221,17 +232,17 @@ body.ingame #idlebar{display:none}
       <button class="b" id="back">← Back</button>
       <button class="b" id="snd" title="Game sounds on/off" style="margin-left:6px">🔊</button>
       <button class="b" id="grev" style="margin-left:6px">Review</button>
-      <button class="b" id="glog" style="margin-left:6px" title="Connection log: what Gobana sent to the server and got back for this game">Log</button>
-      <button class="b" id="grep" hidden style="margin-left:6px" aria-label="Report a bug in Gobana" title="Report a bug in Gobana with this game: sends a screenshot, what you write and this game's connection log to Gobana's developers"><span aria-hidden="true">🐞</span> Bug</button>
+      <button class="b" id="gestb" style="margin-left:6px" hidden aria-pressed="false">Estimate score</button>
       <span id="goff" role="status" hidden></span>
-      <!-- the game's details and links: beside the buttons when there's room, otherwise on their own full-width line below -->
-      <div class="sub" id="ginfo" style="text-align:right;flex:1 1 15em;min-width:0"></div>
     </div>
+    <!-- the game's details and links (ginfoHTML): the server first, then the board and the time -->
+    <div id="ginfo"></div>
     <div id="gresult" hidden></div>
     <div class="pl" id="ptop"><div class="n"></div><div class="c" data-noi18n></div></div>
     <div id="boardwrap"></div>
     <div class="pl" id="pbtm"><div class="n"></div><div class="c" data-noi18n></div></div>
     <div class="gnav" id="gnav"></div>
+    <div id="gest" class="sub" role="status" hidden></div>
     <div id="gstatus" class="sub"></div>
     <div class="actions" id="gactions"></div>
     <div id="gundo"></div>
@@ -722,11 +733,16 @@ function onEvent(m){
     case "games": {
         // a game of mine that wasn't there before (automatch found someone, a seek or challenge was accepted): open it
         S.seenGames=S.seenGames||new Set(); const first=!S.gamesLoaded?.has(m.server);
-        const fresh=(m.games||[]).filter(g=>!S.seenGames.has(m.server+":"+g.id) && g.phase!=="finished" && !g.adjourned && g.speed!=="correspondence");
+        // (an automatch just found a game here, gobana-reports#32: its game opens even if it's a correspondence one, or
+        // this is the first list from the server; the newest game, the one with fewest moves)
+        const af=amFoundFor(m.server);
+        const fresh=(m.games||[]).filter(g=>!S.seenGames.has(m.server+":"+g.id) && g.phase!=="finished" && !g.adjourned && (af||g.speed!=="correspondence"))
+          .sort((a,b)=>af?(+a.moves||0)-(+b.moves||0):0);
         (m.games||[]).forEach(g=>S.seenGames.add(m.server+":"+g.id)); (S.gamesLoaded=S.gamesLoaded||new Set()).add(m.server);
         S.games.set(m.server,m.games); if(S.tab==="games"&&!S.game) renderGames(); updateTitle();
         const g=fresh[0], already=g && S.game && S.game.server===m.server && S.game.id==g.id;
-        if(!first && g && !already){
+        if(af&&g) delete S.amFound[m.server];
+        if((!first||af) && g && !already){
           const busy=S.game && S.game.phase==="play" && S.game.me && !S.game.archived;
           if(busy) toast(`New game on ${LABEL[m.server]} vs ${g.opponent||"?"} — it's on Home`,"wait",8000);
           else { toast(`Game found on ${LABEL[m.server]} — opening it`,"ok"); openGame(m.server,g.id); }
@@ -762,6 +778,7 @@ function onEvent(m){
       break;
     case "invite_gone": S.invites=(S.invites||[]).filter(i=>!(i.server===m.server&&i.challenge_id===m.challenge_id)); renderInvites(); redrawHome(); renderOffer(); break;
     case "automatch": { const sv=Object.entries(S.status?.servers||{}).find(([k])=>k===m.server)?.[1]; if(sv) sv.automatch=m.on;
+      if(m.on) delete (S.amFound||{})[m.server]; else if(m.found||m.game_id!=null) amFound(m);
       if(S.tab==="play"&&S.srv===m.server&&!S.game&&$("#amcard")){ $("#amcard").outerHTML=automatchHTML(m.server); wireAutomatch(m.server); } } break;
     case "history_stale": markHistStale(); break;   // games that ended while Gobana was closed went to Completed
     case "game":
@@ -896,6 +913,7 @@ function showTab(t){
   renderSrvBar();
   if(t==="profile" && S.profiles && !S.profLoading) loadProfiles(false);   // always show fresh server numbers
   ({games:renderGames,play:renderPlay,bots:renderBots,watch:renderWatch,review:renderReview,profile:renderProfile,local:renderLocal,players:()=>{ if(!LANS.started&&!LANS.err) lanStart(); if(!RK.live) rkSoon(); renderPlayersTab(); }})[t]();
+  updDot(); pmBadge();                                           // (a tab's dot goes once it's open: gobana-reports#33)
 }
 
 /* ---------- profile: my account on every server ---------- */
@@ -968,9 +986,17 @@ function serverCard(c){
     <span class="grow" style="min-width:0"><span class="row" style="justify-content:space-between;gap:8px"><b style="font-size:16px">${esc(c.label)}${c.experimental?' <span class="sub">β</span>':""}</b><span class="sub mst">${esc(status)}</span></span>
     <span class="sub" style="display:block">${esc(line)}</span></span><span class="sub" aria-hidden="true" style="transform:rotate(${open?180:0}deg)">⌄</span></button>${body}</div>`;
 }
+/* Me's dot: an update to look at. Opening Me marks it seen; it comes back only for news: another version, or the
+   update needing something else from you (gobana-reports#33). */
+function updDotKey(){
+  const u=S.status?.update, a=u?.app; if(!u) return "";
+  return a ? (APP_DOT.has(a.status)?a.status+"|"+(a.offer?.version||""):"") : (u.available?"web|"+(u.latest||""):"");
+}
 function updDot(){
   const b=document.querySelector('nav button[data-t="profile"]'); if(!b) return;
-  const a=S.status?.update?.app, on=!!(S.status&&S.status.update&&(a?APP_DOT.has(a.status):S.status.update.available)), d=b.querySelector(".udot");
+  const key=updDotKey(); let seen=""; try{ seen=localStorage.getItem("cg_upd_seen")||""; }catch(e){}
+  if(key&&S.tab==="profile"&&!S.game&&key!==seen){ seen=key; try{ localStorage.setItem("cg_upd_seen",key); }catch(e){} }
+  const on=!!key&&key!==seen, d=b.querySelector(".udot");
   if(on&&!d){ const x=document.createElement("span"); x.className="udot"; x.setAttribute("aria-label","update available"); b.appendChild(x); }
   if(!on&&d) d.remove();
 }
@@ -1805,12 +1831,31 @@ setInterval(()=>{
   const boxed=(S.invites||[]).filter(i=>i._until||i.anywhere);     // (the cards' order in the top box)
   document.querySelectorAll("#tinvites [data-left]").forEach(el=>{ const i=boxed[+el.dataset.left]; if(i&&i._until) el.textContent=trT("{0} s left to answer",invLeft(i)); });
 },1000);
+/* An automatch found a game (gobana-reports#32). The server said which game (OGS, IGS, Fox, PlayGo): it opens at once,
+   or, while a game of yours is being played on screen, a toast says it's on Home. Otherwise (KGS) the games list that
+   follows opens it (onEvent "games", amFoundFor). Until then the Automatch card says a game was found. */
+function amFound(m){
+  (S.amFound=S.amFound||{})[m.server]={at:Date.now(),game_id:m.game_id??null};
+  if(m.game_id==null) return;
+  delete S.amFound[m.server];
+  if(S.game&&S.game.server===m.server&&S.game.id==m.game_id) return;
+  (S.seenGames=S.seenGames||new Set()).add(m.server+":"+m.game_id);   // (the games list doesn't open it a second time)
+  const busy=S.game && S.game.phase==="play" && S.game.me && !S.game.archived;
+  if(busy){ toast(trT("Automatch found a game on {0} — it's on Home",LABEL[m.server]),"wait",8000); return; }
+  toast(`Game found on ${LABEL[m.server]} — opening it`,"ok"); openGame(m.server,m.game_id);
+}
+/** A game found by automatch on this server that hasn't opened yet (for two minutes at most) */
+function amFoundFor(k){ const f=S.amFound?.[k]; return !!f && Date.now()-f.at<120000; }
+function amFoundLine(k){ return amFoundFor(k)?`<div class="sub" id="am_found" style="margin:4px 0 8px"><span class="pill ok">Game found</span> <span>Starting the game — it opens here in a moment.</span></div>`:""; }
 /* while searching: Update search, shown once a setting is changed (wireAutomatch) */
 const amUpd=on=>on?`<button class="b pri" id="am_upd" hidden>Update search</button>`:"";
 function automatchHTML(k){
+  return automatchCard(k).replace("<!--found-->",amFoundLine(k));
+}
+function automatchCard(k){
   const on=!!S.status?.servers?.[k]?.automatch;
   let saved={}; try{ saved=JSON.parse(localStorage.getItem("cg_am_"+k)||"{}"); }catch(e){}
-  if(k==="ogs") return `<div class="card" id="amcard"><b>Automatch</b> ${on?'<span class="pill ok">searching</span>':""}
+  if(k==="ogs") return `<div class="card" id="amcard"><b>Automatch</b> ${on?'<span class="pill ok">searching</span>':""}<!--found-->
     <div class="sub" style="margin-bottom:8px">OGS pairs you with someone near your rank. The game opens here when it starts; keep this page open.</div>
     <div class="row" style="gap:10px;flex-wrap:wrap">${["9x9","13x13","19x19"].map(v=>`<label class="sub"><input type="checkbox" class="am_sz" value="${v}" ${(saved.sizes||["19x19"]).includes(v)?"checked":""}> ${v.replace("x","×")}</label>`).join("")}</div>
     <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:6px">${[["blitz","Blitz"],["rapid","Rapid"],["live","Live"],["correspondence","Correspondence"]].map(([v,l])=>`<label class="sub"><input type="checkbox" class="am_sp" value="${v}" ${(saved.speeds||["rapid"]).includes(v)?"checked":""}> ${l}</label>`).join("")}</div>
@@ -1818,13 +1863,13 @@ function automatchHTML(k){
     <label class="f">Handicap<select id="am_hc"><option value="1">Allowed</option><option value="0"${saved.handicap===false?" selected":""}>Even games only</option></select></label></div>
     <div class="actions"><button class="b ${on?"danger":"pri"}" id="am_go">${on?"Stop searching":"Start automatch"}</button>${amUpd(on)}</div></div>`;
   if(k==="igs"){ const cf=S.status?.servers?.igs?.seek_configs||[], min=s=>Math.round(s/60);
-    return `<div class="card" id="amcard"><b>Automatch</b> ${on?'<span class="pill ok">searching</span>':""}
+    return `<div class="card" id="amcard"><b>Automatch</b> ${on?'<span class="pill ok">searching</span>':""}<!--found-->
     <div class="sub" style="margin-bottom:8px">${esc(LABEL[k])} pairs you with someone near your rank. The game opens here when it starts; keep this page open.</div>
     <div class="grid2"><label class="f">Time<select id="am_cf">${cf.map(c=>`<option value="${c.id}"${c.id===saved.config?" selected":""}>${esc(c.stones>0?trT("{0} min + {1} stones / {2} min",min(c.main),c.stones,min(c.period)):trT("{0} min",min(c.main)))}</option>`).join("")}</select></label>
     <label class="f">Opponent within<select id="am_rr">${[1,2,5,9].map(n=>`<option value="${n}"${n===(saved.rank_range??2)?" selected":""}>±${n} ranks</option>`).join("")}</select></label></div>
     <div class="actions"><button class="b ${on?"danger":"pri"}" id="am_go">${on?"Stop searching":"Start automatch"}</button>${amUpd(on)}</div></div>`; }
   const rk=saved.rank||"20k";
-  return `<div class="card" id="amcard"><b>Automatch</b> ${on?'<span class="pill ok">searching</span>':""}
+  return `<div class="card" id="amcard"><b>Automatch</b> ${on?'<span class="pill ok">searching</span>':""}<!--found-->
     <div class="sub" style="margin-bottom:8px">${esc(LABEL[k])} pairs you with someone near the rank you give. The game opens here when it starts; keep this page open.</div>
     ${amOnly19(k)?`<div class="sub" style="margin-bottom:8px"><b>Board: 19×19 only</b> · <span>${esc(LABEL[k])} automatch can't be asked for another size. For 9×9 or 13×13, post an open game above.</span></div>`:""}
     <div class="grid2"><label class="f">Your rank<select id="am_rank">${[...Array(30)].map((_,i)=>(30-i)+"k").map(r=>`<option value="${r}"${r===rk?" selected":""}>${esc(rankShow(r))}</option>`).join("")}</select></label>
@@ -2155,7 +2200,7 @@ async function openGame(srv,id){
   document.querySelectorAll("main>section").forEach(s=>s.hidden=true);
   $("#srvbar").hidden=true; $("#playseg").hidden=true;
   $("#game").hidden=false; $("#game").style.display="block"; $("#tabs").style.display="none"; document.body.classList.add("ingame");
-  $("#boardwrap").innerHTML=`<div class="empty">Loading game…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").textContent=LABEL[srv]||"";
+  $("#boardwrap").innerHTML=`<div class="empty">Loading game…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").innerHTML=`<div class="gi-top"><span class="gi-srv">${esc(LABEL[srv]||srv)}</span></div>`;
   clearPlayers();
   const req=S.game={server:srv,id,loading:true}; history.replaceState(null,"","#"+srv+"/"+id);
   // its server still connecting (the app just started, the network just came back): Gobana waits for it
@@ -2176,7 +2221,7 @@ async function openArchived(srv,id,log){
   document.querySelectorAll("main>section").forEach(s=>s.hidden=true);
   $("#srvbar").hidden=true; $("#playseg").hidden=true;
   $("#game").hidden=false; $("#game").style.display="block"; $("#tabs").style.display="none"; document.body.classList.add("ingame");
-  $("#boardwrap").innerHTML=`<div class="empty">Loading game record…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").textContent=LABEL[srv]||"";
+  $("#boardwrap").innerHTML=`<div class="empty">Loading game record…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").innerHTML=`<div class="gi-top"><span class="gi-srv">${esc(LABEL[srv]||srv)}</span></div>`;
   clearPlayers();
   const req=S.game={server:srv,id,loading:true,archived:true};
   // (log: the file the Completed row came from — two games can share an id when a server reuses its numbers)
@@ -2230,37 +2275,19 @@ window.GobanaBack=function(){
   return step==="exit"?"exit":"handled";
 };
 $("#grev").onclick=()=>{ const g=S.game; if(!ready(g)) return; openReviewFromGame(g); };
-$("#glog").onclick=()=>{ const g=S.game; if(ready(g)) connLog(g.server,g.id); };
-/** The game's Connection log: the frames Gobana sent (→) and got (←) for it, and what it was asked to do (•), from
- *  its own game log with secrets taken out — to check from Gobana's side what reached the server. */
-async function connLog(k,id){
-  const b=$("#glog"); if(b){ b.disabled=true; b.textContent=tr("Loading…"); }
-  let r; try{ r=await call("connection_log",{server:k,game_id:id,limit:300}); }
-  catch(e){ toast(tr("Couldn't load the connection log")+": "+(e.message||e),"bad",6000); return; }
-  finally{ if(b){ b.disabled=false; b.textContent=tr("Log"); } }
-  const fr=(r&&Array.isArray(r.frames))?r.frames:[];
-  const line=f=>`${String(f.iso||"").replace("T"," ").slice(0,19)} ${f.dir==="out"?"→":f.dir==="in"?"←":"•"} ${JSON.stringify(f.data)}`;
-  const text=fr.map(line).join("\n");
-  const el=sheet("connlog","Connection log",`<div class="row" style="gap:8px"><b class="grow">Connection log <span class="sub">${esc(LABEL[k]||k)} · ${esc(String(id))}</span></b><button class="b" id="clcopy" ${fr.length?"":"disabled"}>Copy</button><button class="b" id="clx">Close</button></div>
-    <div class="sub" style="margin:4px 0">→ sent by Gobana · ← from the server · • what you asked Gobana to do. Passwords and tokens are left out.</div>
-    ${fr.length?`<pre data-noi18n id="clpre" style="max-height:60vh;overflow:auto;white-space:pre-wrap;word-break:break-all;font-size:11px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin:0">${esc(text)}</pre>`
-      :`<div class="sub">Nothing logged for this game. Gobana logs the traffic of your own games only.</div>`}`);
-  el.querySelector("#clx").onclick=()=>el.remove();
-  const pre=el.querySelector("#clpre"); if(pre) pre.scrollTop=pre.scrollHeight;
-  el.querySelector("#clcopy").onclick=async()=>{ try{ await navigator.clipboard.writeText(text); toast("Copied ✓","ok",1500); }catch(e){ toast(tr("Couldn't copy")+": "+(e.message||e),"bad",5000); } };
-}
+$("#gestb").onclick=()=>{ const g=S.game; if(!ready(g)||myActive(g)) return; const k=g.server+":"+g.id; S.gest=S.gest===k?null:k; renderGame(); };
 /* ---------- the Report button (while Gobana is in testing) ----------
    The switch is TESTING_REPORTS in ts/packages/core/src/report.ts; the page learns it from /api/report/status. On:
-   the game's Log button becomes Report, and Report sits in the top bar and on every card. Off (or a Gobana that
-   doesn't know it): the Log button as before. Report takes a screenshot of the whole page first, then asks what's
+   🐞 Bug sits in the top bar (one button, on the game page too) and on every card. Off (or a Gobana that doesn't
+   know it): no Bug button. The game page has no Log button: a report carries the game's log (gobana-reports#34; don't
+   add one back). Report takes a screenshot of the whole page first, then asks what's
    wrong; the core adds the page's log and the diagnostics, redacted, and sends it to the report relay. */
 var REPORT_ON=false;                         // (var: sheet() reads it, and may run before this line)
 function setReportMode(on){
   REPORT_ON=!!on;
-  const l=$("#glog"), g=$("#grep"), h=$("#hrep");
-  if(l) l.hidden=REPORT_ON; if(g) g.hidden=!REPORT_ON; if(h) h.hidden=!REPORT_ON;
+  const h=$("#hrep"); if(h) h.hidden=!REPORT_ON;
 }
-$("#grep").onclick=()=>openReport(); $("#hrep").onclick=()=>openReport();
+$("#hrep").onclick=()=>openReport();
 const PAGE_NAMES={games:"home",play:"play",bots:"bots",watch:"watch",review:"study",local:"wifi-clubs",players:"players",profile:"me"};
 /** Where the person is, for the report: the page, its tab, server and game, an open card, a message on screen.
  *  no-i18n: written for the developers, in English. */
@@ -2415,11 +2442,31 @@ async function showGameNotes(g){
     t.className=r&&r.notes?"":"sub"; t.textContent=r&&r.notes?r.notes:tr("No notes on this game yet."); }
   catch(e){ el.remove(); toast(trT("Couldn't load your notes: {0}",tr(e.message)),"bad",6000); }
 }
+/* The game's details above the board (gobana-reports#40): the server first, as a badge, with what this game is to
+   you; then the board (size, rules, handicap, komi) and the time, each on its own labelled line; then the links. The
+   players and their clocks are beside the board. */
+function ginfoHTML(g){
+  const board=[`${esc(g.width)}×${esc(g.height)}`, g.rules?esc(RULES_WORD[String(g.rules).toLowerCase()]||g.rules):"",
+    g.handicap>1?esc(trT("handicap {0}",g.handicap)):"", g.komi!=null?esc(g.komi<0?trT("komi {0} to Black",-g.komi):trT("komi {0}",g.komi)):""].filter(Boolean).join(" · ");
+  const who=g.archived?"Game record":g.phase==="finished"?"Finished":g.me?"Your game":"Watching";
+  const links=[];
+  if(g.url) links.push(`<a href="${esc(g.url)}" target="_blank" rel="noopener">open on ${esc(LABEL[g.server])}</a>${g.url_note?` <span class="sub">(${esc(tr(g.url_note))})</span>`:""}`);
+  if(g.server==="dgs"&&g.me&&!g.archived) links.push(`<a href="#" id="gnotes">Notes</a>`);
+  if(!myActive(g)) links.push(`<a href="#" id="gsgf">Save SGF</a>`,...(canShare()?[`<a href="#" id="gshare">Share</a>`]:[]),`<a href="#" id="gai">Analyze with AI</a>`,`<a href="#" id="gpic">Picture</a>`);
+  return `<div class="gi-top"><span class="gi-srv">${esc(LABEL[g.server]||g.server)}</span><span class="gi-who">${who}</span>${g.name?`<span class="gi-name" data-noi18n>${esc(String(g.name).slice(0,60))}</span>`:""}</div>
+    <div class="gi-row"><span class="gi-k">Board</span><span>${board}</span></div>
+    ${g.time?`<div class="gi-row"><span class="gi-k">Time</span><span>${esc(tTime(g.time))}</span></div>`:""}
+    ${links.length?`<div class="gi-links">${links.join("")}</div>`:""}`;
+}
 function renderGame(){
   renderOffline();
   const g=S.game; if(!ready(g)) return;
-  $("#ginfo").innerHTML=`${esc(LABEL[g.server])} · ${esc(g.width)}×${esc(g.height)}${g.rules?" · "+esc(RULES_WORD[String(g.rules).toLowerCase()]||g.rules):""}${g.handicap>1?" · "+esc(trT("handicap {0}",g.handicap)):""}${g.komi!=null?" · "+esc(g.komi<0?trT("komi {0} to Black",-g.komi):trT("komi {0}",g.komi)):""}${g.time?" · "+esc(tTime(g.time)):""}${g.url?` · <a href="${esc(g.url)}" target="_blank" style="color:var(--dim)">open on ${esc(LABEL[g.server])}</a>${g.url_note?` <span class="sub">(${esc(tr(g.url_note))})</span>`:""}`:""}${g.server==="dgs"&&g.me&&!g.archived?` · <a href="#" id="gnotes" style="color:var(--accent)">Notes</a>`:""}${myActive(g)?"":` · <a href="#" id="gsgf" style="color:var(--accent)">Save SGF</a>${canShare()?` · <a href="#" id="gshare" style="color:var(--accent)">Share</a>`:""} · <a href="#" id="gai" style="color:var(--accent)">Analyze with AI</a> · <a href="#" id="gpic" style="color:var(--accent)">Picture</a>`}`;
+  $("#ginfo").innerHTML=ginfoHTML(g);
   $("#grev").hidden=myActive(g);
+  // the score estimate (the one Study's review has) for games you watch and your finished ones; not for your own
+  // game while it's going (fair play, like Review and AI): gobana-reports#38
+  const estOk=!myActive(g), estOn=estOk&&S.gest===g.server+":"+g.id, eb=$("#gestb");
+  eb.hidden=!estOk; eb.textContent=tr(estOn?"Hide estimate":"Estimate score"); eb.classList.toggle("pri",estOn); eb.setAttribute("aria-pressed",String(estOn));
   if($("#gai")) $("#gai").onclick=e=>{ e.preventDefault(); if(ready(S.game)&&!myActive(S.game)) aiAnalyze(gameAiSrc(S.game)); };
   if($("#gpic")) $("#gpic").onclick=e=>{ e.preventDefault(); const sv=document.querySelector("#boardwrap svg"); saveBoardPicture(sv,`${(LABEL[g.server]||g.server).replace(/[^A-Za-z0-9]+/g,"")}-${g.id}-move${(g.moves||[]).length}.png`,"save"); };
   if($("#gnotes")) $("#gnotes").onclick=e=>{ e.preventDefault(); if(ready(S.game)) showGameNotes(S.game); };
@@ -2428,6 +2475,8 @@ function renderGame(){
   const n=g.moves.length; if(S.view!=null && S.view>=n) S.view=null;
   const live=S.view==null, st=boardState(g, live?null:S.view); g._st=st;
   const W=g.width,H=g.height,c=30,pad=c, vw=pad*2+c*(W-1), vh=pad*2+c*(H-1);
+  let est=null; if(estOn) try{ est=estimateScore(st.b,W,H,st.caps||{},g.komi,g.rules); }catch(e){ console.error(e); }
+  { const el=$("#gest"); el.hidden=!est; el.textContent=est?scoreText(est)+(live?"":" · "+trT("at move {0}",S.view)):""; }
   let s=`<svg viewBox="0 0 ${vw} ${vh}" id="bsvg"><defs>
     <radialGradient id="gk" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#555"/><stop offset="1" stop-color="#050505"/></radialGradient>
     <radialGradient id="gw" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#cfcfc8"/></radialGradient></defs>
@@ -2444,6 +2493,8 @@ function renderGame(){
     if(dead) s+=`<path d="M${pad+x*c-6} ${pad+y*c-6}L${pad+x*c+6} ${pad+y*c+6}M${pad+x*c+6} ${pad+y*c-6}L${pad+x*c-6} ${pad+y*c+6}" stroke="#e33" stroke-width="2"/>`;
   }
   if(st.last){const [x,y]=st.last; s+=`<circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.18}" fill="none" stroke="${st.b[y][x]===1?"#fff":"#000"}" stroke-width="2"/>`;}
+  if(est) for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const o=est.own[y][x]; if(o&&!(st.b[y][x]&&!est.dead.has(x+","+y)))
+    s+=`<rect x="${pad+x*c-6}" y="${pad+y*c-6}" width="12" height="12" fill="${o>0?"#111":"#f4f4ee"}" opacity=".8"/>`; }
   if(live&&g.setup_handicap&&S.hsel&&S.hsel.gid===g.id) for(const [x,y] of S.hsel) s+=`<circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.47}" fill="url(#gk)" opacity=".6"/>`;
   if(S.sel&&live){const [x,y]=S.sel; const col=(g.me==="white")?"gw":"gk"; s+=`<circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.47}" fill="url(#${col})" opacity=".55"/><circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.12}" fill="var(--accent)"/>`;}
   s+=`<rect id="hit" width="${vw}" height="${vh}" fill="transparent"/></svg>`;
@@ -2655,7 +2706,11 @@ function gameSgf(g){
 }
 /* ---------- saving a game record: a file where you pick, or the share sheet ---------- */
 async function saveText(name, text, how){
+  // a game record: application/x-go-sgf, a name ending in .sgf; in the Android app saved in the background to
+  // Download/Gobana with that type (the file picker saved it untyped, shown as "MTP host": gobana-reports#37)
   const mime="application/x-go-sgf";
+  name=withExt(name,".sgf");
+  if(!String(text||"").trim()){ toast(tr("Couldn't save the game record: it's empty"),"bad",6000); return; }
   toast(how==="share"?"Getting it ready to share…":`Saving ${name}…`,"wait",0);
   try{
     if(how==="share"){
@@ -2664,7 +2719,8 @@ async function saveText(name, text, how){
       if(navigator.canShare&&navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:name}); toast("Shared ✓","ok"); return; }
       how="save";
     }
-    if(window.GobanaSaveFile){ await window.GobanaSaveFile(name,text); toast(`Saved ${name} ✓`,"ok",5000); return; }
+    if(window.GobanaSaveMedia){ await saveMedia(name,mime,".sgf",{text},false); return; }
+    if(window.GobanaSaveFile){ await window.GobanaSaveFile(name,text,undefined,mime); toast(`Saved ${name} ✓`,"ok",5000); return; }
     const blob=new Blob([text],{type:mime}), a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),5000); toast(`Saved ${name} (your downloads) ✓`,"ok",5000);
   }catch(e){
@@ -3075,15 +3131,29 @@ async function boardPng(svg){
   const cv=document.createElement("canvas"); cv.width=w; cv.height=h; cv.getContext("2d").drawImage(img,0,0,w,h); URL.revokeObjectURL(url);
   return cv.toDataURL("image/png").split(",")[1];
 }
+/** A file name that ends in ext (".png", ".sgf") whatever it was given (gobana-reports#37) */
+function withExt(name,ext){ let n=String(name||"").replace(/[\\/:*?"<>|]+/g,"-").trim(); if(!n||n.toLowerCase()===ext) n="gobana"; return n.toLowerCase().endsWith(ext)?n:n.replace(/\.+$/,"")+ext; }
 async function saveBoardPicture(svg,name,how){
   if(!svg) return;
+  name=withExt(name,".png");
   toast("Drawing the picture…","wait",0);
-  try{ const b64=await boardPng(svg); await saveBinary(name,b64,"image/png",how||"save"); }
-  catch(e){ toast("Couldn't make the picture: "+(e.message||e),"bad",6000); }
+  let b64;
+  try{ b64=await boardPng(svg); if(!b64) throw new Error(tr("the picture came out empty")); }
+  catch(e){ toast("Couldn't make the picture: "+(e.message||e),"bad",6000); return; }
+  await saveBinary(name,b64,"image/png",how||"save");
+}
+/* the app on Android: saved in the background to Pictures/Gobana (a picture; then opened in the image viewer) or
+   Download/Gobana, with no file picker (that left the app and could leave an empty file: gobana-reports#35) */
+async function saveMedia(name,mime,ext,data,open){
+  toast(tr("Saving…"),"wait",0);
+  const r=await window.GobanaSaveMedia({name,mime,ext,...data,open:!!open});
+  const where=String(r?.folder||"").replace(/^Download\//,"Downloads/");
+  toast(open&&r?.opened?trT("Saved to {0} ✓ — opening it",where):trT("Saved {0} to {1} ✓",r?.name||name,where),"ok",6000);
 }
 async function saveBinary(name,b64,mime,how){
   try{
     if(how==="share"&&window.GobanaShareFile){ await window.GobanaShareFile(name,"",mime,b64); toast("Pick where to send it ✓","ok"); return; }
+    if(window.GobanaSaveMedia&&mime==="image/png"){ await saveMedia(name,mime,".png",{b64},true); return; }
     if(window.GobanaSaveFile){ await window.GobanaSaveFile(name,"",b64,mime); toast(`Saved ${name} ✓`,"ok",5000); return; }
     const bin=atob(b64), arr=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
     const file=new File([arr],name,{type:mime});
@@ -3421,6 +3491,122 @@ function renderPuzzle(el,head){
     const x=Math.round((q.x-30)/30), y=Math.round((q.y-30)/30); if(x<0||y<0||x>=rv.W||y>=rv.H) return; pzPlay(x,y); };
 }
 
+/* ---------- Study → Lessons (gobana-reports#39): short lessons by level, each a few steps of text with a board ----------
+   To add a lesson, add an entry to LESSONS: {id, level: "beginner"|"intermediate"|"advanced", title, about, steps}.
+   A step: {text: a sentence or a list of paragraphs, size (9 if left out), b: "D4 E5" Black stones, w: "D5" White
+   stones, lb: {"E5":"a"} letters on points, moves: ["B E4", ...] (stepped through with ◀ ▶), tryit: {c: 1 Black / 2
+   White to play, right: ["D6"], ok: "said when right", no: "said when wrong" (optional), say: {"E4": "said for that
+   point"}}}. Points are written as on the board (A–J without I, 1 at the bottom). Text is shown as written and
+   translated like the rest of the page (gobana/static/i18n), so new lesson text needs translations too.
+   The text is Gobana's own. */
+const LESSON_LEVELS=[["beginner","Beginner"],["intermediate","Intermediate"],["advanced","Advanced"]];
+const LESSONS=[
+  {id:"hane",level:"beginner",title:"Hane",about:"Bending around the opponent's stone",steps:[
+    {b:"D4",w:"D5",lb:{"E5":"a","C5":"b"},text:"A hane bends around an opponent's stone: it's diagonal to one of your stones and touches the enemy stone next to it. Here Black's stone is under White's, and a or b would be a hane."},
+    {b:"E4 E5",w:"D4 D5",text:"A proverb says: hane at the head of two stones. White's two stones point up the board. Black to play: stop them where it hurts most.",
+      tryit:{c:1,right:["D6"],ok:"Right. Black's hane at D6 bends around the head of White's two stones: White is held low, and Black faces open space.",no:"Not this one. Look for the point that stops White's two stones growing upward."}}]},
+  {id:"tiger",level:"beginner",title:"Tiger's mouth",about:"A connection that bites",steps:[
+    {b:"D4 F4 E5",lb:{"E4":"a"},text:"Three stones around an empty point, open on one side, make a tiger's mouth (a hanging connection). If White plays at a, that stone has one liberty left and Black captures it at once."},
+    {b:"D4 E5",w:"D5",text:"White threatens to cut at E4, between Black's two stones. Protect the cut with a tiger's mouth.",
+      tryit:{c:1,right:["F4","E3"],ok:"Right. Now if White plays at E4, Black captures it.",say:{"E4":"That connects too, solidly. A tiger's mouth (F4 or E3) protects the cut just as well and reaches further. Try one."}}}]},
+  {id:"bamboo",level:"beginner",title:"Bamboo joint",about:"Two pairs that can't be cut",steps:[
+    {b:"D3 E3 D5 E5",lb:{"D4":"a","E4":"b"},text:"Two pairs of stones side by side with a line between them make a bamboo joint. It can't be cut: if the opponent plays at a, you play at b, and the other way round."},
+    {b:"D3 E3 D5 E5",w:"D4",text:"White has pushed into one of the gaps. Keep Black's stones together.",
+      tryit:{c:1,right:["E4"],ok:"Right. E4 joins the two pairs: the bamboo joint did its job."}}]},
+  {id:"ponnuki",level:"beginner",title:"Ponnuki",about:"The diamond left by a capture",steps:[
+    {b:"D5 F5 E6",w:"E5",moves:["B E4"],text:["White's stone has one liberty left. Tap ▶ to see Black capture it.","The four Black stones around the empty point make a ponnuki: a diamond with no weak points, facing every direction. A proverb says a ponnuki is worth thirty points."]},
+    {b:"C4 E4 D3",w:"D4",text:"Your turn: capture White's stone and make a ponnuki.",
+      tryit:{c:1,right:["D5"],ok:"Right: a ponnuki, strong in every direction."}}]},
+  {id:"triangle",level:"beginner",title:"Empty triangle",about:"The best-known bad shape",steps:[
+    {b:"D4 E4 D5",lb:{"E5":"a"},text:"Three stones in an L, with the fourth corner (a) empty, are an empty triangle. It's the best-known bad shape: the stones are bunched up and have fewer liberties than they could."},
+    {b:"B3 C3 B4 F3 F4 F5",text:"Count the liberties. The empty triangle on the left has 7. The three stones in a line on the right have 8, and reach further."}]},
+  {id:"dumpling",level:"beginner",title:"Dumpling",about:"Many stones, little work",steps:[
+    {b:"D4 E4 D5 E5 D6",text:"A clump like this is a dumpling: five stones but only 9 liberties, doing the work of two or three. You get one when you have to keep adding stones to a heavy group."},
+    {b:"D2 D3 D4 D5 D6",text:"The same five stones in a line have 12 liberties and cover much more of the board. Avoid making dumplings, and look for ways to push the opponent into one."}]},
+  {id:"knight",level:"beginner",title:"Knight's move",about:"A light, fast link, and how it's cut",steps:[
+    {b:"D3 E5",lb:{"D4":"a","E4":"b"},text:"A knight's move (keima) is a stone two lines along and one across from your own, like the knight in chess. It's light and quick, and usually hard to cut."},
+    {b:"D3 E5",w:"D4 E4",text:"But if White gets both a and b, Black's stones are cut apart. That's the knight's move cut: pushing through between the stones."},
+    {b:"D3 E5",w:"D4",text:"White pushes in at D4. Black to play: don't let White get both points.",
+      tryit:{c:1,right:["E4"],ok:"Right. With E4, Black keeps the stones in touch: White can't push through both points any more."}}]},
+  {id:"goodbad",level:"beginner",title:"Good shape and bad shape",about:"Spread out, don't pile up",steps:[
+    {b:"B4 D4 C5 F4 G4 F5",text:"Side by side: on the left a tiger's mouth, on the right an empty triangle. The same three stones, but the tiger's mouth covers more ground and leaves no cut the opponent can use. Good shape spreads out; bad shape piles up."},
+    {b:"D3 D4",lb:{"E3":"a","E4":"b","F3":"c"},text:"Black's two stones want to reach to the right. Which is good shape: a, b or c?",
+      tryit:{c:1,right:["F3"],ok:"Right: c is a light jump that stays linked to both stones. a and b would each make an empty triangle.",
+        say:{"E3":"That makes an empty triangle with D3 and D4. Look for a lighter move.","E4":"That makes an empty triangle with D3 and D4. Look for a lighter move."}}}]},
+  {id:"jump",level:"intermediate",title:"One-point jump",about:"Moving fast without being cut",steps:[
+    {b:"D4 D6",lb:{"D5":"a"},text:"A one-point jump leaves one space between your stones. It moves twice as fast as crawling a line at a time, and it's hard to cut: a stone at a touches both of yours."},
+    {b:"D4 D6",w:"E5",text:"White peeps at E5, threatening to cut at D5. Black to play.",
+      tryit:{c:1,right:["D5"],ok:"Right. Answer a peep by connecting: there's rarely anything better."}}]},
+  {id:"crawl",level:"intermediate",title:"Crawling on the second line",about:"Safe, but small",steps:[
+    {b:"C2 D2 E2 F2",w:"C3 D3 E3 F3 G3",text:"Black's four stones on the second line are safe, but they've made only a sliver of territory, while White's stones on the third line face the whole board. Don't crawl along the second line if you can help it: the third and fourth lines balance territory and strength."}]},
+  {id:"three",level:"advanced",title:"The vital point of three",about:"Life and death: the middle point",steps:[
+    {b:"A2 B2 C2 D2 D1",w:"A3 B3 C3 D3 E3 E2 E1",lb:{"B1":"a"},text:"Black's group has three empty points in a row inside it: a straight three. If Black plays at a, it has two eyes and lives. If White plays there first, Black can't make two eyes. The middle of a three-point space is its vital point."},
+    {b:"A2 B2 C2 D2 D1",w:"A3 B3 C3 D3 E3 E2 E1",text:"White to play: kill Black's group.",
+      tryit:{c:2,right:["B1"],ok:"Right. With White at B1, Black's space can make only one eye: the group is dead.",
+        say:{"A1":"Black answers at B1 and has two eyes. Try the middle point.","C1":"Black answers at B1 and has two eyes. Try the middle point."}}}]},
+];
+const LS={id:null,step:0,k:0,tried:null};
+const lsDone=()=>{ try{ return JSON.parse(localStorage.getItem("cg_lessons")||"{}")||{}; }catch(e){ return {}; } };
+function lsMarkDone(id){ const d=lsDone(); d[id]=Date.now(); try{ localStorage.setItem("cg_lessons",JSON.stringify(d)); }catch(e){} }
+/** A point on the board ("D4", 1 at the bottom, no I) as [x,y] from the top left; null if it isn't on it. */
+function lsPt(p,size){ const m=/^([A-HJ-T])(\d{1,2})$/.exec(String(p||"").trim().toUpperCase()); if(!m) return null;
+  const x=LET.indexOf(m[1]), y=size-(+m[2]); return x>=0&&x<size&&y>=0&&y<size?[x,y]:null; }
+/** The step's board as a review (the board component Study uses): its stones and letters, its moves to step through,
+    and the try-it move when one was played. */
+function lsReview(st,k,tried){
+  const n=st.size||9, pts=s=>String(s||"").split(/\s+/).map(p=>lsPt(p,n)).filter(Boolean);
+  const rv=newReview({W:n,H:n,initial:{black:pts(st.b),white:pts(st.w)},firstColor:1});
+  const mk={}; for(const [p,l] of Object.entries(st.lb||{})){ const q=lsPt(p,n); if(q) mk[q.join(",")]="LB:"+String(l).slice(0,2); }
+  rv.root.mk=mk;
+  let node=rv.root;
+  for(const m of (st.moves||[]).slice(0,k)){ const [c,p]=String(m).split(/\s+/), q=lsPt(p,n); if(!q) continue;
+    const ch={m:q,c:c==="W"?2:1,ch:[],mk,cm:""}; node.ch.push(ch); node=ch; rv.path.push(0); }
+  if(tried){ const ch={m:[tried.x,tried.y],c:st.tryit.c===2?2:1,ch:[],mk:{},cm:""}; node.ch.push(ch); rv.path.push(0); }
+  return rv;
+}
+const lsText=t=>(Array.isArray(t)?t:[t]).map(p=>`<p style="margin:0 0 6px">${esc(p)}</p>`).join("");
+function renderLessons(el,head){
+  const L=LESSONS.find(x=>x.id===LS.id);
+  if(!L){
+    const done=lsDone();
+    el.innerHTML=head+`<div class="card" style="padding:10px 12px"><b>Lessons</b><div class="sub">Short lessons with boards to try things on, for every level. Start with shape: the patterns stones make, good and bad.</div></div>`+
+      LESSON_LEVELS.map(([lv,name])=>{ const ls=LESSONS.filter(x=>x.level===lv); if(!ls.length) return "";
+        return `<div class="sect">${name}</div>`+ls.map(x=>`<div class="card game" data-lsn="${esc(x.id)}" role="button" tabindex="0" style="cursor:pointer"><div class="row" style="gap:8px"><b class="grow">${esc(x.title)}</b>${done[x.id]?`<span class="pill ok">done ✓</span>`:""}</div><div class="sub">${esc(x.about)}</div></div>`).join(""); }).join("");
+    el.querySelectorAll("[data-lsn]").forEach(c=>c.onclick=c.onkeydown=e=>{ if(e.type==="keydown"&&e.key!=="Enter"&&e.key!==" ") return; LS.id=c.dataset.lsn; LS.step=0; LS.k=0; LS.tried=null; renderStudy(); window.scrollTo(0,0); });
+    return;
+  }
+  const i=Math.min(LS.step,L.steps.length-1), st=L.steps[i], n=st.size||9, mv=st.moves||[], t=st.tryit, tr0=LS.tried;
+  const rv=lsReview(st,LS.k,tr0), pos=rvPos(rv), svg=rvBoardSvg(rv,pos,null), lvName=LESSON_LEVELS.find(([k])=>k===L.level)?.[1]||"";
+  const toPlay=t&&(t.c===2?"White to play":"Black to play");
+  el.innerHTML=head+`<div class="card" style="padding:10px 12px"><div class="row" style="gap:8px"><div class="grow"><b>${esc(L.title)}</b><div class="sub">${esc(lvName)} · <span>${esc(trT("Step {0} of {1}",i+1,L.steps.length))}</span></div></div><button class="b" id="lslist">All lessons</button></div></div>
+    <div id="rvboard">${svg}</div>
+    ${mv.length?`<div class="actions" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center"><button class="b" id="lsmp"${LS.k<=0?" disabled":""} aria-label="Back one move">◀</button><span class="sub" style="text-align:center">${esc(trT("Move {0} of {1}",LS.k,mv.length))}</span><button class="b" id="lsmn"${LS.k>=mv.length?" disabled":""} aria-label="Forward one move">▶</button></div>`:""}
+    <div class="card" style="padding:10px 12px">${lsText(st.text)}</div>
+    ${t?`<div class="card" id="lstry" role="status" aria-live="polite" style="padding:10px 12px;border-color:${tr0?.ok?"var(--accent)":tr0?"var(--bad)":"var(--line)"}"><b>${tr0?.ok?"Correct ✓":tr0?"Not quite":toPlay}</b>
+      <div class="sub">${tr0?esc(tr0.msg):"Tap the board to play your move."}</div>${tr0&&!tr0.ok?`<div class="actions"><button class="b" id="lsagain">Try again</button></div>`:""}</div>`:""}
+    <div class="actions" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr))"><button class="b" id="lsprev"${i<=0?" disabled":""}>◀ Back</button><button class="b pri" id="lsnext">${i>=L.steps.length-1?"Finish ✓":"Next ▶"}</button></div>`;
+  const go=s=>{ LS.step=s; LS.k=0; LS.tried=null; renderStudy(); };
+  $("#lslist").onclick=()=>{ LS.id=null; renderStudy(); };
+  $("#lsprev").onclick=()=>{ if(i>0) go(i-1); };
+  $("#lsnext").onclick=()=>{ if(i<L.steps.length-1) return go(i+1); lsMarkDone(L.id); LS.id=null; renderStudy(); toast(trT("Lesson done: {0} ✓",tr(L.title)),"ok",3000); };
+  if($("#lsmp")) $("#lsmp").onclick=()=>{ LS.k=Math.max(0,LS.k-1); renderStudy(); };
+  if($("#lsmn")) $("#lsmn").onclick=()=>{ LS.k=Math.min(mv.length,LS.k+1); renderStudy(); };
+  if($("#lsagain")) $("#lsagain").onclick=()=>{ LS.tried=null; renderStudy(); };
+  $("#rhit").onclick=ev=>{
+    if(!t) return toast(mv.length&&LS.k<mv.length?"Tap ▶ to see the next move":"This board is to look at: tap Next ▶","wait",1800);
+    if(tr0) return toast(tr0.ok?"Solved: tap Next ▶":"Tap Try again","wait",1800);
+    const svgEl=$("#rsvg"), p=svgEl.createSVGPoint(); p.x=ev.clientX; p.y=ev.clientY; const q=p.matrixTransform(svgEl.getScreenCTM().inverse());
+    const x=Math.round((q.x-30)/30), y=Math.round((q.y-30)/30); lsTry(L,st,x,y,pos);
+  };
+}
+/** A move on a try-it board: right, a point the lesson has something to say about, or not this one. */
+function lsTry(L,st,x,y,pos){
+  const n=st.size||9, t=st.tryit; if(x<0||y<0||x>=n||y>=n||pos.b[y][x]) return;
+  const name=LET[x]+(n-y), right=(t.right||[]).includes(name);
+  LS.tried={x,y,ok:right,msg:right?t.ok:(t.say||{})[name]||t.no||"Not this one. Have another look and try again."};
+  renderStudy();
+}
+
 /* ---------- joseki explorer: OGS's public joseki dictionary ---------- */
 const JS={path:[],nodes:{},loading:false};
 const J_LET="ABCDEFGHJKLMNOPQRST";
@@ -3476,8 +3662,9 @@ function libraryHtml(){
 function renderStudy(){
   const el=$("#v-review"); if(!el) return;
   RV.mode=RV.mode||"reviews";
-  const head=`<div class="seg" role="tablist" aria-label="Study" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:10px">${[["reviews","Reviews"],["problems","Problems"],["joseki","Joseki"],["library","Pro games"]].map(([k,l])=>`<button data-sm="${k}" role="tab" aria-selected="${RV.mode===k}" class="${RV.mode===k?"on":""}">${l}</button>`).join("")}</div>`;
+  const head=`<div class="seg" role="tablist" aria-label="Study" style="grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:10px">${[["reviews","Reviews"],["lessons","Lessons"],["problems","Problems"],["joseki","Joseki"],["library","Pro games"]].map(([k,l])=>`<button data-sm="${k}" role="tab" aria-selected="${RV.mode===k}" class="${RV.mode===k?"on":""}">${l}</button>`).join("")}</div>`;
   const bindHead=()=>el.querySelectorAll("[data-sm]").forEach(b=>b.onclick=()=>{ RV.mode=b.dataset.sm; if(RV.mode!=="reviews") rvUnsub(); renderStudy(); });
+  if(RV.mode==="lessons"){ rvUnsub(); renderLessons(el,head); bindHead(); return; }
   if(RV.mode==="problems"){ rvUnsub(); renderProblems(el,head).then(bindHead); bindHead(); return; }
   if(RV.mode==="joseki"){ rvUnsub(); renderJoseki(el,head).then(bindHead); bindHead(); return; }
   if(RV.mode==="library"){ rvUnsub(); el.innerHTML=head+libraryHtml(); bindHead(); el.querySelector("#libopen").onclick=()=>{ RV.mode="reviews"; RV.cur="__new"; renderStudy(); const b=$("#rvopen"); if(b) b.click(); }; return; }
@@ -3785,6 +3972,26 @@ window.GobanaReceive=r=>{
   addProfileFrom(r.text,null,!!r.file);
 };
 if(window.__cgShared){ const r=window.__cgShared; window.__cgShared=null; setTimeout(()=>window.GobanaReceive(r),0); }
+/* A .sgf file opened with Gobana (gobana-reports#36): the Android app hands it over ({text, name} or {error}); on a
+   computer `gobana open file.sgf` opens the window at #open-sgf=<id> and the page fetches it once. Study shows it. */
+function openSgfIn(r){
+  if(!r||(!r.text&&!r.error)) return;
+  if(r.error) return toast(trT("Couldn't open that game record: {0}",r.error),"bad",8000);
+  const name=String(r.name||"game.sgf");
+  try{ const v=sgfToReview(String(r.text),name); closeGame(true); RV.mode="reviews"; showTab("review"); rvAdd(v); renderReview(); toast(trT("Opened {0} ✓",name),"ok"); }
+  catch(e){ toast(trT("Couldn't open that game record: {0}",e.message||e),"bad",8000); }
+}
+window.GobanaOpenSgf=openSgfIn;
+async function openSgfFromHash(){
+  const m=/^#open-sgf=([0-9a-f]{24})$/.exec(location.hash||""); if(!m) return;
+  history.replaceState(null,"",location.pathname+location.search);
+  toast(tr("Opening the game record…"),"wait",0);
+  try{ const r=await fetch("/api/open-sgf",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:m[1]})}).then(x=>x.json());
+    if(!r?.ok) throw new Error(r?.error||"not found"); openSgfIn(r); }
+  catch(e){ toast(trT("Couldn't open that game record: {0}",e.message||e),"bad",8000); }
+}
+setTimeout(()=>{ if(window.__cgSgf){ const r=window.__cgSgf; window.__cgSgf=null; openSgfIn(r); } openSgfFromHash(); },0);
+window.addEventListener("hashchange",openSgfFromHash);
 const PROFILE_URL={ogs:u=>`https://online-go.com/user/view?username=${encodeURIComponent(u)}`,kgs:u=>`https://www.gokgs.com/graphPage.jsp?user=${encodeURIComponent(u)}`,
   dgs:u=>`https://www.dragongoserver.net/userinfo.php?user=${encodeURIComponent(u)}`};
 function idChips(ids){ return Object.entries(ids||{}).map(([k,u])=>{ const url=PROFILE_URL[k]?.(u);
@@ -4197,7 +4404,14 @@ const signedIn=k=>srvState(k)[0]==="ok";
 const pms=()=>{ try{ const v=JSON.parse(localStorage.getItem("cg_pms")||"[]"); return Array.isArray(v)?v:[]; }catch(e){ return []; } };
 const savePms=v=>{ try{ localStorage.setItem("cg_pms",JSON.stringify(v.slice(-400))); }catch(e){} };
 function pmUnread(){ return pms().filter(m=>!m.mine&&!m.read).length; }
-function pmBadge(){ const b=document.querySelector('nav button[data-t="players"]'); if(!b) return; const n=pmUnread(); let d=b.querySelector(".udot");
+/* The Players tab's dot: messages that came in since the tab was last open (gobana-reports#33). Opening the tab marks
+   them seen, so the dot goes; a conversation keeps its "n new" until it's opened. (Unread messages in a conversation
+   too old for the tab's list of eight kept the dot on for good.) */
+function pmUnseen(){ return pms().filter(m=>!m.mine&&!m.read&&!m.seen).length; }
+function pmSeenAll(){ const all=pms(); let ch=false; for(const m of all) if(!m.mine&&!m.read&&!m.seen){ m.seen=true; ch=true; } if(ch) savePms(all); }
+function pmBadge(){ const b=document.querySelector('nav button[data-t="players"]'); if(!b) return;
+  if(S.tab==="players"&&!S.game) pmSeenAll();
+  const n=pmUnseen(); let d=b.querySelector(".udot");
   if(n&&!d){ d=document.createElement("span"); d.className="udot"; b.appendChild(d); } if(d){ if(n) d.setAttribute("aria-label",n+" unread messages"); else d.remove(); } }
 function pmAdd(m){ const all=pms(); all.push(m); savePms(all); pmBadge(); }
 /** Change (fn) or remove (fn null) the stored message sent here with this local id. */
