@@ -421,6 +421,7 @@
 "asks to count the game.",
 "asks to undo their last move",
 "asks to undo their last move.",
+"at move {0}",
 "Authorization code",
 "Authorization grant type",
 "Automatch",

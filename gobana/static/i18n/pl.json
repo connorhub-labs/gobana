@@ -2769,5 +2769,6 @@
 "the picture came out empty": "obrazek wyszedł pusty",
 "Couldn't save the game record: it's empty": "Nie udało się zapisać zapisu partii: jest pusty",
 "Couldn't open that game record: {0}": "Nie udało się otworzyć tego zapisu partii: {0}",
-"Opening the game record…": "Otwieram zapis partii…"
+"Opening the game record…": "Otwieram zapis partii…",
+"at move {0}": "w ruchu {0}"
 }
