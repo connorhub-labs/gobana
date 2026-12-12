@@ -2767,5 +2767,7 @@
 "Saved to {0} ✓ — opening it": "Guardado en {0} ✓: abriéndolo",
 "Saving…": "Guardando…",
 "the picture came out empty": "la imagen salió vacía",
-"Couldn't save the game record: it's empty": "No se pudo guardar el registro de la partida: está vacío"
+"Couldn't save the game record: it's empty": "No se pudo guardar el registro de la partida: está vacío",
+"Couldn't open that game record: {0}": "No se pudo abrir esa partida: {0}",
+"Opening the game record…": "Abriendo la partida…"
 }

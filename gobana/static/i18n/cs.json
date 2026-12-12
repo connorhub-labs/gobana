@@ -2767,5 +2767,7 @@
 "Saved to {0} ✓ — opening it": "Uloženo do {0} ✓ — otevírám",
 "Saving…": "Ukládám…",
 "the picture came out empty": "obrázek vyšel prázdný",
-"Couldn't save the game record: it's empty": "Záznam partie se nepodařilo uložit: je prázdný"
+"Couldn't save the game record: it's empty": "Záznam partie se nepodařilo uložit: je prázdný",
+"Couldn't open that game record: {0}": "Ten záznam partie se nepodařilo otevřít: {0}",
+"Opening the game record…": "Otevírám záznam partie…"
 }

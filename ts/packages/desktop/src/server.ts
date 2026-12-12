@@ -8,13 +8,15 @@ import { api, copy, report, update as upd, type Hub, type Client } from "@gobana
 import { lanBase, serveCopy } from "./copylan";
 import { howInstalled, runUpdate, RAW } from "./updater";
 import { guard, sameOrigin } from "./guard";
+import { takeSgf } from "./opensgf";
+import { HOME } from "./paths";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
   ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json", ".webmanifest": "application/manifest+json",
 };
 
-export interface ServerOptions { hub: Hub; staticDir: string; port: number; env?: NodeJS.ProcessEnv }
+export interface ServerOptions { hub: Hub; staticDir: string; port: number; env?: NodeJS.ProcessEnv; home?: string }
 
 function send(res: ServerResponse, status: number, body: string | Buffer, type = "text/plain; charset=utf-8",
               extra: Record<string, string> = {}) {
@@ -104,6 +106,10 @@ export function makeServer(o: ServerOptions): Server {
       qr.make();
       return json(res, 200, { ok: true, code, svg: qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }),
                               expires_in: copy.TTL_MS / 1000, servers: off.servers, ogs_oauth: off.ogs_oauth }, true);
+    }
+    if (path === "/api/open-sgf" && post) {       // a .sgf file opened with Gobana (opensgf.ts), once
+      const got = takeSgf(o.home ?? HOME, ((await body()) as any)?.id);
+      return got ? json(res, 200, { ok: true, ...got }, true) : json(res, 404, { ok: false, error: "that file was opened already, or has gone" }, true);
     }
     if (path === "/api/copy/receive" && post) {
       const b = await body();

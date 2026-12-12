@@ -58,6 +58,18 @@ async function takeShared(): Promise<void> {
 void ConnorNet.addListener("shared", () => void takeShared()).catch(() => {});
 void takeShared();
 
+// Android: a .sgf file opened with Gobana (Files, a download, a chat app): Study shows it (gobana-reports#36)
+async function takeSgf(): Promise<void> {
+  try {
+    const r = await ConnorNet.takeSgf();
+    if (!r || (!r.text && !r.error)) return;
+    const w = window as any;
+    if (typeof w.GobanaOpenSgf === "function") w.GobanaOpenSgf(r); else w.__cgSgf = r;
+  } catch { /* not on this platform */ }
+}
+void ConnorNet.addListener("sgf", () => void takeSgf()).catch(() => {});
+void takeSgf();
+
 // the app's log: in memory (reports, Me → App log), to logcat with tag Gobana (`adb logcat -s Gobana`), and to
 // gobana/gobana.log in the app's data (round 37: release builds don't pass the WebView console to logcat)
 const toFile = fileLog(appStorage());

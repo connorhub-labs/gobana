@@ -53,7 +53,10 @@ export interface ConnorNetPlugin {
   /** Android: what another app shared to Gobana (once): {text, file?}, {error}, or {} if nothing. A "shared" event
    *  says something new arrived while the app was open. */
   takeShared(): Promise<{ text?: string; file?: boolean; error?: string }>;
-  addListener(ev: "shared" | "openGame", fn: () => void): Promise<PluginListenerHandle>;
+  /** Android: a .sgf file opened with Gobana (once): {text, name}, {error}, or {} if none. An "sgf" event says one
+   *  arrived while the app was open. */
+  takeSgf(): Promise<{ text?: string; name?: string; error?: string }>;
+  addListener(ev: "shared" | "openGame" | "sgf", fn: () => void): Promise<PluginListenerHandle>;
   addListener(ev: "ws" | "tcp", fn: (e: NetEvent) => void): Promise<PluginListenerHandle>;
   addListener(ev: "lan", fn: (e: LanEvent) => void): Promise<PluginListenerHandle>;
 }

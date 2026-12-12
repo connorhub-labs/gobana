@@ -454,9 +454,53 @@ public class ConnorNetPlugin extends Plugin {
         i.removeExtra(OPEN_EXTRA);              // (not again when the activity is re-created)
     }
 
+    // ---------- Open with → Gobana: a .sgf game record (content:// or file://), shown in Study (gobana-reports#36) ----------
+    private Intent viewing;
+
+    private static boolean isSgfView(Intent i) {
+        if (i == null || !Intent.ACTION_VIEW.equals(i.getAction()) || i.getData() == null) return false;
+        String s = i.getData().getScheme();
+        return "content".equals(s) || "file".equals(s);
+    }
+
+    /** The game record that was opened with Gobana, once: {text, name}, {error} if it couldn't be read, {} if none. */
+    @PluginMethod
+    public void takeSgf(final PluginCall call) {
+        final Intent i = viewing;
+        viewing = null;
+        if (i == null) { call.resolve(new JSObject()); return; }
+        if (getActivity() != null && getActivity().getIntent() == i) getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
+        pool.execute(() -> {
+            JSObject out = new JSObject();
+            android.net.Uri uri = i.getData();
+            String name = uri.getLastPathSegment();
+            if ("content".equals(uri.getScheme())) {
+                try (android.database.Cursor q = getContext().getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                    if (q != null && q.moveToFirst() && q.getString(0) != null) name = q.getString(0);
+                } catch (Exception ignored) { }
+            }
+            try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new IOException("the file didn't open");
+                java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) >= 0) {
+                    b.write(buf, 0, n);
+                    if (b.size() > 2000000) throw new IOException("that file is too big for a game record");
+                }
+                out.put("text", new String(b.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
+                out.put("name", name == null ? "game.sgf" : name);
+            } catch (Exception e) {
+                out.put("error", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            }
+            call.resolve(out);
+        });
+    }
+
     @Override
     public void load() {
         if (getActivity() != null && isShare(getActivity().getIntent())) shared = getActivity().getIntent();
+        if (getActivity() != null && isSgfView(getActivity().getIntent())) viewing = getActivity().getIntent();
         if (getActivity() != null) takeOpenExtra(getActivity().getIntent());
     }
 
@@ -466,6 +510,11 @@ public class ConnorNetPlugin extends Plugin {
         if (intent != null && intent.getStringExtra(OPEN_EXTRA) != null) {
             takeOpenExtra(intent);
             notifyListeners("openGame", new JSObject(), true);
+            return;
+        }
+        if (isSgfView(intent)) {
+            viewing = intent;
+            notifyListeners("sgf", new JSObject(), true);
             return;
         }
         if (!isShare(intent)) return;

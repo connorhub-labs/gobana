@@ -48,11 +48,26 @@ cat > "$APPS/gobana.desktop" <<DT
 Type=Application
 Name=Gobana
 Comment=Play on the online Go servers
-Exec="$BIN/gobana" open
+Exec="$BIN/gobana" open %f
 Icon=gobana
 Terminal=false
 Categories=Game;BoardGame;
+MimeType=application/x-go-sgf;
 DT
+# .sgf game records open in Gobana's Study (gobana-reports#36); the type, for systems that don't know it
+MIME="${XDG_DATA_HOME:-$HOME/.local/share}/mime"
+mkdir -p "$MIME/packages"
+cat > "$MIME/packages/gobana-sgf.xml" <<'MX'
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-go-sgf">
+    <comment>Go game record (SGF)</comment>
+    <glob pattern="*.sgf"/>
+  </mime-type>
+</mime-info>
+MX
+command -v update-mime-database >/dev/null 2>&1 && update-mime-database "$MIME" >/dev/null 2>&1 || true
+command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APPS" >/dev/null 2>&1 || true
 # a Python copy (uv tool) uses the same service name: `autostart on` below rewrites it to run this one
 if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
     "$BIN/gobana" autostart on

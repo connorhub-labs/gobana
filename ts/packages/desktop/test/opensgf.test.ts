@@ -1,0 +1,66 @@
+/** gobana-reports#36: a .sgf file opened with Gobana on a computer: `gobana open file.sgf` keeps it once, and the
+ * page fetches it (same origin only) for Study. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { request } from "node:http";
+import type { AddressInfo } from "node:net";
+import { Hub } from "@gobana/core";
+import { nodePlatform, fileLogger } from "../src/platform-node";
+import { makeServer } from "../src/server";
+import { findStatic } from "../src/main";
+import { stashSgf, takeSgf } from "../src/opensgf";
+
+const SGF = "(;GM[1]FF[4]SZ[19]PB[Alice]PW[Bob];B[pd];W[dp])";
+
+test("stash and take: once, by a well-formed id; not a game record or too big: refused", () => {
+  const home = mkdtempSync(join(tmpdir(), "cg-"));
+  const f = join(home, "Game One.sgf"); writeFileSync(f, SGF);
+  const id = stashSgf(home, f);
+  assert.match(id, /^[0-9a-f]{24}$/);
+  assert.deepEqual(takeSgf(home, id), { name: "Game One.sgf", text: SGF });
+  assert.equal(takeSgf(home, id), null);                         // once
+  assert.equal(takeSgf(home, "../../etc/passwd"), null);
+  assert.equal(readdirSync(join(home, "open")).length, 0);
+  const txt = join(home, "notes.sgf"); writeFileSync(txt, "hello");
+  assert.throws(() => stashSgf(home, txt), /isn't an SGF/);
+  const big = join(home, "big.sgf"); writeFileSync(big, "(;" + "C[x]".repeat(600000) + ")");
+  assert.throws(() => stashSgf(home, big), /too big/);
+});
+
+test("POST /api/open-sgf: from the page, the file once; from another origin, refused", async () => {
+  const home = mkdtempSync(join(tmpdir(), "cg-"));
+  const hub = new Hub(nodePlatform(home, "9.9.9-test", fileLogger(home, true)));
+  const server = makeServer({ hub, staticDir: findStatic(), port: 0, env: {}, home });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const port = (server.address() as AddressInfo).port;
+  const post = (origin: string, body: unknown) => new Promise<{ status: number; json: any }>((resolve, reject) => {
+    const r = request({ host: "127.0.0.1", port, method: "POST", path: "/api/open-sgf",
+      headers: { Host: `localhost:${port}`, Origin: origin, "Content-Type": "application/json" } }, (res) => {
+      let t = ""; res.on("data", (d) => (t += d)); res.on("end", () => resolve({ status: res.statusCode!, json: JSON.parse(t) }));
+    });
+    r.on("error", reject); r.end(JSON.stringify(body));
+  });
+  try {
+    const f = join(home, "g.sgf"); writeFileSync(f, SGF);
+    const id = stashSgf(home, f);
+    assert.equal((await post("http://evil.example", { id })).status, 403);
+    const ok = await post(`http://localhost:${port}`, { id });
+    assert.deepEqual([ok.status, ok.json.ok, ok.json.name, ok.json.text], [200, true, "g.sgf", SGF]);
+    assert.equal((await post(`http://localhost:${port}`, { id })).status, 404);
+  } finally { server.close(); }
+});
+
+test("the installers register Gobana for .sgf files", () => {
+  const root = join(__dirname, "..", "..", "..", "..", "..", "ts", "installer");
+  const iss = readFileSync(join(root, "windows", "gobana.iss"), "utf8"), vbs = readFileSync(join(root, "windows", "open.vbs"), "utf8");
+  assert.match(iss, /Software\\Classes\\\.sgf"; ValueType: string; ValueName: ""; ValueData: "Gobana\.sgf"/);
+  assert.match(iss, /Gobana\.sgf\\shell\\open\\command.*open\.vbs"" ""%1"""/);
+  assert.match(iss, /ChangesAssociations=yes/);
+  assert.match(vbs, /WScript\.Arguments\(0\)/);
+  const sh = readFileSync(join(root, "linux", "install.sh"), "utf8");
+  assert.match(sh, /Exec="\$BIN\/gobana" open %f/);
+  assert.match(sh, /MimeType=application\/x-go-sgf;/);
+});

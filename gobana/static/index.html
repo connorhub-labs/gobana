@@ -3817,6 +3817,26 @@ window.GobanaReceive=r=>{
   addProfileFrom(r.text,null,!!r.file);
 };
 if(window.__cgShared){ const r=window.__cgShared; window.__cgShared=null; setTimeout(()=>window.GobanaReceive(r),0); }
+/* A .sgf file opened with Gobana (gobana-reports#36): the Android app hands it over ({text, name} or {error}); on a
+   computer `gobana open file.sgf` opens the window at #open-sgf=<id> and the page fetches it once. Study shows it. */
+function openSgfIn(r){
+  if(!r||(!r.text&&!r.error)) return;
+  if(r.error) return toast(trT("Couldn't open that game record: {0}",r.error),"bad",8000);
+  const name=String(r.name||"game.sgf");
+  try{ const v=sgfToReview(String(r.text),name); closeGame(true); RV.mode="reviews"; showTab("review"); rvAdd(v); renderReview(); toast(trT("Opened {0} ✓",name),"ok"); }
+  catch(e){ toast(trT("Couldn't open that game record: {0}",e.message||e),"bad",8000); }
+}
+window.GobanaOpenSgf=openSgfIn;
+async function openSgfFromHash(){
+  const m=/^#open-sgf=([0-9a-f]{24})$/.exec(location.hash||""); if(!m) return;
+  history.replaceState(null,"",location.pathname+location.search);
+  toast(tr("Opening the game record…"),"wait",0);
+  try{ const r=await fetch("/api/open-sgf",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:m[1]})}).then(x=>x.json());
+    if(!r?.ok) throw new Error(r?.error||"not found"); openSgfIn(r); }
+  catch(e){ toast(trT("Couldn't open that game record: {0}",e.message||e),"bad",8000); }
+}
+setTimeout(()=>{ if(window.__cgSgf){ const r=window.__cgSgf; window.__cgSgf=null; openSgfIn(r); } openSgfFromHash(); },0);
+window.addEventListener("hashchange",openSgfFromHash);
 const PROFILE_URL={ogs:u=>`https://online-go.com/user/view?username=${encodeURIComponent(u)}`,kgs:u=>`https://www.gokgs.com/graphPage.jsp?user=${encodeURIComponent(u)}`,
   dgs:u=>`https://www.dragongoserver.net/userinfo.php?user=${encodeURIComponent(u)}`};
 function idChips(ids){ return Object.entries(ids||{}).map(([k,u])=>{ const url=PROFILE_URL[k]?.(u);

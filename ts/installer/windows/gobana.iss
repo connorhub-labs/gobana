@@ -31,6 +31,7 @@ Compression=lzma2
 SolidCompression=yes
 CloseApplications=no
 ChangesEnvironment=yes
+ChangesAssociations=yes
 
 [Messages]
 WelcomeLabel2=This sets up Gobana, an app for playing on the online Go servers, for your Windows account.%n%nEverything it needs is in this file, so it takes only a moment. Gobana then starts by itself when you log in, with a Go stone icon in the tray, and opens in its own window.
@@ -58,6 +59,13 @@ Name: "{userprograms}\Gobana"; Filename: "{sys}\wscript.exe"; Parameters: """{ap
 [Registry]
 ; `gobana` in new terminals
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}\bin"; Check: NeedsAddPath(ExpandConstant('{app}\bin'))
+; .sgf game records open in Gobana's Study (gobana-reports#36): open.vbs passes the file on to `gobana open <file>`
+Root: HKCU; Subkey: "Software\Classes\Gobana.sgf"; ValueType: string; ValueName: ""; ValueData: "Go game record (SGF)"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Gobana.sgf\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\icon.ico"
+Root: HKCU; Subkey: "Software\Classes\Gobana.sgf\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{sys}\wscript.exe"" ""{app}\open.vbs"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.sgf"; ValueType: string; ValueName: ""; ValueData: "Gobana.sgf"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.sgf"; ValueType: string; ValueName: "Content Type"; ValueData: "application/x-go-sgf"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.sgf\OpenWithProgids"; ValueType: none; ValueName: "Gobana.sgf"; Flags: uninsdeletevalue
 
 [Run]
 Filename: "{app}\app\node.exe"; Parameters: """{app}\app\gobana.js"" autostart on"; StatusMsg: "Starting Gobana..."; Flags: runhidden waituntilterminated

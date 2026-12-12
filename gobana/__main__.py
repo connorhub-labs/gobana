@@ -3,6 +3,7 @@
     gobana                 run Gobana (open http://localhost:8101)
     gobana --open          run it and open the page
     gobana open            open Gobana in its own app window (Edge/Chrome), or a browser tab
+    gobana open FILE.sgf   open a game record in Study (what opening a .sgf file with Gobana does)
     gobana autostart on    start Gobana now and every time you log in (Mac, Windows, Linux)
     gobana autostart off   stop starting it at login (and stop the running copy)
     gobana autostart       show whether it starts at login
@@ -292,7 +293,16 @@ def main():
         return 1
     if args[:1] == ["open"]:
         from appwindow import open_app
-        open_app(URL)
+        # `gobana open game.sgf` (a .sgf file opened with Gobana: gobana-reports#36): Study shows it
+        frag = ""
+        if len(args) > 1:
+            import opensgf
+            home = pathlib.Path(os.environ.get("GOBANA_HOME", pathlib.Path.home() / ".gobana")).expanduser()
+            try:
+                frag = "#open-sgf=" + opensgf.stash_sgf(home, args[1])
+            except (OSError, ValueError) as e:
+                print(f"Couldn't open {args[1]}: {e}")
+        open_app(URL + "/" + frag)
         return 0
     if args[:1] == ["doctor"]:
         return doctor()
