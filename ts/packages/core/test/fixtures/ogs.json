@@ -259,5 +259,421 @@
     ]
    }
   }
+ },
+ "rengo": {
+  "gamedata": {
+   "game_id": 120,
+   "game_name": "Rengo!",
+   "width": 19,
+   "height": 19,
+   "rengo": true,
+   "rengo_casual_mode": true,
+   "rengo_teams": {
+    "black": [
+     {
+      "id": 9,
+      "username": "mate",
+      "ranking": 27
+     },
+     {
+      "id": 7,
+      "username": "chris",
+      "ranking": 25.2
+     }
+    ],
+    "white": [
+     {
+      "id": 8,
+      "username": "opp",
+      "ranking": 31
+     },
+     {
+      "id": 10,
+      "username": "opp2",
+      "ranking": 20
+     }
+    ]
+   },
+   "players": {
+    "black": {
+     "id": 9,
+     "username": "mate",
+     "ranking": 27
+    },
+    "white": {
+     "id": 8,
+     "username": "opp",
+     "ranking": 31
+    }
+   },
+   "initial_state": {
+    "black": "",
+    "white": ""
+   },
+   "initial_player": "black",
+   "handicap": 0,
+   "komi": 6.5,
+   "rules": "japanese",
+   "moves": [
+    [
+     3,
+     3,
+     1000
+    ],
+    [
+     15,
+     15,
+     900
+    ]
+   ],
+   "phase": "play",
+   "removed": "",
+   "outcome": "",
+   "clock": {
+    "current_player": 9,
+    "black_player_id": 9,
+    "white_player_id": 8,
+    "now": 1000000,
+    "last_move": 994000,
+    "black_time": 600,
+    "white_time": 590
+   },
+   "time_control": {
+    "speed": "live",
+    "system": "simple",
+    "per_move": 60
+   }
+  },
+  "norm": {
+   "server": "ogs",
+   "id": 120,
+   "name": "Rengo!",
+   "width": 19,
+   "height": 19,
+   "black": {
+    "id": 9,
+    "name": "mate",
+    "rank": "3k"
+   },
+   "white": {
+    "id": 8,
+    "name": "opp",
+    "rank": "2d"
+   },
+   "initial": {
+    "black": [],
+    "white": []
+   },
+   "initial_player": "black",
+   "handicap": 0,
+   "free_handicap": false,
+   "komi": 6.5,
+   "rules": "japanese",
+   "moves": [
+    [
+     3,
+     3
+    ],
+    [
+     15,
+     15
+    ]
+   ],
+   "phase": "play",
+   "removed": [],
+   "outcome": "",
+   "winner": null,
+   "clock": {
+    "to_move": "black",
+    "black": {
+     "main": 600,
+     "periods": 0,
+     "period_time": 0
+    },
+    "white": {
+     "main": 590,
+     "periods": 0,
+     "period_time": 0
+    },
+    "last_move": 994000,
+    "paused": false,
+    "elapsed": 6.0,
+    "current_player": 9,
+    "rengo_turn": false
+   },
+   "speed": "live",
+   "time": "1m/move",
+   "me": "black",
+   "url": "https://online-go.com/game/120",
+   "can_mark": true,
+   "rengo": {
+    "black": [
+     {
+      "id": 9,
+      "name": "mate",
+      "rank": "3k"
+     },
+     {
+      "id": 7,
+      "name": "chris",
+      "rank": "5k"
+     }
+    ],
+    "white": [
+     {
+      "id": 8,
+      "name": "opp",
+      "rank": "2d"
+     },
+     {
+      "id": 10,
+      "name": "opp2",
+      "rank": "10k"
+     }
+    ],
+    "casual": true
+   },
+   "me_id": 7
+  },
+  "summary": {
+   "server": "ogs",
+   "id": 120,
+   "name": "Rengo!",
+   "size": "19x19",
+   "opponent": "opp, opp2",
+   "opponent_rank": "",
+   "color": "black",
+   "my_turn": false,
+   "phase": "play",
+   "speed": "live",
+   "moves": 2,
+   "rengo": true
+  },
+  "player_update": {
+   "players": {
+    "black": 7,
+    "white": 10
+   },
+   "rengo_teams": {
+    "black": [
+     7,
+     9
+    ],
+    "white": [
+     10,
+     8
+    ]
+   }
+  },
+  "clock_in": {
+   "current_player": 7,
+   "black_player_id": 9,
+   "white_player_id": 8,
+   "now": 1000000,
+   "last_move": 994000,
+   "black_time": 600,
+   "white_time": 590
+  },
+  "norm_after": {
+   "server": "ogs",
+   "id": 120,
+   "name": "Rengo!",
+   "width": 19,
+   "height": 19,
+   "black": {
+    "id": 7,
+    "name": "chris",
+    "rank": "5k"
+   },
+   "white": {
+    "id": 10,
+    "name": "opp2",
+    "rank": "10k"
+   },
+   "initial": {
+    "black": [],
+    "white": []
+   },
+   "initial_player": "black",
+   "handicap": 0,
+   "free_handicap": false,
+   "komi": 6.5,
+   "rules": "japanese",
+   "moves": [
+    [
+     3,
+     3
+    ],
+    [
+     15,
+     15
+    ]
+   ],
+   "phase": "play",
+   "removed": [],
+   "outcome": "",
+   "winner": null,
+   "clock": {
+    "to_move": "black",
+    "black": {
+     "main": 600,
+     "periods": 0,
+     "period_time": 0
+    },
+    "white": {
+     "main": 590,
+     "periods": 0,
+     "period_time": 0
+    },
+    "last_move": 994000,
+    "paused": false,
+    "elapsed": 6.0,
+    "current_player": 7,
+    "rengo_turn": true
+   },
+   "speed": "live",
+   "time": "1m/move",
+   "me": "black",
+   "url": "https://online-go.com/game/120",
+   "can_mark": true,
+   "rengo": {
+    "black": [
+     {
+      "id": 7,
+      "name": "chris",
+      "rank": "5k"
+     },
+     {
+      "id": 9,
+      "name": "mate",
+      "rank": "3k"
+     }
+    ],
+    "white": [
+     {
+      "id": 10,
+      "name": "opp2",
+      "rank": "10k"
+     },
+     {
+      "id": 8,
+      "name": "opp",
+      "rank": "2d"
+     }
+    ],
+    "casual": true
+   },
+   "me_id": 7
+  },
+  "clock_after": {
+   "to_move": "black",
+   "black": {
+    "main": 600,
+    "periods": 0,
+    "period_time": 0
+   },
+   "white": {
+    "main": 590,
+    "periods": 0,
+    "period_time": 0
+   },
+   "last_move": 994000,
+   "paused": false,
+   "elapsed": 6.0,
+   "current_player": 7,
+   "rengo_turn": true
+  },
+  "seek_in": {
+   "challenge_id": 31,
+   "user_id": 11,
+   "username": "host",
+   "rank": 28,
+   "width": 9,
+   "height": 9,
+   "ranked": false,
+   "handicap": 0,
+   "rules": "japanese",
+   "time_control_parameters": {
+    "speed": "live",
+    "system": "simple",
+    "per_move": 60
+   },
+   "min_rank": -1000,
+   "max_rank": 1000,
+   "name": "Rengo friendly",
+   "challenger_color": "automatic",
+   "rengo": true,
+   "rengo_casual_mode": true,
+   "rengo_auto_start": 0,
+   "rengo_nominees": [
+    12
+   ],
+   "rengo_black_team": [
+    11
+   ],
+   "rengo_white_team": [],
+   "rengo_participants": [
+    11,
+    12
+   ]
+  },
+  "seeks": {
+   "ev": "seeks",
+   "server": "ogs",
+   "seeks": [
+    {
+     "id": 31,
+     "user": "host",
+     "rank": "2k",
+     "size": "9x9",
+     "width": 9,
+     "ranked": false,
+     "handicap": 0,
+     "rules": "japanese",
+     "speed": "live",
+     "time": "1m/move",
+     "min_rank": -1000,
+     "max_rank": 1000,
+     "mine": false,
+     "name": "Rengo friendly",
+     "color": "automatic",
+     "rengo": true,
+     "players": 2,
+     "black_team": 1,
+     "white_team": 0,
+     "casual": true,
+     "joined": false
+    }
+   ]
+  },
+  "seeks_joined": {
+   "ev": "seeks",
+   "server": "ogs",
+   "seeks": [
+    {
+     "id": 31,
+     "user": "host",
+     "rank": "2k",
+     "size": "9x9",
+     "width": 9,
+     "ranked": false,
+     "handicap": 0,
+     "rules": "japanese",
+     "speed": "live",
+     "time": "1m/move",
+     "min_rank": -1000,
+     "max_rank": 1000,
+     "mine": false,
+     "name": "Rengo friendly",
+     "color": "automatic",
+     "rengo": true,
+     "players": 3,
+     "black_team": 1,
+     "white_team": 0,
+     "casual": true,
+     "joined": true
+    }
+   ]
+  }
  }
 }

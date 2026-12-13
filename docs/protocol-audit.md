@@ -245,7 +245,7 @@ Key: MATCHES / DIFFERS / MISSING. "ogs.ts:N" refers to our file.
 | Conditional moves (read) | `game/{id}/conditional_moves {move_number, conditional_moves}` (G) | Maybe: show your stored plan |
 | Time systems | OGS: Fischer, byo-yomi, Canadian, simple, absolute, none (docs/server-features.md [16]). `challengeBody` builds only byoyomi and absolute (util.ts:81-115). | Maybe: add Fischer (the automatch `system` allows `"fischer"`) |
 | Handicap/komi/rules | `handicap:-1` (automatic) for ranked, `komi_auto`, and rules japanese/chinese/aga/korean/nz/ing are already sent (util.ts:102-110) | Built |
-| Rengo | Challenge fields `rengo`, `rengo_auto_start`, `rengo_casual_mode`; `player_update {players, rengo_teams}` (O ChallengeModal `getChallenge`, G ServerToClient) | Skip |
+| Rengo | Challenge fields `rengo`, `rengo_auto_start`, `rengo_casual_mode`; `player_update {players, rengo_teams}` (O ChallengeModal `getChallenge`, G ServerToClient); join/leave `PUT`/`DELETE challenges/{id}/join` (O rengo_utils); start `seekgraph/global {game_started, game_id, rengo_black_team, rengo_white_team}` (O SeekGraph) | Built: joining open rengo challenges and playing them (gobana-reports#44); creating them isn't |
 | Delayed resign / stalling | `game/delayed_resign`, `game/prevent_stalling`, `game/prevent_escaping`; `stalling_score_estimate` (G) | Skip (moderation-adjacent) |
 | Remote storage | `remote_storage/set\|sync` (G) | Skip |
 
