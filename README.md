@@ -96,8 +96,8 @@ Not in the App Store yet. Until it is, use Gobana on your iPhone or iPad through
 ### After installing
 
 Add your Go server logins under **Me → Manage logins**. If something goes wrong, **Me → Report a problem** sends the
-developers a report (shown to you first, with personal details removed). Coming from the older Python version? Install
-over it: your logins, settings and game history carry over.
+developers a report (shown to you first, with personal details removed). Coming from the older Python version (archived at the
+git tag `python-final`)? Install over it: your logins, settings and game history carry over.
 
 ### Settings
 

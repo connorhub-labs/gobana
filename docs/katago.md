@@ -11,7 +11,7 @@ under Me → About). Gobana uses no GNU Go or other GPL engine code.
   Home and Save SGF work as for any game, but it is `local`: no profile, no sign-in, never counted as a live server
   game. It talks GTP to KataGo through `Platform.engine` (`platform.ts`), stores games in `computer/games.json`
   (the 30 newest finished ones are kept), and counts the end of the game itself (KataGo only suggests the dead
-  stones). `gobana/katago.py` mirrors its pure parts; `ts/tools/make_fixtures.py` checks the port against it.
+  stones). Its pure parts are tested against `core/test/fixtures/katago.json` (`core/test/katago.test.ts`).
 - Strengths: 20 kyu, 15 kyu, 10 kyu, 5 kyu and 1 dan use KataGo's Human SL network (`humanSLProfile = rank_…`,
   a 40-visit search on computers and 20 on phones, so it plays like a person of that rank). Strong and Strongest
   use KataGo's own b10 network with a 16 or 400 visit search (150 on phones; at most 10 s a move).
@@ -40,7 +40,6 @@ under Me → About). Gobana uses no GNU Go or other GPL engine code.
 - **iPhone/iPad**: hidden. An iOS app can't start another program, so KataGo would have to be compiled into the app
   and driven through its C++ API in-process, with a CoreML or Metal backend to be usable on a phone. That's a
   separate piece of work (it needs a Mac with Xcode to build and test).
-- **The Python version** doesn't offer it: `gobana/katago.py` holds only the shared rules, for the parity tests.
 
 ## Building the engine
 
@@ -50,6 +49,6 @@ the official Windows Eigen build repacked (pinned SHA-256), everything else buil
 macOS as one universal program, ad-hoc signed. Each computer's archive plays a short game in CI
 (`ts/tools/katago-e2e.js`) before the release job publishes it with `katago-SHA256SUMS`.
 
-To move to a newer KataGo: change `KATAGO_VERSION` (and the pins) in `build-katago.sh`, `core/src/katago.ts` and
-`gobana/katago.py`, then run `python ts/tools/make_fixtures.py`. The archive's name carries the version, so every
+To move to a newer KataGo: change `KATAGO_VERSION` (and the pins) in `build-katago.sh`, `core/src/katago.ts`, and
+in `core/test/fixtures/katago.json` where it appears. The archive's name carries the version, so every
 computer downloads the new one at its next game.
