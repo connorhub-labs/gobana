@@ -2084,7 +2084,7 @@ function renderBots(){
 /* ---------- watch ---------- */
 const W={kind:"live",list:"live",size:"all",hide_bots:true,phase:"all",from:0,data:null,srv:null,st:null,counts:{},lastReal:null};
 try{ if(localStorage.getItem("cg_wkind")==="corr") W.kind=W.list="corr"; }catch(e){}
-const PHASE_SHORT={all:"All games",opening:"Opening",early:"Early middle",late:"Late middle",end:"Endgame",finished:"Finished"};
+const PHASE_SHORT={all:"All games",opening:"Opening",middle:"Middle game",end:"Endgame",finished:"Finished"};
 /** A finished game's result, in the same words on every server and in Study (gobana-reports#16): the colour that won
  *  and its player, then how — "White (aoeui1) wins by resignation", "Black wins by 6.5 points" (a local game's
  *  players are only Black and White), "Game over · Cancelled" with no winner. For your own game, mine: "won"/"lost".
@@ -2121,6 +2121,15 @@ const capFirst=s=>String(s||"").replace(/^\p{Ll}/u,c=>c.toUpperCase());
 const SPEED_WORD={live:"Live",correspondence:"Correspondence",blitz:"Blitz",rapid:"Rapid"};
 const RULES_WORD={japanese:"Japanese",chinese:"Chinese",korean:"Korean",aga:"AGA",nz:"New Zealand",ing:"Ing"};
 const STAGE_WORD={opening:"Opening","middle game":"Middle game",endgame:"Endgame"};
+/** A watch-list game's stage line with the stage the filter uses (the hub's ph, by move count) in place of the
+ *  server's own (OGS's in_beginning / in_middle / in_end): the card and the Opening / Middle game / Endgame buttons
+ *  agree (gobana-reports#50). no-i18n: PH_STAGE holds STAGE_WORD's keys, which stageText translates. */
+const PH_STAGE={opening:"opening",middle:"middle game",end:"endgame"};
+function watchStage(g){
+  const own=PH_STAGE[g&&g.ph]; if(!own) return g&&g.stage;
+  const parts=String(g.stage||"").split(" · ").filter(p=>p&&!STAGE_WORD[p]);
+  return [...parts,own].join(" · ");
+}
 /** A watch-list game's stage line from the server ("Title · 6 watching · endgame", "last move 3 Dec"), part by part. */
 function stageText(st){
   if(!st) return "";
@@ -2133,9 +2142,9 @@ function stageText(st){
     if(p==="finished"||p==="review") return trT(p==="finished"?"Finished":"Review");
     return p; }).join(" · ");
 }
-/* the stages by how far a game has got for its board (on 19×19: under 40 moves, 40–99, 100–149, 150+; smaller boards
-   in proportion to their area: hub phaseCutoffs), so the labels describe the stage rather than quote numbers */
-const PHASE_LABEL={all:"All games",opening:"Opening: the first moves, corners and sides",early:"Early middle game: the first fights",late:"Late middle game: the big fights",end:"Endgame: closing the borders",finished:"Finished"};
+/* the stages by how far a game has got for its board, by the usual move counts (gobana-reports#50; on 19×19: under 50
+   moves, 50–169, 170+; smaller boards in proportion to their area, 9×9: under 11, 11–37, 38+: hub phaseCutoffs) */
+const PHASE_LABEL={all:"All games",opening:"Opening: about the first 50 moves on 19×19 (11 on 9×9)",middle:"Middle game: the fights, to about move 170 on 19×19 (38 on 9×9)",end:"Endgame: closing the borders",finished:"Finished"};
 function renderWatch(){
   const el=$("#v-watch"), k=S.srv;
   if(W.srv!==k || !el.querySelector("#wl")){
@@ -2143,7 +2152,7 @@ function renderWatch(){
     const all=k==="all", phases=all||!NO_MOVES.has(k);
     if(!phases) W.phase="all";
     el.innerHTML=`<div id="wbg"></div>`+(all?"":srvNote(k,false))+`<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap">
-        <div id="wphase" class="seg" role="tablist" aria-label="Game stage" style="grid-template-columns:repeat(3,minmax(0,1fr));width:100%"${phases?"":" hidden"}>${Object.entries(PHASE_SHORT).map(([v,l])=>`<button data-ph="${v}" role="tab" title="${esc(PHASE_LABEL[v])}">${l}</button>`).join("")}</div>
+        <div id="wphase" class="seg" role="tablist" aria-label="Game stage" style="grid-template-columns:repeat(6,minmax(0,1fr));width:100%"${phases?"":" hidden"}>${Object.entries(PHASE_SHORT).map(([v,l],i)=>`<button data-ph="${v}" role="tab" title="${esc(PHASE_LABEL[v])}" style="grid-column:span ${i<3?2:3}">${l}</button>`).join("")}</div>
         <select id="wsize"><option value="all">All sizes</option><option value="19x19">19×19</option><option value="13x13">13×13</option><option value="9x9">9×9</option><option value="other">Other</option></select>
         ${k==="ogs"||k==="kgs"||k==="littlegolem"||all?`<select id="wbots"><option value="1">No bot games</option><option value="0">Include bots</option></select>`:""}
         <button class="b" id="wref">Refresh</button></div>
@@ -2206,7 +2215,7 @@ function drawWatch(){
   const card=g=>`<div class="card" data-w="${esc(g.id)}" data-ws="${esc(g.server||k)}">
       <div class="row"><div class="grow"><span class="dot k"></span>${fstar(g.server||k,g.black.name)}<b>${esc(g.black.name)}</b> <span class="sub">${esc(rankShow(g.black.rank))}</span></div><div class="sub">${all?`<span class="pill">${esc(LABEL[g.server]||g.server)}</span> `:""}${esc(g.size)}</div></div>
       <div class="row"><div class="grow"><span class="dot w"></span>${fstar(g.server||k,g.white.name)}<b>${esc(g.white.name)}</b> <span class="sub">${esc(rankShow(g.white.rank))}</span></div><div class="sub">${g.finished?"Finished":g.moves!=null?`move ${esc(g.moves)}`:""}</div></div>
-      <div class="sub">${[...new Set([esc(stageText(g.stage)),g.ranked?"Ranked":"",g.handicap?("H"+g.handicap):"",g.bot?"bot game":""].filter(Boolean))].join(" · ")}</div></div>`;
+      <div class="sub">${[...new Set([esc(stageText(watchStage(g))),g.ranked?"Ranked":"",g.handicap?("H"+g.handicap):"",g.bot?"bot game":""].filter(Boolean))].join(" · ")}</div></div>`;
   // the recently finished ones, under their own heading below the live ones (not with a stage filter: "Finished" has them)
   const recent=apart&&!ph&&d.recent.length?`<div class="sect" id="wrecent">${esc(trT("Recently finished on {0}",srvName(L)))}</div>`+d.recent.map(card).join(""):"";
   if(!d.games.length){ $("#wl").innerHTML=(apart&&!ph?`<div class="empty">${esc(trT("No {0} pro games are live right now.",srvName(L)))}</div>`:`<div class="empty">No games match.</div>`)+recent; $("#wmore").innerHTML="";

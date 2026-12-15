@@ -126,9 +126,12 @@ export function sameGame(row: Json, logged: Json): boolean {
   return at >= from - slack && at <= to + slack;
 }
 
-/** Where each phase starts on 19x19 (a pro game there runs about 200-280 moves): opening 0-39, early middle 40-99,
- *  late middle 100-149, endgame 150+. Other boards scale these by area (phaseCutoffs). */
-const PHASE_START_19 = { early: 40, late: 100, end: 150 };
+/** Where each phase starts on 19x19, by the usual move counts (gobana-reports#50): opening to about move 50, middle
+ *  game to about 170 (between the 150 and 200 often quoted), endgame after. Other boards scale these by area
+ *  (phaseCutoffs). */
+const PHASE_START_19 = { middle: 50, end: 170 };
+/** The middle game used to be two buttons: an older page's "early" / "late" mean the middle game now. */
+const PHASE_ALIAS: Record<string, string> = { early: "middle", late: "middle" };
 const WATCH_CAP = 400;
 
 /** A rank on one scale across servers: 1k = -1, 1d = 0, 9d = 8, pros above. Ratings (Elo-like numbers) map roughly
@@ -143,12 +146,12 @@ export function strengthOf(rank: unknown): number | null {
   return null;
 }
 
-/** The move numbers where the early middle game, late middle game and endgame start on a width x height board:
- *  the 19x19 ones times the board's area / 361, rounded (9x9: 9 / 22 / 34, 13x13: 19 / 47 / 70). */
-export function phaseCutoffs(width: number, height = width): { early: number; late: number; end: number } {
+/** The move numbers where the middle game and the endgame start on a width x height board: the 19x19 ones times the
+ *  board's area / 361, rounded (9x9: 11 / 38, 13x13: 23 / 80). */
+export function phaseCutoffs(width: number, height = width): { middle: number; end: number } {
   const w = width > 0 ? width : 19, h = height > 0 ? height : w;
   const at = (c: number) => Math.max(1, Math.floor(c * w * h / 361 + 0.5));
-  return { early: at(PHASE_START_19.early), late: at(PHASE_START_19.late), end: at(PHASE_START_19.end) };
+  return { middle: at(PHASE_START_19.middle), end: at(PHASE_START_19.end) };
 }
 
 /** A watch-list game's board, from width/height or its size ("13x13"); 19x19 when it doesn't say. */
@@ -164,7 +167,7 @@ export function phaseOf(g: Json): string | null {
   const n = g.moves;
   if (!Number.isInteger(n)) return null;
   const c = phaseCutoffs(...boardOf(g));
-  return n < c.early ? "opening" : n < c.late ? "early" : n < c.end ? "late" : "end";
+  return n < c.middle ? "opening" : n < c.end ? "middle" : "end";
 }
 
 /** Servers whose games are all correspondence: their invitations never depend on being Active. */
@@ -656,7 +659,7 @@ export class Hub {
     const names = srv === "all" ? SERVER_ORDER.filter((k) => this.adapters.has(k) && CATALOG[k].watch && CATALOG[k].kinds.includes("live")
                                                     && this.modes[k] !== "hidden")
                                 : (this.adapters.has(srv) ? [srv] : []);
-    const phase = req.phase || "all";
+    const phase = PHASE_ALIAS[req.phase] ?? (req.phase || "all");
     const base = { size: req.size ?? "all", hide_bots: req.hide_bots ?? true,
                    list: srv === "all" ? "live" : (req.list ?? "live") };
     const key = JSON.stringify([names, phase, base]);
@@ -671,8 +674,9 @@ export class Hub {
         if (r.status === "rejected") { errors[k] = errText(r.reason); return; }
         const [total, games, recent] = r.value;
         // a server that lists its finished games apart from the live ones (Yike) offers them under "Finished" only
-        const keep = (phase === "finished" ? games.concat(recent) : games).map((g) => ({ ...g, server: k }))
-          .filter((g) => phase === "all" || phaseOf(g) === phase);
+        // ph: the stage by these move counts, so a card says the same as the filter (OGS has its own idea: gobana-reports#50)
+        const keep = (phase === "finished" ? games.concat(recent) : games).map((g) => { const ph = phaseOf(g); return { ...g, server: k, ...(ph ? { ph } : {}) }; })
+          .filter((g) => phase === "all" || g.ph === phase);
         per[k] = keep;
         counts[k] = { total, fetched: games.length, match: keep.length,
                       moves_known: games.some((g) => Number.isInteger(g.moves)) || !games.length };

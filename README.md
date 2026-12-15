@@ -27,8 +27,8 @@ when you send a problem report after seeing it.
 - **Home**: your games on every server, the ones where it's your move first.
 - **Play**: challenge people, accept challenges, post open games, automatch, or play the servers' bots.
   Shows your rank on each server, with a "within 2 ranks of me" filter.
-- **Watch**: live games on every server in one list ("All live"), filtered by stage (opening, early or late middle
-  game, endgame, finished) with how many games each server has going on.
+- **Watch**: live games on every server in one list ("All live"), filtered by stage (opening, middle game, endgame,
+  finished, by the usual move counts for the board's size) with how many games each server has going on.
 - **Game screen** with clocks, move navigation, scoring and sounds (stone, capture, pass, start, end).
 - **Me**: rank and record on every server, logins, phone access, settings.
 - Works on phones and tablets (the page is built mobile-first).

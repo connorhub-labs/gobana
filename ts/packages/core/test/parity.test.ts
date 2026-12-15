@@ -25,23 +25,32 @@ test("watch phases scale with the board's area, as in Python", () => {
   for (const [[w, h], o] of u.cutoffs) assert.deepEqual(phaseCutoffs(w, h), o, `phase_cutoffs(${w}, ${h})`);
 });
 
-test("watch phase cutoffs: 19x19 as Chris set them, 9x9 and 13x13 in proportion, each boundary", () => {
-  assert.deepEqual(phaseCutoffs(19), { early: 40, late: 100, end: 150 });
-  assert.deepEqual(phaseCutoffs(9), { early: 9, late: 22, end: 34 });
-  assert.deepEqual(phaseCutoffs(13), { early: 19, late: 47, end: 70 });
-  assert.deepEqual(phaseCutoffs(11), { early: 13, late: 34, end: 50 });   // an odd size: 121/361 of 40, 100, 150
+test("watch phase cutoffs (gobana-reports#50): 19x19 by the usual move counts, 9x9 and 13x13 in proportion, each boundary", () => {
+  assert.deepEqual(phaseCutoffs(19), { middle: 50, end: 170 });
+  assert.deepEqual(phaseCutoffs(9), { middle: 11, end: 38 });
+  assert.deepEqual(phaseCutoffs(13), { middle: 23, end: 80 });
+  assert.deepEqual(phaseCutoffs(11), { middle: 17, end: 57 });   // an odd size: 121/361 of 50 and 170
   assert.deepEqual(phaseCutoffs(9, 13), phaseCutoffs(13, 9));
   const at = (size: string, moves: number) => phaseOf({ size, moves });
-  for (const [size, [e, l, n]] of [["19x19", [40, 100, 150]], ["9x9", [9, 22, 34]], ["13x13", [19, 47, 70]], ["11x11", [13, 34, 50]]] as const) {
+  for (const [size, [m, n]] of [["19x19", [50, 170]], ["9x9", [11, 38]], ["13x13", [23, 80]], ["11x11", [17, 57]]] as const) {
     assert.equal(at(size, 0), "opening", size);
-    assert.equal(at(size, e - 1), "opening", size);
-    assert.equal(at(size, e), "early", size);
-    assert.equal(at(size, l - 1), "early", size);
-    assert.equal(at(size, l), "late", size);
-    assert.equal(at(size, n - 1), "late", size);
+    assert.equal(at(size, m - 1), "opening", size);
+    assert.equal(at(size, m), "middle", size);
+    assert.equal(at(size, n - 1), "middle", size);
     assert.equal(at(size, n), "end", size);
   }
-  assert.equal(phaseOf({ moves: 39 }), "opening");          // no size: 19x19
+  // the page: one Middle game button where there were two (early / late)
+  const page = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8");
+  assert.ok(page.includes('const PHASE_SHORT={all:"All games",opening:"Opening",middle:"Middle game",end:"Endgame",finished:"Finished"};'));
+  assert.ok(!/Early middle|Late middle/.test(page));
+  // a card's stage is the filter's (the hub's ph), not OGS's own word
+  const i = page.indexOf("const STAGE_WORD="), j = page.indexOf("/** A watch-list game's stage line from the server", i);
+  const ctx: any = {}; require("node:vm").runInNewContext(page.slice(i, j) + "\nthis.watchStage=watchStage;", ctx);
+  assert.equal(ctx.watchStage({ stage: "opening", ph: "middle" }), "middle game");
+  assert.equal(ctx.watchStage({ stage: "Title · 6 watching · endgame", ph: "opening" }), "Title · 6 watching · opening");
+  assert.equal(ctx.watchStage({ stage: "last move 3 Dec" }), "last move 3 Dec");
+  assert.equal(ctx.watchStage({ stage: "finished", ph: "finished" }), "finished");
+  assert.equal(phaseOf({ moves: 49 }), "opening");          // no size: 19x19
   assert.equal(phaseOf({ finished: true, moves: 200 }), "finished");
   assert.equal(phaseOf({ size: "9x9", moves: null }), null);
 });

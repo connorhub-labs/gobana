@@ -1276,16 +1276,18 @@ async def merged_history(hub):
 
 
 # ---------- watching: all servers, filtered by how far the game has got ----------
-# where each phase starts on 19x19 (a pro game there runs about 200-280 moves): opening 0-39, early middle 40-99,
-# late middle 100-149, endgame 150+; other boards scale these by area (phase_cutoffs)
-PHASE_START_19 = {"early": 40, "late": 100, "end": 150}
+# where each phase starts on 19x19, by the usual move counts (gobana-reports#50): opening to about move 50, middle game
+# to about 170 (between the 150 and 200 often quoted), endgame after; other boards scale these by area (phase_cutoffs)
+PHASE_START_19 = {"middle": 50, "end": 170}
+# the middle game used to be two buttons: an older page's "early" / "late" mean the middle game now
+PHASE_ALIAS = {"early": "middle", "late": "middle"}
 WATCH_CAP = 400                         # games fetched per server for a filtered or all-servers list
 _watch_cache = {}
 
 
 def phase_cutoffs(width, height=None):
-    """The move numbers where the early middle game, late middle game and endgame start on a width x height board:
-    the 19x19 ones times the board's area / 361, rounded half up (9x9: 9 / 22 / 34, 13x13: 19 / 47 / 70)."""
+    """The move numbers where the middle game and the endgame start on a width x height board: the 19x19 ones times
+    the board's area / 361, rounded half up (9x9: 11 / 38, 13x13: 23 / 80)."""
     w = width if isinstance(width, int) and width > 0 else 19
     h = height if isinstance(height, int) and height > 0 else w
     return {k: max(1, math.floor(c * w * h / 361 + 0.5)) for k, c in PHASE_START_19.items()}
@@ -1305,7 +1307,7 @@ def phase_of(g):
     if not isinstance(n, int) or isinstance(n, bool):
         return None                     # this server's list doesn't say how many moves have been played
     c = phase_cutoffs(*_board_of(g))
-    return "opening" if n < c["early"] else "early" if n < c["late"] else "late" if n < c["end"] else "end"
+    return "opening" if n < c["middle"] else "middle" if n < c["end"] else "end"
 
 
 async def fetch_watch(a, m):
@@ -1328,13 +1330,14 @@ async def fetch_watch(a, m):
 
 
 async def watch_filtered(hub, req):
-    """Watch list across all servers and/or filtered by phase (opening / early or late middle game / endgame /
-    finished), with how many games each server has going on."""
+    """Watch list across all servers and/or filtered by phase (opening / middle game / endgame / finished), with how
+    many games each server has going on."""
     srv = req.get("server")
     # "All live": every server except DGS (correspondence only), and OGS's live list
     names = [k for k in LOGIN_SERVERS if k in hub.adapters and k != "dgs"] if srv == "all" else \
         ([srv] if srv in hub.adapters else [])
     phase = req.get("phase") or "all"
+    phase = PHASE_ALIAS.get(phase, phase)
     base = {"size": req.get("size", "all"), "hide_bots": req.get("hide_bots", True),
             "list": "live" if srv == "all" else req.get("list", "live")}
     key = json.dumps([names, phase, base])
@@ -1353,6 +1356,8 @@ async def watch_filtered(hub, req):
             for g in (games + recent if phase == "finished" else games):
                 g = dict(g, server=k)
                 ph = phase_of(g)
+                if ph:
+                    g["ph"] = ph            # so a card says the same stage as the filter (gobana-reports#50)
                 if phase == "all" or ph == phase:
                     keep.append(g)
             per[k] = keep
