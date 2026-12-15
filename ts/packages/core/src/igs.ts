@@ -1,5 +1,5 @@
 /**
- * IGS / Pandanet over the classic telnet protocol in 'client' mode. Port of igs.py.
+ * IGS / Pandanet over the classic telnet protocol in 'client' mode.
  * Every line starts with a numeric code: 1 = prompt, 7 = game list, 9 = info, 15 = game/move lines, 27 = who list,
  * 5 = error, 49 = stone removal, 20 = score. Commands are serialised; a command's output is everything up to the next
  * prompt ("1 N"). Observed and own games push "15" lines at any time. Watching works as guest.
@@ -339,7 +339,7 @@ export class IGS implements Adapter {
     // games still going are looked at again once signed in (same account: picked up, or shown as over)
     for (const gid of this.mine) if (this.games.get(gid)?.phase !== "finished") this.recheck.add(gid);
     this.mine.clear(); this.requests.clear(); this.overview = []; this.stored.clear();
-    this.loginChanged = true;         // reconnect straight away (the Python one waited out its backoff)
+    this.loginChanged = true;         // reconnect straight away, without waiting out the backoff
     this.conn?.close();
     this.kick.set();
   }
@@ -467,7 +467,7 @@ export class IGS implements Adapter {
         await closed;
       } catch (e) {
         this.hub.platform.log.warn(`IGS connection: ${errText(e)}`);
-        // keep "wrong password" rather than a generic connection error (the Python version lost it)
+        // keep "wrong password" rather than a generic connection error
         if (!(e instanceof LoginFailed)) this.error = `connection: ${errText(e)}`.slice(0, 200);
       }
       if (keep) clearInterval(keep);

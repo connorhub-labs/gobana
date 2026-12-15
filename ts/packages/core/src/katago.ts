@@ -14,8 +14,8 @@
  *
  * Strengths: 20 kyu to 1 dan imitate people of that rank with KataGo's human-trained network (humanSLProfile
  * rank_*, as in KataGo's gtp_human5k_example.cfg); Strong and Strongest are KataGo's own play with a small network and
- * a short or longer search. The shared parts (levels, networks, config, handicap points) are mirrored in
- * gobana/katago.py and checked against it (test/katago.test.ts, fixtures/katago.json).
+ * a short or longer search. The levels, networks, config and handicap points are checked against frozen test data
+ * (test/katago.test.ts, fixtures/katago.json).
  */
 import type { Adapter, Hub } from "./hub";
 import type { EngineFile, EngineProcess } from "./platform";

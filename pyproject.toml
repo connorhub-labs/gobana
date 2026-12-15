@@ -1,26 +1,8 @@
-[build-system]
-requires = ["setuptools>=68"]
-build-backend = "setuptools.build_meta"
-
+# Gobana's version: the one place it is kept. Every installed copy reads this file from main about once a day to
+# see whether there is a new version (ts/packages/core/src/update.ts), and the builds stamp it into the apps
+# (ts/tools/bundle.js, ts/packages/mobile/tools/build-www.js, .github/workflows/ts-installers.yml). That's why it
+# keeps this name and place although Gobana is no longer a Python program (the Python version: tag python-final).
+# A release is a pull request that bumps the version here and adds a "## x.y.z" section at the top of CHANGELOG.md.
 [project]
 name = "gobana"
 version = "1.0.0"
-description = "A self-hosted web client for the online Go (baduk/weiqi) servers: OGS, KGS, IGS, DGS, plus experimental PlayGo, Fox and Tygem"
-readme = "README.md"
-license = { text = "GPL-3.0-or-later" }
-requires-python = ">=3.10"
-dependencies = ["aiohttp>=3.9", "segno>=1.5", "cryptography>=41"]   # segno: QR codes; cryptography: the encrypted device copy
-
-[project.optional-dependencies]
-playgo = ["pycognito"]
-tray = ["pystray>=0.19", "Pillow>=10"]       # the tray / menu-bar icon (the setup apps install it)
-
-[project.scripts]
-gobana = "gobana.__main__:main"
-connorgo = "connorgo.__main__:main"   # the name before the rename: prints a notice and runs gobana
-
-[tool.setuptools]
-packages = ["gobana", "connorgo"]
-
-[tool.setuptools.package-data]
-gobana = ["static/*"]

@@ -90,7 +90,7 @@ test("Little Golem ladder: Join and Leave are the app's one call, and the overvi
 });
 
 // the page
-const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8");
+const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8");
 function fnSrc(name: string): string {
   const m = new RegExp(`^(async )?function ${name}\\(`, "m").exec(PAGE);
   assert.ok(m, `${name} is in the page`);

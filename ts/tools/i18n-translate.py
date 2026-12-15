@@ -1,4 +1,4 @@
-# Translate Gobana's English UI pieces (gobana/static/i18n/en.json) with Claude Code (claude -p). Run next to en.json and
+# Translate Gobana's English UI pieces (ts/static/i18n/en.json) with Claude Code (claude -p). Run next to en.json and
 # i18n-guide.md (renamed guide.md): python i18n-translate.py zh-Hans,ja,... -> out/<lang>.json; reruns fill only what is missing.
 import json, os, re, subprocess, sys, time, concurrent.futures as cf
 HERE = os.path.dirname(os.path.abspath(__file__))

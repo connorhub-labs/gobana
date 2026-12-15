@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import vm from "node:vm";
 
-const page = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8");
+const page = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8");
 function pzSplit(): (rows: { id: number; name: string }[]) => { ids: number[]; sol: Record<number, number> } {
   const m = /^function pzSplit\(rows\)\{[\s\S]*?\n\}$/m.exec(page);
   assert.ok(m, "pzSplit is in the page");

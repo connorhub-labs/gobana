@@ -1,4 +1,4 @@
-/** OGS (online-go.com): REST + its WebSocket. Port of the OGS class in server.py; behaviour must match it. */
+/** OGS (online-go.com): REST + its WebSocket. */
 import type { Adapter, BackgroundCheck, Hub } from "./hub";
 import { Liveness } from "./live";
 import type { WebSocketConn } from "./platform";
@@ -142,7 +142,7 @@ export function ogsGroup(b: number[][], x: number, y: number): { stones: [number
 
 const OGS_SCORE_PARTS = ["territory", "stones", "prisoners", "komi", "handicap", "total"] as const;
 /** gobana-reports#53: OGS's own count of a finished game (gamedata "score": per colour territory, stones (area rules),
- *  prisoners, komi, handicap and total), numbers only, or null when OGS gave none. As server.py ogs_score. */
+ *  prisoners, komi, handicap and total), numbers only, or null when OGS gave none. */
 export function ogsScore(sc: unknown): Json | null {
   if (!isObj(sc)) return null;
   const out: Json = {};
@@ -346,7 +346,7 @@ export class OGS implements Adapter {
         if (cookie) wsHeaders["Cookie"] = cookie;
         const ws = await this.hub.platform.ws.connect(this.wsUrl, wsHeaders);
         this.ws = ws;
-        // messages are handled one at a time, in order (like the Python `async for`)
+        // messages are handled one at a time, in order (like an `async for` loop)
         let queue: Promise<void> = Promise.resolve();
         const closed = new Promise<string>((resolve) => ws.onClose(resolve));
         // OGS answers net/ping with net/pong: a socket with nothing arriving for 25 s is dead (a short network drop can

@@ -8,7 +8,7 @@ import { fakePlatform } from "./fake";
 
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "copy.json"), "utf8"));
 
-test("the copy format matches the Python version byte for byte", async () => {
+test("the copy format matches the fixture byte for byte", async () => {
   assert.deepEqual(await open(fx.blob, unb64u(fx.key)), fx.bundle);
   const [, blob] = await seal(fx.bundle, unb64u(fx.key), unb64u(fx.iv));
   assert.equal(blob, fx.blob);

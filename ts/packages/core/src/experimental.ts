@@ -1,6 +1,6 @@
 /**
  * Which servers run: every server the person hasn't hidden (Me > Servers). The experimental ones are hidden until the
- * person turns them on, as in the Python version.
+ * person turns them on.
  */
 import type { Adapter, Hub } from "./hub";
 import { OGS } from "./ogs";

@@ -10,7 +10,7 @@ import { fakePlatform, fakeClient, until } from "./fake";
 
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "dgs.json"), "utf8"));
 
-test("DGS helpers match Python", () => {
+test("DGS helpers match the fixtures", () => {
   assert.deepEqual(parseSgf(fx.parse_sgf[0]), fx.parse_sgf[1]);
   for (const [i, o] of fx.rk) assert.equal(rk(i), o);
   for (const [i, o] of fx.dgs_rank) assert.equal(dgsRank(i), o, i);
@@ -22,7 +22,7 @@ test("DGS helpers match Python", () => {
   for (const [u, f, want] of fx.player_card) assert.deepEqual(playerCard(u, f), want, u.handle);
 });
 
-test("DGS games look exactly like the Python version's", () => {
+test("DGS games look exactly like the fixtures", () => {
   const f = fakePlatform([]);
   const d = new DGS(new Hub(f.platform));
   for (const [k, g] of Object.entries<any>(fx.games)) d.games.set(Number(k), g);
@@ -111,7 +111,7 @@ test("DGS signs in, lists your games, opens one and plays a move", async () => {
   }
 });
 
-test("DGS offer and invitation forms, and DGS's answers to them, match Python", () => {
+test("DGS offer and invitation forms, and DGS's answers to them, match the fixtures", () => {
   for (const [m, inv, want] of fx.game_form) assert.deepEqual(dgsGameForm(m, inv), want);
   for (const [m, inv, want] of fx.game_form_bad) assert.throws(() => dgsGameForm(m, inv), (e: any) => e.message === want, String(want));
   for (const [s, u, t, want] of fx.form_result) assert.deepEqual(dgsFormResult({ status: s, url: u, text: t }), want, u);

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import vm from "node:vm";
 
-const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8").replace(/\r\n/g, "\n");
+const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8").replace(/\r\n/g, "\n");
 const fn = (name: string) => { const i = PAGE.indexOf(`function ${name}(`); assert.ok(i >= 0, name); let d = 0;
   for (let j = PAGE.indexOf("{", i); j < PAGE.length; j++) { if (PAGE[j] === "{") d++; else if (PAGE[j] === "}" && --d === 0) return PAGE.slice(i, j + 1) + "\n"; }
   throw new Error(name); };

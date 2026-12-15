@@ -2,12 +2,12 @@
 # that fixes a known security problem, plus a weekly batch of ordinary updates.
 version: 2
 updates:
-  - package-ecosystem: pip
-    directory: /
+  - package-ecosystem: npm
+    directory: /ts
     schedule:
       interval: weekly
     groups:
-      python-libraries:
+      npm-libraries:
         patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /

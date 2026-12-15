@@ -1,7 +1,7 @@
 /** gobana-reports#44: OGS rengo. A rengo challenge is joined (PUT challenges/{id}/join) and left (DELETE), not
  * accepted; the game opens when its creator starts it (seek graph game_started with the teams); in the game you play
- * for your team's colour but only move when OGS names you. Frames in OGS's shape (goban ServerToClient). Parity with the
- * Python version: fixtures/ogs.json "rengo" (make_fixtures.py). */
+ * for your team's colour but only move when OGS names you. Frames in OGS's shape (goban ServerToClient). Expected
+ * output: fixtures/ogs.json "rengo" (frozen test data from the last Python version, tag python-final). */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -13,7 +13,7 @@ import { fakePlatform, fakeClient, until } from "./fake";
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "ogs.json"), "utf8"));
 const R = fx.rengo;
 const copy = (v: any) => JSON.parse(JSON.stringify(v));
-/** what the Python version sends too (the TS-only extras taken out) */
+/** the part the fixtures cover (later extras taken out) */
 const parity = (g: any) => { const { caps, chat, undo, can_cancel, ...rest } = g; if (rest.clock) { const { pauses_left, ...c } = rest.clock; rest.clock = c; } return rest; };
 
 function server(joins: any[]) {
@@ -32,7 +32,7 @@ function server(joins: any[]) {
   ]);
 }
 
-test("rengo game: your team's colour, both teams, and it's your move only when OGS names you (as the Python version)", () => {
+test("rengo game: your team's colour, both teams, and it's your move only when OGS names you", () => {
   const ogs = new OGS(new Hub(server([]).platform));
   ogs.user = { id: 7, username: "chris", ranking: 25 };
   ogs.games.set(120, copy(R.gamedata));
@@ -60,7 +60,7 @@ test("rengo game: your team's colour, both teams, and it's your move only when O
   assert.equal("rengo_turn" in ogs.normClock(R.clock_in), false);
 });
 
-test("the open challenge list labels rengo challenges, with players and whether you've joined (as the Python version)", () => {
+test("the open challenge list labels rengo challenges, with players and whether you've joined", () => {
   const ogs = new OGS(new Hub(server([]).platform));
   ogs.user = { id: 7, username: "chris", ranking: 25 };
   ogs.seeks.set(31, copy(R.seek_in));

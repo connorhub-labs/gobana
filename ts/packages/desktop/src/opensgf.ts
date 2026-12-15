@@ -1,7 +1,7 @@
 /** Opening a .sgf file with Gobana on a computer (gobana-reports#36): the installers register Gobana for .sgf files,
  *  so the system runs `gobana open <file>`. The file is kept once in ~/.gobana/open under a random id, the app window
  *  opens at /#open-sgf=<id>, and the page fetches it (POST /api/open-sgf, same origin only) into Study's review;
- *  fetching it deletes it. Python: gobana/__main__.py and server.py, the same. */
+ *  fetching it deletes it. */
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";

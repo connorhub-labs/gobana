@@ -82,7 +82,7 @@ export interface Lan {
 
 /**
  * Small named records: settings, logins, OAuth tokens, game logs. Desktop keeps them as files in ~/.gobana (logins
- * in ~/.gobana/logins, mode 0600, same files as the Python version); phones keep secrets in Keychain/Keystore.
+ * in ~/.gobana/logins, mode 0600); phones keep secrets in Keychain/Keystore.
  * Keys are like "settings", "logins/ogs" or "gamelogs/ogs/123".
  */
 export interface Storage {
@@ -154,8 +154,8 @@ export interface Platform {
   log: Logger;
   /** "desktop" or "mobile": a few features (phone access, tray, updater) only exist on one. */
   kind: "desktop" | "mobile";
-  /** This computer's name, where there is one (desktop): Fox derives its guest identity from it, like the Python
-   * version, so switching versions keeps the same Fox guest. Without it a random id is kept in storage. */
+  /** This computer's name, where there is one (desktop): Fox derives its guest identity from it, so the
+   * same computer keeps the same Fox guest. Without it a random id is kept in storage. */
   deviceName?: string;
   /** Device details for problem reports (report.ts): OS, log tail, home folder (redacted), ... */
   diagnostics?(): Promise<import("./report").DiagInfo>;

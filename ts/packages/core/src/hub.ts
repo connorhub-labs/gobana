@@ -1,5 +1,5 @@
 /**
- * The page protocol (unchanged from the Python version, so the same index.html works):
+ * The page protocol (the same on every platform, so one index.html works everywhere):
  *   page -> core:  {"id": n, "op": "...", "server": "ogs", ...}   answered with {"re": n, "ok": bool, "error"?, "data"?}
  *   core -> page:  {"ev": "status"|"games"|"game"|"move"|"clock"|"phase"|"removed"|"seeks"|"bots"|"gameerror"|"notice", ...}
  * On desktop these travel over the /ws WebSocket; in the phone app they are plain function calls.

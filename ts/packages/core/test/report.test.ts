@@ -9,7 +9,7 @@ import { fakePlatform } from "./fake";
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "report.json"), "utf8"));
 const ctx = { secrets: ["s3cretPW", "myname"], home: "/home/tester", user: "tester" };
 
-test("redaction matches Python", () => {
+test("redaction matches the fixtures", () => {
   for (const [input, want] of fx.redact) assert.equal(redact(input, ctx), want, input);
   assert.equal(ipv6("::1"), "loopback");
   assert.equal(ipv6("12:30:45"), null);
@@ -23,7 +23,7 @@ test("redaction leaves placeholders it put in alone (gobana-reports: 'Fox connec
   assert.equal(redact("connected as <bob", ctx), "connected as <name>");
 });
 
-test("reports are built and trimmed like Python's", () => {
+test("reports are built and trimmed as the fixtures say", () => {
   const diags = ["## ConnorGo diagnostics\n\nx", "## ConnorGo diagnostics\n\n- a", "### x\n" + "日本語のログ行です。\n".repeat(3000)];
   fx.build.forEach(([what, want]: [string, [string, string]], i: number) => {
     assert.deepEqual(buildReport(what, diags[i], ctx, "1.0.0"), want, what);

@@ -1,5 +1,5 @@
 /**
- * PlayGo (playgo.gg), experimental. Port of playgo.py.
+ * PlayGo (playgo.gg), experimental.
  * REST: https://api2.playgo.gg/api/v2 (Authorization: Bearer <Cognito id token>)
  * Live: wss://ws.playgo.gg/ws?idToken=...  (or ?guestId=<uuid> to watch without an account)
  * Login: Amazon Cognito USER_SRP_AUTH (cognito.ts); tokens refreshed before they expire. PlayGo scores games itself.

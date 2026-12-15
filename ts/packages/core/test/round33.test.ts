@@ -9,7 +9,7 @@ import { StorageGameLog } from "../src/gamelog";
 import { LittleGolem } from "../src/littlegolem";
 import { fakePlatform } from "./fake";
 
-const page = () => readFileSync([4, 5].map((n) => join(__dirname, ...Array(n).fill(".."), "gobana", "static", "index.html")).find((p) => existsSync(p))!, "utf8");
+const page = () => readFileSync([3, 4].map((n) => join(__dirname, ...Array(n).fill(".."), "static", "index.html")).find((p) => existsSync(p))!, "utf8");
 const HOUR_AGO = new Date(Date.now() - 3600_000), DAY_AGO = new Date(Date.now() - 86400_000);
 
 function game(server: string, id: string, extra: Record<string, unknown> = {}) {

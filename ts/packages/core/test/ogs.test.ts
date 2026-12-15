@@ -47,7 +47,7 @@ test("OGS signs in with the saved login, authenticates the socket and lists game
     const ov = f.requests.find((r) => r.url.endsWith("/api/v1/ui/overview"))!;
     assert.equal(ov.headers!["X-CSRFToken"], "csrf1");
 
-    // a game arrives: the page gets exactly what the Python version sends
+    // a game arrives: the page gets exactly what the fixture says
     ws.push(["game/99/gamedata", fx.gamedata]);
     await until(() => page.got.some((m) => m.ev === "game"));
     const g = page.got.find((m) => m.ev === "game");
@@ -484,7 +484,7 @@ test("OGS player card from a game: the opponent's id from the game data, not the
 });
 
 test("the page sends the player's id as player_id (call() keeps `id` for its request number)", () => {
-  const page = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8");
+  const page = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8");
   assert.ok(/ws\.send\(JSON\.stringify\(Object\.assign\(\{server:S\.srv\},args,\{id,op\}\)\)\)/.test(page), "call() sets id last");
   assert.ok(page.includes('call("player_info",{server:k,name,player_id:id})'));
   assert.ok(page.includes("n.onclick=tap?()=>playerInfo(g.server,p.name,p.id):null;"), "a game's player bar passes the game data's id");

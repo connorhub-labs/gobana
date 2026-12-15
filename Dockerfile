@@ -1,8 +1,7 @@
-# Gobana (the TypeScript version) in a container: the same app the installers ship.
+# Gobana in a container: the same app the installers ship.
 FROM node:22-slim AS build
 WORKDIR /src
 COPY pyproject.toml LICENSE ./
-COPY gobana/static gobana/static
 COPY ts ts
 RUN cd ts && npm ci --workspace packages/core --workspace packages/desktop --include-workspace-root && npm run bundle \
     && rm build/app/.gobana-app          # a container updates by pulling a new image, not by itself

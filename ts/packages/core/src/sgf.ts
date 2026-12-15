@@ -1,4 +1,4 @@
-/** Minimal SGF reader -> Gobana game snapshot (main line only), for replaying finished games. Port of sgf.py. */
+/** Minimal SGF reader -> Gobana game snapshot (main line only), for replaying finished games. */
 import type { Json } from "./util";
 
 
@@ -8,7 +8,6 @@ export type Node = Record<string, string[]>;
  * A game's result in the form KGS and IGS give it, for every server: "B+Resign", "W+Time", "B+Forfeit", "W+7.5".
  * `outcome` is the server's own words ("resignation", "R", "time", "12.5 points", or a code already). Without a winner
  * (a draw, a cancelled or voided game) or for words that aren't one of those (Fox's "by disconnection"), they stay.
- * Port: sgf.py result_code.
  */
 export function resultCode(winner: Json, outcome: Json): string {
   let o = String(outcome ?? "").trim();
@@ -61,7 +60,7 @@ function props(chunk: string): Node {
   return node;
 }
 
-/** Main-line nodes as {prop: [values]} (sgf.py _nodes). */
+/** Main-line nodes as {prop: [values]}. */
 export function nodes(sgf: string): Node[] {
   const start = /\(\s*;/.exec(sgf);                   // "(;" — some servers (DGS) put a line break between them
   const s = start ? sgf.slice(start.index + 1) : sgf;

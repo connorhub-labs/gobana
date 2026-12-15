@@ -1,5 +1,5 @@
 /**
- * Diagnostics and problem reports (port of diag.py). The Me > Report a problem button builds a summary: versions, OS,
+ * Diagnostics and problem reports. The Me > Report a problem button builds a summary: versions, OS,
  * which servers are connected, and the last log lines, with personal details removed. A report is only sent when the
  * person confirms it, to the Gobana report relay (a Cloudflare Worker that files it in the private reports repo).
  */
@@ -40,7 +40,7 @@ export interface DiagInfo {
 export interface RedactContext { secrets: string[]; home?: string; user?: string }
 
 const W = "[\\p{L}\\p{N}_]";
-const B = `(?:(?<=${W})(?!${W})|(?<!${W})(?=${W}))`;   // Python's Unicode \b
+const B = `(?:(?<=${W})(?!${W})|(?<!${W})(?=${W}))`;   // a Unicode-aware \b
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Is this an IPv6 address as Python's ipaddress would accept it (no embedded IPv4: the caller's pattern has no dots)? */
@@ -56,7 +56,7 @@ export function ipv6(s: string): "loopback" | "other" | null {
   return all.slice(0, 7).every((v) => v === 0) && all[7] === 1 ? "loopback" : "other";
 }
 
-/** A placeholder put in earlier: <saved login>, <user>, <email>, <secret> (as diag.py). */
+/** A placeholder put in earlier: <saved login>, <user>, <email>, <secret>. */
 const HELD = "<[A-Za-z][A-Za-z ]{0,29}>";
 const held = (v: string) => new RegExp(`^${HELD}$`).test(v);
 

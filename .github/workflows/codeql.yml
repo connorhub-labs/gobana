@@ -1,4 +1,4 @@
-# GitHub's free security scanning for the Python server and the page's JavaScript. Findings show under the repo's
+# GitHub's free security scanning for the TypeScript app, the page's JavaScript and the workflows. Findings show under the repo's
 # Security tab (Code scanning). Runs on every change to main, on pull requests, and once a week.
 name: CodeQL
 
@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [python, javascript-typescript, actions]
+        language: [javascript-typescript, actions]
     steps:
       - uses: actions/checkout@v7
       - uses: github/codeql-action/init@v4

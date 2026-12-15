@@ -11,7 +11,7 @@ import { DGS } from "../src/dgs";
 import { LittleGolem } from "../src/littlegolem";
 import { fakePlatform } from "./fake";
 
-const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8").replace(/\r\n/g, "\n");
+const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8").replace(/\r\n/g, "\n");
 const MIN = 60_000, DAY = 24 * 3600_000;
 
 function hubWith(sent: any[]) {

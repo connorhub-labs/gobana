@@ -1,5 +1,6 @@
-/** Playing the computer (gobana-reports#52): KataGo's settings, handicap points and counting match the Python
- *  version (fixtures from ts/tools/make_fixtures.py), and the Computer adapter plays a game against a fake engine. */
+/** Playing the computer (gobana-reports#52): KataGo's settings, handicap points and counting match the fixtures
+ *  (frozen test data from the last Python version, tag python-final, maintained by hand), and the Computer adapter
+ *  plays a game against a fake engine. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -12,7 +13,7 @@ import { fakeClient, fakePlatform, until } from "./fake";
 
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "katago.json"), "utf8"));
 
-test("KataGo's version, networks and strengths match Python", () => {
+test("KataGo's version, networks and strengths match the fixtures", () => {
   assert.equal(KATAGO_VERSION, fx.version);
   assert.deepEqual(NETWORKS, fx.networks);
   assert.deepEqual(LEVELS, fx.levels);
@@ -20,25 +21,25 @@ test("KataGo's version, networks and strengths match Python", () => {
   for (const [i, o] of fx.needs) assert.deepEqual(needs(i), o);
 });
 
-test("engine targets, download addresses and SHA256SUMS lines match Python", () => {
+test("engine targets, download addresses and SHA256SUMS lines match the fixtures", () => {
   for (const [os, arch, o] of fx.target) assert.equal(engineTarget(os, arch), o, `${os} ${arch}`);
   for (const [t, v, base, o] of fx.urls) assert.deepEqual(programUrls(t, v, base), o, `${t} ${base}`);
   for (const [text, name, o] of fx.sums) assert.equal(sumFor(text, name), o, name);
 });
 
-test("KataGo's config for each strength matches Python", () => {
+test("KataGo's config for each strength matches the fixtures", () => {
   assert.ok(fx.config.length >= LEVELS.length * 2);
   for (const [id, kind, threads, o] of fx.config) assert.equal(engineConfig(id, kind, threads), o, `${id} ${kind} ${threads}`);
 });
 
-test("handicap points (GTP's order) match Python", () => {
+test("handicap points (GTP's order) match the fixtures", () => {
   for (const [n, h, o] of fx.handicap) assert.deepEqual(handicapPoints(n, h), o, `${n} ${h}`);
   // 9x9: 3rd line; 19x19: the star points
   assert.deepEqual(handicapPoints(9, 2), [[2, 6], [6, 2]]);
   assert.deepEqual(handicapPoints(19, 4), [[3, 15], [15, 3], [3, 3], [15, 15]]);
 });
 
-test("the count (territory and area) matches Python", () => {
+test("the count (territory and area) matches the fixtures", () => {
   assert.ok(fx.count.length >= 20);
   for (const [n, moves, handicap, dead, komi, rules, o] of fx.count) {
     const b = CGame.replay({ id: "t", n, me: "black", level: "15k", komi, handicap, rules, moves, phase: "play", removed: [], winner: null,
@@ -47,7 +48,7 @@ test("the count (territory and area) matches Python", () => {
   }
 });
 
-test("GTP answers and vertex lists are read as in Python", () => {
+test("GTP answers and vertex lists are read as the fixtures say", () => {
   for (const [lines, [ok, err]] of fx.answer) {
     if (err === null) assert.equal(gtpAnswer(lines), ok);
     else assert.throws(() => gtpAnswer(lines), (e: Error) => e.message === err);

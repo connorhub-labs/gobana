@@ -1,5 +1,6 @@
 /**
- * Update check (port of updater.py's check). A release is a version bump in pyproject.toml on main, with notes under a
+ * Update check. A release is a version bump in pyproject.toml on main (the file keeps that name because installed
+ * copies read it), with notes under a
  * matching "## x.y.z" heading in CHANGELOG.md. Two plain HTTPS GETs to GitHub about once a day: nothing about the
  * person is sent. Applying an update is platform work (desktop: updater.ts; phones: their app stores).
  */

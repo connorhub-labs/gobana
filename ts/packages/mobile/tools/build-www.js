@@ -18,8 +18,8 @@ buildSync({
   format: "iife", outfile: path.join(www, "gobana-app.js"), define: { __GOBANA_VERSION__: JSON.stringify(version) },
   legalComments: "eof", logLevel: "warning",
 });
-fs.cpSync(path.join(repo, "gobana", "static"), path.join(www, "static"), { recursive: true });
-const page = fs.readFileSync(path.join(repo, "gobana", "static", "index.html"), "utf8");
+fs.cpSync(path.join(repo, "ts", "static"), path.join(www, "static"), { recursive: true });
+const page = fs.readFileSync(path.join(repo, "ts", "static", "index.html"), "utf8");
 const tag = '<script src="/gobana-app.js"></script>';
 const i = page.indexOf("<script");
 if (i < 0) throw new Error("no <script> in index.html");

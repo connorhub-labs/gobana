@@ -84,7 +84,7 @@ test("Little Golem: Resign is greyed out on the opponent's turn, with Little Gol
   await a.refresh();
   const g = await a.act("open", { game_id: "2574600" });
   assert.equal(g.caps.resign_my_turn, "Little Golem only lets you resign on your turn");
-  const file = [4, 5].map((n) => join(__dirname, ...Array(n).fill(".."), "gobana", "static", "index.html")).find((p) => existsSync(p))!;
+  const file = [3, 4].map((n) => join(__dirname, ...Array(n).fill(".."), "static", "index.html")).find((p) => existsSync(p))!;
   const page = readFileSync(file, "utf8");
   assert.ok(page.includes('caps.resign_my_turn && !myTurn(g) ? `<button class="b quiet" id="a-res" style="grid-column:1/-1" disabled title="${esc(tr(String(caps.resign_my_turn)))}">'));
   assert.ok(page.includes('if(d.vacation_days_left!=null) facts.push('));
@@ -92,7 +92,7 @@ test("Little Golem: Resign is greyed out on the opponent's turn, with Little Gol
 
 test("the page: a clock paused with its own reason shows that reason, not 'Either player can resume it'", async () => {
   // (run from the sources or from the compiled tests: the page is 4 or 5 folders up)
-  const file = [4, 5].map((n) => join(__dirname, ...Array(n).fill(".."), "gobana", "static", "index.html")).find((p) => existsSync(p))!;
+  const file = [3, 4].map((n) => join(__dirname, ...Array(n).fill(".."), "static", "index.html")).find((p) => existsSync(p))!;
   const page = readFileSync(file, "utf8");
   assert.ok(page.includes("(g.clock&&g.clock.paused&&g.clock.pause_text) ? `<b>${esc(tr(g.clock.pause_text))}</b>`"));
 });

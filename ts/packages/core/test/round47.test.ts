@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { report, update } from "../src/index";
 import * as copy from "../src/copy";
 
-const staticDir = [4, 5].map((n) => join(__dirname, ...Array(n).fill(".."), "gobana", "static")).find((p) => existsSync(join(p, "index.html")))!;
+const staticDir = [3, 4].map((n) => join(__dirname, ...Array(n).fill(".."), "static")).find((p) => existsSync(join(p, "index.html")))!;
 
 test("the page says Gobana, never ConnorGo", () => {
   const p = readFileSync(join(staticDir, "index.html"), "utf8");

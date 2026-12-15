@@ -1,4 +1,5 @@
-/** The port must give exactly what the Python version gives (fixtures from ts/tools/make_fixtures.py). */
+/** Helpers and SGF snapshots must give exactly what the fixtures say (frozen test data from the last Python version,
+ *  tag python-final, maintained by hand since). */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -9,7 +10,7 @@ import { phaseOf, phaseCutoffs } from "../src/hub";
 
 const fx = (n: string) => JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", n), "utf8"));
 
-test("rank, time control, coordinates and challenge bodies match Python", () => {
+test("rank, time control, coordinates and challenge bodies match the fixtures", () => {
   const u = fx("util.json");
   for (const [i, o] of u.rank) assert.equal(rankStr(i), o, `rank_str(${JSON.stringify(i)})`);
   for (const [i, o] of u.tc) assert.equal(tcStr(i), o, `tc_str(${JSON.stringify(i)})`);
@@ -18,7 +19,7 @@ test("rank, time control, coordinates and challenge bodies match Python", () => 
   for (const [i, o] of u.challenge) assert.deepEqual(challengeBody(i), o, `challenge_body(${JSON.stringify(i)})`);
 });
 
-test("watch phases scale with the board's area, as in Python", () => {
+test("watch phases scale with the board's area", () => {
   const u = fx("util.json");
   assert.ok(u.phase.length > 50);
   for (const [i, o] of u.phase) assert.equal(phaseOf(i), o, `phase_of(${JSON.stringify(i)})`);
@@ -40,7 +41,7 @@ test("watch phase cutoffs (gobana-reports#50): 19x19 by the usual move counts, 9
     assert.equal(at(size, n), "end", size);
   }
   // the page: one Middle game button where there were two (early / late)
-  const page = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8");
+  const page = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8");
   assert.ok(page.includes('const PHASE_SHORT={all:"All games",opening:"Opening",middle:"Middle game",end:"Endgame",finished:"Finished"};'));
   assert.ok(!/Early middle|Late middle/.test(page));
   // a card's stage is the filter's (the hub's ph), not OGS's own word
@@ -55,7 +56,7 @@ test("watch phase cutoffs (gobana-reports#50): 19x19 by the usual move counts, 9
   assert.equal(phaseOf({ size: "9x9", moves: null }), null);
 });
 
-test("SGF snapshots match Python", () => {
+test("SGF snapshots match the fixtures", () => {
   for (const [s, snap, err] of fx("sgf.json")) {
     if (err) { assert.throws(() => toSnapshot(s, "ogs", 123, "Alice", "https://x/game/123"), new RegExp(err)); continue; }
     assert.deepEqual(toSnapshot(s, "ogs", 123, "Alice", "https://x/game/123"), snap, s);

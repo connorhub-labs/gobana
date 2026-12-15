@@ -16,7 +16,7 @@ export function fileStorage(home: string): Storage {
     if (!p.startsWith(root + sep) || key.includes("\0")) throw new Error(`bad storage key ${key}`);
     return p;
   };
-  // logins stay private: their folder 0700 and files 0600 (same as the Python version)
+  // logins stay private: their folder 0700 and files 0600
   const secret = (key: string) => key.startsWith("logins/");
   return {
     async get(key) {
@@ -74,7 +74,7 @@ export function fileLogger(home: string, quiet = false): Logger {
     if (fd === null) return;
     try {
       size += writeSync(fd, s);
-      if (size > 1_000_000) {               // keep one old file, like the Python version
+      if (size > 1_000_000) {               // keep one old file
         closeSync(fd);
         try { renameSync(file, file + ".1"); } catch { /* another copy rotated it */ }
         open();

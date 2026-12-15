@@ -7,7 +7,7 @@ import { fakePlatform } from "./fake";
 
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "gamelog.json"), "utf8"));
 
-test("game logs: the same lines, history and snapshots as Python", async () => {
+test("game logs: the same lines, history and snapshots as the fixtures", async () => {
   const f = fakePlatform([]);
   const g = await StorageGameLog.open(f.platform.storage, f.platform.log);
   for (const s of fx.script) {

@@ -76,7 +76,7 @@ test("Yike Live: the stage filters work on the live games' move numbers", async 
 });
 
 // the page: a count of live games, "No Yike pro games are live right now", and the finished ones under a heading
-const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8");
+const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8");
 function fnSrc(name: string): string {
   const m = new RegExp(`^function ${name}\\(`, "m").exec(PAGE);
   assert.ok(m, `${name} is in the page`);

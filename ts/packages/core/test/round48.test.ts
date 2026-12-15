@@ -14,7 +14,7 @@ const files = {
   "logins/ogs.oauth.json": '{"access_token":"a","refresh_token":"r"}',
   "settings.json": '{"lang":"en"}',
 };
-const page = () => readFileSync([4, 5].map((n) => join(__dirname, ...Array(n).fill(".."), "gobana", "static", "index.html")).find((p) => existsSync(p))!, "utf8");
+const page = () => readFileSync([3, 4].map((n) => join(__dirname, ...Array(n).fill(".."), "static", "index.html")).find((p) => existsSync(p))!, "utf8");
 
 // copied settings start the servers they don't hide: stop them when done, so the test run ends
 const hubs: Hub[] = [];

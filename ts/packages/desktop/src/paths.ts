@@ -16,7 +16,7 @@ export const MOVED_NOTE = "MOVED-TO-GOBANA.txt";
 
 /** Once: ~/.connorgo (the data folder before ConnorGo became Gobana) becomes ~/.gobana, so desktop logins, settings
  *  and game logs stay. Renamed when possible, else copied with a note left in the old folder. Only when the new folder
- *  is missing or empty and nobody chose a folder (GOBANA_HOME / CONNORGO_HOME). Same as home.py. */
+ *  is missing or empty and nobody chose a folder (GOBANA_HOME / CONNORGO_HOME). */
 export function migrateHome(home = HOME, old = OLD_HOME, env: NodeJS.ProcessEnv = process.env, tries = 10): "moved" | "copied" | null {
   if (home === HOME && env.GOBANA_HOME) return null;
   try { if (!statSync(old).isDirectory() || existsSync(join(old, MOVED_NOTE))) return null; } catch { return null; }
@@ -63,7 +63,7 @@ export function version(): string {
 
 export function findStatic(): string {
   const cands = [process.env.GOBANA_STATIC, join(APP_DIR, "static"), resolve(__dirname, "..", "static"),
-                 resolve(__dirname, "..", "..", "..", "..", "..", "gobana", "static")].filter(Boolean) as string[];
+                 resolve(__dirname, "..", "..", "..", "..", "static")].filter(Boolean) as string[];
   const hit = cands.find((d) => existsSync(join(d, "index.html")));
   if (!hit) throw new Error("can't find the page (index.html); set GOBANA_STATIC");
   return hit;

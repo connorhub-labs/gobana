@@ -28,7 +28,7 @@ buildSync({
   banner: { js: `// Gobana ${version} — https://github.com/connorhub-labs/gobana (GPL-3.0-or-later)` },
   legalComments: "eof", logLevel: "warning",
 });
-fs.cpSync(path.join(repo, "gobana", "static"), path.join(out, "static"), { recursive: true });
+fs.cpSync(path.join(ts, "static"), path.join(out, "static"), { recursive: true });
 fs.cpSync(path.join(ts, "packages", "desktop", "tray"), path.join(out, "tray"), { recursive: true });
 fs.writeFileSync(path.join(out, "VERSION"), version + "\n");
 fs.writeFileSync(path.join(out, ".gobana-app"), "Gobana app folder: self-update replaces the files here\n");

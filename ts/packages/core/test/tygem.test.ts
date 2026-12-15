@@ -9,7 +9,7 @@ import { fakePlatform, fakeClient } from "./fake";
 
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "tygem.json"), "utf8"));
 
-test("Tygem bytes and text decoding match Python", () => {
+test("Tygem bytes and text decoding match the fixtures", () => {
   for (const [h, k, out] of fx.crc) assert.equal(hex(addCrc(unhex(h), k)), out);
   for (const [v, o] of fx.pong) assert.equal(pongValue(v), o, String(v));
   assert.equal(hex(loginBody("+", "")), fx.login[0]);
@@ -22,7 +22,7 @@ test("Tygem bytes and text decoding match Python", () => {
   for (const [g, r] of fx.ranks) assert.equal(tygemRank(g), r, String(g));
 });
 
-test("Tygem: the same packets give the page exactly what the Python version gives", async () => {
+test("Tygem: the same packets give the page exactly what the fixtures say", async () => {
   const hub = new Hub(fakePlatform([]).platform);
   const t = new Tygem(hub);
   const sent: string[] = [];

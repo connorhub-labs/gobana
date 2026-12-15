@@ -1,5 +1,5 @@
 # The TypeScript version (ts/): builds and tests the core and the desktop server on Windows, Mac and Linux, on the
-# oldest and newest Node we support, and checks the parity fixtures still match the Python version.
+# oldest and newest Node we support.
 name: TypeScript
 
 on:
@@ -31,15 +31,3 @@ jobs:
       - run: npm ci
       - run: npm test
 
-  parity:
-    name: ts parity fixtures
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - run: pip install aiohttp pycognito
-      - name: The fixtures must come from the current Python code (run python ts/tools/make_fixtures.py and commit)
-        run: python ts/tools/make_fixtures.py && git diff --exit-code ts/packages/core/test/fixtures

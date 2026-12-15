@@ -1,7 +1,7 @@
 /**
  * Safety: Gobana has no password of its own and holds the Go server logins, so it only answers on this computer,
  * the home network and Tailscale, only to host names a website can't control (DNS rebinding), and requests that
- * change something must come from its own page. Port of guard / host_allowed / same_origin in server.py.
+ * change something must come from its own page.
  */
 import { isIP } from "node:net";
 import { hostname } from "node:os";

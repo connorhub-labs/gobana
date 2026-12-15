@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import vm from "node:vm";
 
-const page = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8");
+const page = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8");
 /** A top-level function of the page: from "function name(" to the next line that starts at the left edge. */
 const fn = (name: string) => {
   const i = page.search(new RegExp(`^function ${name}\\(`, "m"));

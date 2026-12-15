@@ -1,6 +1,6 @@
 /**
- * Close logging of the person's own games, for finding bugs. Port of gamelog.py; same files, same folder
- * (storage keys gamelogs/...), so logs written by either version read back in the other.
+ * Close logging of the person's own games, for finding bugs. Kept under storage keys gamelogs/..., in the same
+ * format older versions wrote, so their logs still read back.
  *
  * One JSON-lines file per game: gamelogs/<YYYYMMDD>-<server>-<game id>.jsonl
  * Every line: {"t": unix time, "iso": local time, "kind": ..., ...}
@@ -22,7 +22,7 @@ const START_OPS = new Set(["challenge_bot", "create_seek", "accept_seek", "cance
 
 export const safeName = (s: Json) => [...String(s)].map((c) => (/^[\p{L}\p{N}]$/u.test(c) || c === "-" || c === "_" ? c : "_")).join("").slice(0, 80);
 const p2 = (n: number) => String(n).padStart(2, "0");
-/** Local time as Python's time.strftime would give it. */
+/** Local time stamps: day YYYYMMDD, month YYYYMM, iso "YYYY-MM-DD HH:MM:SS", t in Unix seconds. */
 export function localStamp(d = new Date()) {
   return {
     day: `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}`,
