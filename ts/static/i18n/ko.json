@@ -3125,5 +3125,11 @@
 "You're on mobile data": "모바일 데이터를 사용 중입니다",
 "Install now installs it straight away. Gobana closes for a moment, and your game goes on without you meanwhile.": "지금 설치를 누르면 바로 설치합니다. Gobana가 잠시 닫히고, 그동안 대국은 계속 진행됩니다.",
 "Install now installs it straight away. Gobana closes for a moment.": "지금 설치를 누르면 바로 설치합니다. Gobana가 잠시 닫힙니다.",
-"Installs by itself later: {0}": "나중에 자동으로 설치됩니다: {0}"
+"Installs by itself later: {0}": "나중에 자동으로 설치됩니다: {0}",
+"{0} didn't accept your OGS challenge in time": "{0}님이 OGS 대국 신청을 제시간에 수락하지 않았습니다",
+"didn't accept your OGS challenge in time": "님이 OGS 대국 신청을 제시간에 수락하지 않았습니다",
+"Nobody accepted your OGS challenge in time": "OGS 대국 신청을 제시간에 수락한 사람이 없습니다",
+"Challenge not sent: {0}": "대국 신청을 보내지 못했습니다: {0}",
+"Challenge sent ✓ — waiting for {0} to accept": "대국 신청을 보냈습니다 ✓ — {0}님의 수락을 기다리는 중",
+"Sending the challenge…": "대국 신청을 보내는 중…"
 }

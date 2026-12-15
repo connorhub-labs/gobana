@@ -760,6 +760,7 @@ function onEvent(m){
           .sort((a,b)=>af?(+a.moves||0)-(+b.moves||0):0);
         (m.games||[]).forEach(g=>S.seenGames.add(m.server+":"+g.id)); (S.gamesLoaded=S.gamesLoaded||new Set()).add(m.server);
         S.games.set(m.server,m.games); if(S.tab==="games"&&!S.game) renderGames(); updateTitle();
+        if(S.chal&&S.chal.state==="waiting"&&S.chal.server===m.server&&(m.games||[]).some(x=>String(x.id)===String(S.chal.game_id))){ S.chal.state="started"; chalShow(); }
         const g=fresh[0], already=g && S.game && S.game.server===m.server && S.game.id==g.id;
         if(af&&g) delete S.amFound[m.server];
         if((!first||af) && g && !already && m.server!=="computer"){     // (a game against the computer opens from its own Play button)
@@ -773,7 +774,7 @@ function onEvent(m){
       else if(S.tab==="games"&&!S.game&&S.gtab!=="done"&&(hadReq||(m.seeks||[]).some(s=>s.request))) renderGames();   // (a request on Home, or gone)
       if(S.game&&(hadReq||(m.seeks||[]).some(s=>s.request))) renderOffer(); } break;                                       // (an IGS rematch is a request)
     case "bots": S.bots.set(m.server,m.bots); if(S.tab==="bots"&&!S.game&&S.srv===m.server) renderBots(); break;
-    case "notice": toast(m.text,"wait",6000); break;
+    case "notice": if(m.gone&&m.game_id!=null) chalGone(m); else toast(m.text,"wait",6000); break;   // (gone: a challenge that won't become a game)
     case "computer": compEv(m); break;
     case "rengo_started": {   // an OGS rengo game you joined: its creator started it (gobana-reports#44)
       if(m.game_id==null||(S.game&&S.game.server===m.server&&S.game.id==m.game_id)) break;
@@ -815,6 +816,7 @@ function onEvent(m){
     case "history_stale": markHistStale(); break;   // games that ended while Gobana was closed went to Completed
     case "game":
       if(m.game) rvOnGame(m);
+      if(m.game&&S.chal&&S.chal.state==="waiting"&&S.chal.server===m.server&&String(S.chal.game_id)===String(m.game.id)&&m.game.phase&&m.game.phase!=="finished"){ S.chal.state="started"; chalShow(); }
       if(m.game && m.game.phase==="finished" && m.game.me){ markHistStale(); turnClear(m.server,m.game.id); }
       if(S.game && S.game.server===m.server && S.game.id==m.game.id){
         if(S.game.phase && S.game.phase!=="finished" && m.game.phase==="finished"){ play("end"); if(m.game.me&&S.game.phase==="stone removal") toast(resultText(m.game),"ok",6000); }
@@ -2247,15 +2249,41 @@ function renderSrvBots(){
   const prev=$("#bot")?.value;
   el.innerHTML=srvNote(k,true)+`<div class="card"><b>Play a bot on OGS</b><div class="sub" style="margin-bottom:8px">${bots.length} bots online now. Stronger bots are at the top.</div>
     <label class="f" style="margin-bottom:8px">Bot<select id="bot">${opts}</select></label>${formHTML("b_")}
-    <div class="actions"><button class="b pri" id="chal" ${bots.length?"":"disabled"}>Challenge</button></div><div class="sub" id="botinfo"></div></div>`;
+    <div class="actions"><button class="b pri" id="chal" ${bots.length?"":"disabled"}>Challenge</button></div><div id="chalst" role="status" aria-live="polite">${chalLine(k)}</div><div class="sub" id="botinfo"></div></div>`;
   if(prev) $("#bot").value=prev;
   const info=()=>{const b=bots.find(x=>x.id==$("#bot").value); $("#botinfo").textContent=b&&b.sizes?("Board sizes: "+listJoin(b.sizes)):""};
   $("#bot").onchange=info; info();
   $("#chal").onclick=async()=>{
-    const v=formVals("b_"); v.bot_id=+$("#bot").value;
+    const v=formVals("b_"); v.bot_id=+$("#bot").value; const who=(bots.find(x=>x.id==v.bot_id)||{}).name||"";
+    const c=S.chal={server:k,game_id:null,who,state:"sending",back:{tab:S.tab,srv:k}}; chalShow();
     try{ const d=await submit("Challenging bot","challenge_bot",v,"Challenge sent ✓ — waiting for the bot to accept");
-      if(d&&d.game_id) setTimeout(()=>openGame("ogs",d.game_id),2500); }catch(e){}
+      if(S.chal!==c) return;
+      // the game opens when the bot accepts and it starts (the "game" / "games" events open a new game of yours), not
+      // before: a bot can still decline, and then no game page opens (gobana-reports#57)
+      if(c.state==="sending"){ c.state="waiting"; c.game_id=d&&d.game_id!=null?d.game_id:null; } chalShow();    }catch(e){ if(S.chal===c){ c.state="failed"; c.text=e&&e.message||""; chalShow(); } }
   };
+}
+/* ---------- a bot challenge on OGS, until it becomes a game (gobana-reports#57) ----------
+   OGS gives the game's number as soon as the challenge is made, but the game only starts once the bot accepts. The
+   bot's card says where it stands (sending, waiting, declined, failed); the game opens when it starts. If the bot
+   declines (or nobody accepts in time) and that game is open anyway, it closes and Gobana goes back to where the
+   challenge was made, with the reason on the card. */
+function chalLine(k){
+  const c=S.chal; if(!c||c.server!==k) return "";
+  if(c.state==="sending") return `<div class="sub" style="margin-top:6px">${esc(tr("Sending the challenge…"))}</div>`;
+  if(c.state==="waiting") return `<div class="sub" style="margin-top:6px">${esc(c.who?trT("Challenge sent ✓ — waiting for {0} to accept",c.who):tr("Challenge sent ✓ — waiting for the bot to accept"))}</div>`;
+  if(c.state==="gone"||c.state==="failed") return `<div class="sub" style="margin-top:6px;color:var(--bad)"><b>${esc(c.state==="failed"?trT("Challenge not sent: {0}",tr(c.text||"")):tr(c.text||""))}</b></div>`;
+  return "";
+}
+function chalShow(){ const el=$("#chalst"); if(el&&S.chal) el.innerHTML=chalLine(S.chal.server); }
+/** A challenge of ours that won't become a game (declined, or not accepted in time): leave its game if it's open. */
+function chalGone(m){
+  const c=S.chal&&S.chal.server===m.server&&(S.chal.game_id==null||String(S.chal.game_id)===String(m.game_id))&&["sending","waiting"].includes(S.chal.state)?S.chal:null;
+  if(c){ c.state="gone"; c.text=m.text; }
+  const g=S.game, open=g&&g.server===m.server&&String(g.id)===String(m.game_id)&&!g.archived&&!(g.moves||[]).length&&g.phase!=="finished";
+  if(open){ if(c&&c.back){ S.tab=c.back.tab; if(c.back.srv) S.srv=c.back.srv; } closeGame(false); }
+  chalShow();
+  toast(m.text,"bad",10000);
 }
 
 /* ---------- watch ---------- */

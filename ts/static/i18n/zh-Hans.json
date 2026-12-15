@@ -3125,5 +3125,11 @@
 "You're on mobile data": "你正在使用移动数据",
 "Install now installs it straight away. Gobana closes for a moment, and your game goes on without you meanwhile.": "点“立即安装”会马上安装。Gobana 会关闭片刻，这期间对局照常进行。",
 "Install now installs it straight away. Gobana closes for a moment.": "点“立即安装”会马上安装。Gobana 会关闭片刻。",
-"Installs by itself later: {0}": "稍后会自动安装：{0}"
+"Installs by itself later: {0}": "稍后会自动安装：{0}",
+"{0} didn't accept your OGS challenge in time": "{0} 没有及时接受你在 OGS 的对局邀请",
+"didn't accept your OGS challenge in time": "没有及时接受你在 OGS 的对局邀请",
+"Nobody accepted your OGS challenge in time": "没有人及时接受你在 OGS 的对局邀请",
+"Challenge not sent: {0}": "对局邀请没有发出：{0}",
+"Challenge sent ✓ — waiting for {0} to accept": "对局邀请已发出 ✓ — 等待 {0} 接受",
+"Sending the challenge…": "正在发出对局邀请…"
 }

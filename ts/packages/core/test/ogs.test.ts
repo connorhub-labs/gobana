@@ -272,6 +272,46 @@ test("OGS live challenges: connect to the challenge's game while waiting, leave 
   assert.ok(!ogs.invites.has(78));
 });
 
+test("OGS: a challenge nobody accepted yet isn't on Home; a declined or lapsed one says which game it was (gobana-reports#57)", async () => {
+  const f = fakePlatform([
+    (r) => r.url.endsWith("/api/v1/players/42/challenge") ? { text: JSON.stringify({ challenge: 5, game: 6 }) } : undefined,
+  ]);
+  const hub = new Hub(f.platform);
+  const ogs = new OGS(hub);
+  ogs.user = { id: 7, username: "chris", ranking: 25 };
+  ogs.connected = true;
+  (ogs as any).session = new (require("../src/session").HttpSession)(f.platform.http);
+  (ogs as any).send = async () => null;
+  ogs.bots = { 42: { id: 42, username: "GnuBot" } };
+  const page = fakeClient();
+  hub.clients.add(page);
+  const tc = { speed: "live", system: "byoyomi", main_time: 600, periods: 5, period_time: 30 };
+  await ogs.act("challenge_bot", { size: 9, bot_id: 42, time_control: tc });
+  assert.ok(ogs.keepalive.has(5));
+  const games = () => page.got.filter((m: any) => m.ev === "games").at(-1).games.map((g: any) => g.id);
+  // the overview lists the challenge's game before the bot accepted (one player only): not shown, so not opened
+  (ogs as any).ovRaw = [{ id: 6, json: { phase: "play", width: 9, height: 9, players: { black: { id: 7 } }, moves: [] } },
+                        { id: 9, json: { phase: "play", width: 19, height: 19, players: { black: { id: 7 }, white: { id: 3 } }, moves: [] } }];
+  await (ogs as any).showOverview();
+  assert.deepEqual(games(), [9]);
+  assert.ok(ogs.keepalive.has(5));
+  // declined: a notice with the game's number
+  await ogs.onMessage(["notification", { id: "n1", type: "gameOfferRejected", game_id: 6 }]);
+  assert.deepEqual(page.got.filter((m: any) => m.ev === "notice").at(-1), { ev: "notice", server: "ogs", text: "GnuBot declined your OGS challenge", game_id: 6, gone: true });
+  // once both players are set it's a game: listed, and the keepalive stops
+  await ogs.act("challenge_bot", { size: 9, bot_id: 42, time_control: tc });
+  (ogs as any).ovRaw[0].json.players.white = { id: 42 };
+  await (ogs as any).showOverview();
+  assert.deepEqual(games(), [6, 9]);
+  assert.ok(!ogs.keepalive.has(5));
+  // nobody accepted it in time: said, with the game's number
+  await ogs.act("challenge_bot", { size: 9, bot_id: 42, time_control: tc });
+  ogs.keepalive.set(5, [6, Date.now() - 1]);
+  await (ogs as any).keepaliveTick();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(page.got.filter((m: any) => m.ev === "notice").at(-1), { ev: "notice", server: "ogs", text: "GnuBot didn't accept your OGS challenge in time", game_id: 6, gone: true });
+});
+
 test("OGS board: captures, free handicap, groups", () => {
   // white takes black's corner stone (0,0) with (1,0) and (0,1)
   const g = { width: 5, height: 5, moves: [[0, 0], [1, 0], [4, 4], [0, 1]] };
@@ -526,7 +566,8 @@ test("OGS private-message history loads with the conversation; a declined challe
     assert.ok(ogs.keepalive.has(12));
     ws.push(["notification", { id: "n9", type: "gameOfferRejected", game_id: 13, message: "no thanks" }]);
     await until(() => page.got.some((m) => m.ev === "notice"));
-    assert.deepEqual(page.got.find((m) => m.ev === "notice"), { ev: "notice", server: "ogs", text: "bo declined your OGS challenge" });
+    // (with the game's number: the page leaves that game if it's open, gobana-reports#57)
+    assert.deepEqual(page.got.find((m) => m.ev === "notice"), { ev: "notice", server: "ogs", text: "bo declined your OGS challenge", game_id: 13, gone: true });
     assert.ok(!ogs.keepalive.has(12));
     assert.deepEqual(ws.sent.find((m: any) => m[0] === "notification/delete"), ["notification/delete", { notification_id: "n9" }]);
     assert.ok(ws.sent.some((m: any) => m[0] === "game/disconnect" && m[1].game_id === 13));

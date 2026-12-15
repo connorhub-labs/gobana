@@ -3125,5 +3125,11 @@
 "You're on mobile data": "Vous êtes en données mobiles",
 "Install now installs it straight away. Gobana closes for a moment, and your game goes on without you meanwhile.": "Installer maintenant l'installe tout de suite. Gobana se ferme un instant et ta partie continue sans toi pendant ce temps.",
 "Install now installs it straight away. Gobana closes for a moment.": "Installer maintenant l'installe tout de suite. Gobana se ferme un instant.",
-"Installs by itself later: {0}": "S'installera d'elle-même plus tard : {0}"
+"Installs by itself later: {0}": "S'installera d'elle-même plus tard : {0}",
+"{0} didn't accept your OGS challenge in time": "{0} n'a pas accepté ton défi OGS à temps",
+"didn't accept your OGS challenge in time": "n'a pas accepté ton défi OGS à temps",
+"Nobody accepted your OGS challenge in time": "Personne n'a accepté ton défi OGS à temps",
+"Challenge not sent: {0}": "Défi non envoyé : {0}",
+"Challenge sent ✓ — waiting for {0} to accept": "Défi envoyé ✓ — en attente que {0} accepte",
+"Sending the challenge…": "Envoi du défi…"
 }

@@ -3125,5 +3125,11 @@
 "You're on mobile data": "Jste na mobilních datech",
 "Install now installs it straight away. Gobana closes for a moment, and your game goes on without you meanwhile.": "Nainstalovat hned ji nainstaluje hned. Gobana se na chvíli zavře a tvoje hra mezitím běží dál bez tebe.",
 "Install now installs it straight away. Gobana closes for a moment.": "Nainstalovat hned ji nainstaluje hned. Gobana se na chvíli zavře.",
-"Installs by itself later: {0}": "Nainstaluje se samo později: {0}"
+"Installs by itself later: {0}": "Nainstaluje se samo později: {0}",
+"{0} didn't accept your OGS challenge in time": "{0}: výzva na OGS nebyla včas přijata",
+"didn't accept your OGS challenge in time": "– výzva na OGS nebyla včas přijata",
+"Nobody accepted your OGS challenge in time": "Tvou výzvu na OGS nikdo včas nepřijal",
+"Challenge not sent: {0}": "Výzva nebyla odeslána: {0}",
+"Challenge sent ✓ — waiting for {0} to accept": "Výzva odeslána ✓ — čekáme, až ji {0} přijme",
+"Sending the challenge…": "Odesílám výzvu…"
 }

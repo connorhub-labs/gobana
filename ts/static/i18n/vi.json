@@ -3125,5 +3125,11 @@
 "You're on mobile data": "Bạn đang dùng dữ liệu di động",
 "Install now installs it straight away. Gobana closes for a moment, and your game goes on without you meanwhile.": "Cài ngay sẽ cài luôn. Gobana đóng lại trong giây lát, và ván cờ của bạn vẫn tiếp tục trong lúc đó.",
 "Install now installs it straight away. Gobana closes for a moment.": "Cài ngay sẽ cài luôn. Gobana đóng lại trong giây lát.",
-"Installs by itself later: {0}": "Sẽ tự cài sau: {0}"
+"Installs by itself later: {0}": "Sẽ tự cài sau: {0}",
+"{0} didn't accept your OGS challenge in time": "{0} không nhận lời thách đấu OGS của bạn kịp thời",
+"didn't accept your OGS challenge in time": "không nhận lời thách đấu OGS của bạn kịp thời",
+"Nobody accepted your OGS challenge in time": "Không ai nhận lời thách đấu OGS của bạn kịp thời",
+"Challenge not sent: {0}": "Chưa gửi được lời thách đấu: {0}",
+"Challenge sent ✓ — waiting for {0} to accept": "Đã gửi lời thách đấu ✓ — đang chờ {0} nhận lời",
+"Sending the challenge…": "Đang gửi lời thách đấu…"
 }
