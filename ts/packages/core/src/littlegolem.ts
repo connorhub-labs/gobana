@@ -39,8 +39,8 @@
  *   POST /web/api/daily/accept     {game, variant, offerId}                                   -> {id: <game>}
  *   401 = the cookie lapsed; 404 = the service is off. Daily offers have no time setting of their own.
  */
-import type { Adapter, Hub } from "./hub";
-import { HttpSession, parseJson } from "./session";
+import type { Adapter, BackgroundCheck, Hub } from "./hub";
+import { checkHeaders, HttpSession, parseJson } from "./session";
 import { resultCode } from "./sgf";
 import { errText, isObj, playerIdArg, pyInt, sleep, stripTags, unescapeHtml, type Json } from "./util";
 
@@ -339,6 +339,13 @@ export class LittleGolem implements Adapter {
     this.error = "Little Golem isn't answering sign-ins right now — trying again in a minute";
     await this.hub.broadcast(this.hub.status());
     return false;
+  }
+
+  /** gobana-reports#45: Little Golem's own list of your games, "onmove" being the ones waiting for you. */
+  backgroundCheck(): BackgroundCheck | null {
+    if (!this.token || !this.user) return null;
+    return { server: this.name, label: this.label, kind: "lg", me: this.user.id ?? null, url: `${this.api}/games/mygames`,
+             headers: { ...checkHeaders(this.http), Authorization: `Bearer ${this.token}` } };
   }
 
   /** An API call; signs in first, and again once if the token has lapsed. */

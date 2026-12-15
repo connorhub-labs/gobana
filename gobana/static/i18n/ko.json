@@ -2871,5 +2871,6 @@
 "Your rengo game is starting ✓": "렌고 대국이 시작돼요 ✓",
 "Your rengo game on {0} started — it's on Home": "{0} 렌고 대국이 시작됐어요 — 홈에 있어요",
 "your team": "우리 팀",
-"Your team's move: {0} plays it": "우리 팀 차례: {0}님이 둬요"
+"Your team's move: {0} plays it": "우리 팀 차례: {0}님이 둬요",
+"(with Gobana closed too: OGS, DGS and Little Golem games are checked about every 15 minutes)": "(Gobana를 닫아도 OGS, DGS, Little Golem 대국을 약 15분마다 확인합니다)"
 }

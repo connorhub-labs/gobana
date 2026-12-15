@@ -2871,5 +2871,6 @@
 "Your rengo game is starting ✓": "Ván rengo của bạn đang bắt đầu ✓",
 "Your rengo game on {0} started — it's on Home": "Ván rengo của bạn trên {0} đã bắt đầu — có ở Trang chủ",
 "your team": "đội của bạn",
-"Your team's move: {0} plays it": "Lượt đội bạn: {0} đi"
+"Your team's move: {0} plays it": "Lượt đội bạn: {0} đi",
+"(with Gobana closed too: OGS, DGS and Little Golem games are checked about every 15 minutes)": "(cả khi đã đóng Gobana: ván trên OGS, DGS và Little Golem được kiểm tra khoảng 15 phút một lần)"
 }

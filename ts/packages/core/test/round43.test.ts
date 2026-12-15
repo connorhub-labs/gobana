@@ -96,5 +96,6 @@ test("the page and the app: the stopped game's hint as text; the Android trigger
   const act = [3, 4].map((n) => join(__dirname, ...Array(n).fill(".."), "mobile", "android", "app", "src", "main", "java", "com", "gobana", "app", "MainActivity.java")).find((p) => existsSync(p))!;
   const java = readFileSync(act, "utf8");
   assert.ok(java.includes("if(typeof w.Capacitor.triggerEvent!=='function')w.Capacitor.triggerEvent=function(){};"));
-  assert.ok(java.includes("public void onResume() { guardTriggerEvent(); super.onResume(); }"));
+  // (the guard first; #45 adds the "on screen" flag the background turn check reads)
+  assert.ok(java.includes("public void onResume() { guardTriggerEvent(); TurnCheckWorker.onScreen = true; super.onResume(); }"));
 });

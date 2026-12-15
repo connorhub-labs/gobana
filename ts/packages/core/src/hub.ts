@@ -40,6 +40,22 @@ export interface Adapter {
   history?(): Promise<Json[]>;
   profile?(): Promise<Json>;
   historyGame?(gid: Json): Promise<Json>;
+  /** gobana-reports#45: how the phone can ask this server "whose move is it?" with Gobana closed (Android's background
+   *  check, TurnCheckWorker): one HTTP GET with this sign-in's headers, read by `kind`. null when signed out. */
+  backgroundCheck?(): BackgroundCheck | null;
+}
+
+/** One background turn check (see Adapter.backgroundCheck). Kept on the device only, in the app's private storage. */
+export interface BackgroundCheck { server: string; label: string; kind: "ogs" | "dgs" | "lg"; url: string;
+  headers: Record<string, string>; me: Json }
+
+/** Every signed-in server's background check (the phone app hands them to Android when Gobana leaves the screen). */
+export function backgroundChecks(adapters: Iterable<Adapter>): BackgroundCheck[] {
+  const out: BackgroundCheck[] = [];
+  for (const a of adapters) {
+    try { const c = a.backgroundCheck?.(); if (c && c.url) out.push(c); } catch { /* that server sits this one out */ }
+  }
+  return out;
 }
 
 /** One open page (a browser tab over /ws, or the phone app's own page). */

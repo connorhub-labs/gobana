@@ -3785,6 +3785,13 @@ function turnWatch(){
   for(const key of TURN.shown.keys()) if(!now.has(key)){ const i=key.indexOf(":"); turnClear(key.slice(0,i),key.slice(i+1)); }
   TURN.seen=now; for(const k of S.games.keys()) if(S.gamesLoaded?.has(k)) TURN.ready.add(k);
   turnAskOnce();
+  turnBackground();
+}
+/* gobana-reports#45: the app on Android checks for "your move" with Gobana closed too (about every 15 minutes, OGS, DGS
+   and Little Golem): it gets the setting, the wording in this language and the games already waiting (no alert again). */
+function turnBackground(){
+  if(!window.GobanaTurnsBackground) return;
+  try{ window.GobanaTurnsBackground({on:LOOK.notify!==false,title:trT("Your move on {0}","{0}"),against:trT("against {0}","{0}"),known:[...TURN.seen]}); }catch(e){}
 }
 /* one alert per game (the same id each time), so it can be taken back */
 TURN.shown=new Map();
@@ -3843,12 +3850,12 @@ function turnClear(k,gid){
   try{ if(s.n) s.n.close(); else if(window.GobanaNotifyCancel) window.GobanaNotifyCancel(s.id).catch(()=>{}); }catch(e){}
 }
 function notifyRow(){
-  return `<div class="row srow" style="margin-top:12px"><div class="grow"><b>"Your move" alerts</b><div class="sub">A notification when it's your turn in a game you don't have open${window.GobanaNotify?" (works while Gobana is open or keeping your games connected)":""}</div></div>
+  return `<div class="row srow" style="margin-top:12px"><div class="grow"><b>"Your move" alerts</b><div class="sub">A notification when it's your turn in a game you don't have open${window.GobanaTurnsBackground?" (with Gobana closed too: OGS, DGS and Little Golem games are checked about every 15 minutes)":window.GobanaNotify?" (works while Gobana is open or keeping your games connected)":""}</div></div>
     <div class="ctl"><button class="sw${LOOK.notify!==false?" on":""}" id="lknotify" role="switch" aria-checked="${LOOK.notify!==false}" aria-label="Your move alerts"></button></div></div>`;
 }
 function bindNotify(){
   const b=$("#lknotify"); if(!b) return;
-  b.onclick=async()=>{ const on=LOOK.notify===false; setLook("notify",on);
+  b.onclick=async()=>{ const on=LOOK.notify===false; setLook("notify",on); turnBackground();
     if(on&&!window.GobanaNotify&&"Notification" in window&&Notification.permission==="default"){ try{ await Notification.requestPermission(); }catch(e){} }
     if(on&&window.GobanaNotify) window.GobanaNotify(999,"Alerts are on","Gobana will tell you when it's your move").catch(e=>toast(e&&e.code==="NO_PERMISSION"?"Allow notifications for Gobana, then turn this on again":"Couldn't show a notification: "+(e.message||e),"wait",6000));
     renderProfile(); };

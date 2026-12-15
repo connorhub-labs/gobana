@@ -445,7 +445,7 @@ public class ConnorNetPlugin extends Plugin {
     private static boolean isShare(Intent i) { return i != null && Intent.ACTION_SEND.equals(i.getAction()); }
 
     // a "your move" notification that was tapped: the game to open
-    private static final String OPEN_EXTRA = "com.gobana.app.OPEN_GAME";
+    static final String OPEN_EXTRA = "com.gobana.app.OPEN_GAME";
     private String opening;
 
     private void takeOpenExtra(Intent i) {
@@ -732,7 +732,7 @@ public class ConnorNetPlugin extends Plugin {
         android.app.PendingIntent pi = android.app.PendingIntent.getActivity(c, id, open, android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
         android.app.Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new android.app.Notification.Builder(c, TURN_CHANNEL) : new android.app.Notification.Builder(c);
         b.setSmallIcon(c.getApplicationInfo().icon).setContentTitle(call.getString("title", "Your move"))
-                .setContentText(call.getString("text", "")).setAutoCancel(true).setContentIntent(pi);
+                .setContentText(call.getString("text", "")).setAutoCancel(true).setOnlyAlertOnce(true).setContentIntent(pi);
         nm.notify("turn", id, b.build());
         call.resolve();
     }
@@ -771,6 +771,17 @@ public class ConnorNetPlugin extends Plugin {
         android.app.NotificationManager nm = (android.app.NotificationManager) getContext().getSystemService(android.content.Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.cancel("turn", call.getInt("id", 1));
         call.resolve();
+    }
+
+    /** gobana-reports#45: the "Your move" check with Gobana closed: {on, checks, title, against, known} (TurnCheckWorker). */
+    @PluginMethod
+    public void turnWatch(PluginCall call) {
+        try {
+            TurnCheckWorker.configure(getContext(), new org.json.JSONObject(call.getData().toString()));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("couldn't set up the background check: " + e.getMessage());
+        }
     }
 
     @PluginMethod

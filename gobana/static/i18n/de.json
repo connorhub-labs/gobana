@@ -2871,5 +2871,6 @@
 "Your rengo game is starting ✓": "Deine Rengo-Partie beginnt ✓",
 "Your rengo game on {0} started — it's on Home": "Deine Rengo-Partie auf {0} hat begonnen — sie ist unter Start",
 "your team": "dein Team",
-"Your team's move: {0} plays it": "Dein Team ist am Zug: {0} spielt"
+"Your team's move: {0} plays it": "Dein Team ist am Zug: {0} spielt",
+"(with Gobana closed too: OGS, DGS and Little Golem games are checked about every 15 minutes)": "(auch wenn Gobana geschlossen ist: Partien auf OGS, DGS und Little Golem werden etwa alle 15 Minuten geprüft)"
 }

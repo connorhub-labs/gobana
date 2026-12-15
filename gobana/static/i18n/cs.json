@@ -2871,5 +2871,6 @@
 "Your rengo game is starting ✓": "Tvoje partie rengo začíná ✓",
 "Your rengo game on {0} started — it's on Home": "Tvoje partie rengo na {0} začala — najdeš ji na Domů",
 "your team": "tvůj tým",
-"Your team's move: {0} plays it": "Tah tvého týmu: hraje {0}"
+"Your team's move: {0} plays it": "Tah tvého týmu: hraje {0}",
+"(with Gobana closed too: OGS, DGS and Little Golem games are checked about every 15 minutes)": "(i když je Gobana zavřená: partie na OGS, DGS a Little Golem se kontrolují zhruba každých 15 minut)"
 }

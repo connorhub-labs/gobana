@@ -44,10 +44,10 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
-    public void onResume() { guardTriggerEvent(); super.onResume(); }
+    public void onResume() { guardTriggerEvent(); TurnCheckWorker.onScreen = true; super.onResume(); }
 
     @Override
-    public void onPause() { guardTriggerEvent(); super.onPause(); }
+    public void onPause() { guardTriggerEvent(); TurnCheckWorker.onScreen = false; super.onPause(); }
 
     /** When the last recovery was (one per activity process), so a renderer that dies straight away again isn't restarted in a tight loop. */
     private static long lastRecovery = 0;

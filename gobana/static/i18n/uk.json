@@ -2871,5 +2871,6 @@
 "Your rengo game is starting ✓": "Твоя партія ренго починається ✓",
 "Your rengo game on {0} started — it's on Home": "Твоя партія ренго на {0} почалася — вона на Головній",
 "your team": "твоя команда",
-"Your team's move: {0} plays it": "Хід твоєї команди: ходить {0}"
+"Your team's move: {0} plays it": "Хід твоєї команди: ходить {0}",
+"(with Gobana closed too: OGS, DGS and Little Golem games are checked about every 15 minutes)": "(і коли Gobana закрита: партії на OGS, DGS і Little Golem перевіряються приблизно кожні 15 хвилин)"
 }

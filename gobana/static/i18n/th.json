@@ -2871,5 +2871,6 @@
 "Your rengo game is starting ✓": "เกมเร็งโงะของคุณกำลังเริ่ม ✓",
 "Your rengo game on {0} started — it's on Home": "เกมเร็งโงะของคุณบน {0} เริ่มแล้ว — อยู่ที่หน้าแรก",
 "your team": "ทีมของคุณ",
-"Your team's move: {0} plays it": "ตาทีมของคุณ: {0} เป็นคนเดิน"
+"Your team's move: {0} plays it": "ตาทีมของคุณ: {0} เป็นคนเดิน",
+"(with Gobana closed too: OGS, DGS and Little Golem games are checked about every 15 minutes)": "(แม้ปิด Gobana อยู่: จะตรวจเกมบน OGS, DGS และ Little Golem ทุกราว 15 นาที)"
 }

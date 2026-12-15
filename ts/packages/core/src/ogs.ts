@@ -1,8 +1,8 @@
 /** OGS (online-go.com): REST + its WebSocket. Port of the OGS class in server.py; behaviour must match it. */
-import type { Adapter, Hub } from "./hub";
+import type { Adapter, BackgroundCheck, Hub } from "./hub";
 import { Liveness } from "./live";
 import type { WebSocketConn } from "./platform";
-import { HttpSession, parseJson } from "./session";
+import { checkHeaders, HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
 import { challengeBody, decList, enc, errText, isObj, playerIdArg, pyInt, rankStr, sleep, tcStr, withTimeout, type Json } from "./util";
 
@@ -267,6 +267,13 @@ export class OGS implements Adapter {
     this.timers = [];
     this.ws?.close();
     this.wakeUp?.();
+  }
+
+  /** gobana-reports#45: OGS's overview (your games, whose move each is), with this sign-in's token or cookies. */
+  backgroundCheck(): BackgroundCheck | null {
+    if (!this.user || !this.session) return null;
+    return { server: this.name, label: this.label, kind: "ogs", me: this.user.id ?? null, headers: checkHeaders(this.session),
+             url: `${this.base}/api/v1/ui/overview` };
   }
 
   async login(): Promise<void> {

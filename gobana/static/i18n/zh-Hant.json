@@ -2871,5 +2871,6 @@
 "Your rengo game is starting ✓": "你的連棋即將開始 ✓",
 "Your rengo game on {0} started — it's on Home": "你在 {0} 的連棋已開始 — 在首頁",
 "your team": "你的隊",
-"Your team's move: {0} plays it": "輪到你的隊：由 {0} 落子"
+"Your team's move: {0} plays it": "輪到你的隊：由 {0} 落子",
+"(with Gobana closed too: OGS, DGS and Little Golem games are checked about every 15 minutes)": "（關閉 Gobana 時也會提醒：大約每 15 分鐘檢查一次 OGS、DGS 和 Little Golem 的對局）"
 }

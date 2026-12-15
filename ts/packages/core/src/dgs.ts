@@ -5,8 +5,8 @@
  * quota_count is watched: below QUOTA_LOW polling slows right down, at QUOTA_STOP nothing more is sent until it resets.
  * Needs an account. The quick suite can't post game offers or invitations: those go through DGS's own web forms.
  */
-import type { Adapter, Hub } from "./hub";
-import { HttpSession, parseJson } from "./session";
+import type { Adapter, BackgroundCheck, Hub } from "./hub";
+import { checkHeaders, HttpSession, parseJson } from "./session";
 import { nodes, resultCode, toSnapshot } from "./sgf";
 import { errText, isObj, localShort, playerIdArg, pyInt, qs, same, Signal, sleep, stripTags, unescapeHtml, type Json } from "./util";
 
@@ -463,6 +463,13 @@ export class DGS implements Adapter {
 
   private get(url: string) {
     return this.session!.get(url);
+  }
+
+  /** gobana-reports#45: DGS's own "status" list (the games waiting for your move), one request a check. */
+  backgroundCheck(): BackgroundCheck | null {
+    if (!this.connected || !this.user || !this.session) return null;
+    return { server: this.name, label: this.label, kind: "dgs", me: this.user.id ?? null, headers: checkHeaders(this.session),
+             url: DGS_BASE + "quick_do.php?" + qs({ obj: "game", cmd: "list", view: "status", with: "user_id", limit: "all" }) };
   }
 
   /** true signed in, false failed, null superseded by relogin(). */

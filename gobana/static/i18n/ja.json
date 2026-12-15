@@ -2871,5 +2871,6 @@
 "Your rengo game is starting ✓": "連碁が始まります ✓",
 "Your rengo game on {0} started — it's on Home": "{0}の連碁が始まりました — ホームにあります",
 "your team": "あなたのチーム",
-"Your team's move: {0} plays it": "あなたのチームの手番：{0}が打ちます"
+"Your team's move: {0} plays it": "あなたのチームの手番：{0}が打ちます",
+"(with Gobana closed too: OGS, DGS and Little Golem games are checked about every 15 minutes)": "（Gobanaを閉じていても、OGS・DGS・Little Golemの対局を約15分ごとに確認します）"
 }

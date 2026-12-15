@@ -29,6 +29,15 @@ export class HttpSession {
   }
 }
 
+/** A signed-in session's headers for a background check: its own headers and its cookies. */
+export function checkHeaders(s: HttpSession | null | undefined): Record<string, string> {
+  if (!s) return {};
+  const h: Record<string, string> = { ...s.headers };
+  const c = s.jar.header();
+  if (c) h["Cookie"] = c;
+  return h;
+}
+
 /** JSON.parse that returns undefined instead of throwing. */
 export function parseJson(text: string): unknown {
   try {
