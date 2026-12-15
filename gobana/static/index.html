@@ -520,6 +520,7 @@ let WATCHERS=SERVERS;
 // running servers you can save a login for, and every running server
 let LOGINS=SERVERS, ONLINE=SERVERS;
 const LABEL=Object.fromEntries(ALL_SERVERS);
+LABEL.computer="KataGo";     // Play the computer (gobana-reports#52): KataGo on this device, not a server (no catalog entry)
 const modeOf=k=>CAT.get(k)?.mode||"play";
 const kindsOf=k=>CAT.get(k)?.kinds||(k==="dgs"||k==="littlegolem"?["correspondence"]:["live"]);
 const WKIND_OK=k=>kindsOf(k).includes(W.kind==="corr"?"correspondence":"live");
@@ -761,7 +762,7 @@ function onEvent(m){
         S.games.set(m.server,m.games); if(S.tab==="games"&&!S.game) renderGames(); updateTitle();
         const g=fresh[0], already=g && S.game && S.game.server===m.server && S.game.id==g.id;
         if(af&&g) delete S.amFound[m.server];
-        if((!first||af) && g && !already){
+        if((!first||af) && g && !already && m.server!=="computer"){     // (a game against the computer opens from its own Play button)
           const busy=S.game && S.game.phase==="play" && S.game.me && !S.game.archived;
           if(busy) toast(`New game on ${LABEL[m.server]} vs ${g.opponent||"?"} — it's on Home`,"wait",8000);
           else { toast(`Game found on ${LABEL[m.server]} — opening it`,"ok"); openGame(m.server,g.id); }
@@ -773,6 +774,7 @@ function onEvent(m){
       if(S.game&&(hadReq||(m.seeks||[]).some(s=>s.request))) renderOffer(); } break;                                       // (an IGS rematch is a request)
     case "bots": S.bots.set(m.server,m.bots); if(S.tab==="bots"&&!S.game&&S.srv===m.server) renderBots(); break;
     case "notice": toast(m.text,"wait",6000); break;
+    case "computer": compEv(m); break;
     case "rengo_started": {   // an OGS rengo game you joined: its creator started it (gobana-reports#44)
       if(m.game_id==null||(S.game&&S.game.server===m.server&&S.game.id==m.game_id)) break;
       (S.seenGames=S.seenGames||new Set()).add(m.server+":"+m.game_id);
@@ -818,7 +820,7 @@ function onEvent(m){
         if(S.game.phase && S.game.phase!=="finished" && m.game.phase==="finished"){ play("end"); if(m.game.me&&S.game.phase==="stone removal") toast(resultText(m.game),"ok",6000); }
         else if(Array.isArray(S.game.moves) && (m.game.moves||[]).length===S.game.moves.length+1){   // servers that send the whole game
           moveSound(m.game); }
-        const keepView=S.view; S.game=m.game; S.clockT=0; S.sel=null; S.view=keepView; renderGame();
+        const keepView=S.view; S.game=m.server==="computer"?compNames(m.game):m.game; S.clockT=0; S.sel=null; S.view=keepView; renderGame();
         if(!m.game.me&&S.bgw) bgDrop();   // (another game to watch, sent after opening it: it takes the kept one's place)
         if(S.pending && S.game.moves.length){ const l=S.game.moves[S.game.moves.length-1]; if(l[0]===S.pending.x&&l[1]===S.pending.y){ toast(l[0]<0?"Pass played ✓":"Move played ✓","ok"); clearTimeout(S.pending.t); S.pending=null; } }
       } else if(m.game && m.game.me && m.game.phase!=="finished" && m.game.rematch_of!=null && S.game && !S.game.archived && S.game.server===m.server && S.game.id==m.game.rematch_of){
@@ -828,7 +830,7 @@ function onEvent(m){
                 && oppName(m.game).toLowerCase()===String(S.rematch.opp).toLowerCase()){
         // the rematch we sent from the finished game on screen started (a new game with that opponent): open it
         S.rematch=null; play("start"); toast("Rematch started ✓","ok"); openGame(m.server,m.game.id);
-      } else if(m.game && m.game.me && m.game.phase==="play" && !(m.game.moves||[]).length && !S.game){
+      } else if(m.game && m.game.me && m.game.phase==="play" && !(m.game.moves||[]).length && !S.game && m.server!=="computer"){
         // a game I'm in just started (a challenge was accepted): open it
         S.autoOpened=S.autoOpened||{}; const key=m.server+":"+m.game.id;
         if(!S.autoOpened[key]){ S.autoOpened[key]=1; play("start"); toast("Your game is starting ✓","ok"); openGame(m.server,m.game.id); }
@@ -2052,7 +2054,83 @@ function bindSeekButtons(box,k,ss){
     submit("Re-sending the invitation","resend_invite",{challenge_id:id},r=>r&&r.to?trT("Invitation sent again to {0} ✓",r.to):"Invitation sent again ✓").catch(()=>{}).finally(()=>{ b.disabled=false; }); });
   box.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=()=>{const id=b.dataset.cancel; submit("Cancelling","cancel_seek",{challenge_id:isNaN(+id)?id:+id},"Cancelled ✓").then(()=>PULL.has(k)&&pullSeeks(false)).catch(()=>{});});
 }
+/* ---------- Play the computer (gobana-reports#52) ----------
+   KataGo on this device (core/src/katago.ts): no server, no account. The first game at a strength downloads what it
+   needs (the engine on computers, a network), with a progress bar; after that it plays offline. Shown at the top of
+   Play → Bots wherever the device can run it (the core lists "computer" in its status only then). */
+const COMP_LEVELS=[["20k","20 kyu — beginner"],["15k","15 kyu"],["10k","10 kyu"],["5k","5 kyu"],["1d","1 dan"],["strong","Strong"],["max","Strongest"]];
+const COMP_MB={main:15,human:99,program:10};       // download sizes, rounded (the engine program: about)
+const compOn=()=>!!S.status?.servers?.computer;
+const compEng=()=>S.status?.servers?.computer?.engine||{};
+function compNames(g){ if(g&&g.server==="computer") for(const c of ["black","white"]) if(g[c]&&g[c].id==="me") g[c]={...g[c],name:tr("You")}; return g; }
+function compForm(){ const f=S.cform||(S.cform={level:"15k",size:"19",color:"automatic",hc:"0",komi:"6.5",rules:"japanese"});
+  try{ const s=JSON.parse(localStorage.getItem("cg_cform")||"null"); if(s&&!S.cformLoaded) Object.assign(f,s); }catch(e){} S.cformLoaded=true; return f; }
+/** What the chosen strength still needs downloaded, in MB (0: ready). */
+function compNeedMB(level){ const h=compEng().have||{}; let mb=0;
+  if(!h.program) mb+=COMP_MB.program; if(!h.main) mb+=COMP_MB.main; if(!["strong","max"].includes(level)&&!h.human) mb+=COMP_MB.human; return mb; }
+function compNote(level){
+  const mb=compNeedMB(level), human=!["strong","max"].includes(level);
+  const how=human?"Plays like a person of that rank (KataGo's human-style network).":"KataGo's own play, with a short search (Strong) or a longer one (Strongest).";
+  return how+" "+(mb?trT("The first game downloads about {0} MB once; after that it plays without the internet.",mb):tr("Downloaded: it plays without the internet."));
+}
+function compProgHTML(){
+  const d=compEng().dl||{};
+  if(d.busy){ const p=d.total?Math.round(d.done/d.total*100):0;
+    return `<div class="sub" id="c_progt">${esc(trT("Downloading the computer player: {0}% ({1} of {2} MB)",p,Math.round(d.done/1e6),Math.round(d.total/1e6)))}</div><div style="height:6px;background:var(--line);border-radius:3px;margin-top:6px" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}"><div style="height:6px;width:${Math.max(0,Math.min(100,p))}%;background:var(--accent);border-radius:3px"></div></div>`; }
+  if(d.error) return `<div class="sub bad" style="color:var(--bad)">${esc(trT("Couldn't download the computer player: {0}",tr(d.error)))}</div><div class="sub">Check the internet connection, then tap Play to try again.</div>`;
+  return "";
+}
+function computerCardHTML(){
+  const f=compForm(), busy=!!compEng().dl?.busy;
+  const sel=(id,opts,v)=>`<select id="${id}">${opts.map(([k,l])=>`<option value="${k}"${String(k)===String(v)?" selected":""}>${esc(l)}</option>`).join("")}</select>`;
+  const hcs=[["0","None"],...[2,3,4,5,6,7,8,9].filter(n=>+f.size>=13||n<=5).map(n=>[String(n),trT("{0} stones",n)])];
+  return `<div class="card" id="ccard"><b>Play the computer</b><div class="sub" style="margin-bottom:8px">KataGo, on this device: no account, no server. Undo is allowed; the game waits for you.</div>
+    <div class="grid2"><label class="f">Strength${sel("c_level",COMP_LEVELS,f.level)}</label>
+      <label class="f">Board${sel("c_size",[["19","19×19"],["13","13×13"],["9","9×9"]],f.size)}</label>
+      <label class="f">Your colour${sel("c_color",[["automatic","Automatic"],["black","Black"],["white","White"]],f.color)}</label>
+      <label class="f">Handicap${sel("c_hc",hcs,f.hc)}</label>
+      <label class="f">Komi<input id="c_komi" type="number" step="0.5" min="-50" max="50" inputmode="decimal" value="${esc(f.komi)}"></label>
+      <label class="f">Rules${sel("c_rules",[["japanese","Japanese"],["chinese","Chinese"]],f.rules)}</label></div>
+    <div class="sub" id="c_note" style="margin-top:6px">${esc(compNote(f.level))}</div>
+    <div id="c_prog">${compProgHTML()}</div>
+    <div class="actions"><button class="b pri" id="c_play"${busy?" disabled":""}>${busy?"Downloading…":"Play"}</button></div></div>`;
+}
+function bindComputerCard(){
+  const f=compForm(), keep=()=>{ try{ localStorage.setItem("cg_cform",JSON.stringify(f)); }catch(e){} };
+  const on=(id,k,after)=>{ const e=$("#"+id); if(e) e.onchange=()=>{ f[k]=e.value; keep(); if(after) after(); }; };
+  on("c_level","level",()=>{ $("#c_note").textContent=tr(compNote(f.level)); });
+  on("c_size","size",()=>{ if(+f.size<13&&+f.hc>5) f.hc="5"; redrawComputerCard(); });
+  on("c_color","color");
+  // handicap stones go to Black: komi 0.5 then (the usual), 6.5 without; a komi the person typed stays
+  on("c_hc","hc",()=>{ const k=$("#c_komi"); if(k&&(k.value==="6.5"||k.value==="0.5")){ k.value=+f.hc?"0.5":"6.5"; f.komi=k.value; keep(); } });
+  on("c_komi","komi"); on("c_rules","rules");
+  const b=$("#c_play"); if(b) b.onclick=()=>compStart();
+}
+function redrawComputerCard(){ const c=$("#ccard"); if(!c) return; c.outerHTML=computerCardHTML(); bindComputerCard(); }
+/** Play: start the game, or download first (the core answers {downloading}; the "ready" event starts it then). */
+async function compStart(){
+  const f=compForm(), b=$("#c_play"); if(b){ b.disabled=true; b.textContent="Sending…"; }
+  const args={server:"computer",level:f.level,size:+f.size,color:f.color,handicap:+f.hc,komi:+f.komi,rules:f.rules};
+  S.cwant=null;
+  try{ const d=await submit("Starting a game against the computer","new_game",args,d=>d&&d.downloading?tr("Downloading the computer player…"):"Game started ✓");
+    if(d&&d.game_id){ openGame("computer",d.game_id); return; }
+    if(d&&d.downloading){ S.cwant=args; const e=S.status?.servers?.computer?.engine; if(e) e.dl={busy:true,done:0,total:0}; redrawComputerCard(); return; } }
+  catch(e){}
+  if(b){ b.disabled=false; b.textContent="Play"; }
+}
+/** The core's computer events: download progress, ready (then the game the person asked for starts), failed. */
+function compEv(m){
+  const e=S.status?.servers?.computer?.engine; if(e){ if(m.dl) e.dl=m.dl; if(m.have) e.have=m.have; }
+  if(m.ready&&S.cwant&&S.cwant.level===m.ready){ const a=S.cwant; S.cwant=null; toast("Downloaded ✓ — starting the game","ok");
+    submit("Starting a game against the computer","new_game",a,"Game started ✓").then(d=>{ if(d&&d.game_id) openGame("computer",d.game_id); else redrawComputerCard(); }).catch(()=>redrawComputerCard()); }
+  if(m.failed){ S.cwant=null; toast(trT("Couldn't download the computer player: {0}",tr(m.dl?.error||"")),"bad",9000); }
+  if(S.tab==="bots"&&!S.game){ if(m.dl&&m.dl.busy&&$("#c_prog")) $("#c_prog").innerHTML=compProgHTML(); else redrawComputerCard(); }
+}
 function renderBots(){
+  renderSrvBots();
+  if(compOn()){ $("#v-bots").insertAdjacentHTML("afterbegin",computerCardHTML()); bindComputerCard(); }
+}
+function renderSrvBots(){
   const el=$("#v-bots"), k=S.srv, bots=S.bots.get(k)||[];
   if(k==="tygem"){
     const prev=$("#pbot")?.value||"10";
@@ -2350,7 +2428,7 @@ async function openGame(srv,id){
     $("#boardwrap").innerHTML=`<div class="empty">${esc(trT("Couldn't open this game: {0}",tr(msg)))}<br><br><button class="b" id="gretry">Try again</button> <button class="b" id="gback2">← Back</button></div>`;
     const b=$("#gretry"); if(b) b.onclick=()=>openGame(srv,id); const bk=$("#gback2"); if(bk) bk.onclick=()=>closeGame(false); };
   try{ const g=await call("open",{server:srv,game_id:id});
-    if(g && S.game===req){S.game=g; renderGame(); if(!g.me&&S.bgw) bgDrop();}   // (another game to watch: it takes the kept one's place)
+    if(g && S.game===req){S.game=srv==="computer"?compNames(g):g; renderGame(); if(!g.me&&S.bgw) bgDrop();}   // (another game to watch: it takes the kept one's place)
     // some servers send the game a moment later: don't wait on "Loading game…" for ever
     else if(S.game===req) setTimeout(()=>{ if(S.game===req) failed(trT("no answer from {0} — the game may have ended or no longer exist",LABEL[srv]||srv)); },15000); }
   catch(e){ failed(e.message); }
@@ -2885,7 +2963,9 @@ function renderActions(){
       // or give until it runs again (round 41: Ask for undo and Give 1 min stayed on in an adjourned KGS game)
       const halted=!!(g.clock&&(g.clock.adjourned||(g.server==="kgs"&&g.clock.paused)));
       const off=halted?` disabled title="${esc(tr("The game is stopped"))}"`:"";
-      if(caps.undo && (caps.undo_my_turn ? myTurn(g) && g.moves.length>1 : !myTurn(g) && g.moves.length) && !(g.undo&&g.undo.state==="asked")) h+=`<button class="b" id="a-undo"${off}>Ask for undo</button>`;
+      if(caps.undo && (caps.undo_my_turn ? myTurn(g) && g.moves.length>1 : !myTurn(g) && g.moves.length) && !(g.undo&&g.undo.state==="asked")){
+        if(caps.undo_now) h+=`<button class="b" id="a-undo">Take back</button>`;    // (the computer: at once, no asking)
+        else h+=`<button class="b" id="a-undo"${off}>Ask for undo</button>`; }
       if(g.server==="ogs" && !myTurn(g) && !(g.clock&&g.clock.paused)) h+=`<button class="b" id="a-plan">Plan moves</button>`;
       if(caps.add_time) h+=`<button class="b" id="a-time"${off}>Give 1 min</button>`;
       // (said in words too: a tooltip never shows on a phone — round 43)
@@ -2909,11 +2989,11 @@ function renderActions(){
     if(g.me && pc==="mark") h+=`<button class="b pri" id="a-acc">Done</button><button class="b" id="a-rej">Keep playing</button>`;
     if(g.me && pc==="agree") h+=`<button class="b pri" id="a-acc">Agree</button><button class="b" id="a-rej">No — keep playing</button>`;
   } else if(g.phase==="stone removal"){
-    stt.innerHTML=`<b>Scoring.</b> Dead stones are marked ✕.`+(g.me?(g.server==="dgs"?` Tap a stone to change it: each change goes to your opponent, who accepts or changes it back. Accept when you agree.`:` Tap a stone to mark it dead or alive, then Accept.`):"")
+    stt.innerHTML=`<b>Scoring.</b> Dead stones are marked ✕.`+(g.me?(g.server==="computer"?` KataGo marked the stones it thinks are dead: tap a stone to change that, then Accept.`:g.server==="dgs"?` Tap a stone to change it: each change goes to your opponent, who accepts or changes it back. Accept when you agree.`:` Tap a stone to mark it dead or alive, then Accept.`):"")
       +(g.me&&g.score_note?`<div class="sub">${esc(g.score_note)}</div>`:"")
       +(g.me&&g.accepted?`<div class="sub"><b>${esc(trT("You accepted — waiting for {0}",(g.me==="black"?g.white:g.black)?.name||tr("your opponent")))}</b>${g.server==="igs"||g.server==="ogs"?" "+esc(tr("Changing a stone now means accepting again.")):""}</div>`
         :g.me&&g.agree_by?`<div class="sub" id="agreeleft" data-by="${+g.agree_by}"></div>`:"");
-    if(g.me){ h+=`<button class="b pri" id="a-acc" ${g.accepted?"disabled":""}>${g.accepted?"Accepted ✓":"Accept score"}</button>`+(g.server==="ogs"||g.server==="tygem"?`<button class="b" id="a-rej">${g.server==="tygem"?"Don't accept — keep playing":"Resume play"}</button>`:""); }
+    if(g.me){ h+=`<button class="b pri" id="a-acc" ${g.accepted?"disabled":""}>${g.accepted?"Accepted ✓":"Accept score"}</button>`+(g.server==="ogs"||g.server==="tygem"?`<button class="b" id="a-rej">${g.server==="tygem"?"Don't accept — keep playing":"Resume play"}</button>`:(g.caps||{}).keep_playing?`<button class="b" id="a-rej">Keep playing</button>`:""); }
   } else if(g.phase==="finished"){
     // (with no winner the result reads as its own sentence: "Game over. Cancelled")
     const tail=res.col?res.line:g.outcome?capFirst(tr(outcomeWord(g.outcome))):"";
@@ -2935,7 +3015,8 @@ function renderActions(){
   on("a-acc",()=>gsubmit("Accepting score","accept_score",g.done_id!=null?{done_id:g.done_id}:{},()=>{ const c=S.game;
     return ready(c)&&c.server===g.server&&c.id==g.id&&c.phase==="finished" ? resultText(c) : "Score accepted ✓ — waiting for opponent"; }).catch(()=>{}));
   on("a-rej",()=>gsubmit("Resuming play","reject_score",{},"Back to play ✓").catch(()=>{}));
-  on("a-undo",()=>gsubmit("Asking for an undo","undo_request",{},"Undo requested ✓ — waiting for your opponent").catch(()=>{}));
+  // (against the computer a take-back happens at once: your last move and its answer)
+  on("a-undo",()=>((g.caps||{}).undo_now?gsubmit("Taking back your last move","undo_request",{},"Taken back ✓"):gsubmit("Asking for an undo","undo_request",{},"Undo requested ✓ — waiting for your opponent")).catch(()=>{}));
   on("a-draw",async()=>{ if(await askConfirm("Offer your opponent a draw?","Offer draw")) gsubmit("Offering a draw","draw_offer",{},"Draw offered ✓ — waiting for your opponent").catch(()=>{}); });
   on("a-count",async()=>{ if(await askConfirm(g.server==="fox"?"Ask your opponent to count the game? If they agree, Fox counts the board and you both accept its count.":g.server==="tygem"?"Ask your opponent to count the game? If they agree, Tygem counts the board and you both have 20 seconds to accept its count.":"Ask your opponent to count the game? If they agree, you both mark the dead stones and accept the score.","Ask to count")) gsubmit("Asking to count","count_request",{},"Asked ✓ — waiting for your opponent").catch(()=>{}); });
   on("a-rematch",()=>{
@@ -5340,7 +5421,7 @@ function renderPlayers(){
     el.classList.toggle("me", g.me===color);
     const n=el.querySelector(".n"), tap=p.name&&g.me!==color&&INFO_SERVERS.has(g.server);
     // (rengo: the player of each team to move now; on your team it may be a team mate)
-    const mine=g.me===color?(g.rengo&&g.me_id!=null&&p.id!=g.me_id?tr("your team"):"you"):"";
+    const mine=g.me===color&&g.server!=="computer"?(g.rengo&&g.me_id!=null&&p.id!=g.me_id?tr("your team"):"you"):"";   // (against the computer the name already says You)
     n.innerHTML=`<span class="dot ${dot}"></span>${tap?`<span style="text-decoration:underline dotted;cursor:pointer" title="Player">${esc(p.name)}</span>`:esc(p.name)} <span class="sub">${esc(rankShow(p.rank))}</span>${mine?` <span class="sub">· ${mine}</span>`:""}`;
     n.onclick=tap?()=>playerInfo(g.server,p.name,p.id):null;
     const [txt,low]=clockText(cl,color); const c=el.querySelector(".c");
