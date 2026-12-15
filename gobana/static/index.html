@@ -529,7 +529,8 @@ const SIGNUP={ogs:["https://online-go.com/register","Free, instant. Signed up wi
   littlegolem:["https://www.littlegolem.net/web/login","Free: sign up with your email (Little Golem emails you a PIN), then set a password under Account settings. Gobana signs in with your email address (Little Golem no longer takes the login name) and that password."],
   playok:["https://www.playok.com/en/register.phtml","Free. Watching works without one. New PlayOK accounts can't chat at first."],
   tygem:["http://www.tygemgo.com/emember/member.asp?pn=2","Free, on Tygem's international site (no Korean phone check). User ID and password: 10 characters or fewer each. The site is plain http, so use a password you don't use anywhere else."]};
-const signupLink=(k,txt)=>`<a href="${SIGNUP[k][0]}" target="_blank" rel="noopener" style="color:var(--accent)">${txt||`Create a free ${LABEL[k]} account`}</a>`;
+/* a server with no account to make (Yike, watch only) has none: "" (gobana-reports#52: Watch broke on SIGNUP[k][0]) */
+const signupLink=(k,txt)=>SIGNUP[k]?`<a href="${SIGNUP[k][0]}" target="_blank" rel="noopener" style="color:var(--accent)">${txt||`Create a free ${LABEL[k]} account`}</a>`:"";
 /* ---------- logins ---------- */
 function openLogins(k){
   if(k) S.meOpen=k;
@@ -911,6 +912,8 @@ function srvNote(k, need){
   if(s==="ok") return quotaCard(k);
   if(S.status?.servers?.[k]?.elsewhere) return awayCard(k);
   if(s==="guest" && !need) return `<div class="card sub">${esc(l)}: ${esc(txt)}.</div>`;
+  // a watch-only server (no account to make or add): just what's wrong
+  if(!SIGNUP[k]) return `<div class="card"><b>${esc(l)}: ${s==="guest"?"signed in as guest":"not connected"}.</b><div class="sub">${esc(txt)}</div></div>`;
   return `<div class="card"><b>${esc(l)}: ${s==="guest"?"signed in as guest":"not connected"}.</b><div class="sub">${esc(txt)}</div><div class="sub" style="margin-top:6px"><span>No account yet?</span> ${signupLink(k)}. <span>Already have one?</span> <a href="#" onclick="openLogins('${k}');return false" style="color:var(--accent)">Add your login</a>.</div></div>`;
 }
 
@@ -2442,35 +2445,45 @@ function reportText(r,withShot){
   return `# ${r.title}\n\n${r.body}\n\n---------- log (page: ${r.page}) ----------\n${r.log}\n\n---------- screenshot ----------\n`+(withShot?"(the picture above, as a JPEG)":"(none)");
 }
 let REP_BUSY=false;
-async function openReport(){
+/* The Bug button opens the form at once (gobana-reports#52: it used to wait for the screenshot first, several seconds
+   on a phone). The screenshot is taken meanwhile, of the page as it was (the form itself is left out of it: noshot),
+   and shows up in the form when it's ready; Send waits for it if it isn't yet. The log and diagnostics are gathered
+   by the core when the report is sent (or shown in "See everything"). */
+function openReport(){
   if(REP_BUSY) return; REP_BUSY=true;
   const ctx=reportContext();            // before anything on screen changes
-  let shot=null, shotErr="";
-  toast(tr("Taking a screenshot…"),"wait",0);
-  try{ shot=await takeShot(); }catch(e){ shotErr=String(e&&e.message||e).slice(0,160); }
-  $("#toast").style.display="none"; REP_BUSY=false;
-  reportDialog(ctx,shot,shotErr);
+  const st={shot:null,err:"",done:false};
+  st.ready=takeShot().then(u=>{ st.shot=u; },e=>{ st.err=String(e&&e.message||e).slice(0,160); })
+    .finally(()=>{ st.done=true; REP_BUSY=false; if(st.show) st.show(); });
+  reportDialog(ctx,st);
+  return st.ready;
 }
-function reportDialog(ctx,shot,shotErr){
+function reportDialog(ctx,st){
   const el=sheet("repdlg","Report a bug in Gobana",`<div class="row" style="gap:8px"><b class="grow"><span aria-hidden="true">🐞</span> Report a bug in Gobana</b><button class="b" id="repx">Close</button></div>
     <div class="sub" style="margin:2px 0 4px">For something wrong with Gobana itself. It goes to Gobana's developers, not to the server or the other player.</div>
     <div class="sub" style="margin:2px 0 8px">With this screen: <span data-noi18n>${esc(ctx.page)}</span></div>
     <label for="repwhat"><b>What's wrong?</b></label>
     <textarea id="repwhat" rows="4" maxlength="4000" required placeholder="What happened? What did you expect?" style="width:100%;box-sizing:border-box;font:inherit;padding:8px;margin-top:4px;border-radius:8px;border:1px solid var(--line,#ccc);background:transparent;color:inherit"></textarea>
-    ${shot?`<div class="row" style="gap:10px;margin:8px 0;align-items:center"><img id="repthumb" src="${shot}" alt="Screenshot of this screen" title="Tap to see it full size" style="width:72px;max-height:120px;object-fit:cover;object-position:top;border:1px solid var(--line);border-radius:6px;cursor:zoom-in">
-      <div class="grow"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="repshoton" checked> <span>Include the screenshot</span></label><div class="sub">Tap it to see it full size.</div></div></div>`
-      :`<div class="sub" style="margin:8px 0"><span>No screenshot.</span>${shotErr?` <span data-noi18n>(${esc(shotErr)})</span>`:""}</div>`}
+    <div id="repshot"><div class="sub" style="margin:8px 0" role="status"><span>Taking a screenshot of this screen…</span></div></div>
     <div class="sub">Also attached: this screen's log and the usual diagnostics (versions, which servers are connected), with names, emails, IP addresses and passwords removed.</div>
     <details id="repall" style="margin-top:6px"><summary style="cursor:pointer">See everything</summary><pre id="repbody" data-noi18n style="max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:11px;padding:8px;border-radius:8px;border:1px solid var(--line,#ccc);margin:6px 0 0"></pre></details>
     <div class="actions"><button class="b pri" id="repsend">Send bug report</button></div>
     <div id="represult" role="status" aria-live="polite" style="margin-top:6px"></div>`);
+  el.classList.add("noshot");            // not in its own screenshot
   const what=el.querySelector("#repwhat"), send=el.querySelector("#repsend"), res=el.querySelector("#represult"), all=el.querySelector("#repall"), pre=el.querySelector("#repbody");
   el.querySelector("#repx").onclick=()=>el.remove();
   setTimeout(()=>what.focus(),0);
-  const thumb=el.querySelector("#repthumb");
-  if(thumb) thumb.onclick=()=>{ const f=sheet("repfull","Screenshot",`<div class="row"><b class="grow">Screenshot</b><button class="b" id="repfx">Close</button></div><img src="${shot}" alt="Screenshot of this screen" style="width:100%;margin-top:8px;border:1px solid var(--line);border-radius:6px">`);
-    f.querySelector("#repfx").onclick=()=>f.remove(); };
-  const shotOn=()=>!!(shot&&el.querySelector("#repshoton")?.checked);
+  // the screenshot, once it's ready: a thumbnail to check, or why there isn't one
+  st.show=()=>{ const box=el.querySelector("#repshot"); if(!box) return; const shot=st.shot;
+    box.innerHTML=shot?`<div class="row" style="gap:10px;margin:8px 0;align-items:center"><img id="repthumb" src="${shot}" alt="Screenshot of this screen" title="Tap to see it full size" style="width:72px;max-height:120px;object-fit:cover;object-position:top;border:1px solid var(--line);border-radius:6px;cursor:zoom-in">
+      <div class="grow"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="repshoton" checked> <span>Include the screenshot</span></label><div class="sub">Tap it to see it full size.</div></div></div>`
+      :`<div class="sub" style="margin:8px 0"><span>No screenshot.</span>${st.err?` <span data-noi18n>(${esc(st.err)})</span>`:""}</div>`;
+    const thumb=el.querySelector("#repthumb");
+    if(thumb) thumb.onclick=()=>{ const f=sheet("repfull","Screenshot",`<div class="row"><b class="grow">Screenshot</b><button class="b" id="repfx">Close</button></div><img src="${shot}" alt="Screenshot of this screen" style="width:100%;margin-top:8px;border:1px solid var(--line);border-radius:6px">`);
+      f.querySelector("#repfx").onclick=()=>f.remove(); };
+    el.querySelector("#repshoton")?.addEventListener("change",showAll);
+    if(all.open) showAll(); };
+  const shotOn=()=>!!(st.shot&&el.querySelector("#repshoton")?.checked);
   const req=extra=>JSON.stringify({what:what.value,page:ctx.page,info:ctx.info,servers:ctx.servers,game_id:ctx.game_id,page_errors:PAGE_ERRS.slice(),...extra});
   let seq=0, timer=null;
   const showAll=async()=>{ if(!all.open) return; const n=++seq; pre.textContent=tr("Loading…");
@@ -2480,13 +2493,14 @@ function reportDialog(ctx,shot,shotErr){
     catch(x){ if(n===seq) pre.textContent=tr("Couldn't build the report")+": "+x.message; } };
   all.addEventListener("toggle",showAll);
   what.oninput=()=>{ if(res.dataset.state==="bad") { res.textContent=""; res.dataset.state=""; } if(all.open){ clearTimeout(timer); timer=setTimeout(showAll,700); } };
-  el.querySelector("#repshoton")?.addEventListener("change",showAll);
+  if(st.done) st.show();
   const say=(state,html)=>{ res.dataset.state=state; res.className=state==="bad"?"bad":""; res.style.color=state==="bad"?"var(--bad)":state==="ok"?"var(--accent)":""; res.innerHTML=html; };
   send.onclick=async()=>{
     if(!what.value.trim()){ say("bad",esc(tr("Say what's wrong first."))); what.focus(); return; }
     send.disabled=true; send.textContent=tr("Sending…"); what.readOnly=true; say("wait",esc(tr("Sending…"))); toast(tr("Sending the bug report…"),"wait",0);
+    if(!st.done){ say("wait",esc(tr("Sending… (finishing the screenshot first)"))); await st.ready; }
     try{
-      const r=await (await fetch("/api/report/page",{method:"POST",headers:{"Content-Type":"application/json"},body:req({send:true,screenshot:shotOn()?shot:null})})).json();
+      const r=await (await fetch("/api/report/page",{method:"POST",headers:{"Content-Type":"application/json"},body:req({send:true,screenshot:shotOn()?st.shot:null})})).json();
       if(!r.ok) throw new Error(r.error||tr("the report service refused it"));
       const num=r.id!=null?"#"+r.id:"";
       say("ok",esc(num?trT("Sent ✓ Bug report {0}. Thank you!",num):tr("Sent ✓ Thank you!"))+(r.note?`<div class="sub">${esc(tr("Note"))}: ${esc(tr(r.note))}</div>`:""));

@@ -3040,5 +3040,7 @@
 "The ladder (shicho)": "シチョウ",
 "Opening: about the first 50 moves on 19×19 (11 on 9×9)": "序盤：19×19でおよそ最初の50手（9×9では11手）",
 "Middle game: the fights, to about move 170 on 19×19 (38 on 9×9)": "中盤：戦いの時期、19×19でおよそ170手まで（9×9では38手）",
-"Whole board": "盤全体"
+"Whole board": "盤全体",
+"Taking a screenshot of this screen…": "この画面のスクリーンショットを撮っています…",
+"Sending… (finishing the screenshot first)": "送信中…（先にスクリーンショットを仕上げています）"
 }

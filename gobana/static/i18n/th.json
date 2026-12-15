@@ -3040,5 +3040,7 @@
 "The ladder (shicho)": "บันได (ชิโจ)",
 "Opening: about the first 50 moves on 19×19 (11 on 9×9)": "ช่วงเปิดเกม: ราว 50 ตาแรกบนกระดาน 19×19 (11 ตาบน 9×9)",
 "Middle game: the fights, to about move 170 on 19×19 (38 on 9×9)": "กลางเกม: ช่วงต่อสู้ ราวถึงตาที่ 170 บน 19×19 (38 บน 9×9)",
-"Whole board": "ทั้งกระดาน"
+"Whole board": "ทั้งกระดาน",
+"Taking a screenshot of this screen…": "กำลังจับภาพหน้าจอนี้…",
+"Sending… (finishing the screenshot first)": "กำลังส่ง… (กำลังจับภาพหน้าจอให้เสร็จก่อน)"
 }
