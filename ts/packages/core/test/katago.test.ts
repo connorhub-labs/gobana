@@ -171,6 +171,23 @@ test("missing networks are downloaded first, with progress and ready; then the g
   assert.equal(e.starts[0].humanModel, NETWORKS.human.name);
 });
 
+test("a computer's engine program comes from this Gobana version's release, checked by its katago-SHA256SUMS", async () => {
+  const e = fakeEngine({ files: ALL });
+  (e.engine as { target: string }).target = "linux-x64";
+  const f = fakePlatform([(req) => (req.url.endsWith("/v9.9.9-test/katago-SHA256SUMS") ? { status: 404 } : undefined),
+                          (req) => (req.url.endsWith("/latest/download/katago-SHA256SUMS")
+                            ? { text: `${"c".repeat(64)}  katago-${KATAGO_VERSION}-linux-x64.tar.gz\n` } : undefined)]);
+  f.platform.engine = e.engine;
+  const c = new Computer(new Hub(f.platform));
+  const p = await c.programDownload();
+  assert.deepEqual(f.requests.map((r) => r.url.replace(/^.*releases\//, "")),
+                   ["download/v9.9.9-test/katago-SHA256SUMS", "latest/download/katago-SHA256SUMS"]);
+  assert.equal(p.url, `https://github.com/connorhub-labs/gobana/releases/latest/download/katago-${KATAGO_VERSION}-linux-x64.tar.gz`);
+  assert.equal(p.sha256, "c".repeat(64));
+  assert.equal(p.program, true);
+  assert.deepEqual((await c.missing("strong")).map((x) => x.name), [`katago-${KATAGO_VERSION}-linux-x64.tar.gz`]);
+});
+
 test("a failed download says why", async () => {
   const e = fakeEngine();
   e.engine.download = async () => { throw new Error("HTTP 503"); };

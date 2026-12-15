@@ -190,10 +190,10 @@ null
 "1.2.3",
 null,
 {
-"name": "katago-windows-x64.tar.gz",
+"name": "katago-1.18.1-windows-x64.tar.gz",
 "urls": [
-"https://github.com/connorhub-labs/gobana/releases/download/v1.2.3/katago-windows-x64.tar.gz",
-"https://github.com/connorhub-labs/gobana/releases/latest/download/katago-windows-x64.tar.gz"
+"https://github.com/connorhub-labs/gobana/releases/download/v1.2.3/katago-1.18.1-windows-x64.tar.gz",
+"https://github.com/connorhub-labs/gobana/releases/latest/download/katago-1.18.1-windows-x64.tar.gz"
 ],
 "sums": [
 "https://github.com/connorhub-labs/gobana/releases/download/v1.2.3/katago-SHA256SUMS",
@@ -206,9 +206,9 @@ null,
 "0.9.9",
 "http://127.0.0.1:8130/r/",
 {
-"name": "katago-linux-arm64.tar.gz",
+"name": "katago-1.18.1-linux-arm64.tar.gz",
 "urls": [
-"http://127.0.0.1:8130/r/katago-linux-arm64.tar.gz"
+"http://127.0.0.1:8130/r/katago-1.18.1-linux-arm64.tar.gz"
 ],
 "sums": [
 "http://127.0.0.1:8130/r/katago-SHA256SUMS"

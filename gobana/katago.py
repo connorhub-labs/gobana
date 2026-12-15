@@ -56,7 +56,8 @@ def engine_target(os, arch):
 
 
 def program_urls(target, version, base=None):
-    name = f"katago-{target}.tar.gz"
+    """version: Gobana's (the release it comes from); the name carries KataGo's, so a new KataGo is downloaded again."""
+    name = f"katago-{KATAGO_VERSION}-{target}.tar.gz"
     bases = [base.rstrip("/")] if base else [f"{RELEASES}/download/v{version}", f"{RELEASES}/latest/download"]
     return {"name": name, "urls": [f"{b}/{name}" for b in bases], "sums": [f"{b}/katago-SHA256SUMS" for b in bases]}
 

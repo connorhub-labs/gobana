@@ -61,9 +61,10 @@ export function engineTarget(os: string, arch: string): string | null {
   return null;
 }
 
-/** Where a computer's engine program comes from: this version's release first, then the latest release. */
+/** Where a computer's engine program comes from: this Gobana version's release first, then the latest release. The
+ *  name carries KataGo's version, so a newer KataGo is downloaded again (it unpacks into a folder of that name). */
 export function programUrls(target: string, version: string, base?: string | null): { name: string; urls: string[]; sums: string[] } {
-  const name = `katago-${target}.tar.gz`;
+  const name = `katago-${KATAGO_VERSION}-${target}.tar.gz`;
   const bases = base ? [base.replace(/\/+$/, "")] : [`${RELEASES}/download/v${version}`, `${RELEASES}/latest/download`];
   return { name, urls: bases.map((b) => `${b}/${name}`), sums: bases.map((b) => `${b}/katago-SHA256SUMS`) };
 }
@@ -222,7 +223,7 @@ class Runner {
     const key = config + (human ? "+human" : "");
     if (this.proc && this.key === key) return;
     this.stop();
-    const program = e.target === "bundled" ? null : programUrls(e.target, KATAGO_VERSION).name;
+    const program = e.target === "bundled" ? null : programUrls(e.target, this.c.hub.platform.version).name;
     const p = await e.start({ program, model: NETWORKS.main.name, humanModel: human ? NETWORKS.human.name : undefined, config });
     this.proc = p; this.key = key; this.sync = null; this.exitWhy = "";
     p.onLine((l) => this.onLine(l));
@@ -336,7 +337,7 @@ export class Computer implements Adapter {
 
   private programFile(): string | null {
     const t = this.hub.platform.engine?.target;
-    return t && t !== "bundled" ? programUrls(t, KATAGO_VERSION).name : null;
+    return t && t !== "bundled" ? programUrls(t, this.hub.platform.version).name : null;
   }
 
   async refreshHave(): Promise<void> {
@@ -361,7 +362,7 @@ export class Computer implements Adapter {
   /** The engine program for this computer, with its SHA-256 from the release's katago-SHA256SUMS. */
   async programDownload(): Promise<EngineFile> {
     const e = this.hub.platform.engine!;
-    const { name, urls, sums } = programUrls(e.target, KATAGO_VERSION, e.releases);
+    const { name, urls, sums } = programUrls(e.target, this.hub.platform.version, e.releases);
     const tried: string[] = [];
     for (let i = 0; i < urls.length; i++) {
       try {
