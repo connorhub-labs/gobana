@@ -111,10 +111,17 @@ svg{display:block;width:100%;height:100%}
 #back{flex:none;width:38px;min-width:38px;height:38px;padding:0;font-size:18px;line-height:1}
 #goffrow:has(#goff[hidden]){display:none}
 #goffrow{margin:-2px 0 8px}
-.gtools{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
-.gtools .b,#glinks .b{flex:0 1 auto;padding:7px 11px;font-size:13px;text-decoration:none}
-#glinks{display:contents}
-#glinks a.b{color:var(--text);display:inline-flex;align-items:center;box-sizing:border-box;min-height:44px;background:#2c3440;border:1px solid #3a4452;border-radius:12px}
+/* the tools under the board (gobana-reports#55): full-width rows of equal buttons, the same height everywhere; a long
+   label wraps inside its button instead of pushing the row out of line */
+.gtools{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.gt-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.gt-row.gt-c{grid-template-columns:minmax(0,1fr) 52px;grid-auto-columns:52px}
+.gt-row.gt-c.solo{grid-template-columns:52px}
+.gl{display:contents}
+.gtools .b{box-sizing:border-box;min-height:44px;margin:0;padding:6px 8px;font-size:14px;line-height:1.2;text-align:center;white-space:normal;overflow-wrap:anywhere;text-decoration:none;display:flex;align-items:center;justify-content:center}
+.gtools .b[hidden]{display:none}
+.gtools a.b{color:var(--text);background:#2c3440;border:1px solid #3a4452;border-radius:12px}
+#snd{font-size:18px;padding:0}
 #gactions:empty{display:none}
 #ginfo .gi-top{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-bottom:3px}
 #ginfo .gi-srv{font-weight:700;font-size:14px;padding:1px 10px;border-radius:99px;background:var(--accent);color:#0e1013}
@@ -265,7 +272,13 @@ body.ingame #idlebar{display:none}
     <!-- the game's tools, under the board and above the chat (gobana-reports#47-49): sound, Review, the score
          estimate, the record and picture, the game on its server -->
     <div id="gest" class="sub" role="status" hidden></div>
-    <div class="gtools" id="gtools"><button class="b" id="snd" title="Game sounds on/off" aria-label="Game sounds on/off">🔊</button><button class="b" id="grev">Review</button><button class="b" id="gestb" hidden aria-pressed="false">Estimate score</button><span id="glinks"></span></div>
+    <!-- (gobana-reports#55) in rows of equal buttons, each row the full width: studying the game, its record, then the
+         game on its server and the sound switch; a row with nothing in it is hidden -->
+    <div class="gtools" id="gtools">
+      <div class="gt-row" id="gtA"><button class="b" id="grev">Review</button><button class="b" id="gestb" hidden aria-pressed="false">Estimate score</button><span class="gl" id="glinksA"></span></div>
+      <div class="gt-row" id="gtB"><span class="gl" id="glinks"></span></div>
+      <div class="gt-row gt-c" id="gtC"><span class="gl" id="glinksC"></span><button class="b" id="snd" title="Game sounds on/off" aria-label="Game sounds on/off">🔊</button></div>
+    </div>
     <div id="gchat" hidden><div id="gchatlog" aria-live="polite" data-noi18n></div>
       <form id="gchatform" autocomplete="off"><input id="gchatin" maxlength="1000" placeholder="Message your opponent" aria-label="Chat message"><button class="b" id="gchatsend">Send</button></form></div>
   </section>
@@ -760,6 +773,7 @@ function onEvent(m){
           .sort((a,b)=>af?(+a.moves||0)-(+b.moves||0):0);
         (m.games||[]).forEach(g=>S.seenGames.add(m.server+":"+g.id)); (S.gamesLoaded=S.gamesLoaded||new Set()).add(m.server);
         S.games.set(m.server,m.games); if(S.tab==="games"&&!S.game) renderGames(); updateTitle();
+        if(S.chal&&S.chal.state==="waiting"&&S.chal.server===m.server&&(m.games||[]).some(x=>String(x.id)===String(S.chal.game_id))){ S.chal.state="started"; chalShow(); }
         const g=fresh[0], already=g && S.game && S.game.server===m.server && S.game.id==g.id;
         if(af&&g) delete S.amFound[m.server];
         if((!first||af) && g && !already && m.server!=="computer"){     // (a game against the computer opens from its own Play button)
@@ -773,7 +787,7 @@ function onEvent(m){
       else if(S.tab==="games"&&!S.game&&S.gtab!=="done"&&(hadReq||(m.seeks||[]).some(s=>s.request))) renderGames();   // (a request on Home, or gone)
       if(S.game&&(hadReq||(m.seeks||[]).some(s=>s.request))) renderOffer(); } break;                                       // (an IGS rematch is a request)
     case "bots": S.bots.set(m.server,m.bots); if(S.tab==="bots"&&!S.game&&S.srv===m.server) renderBots(); break;
-    case "notice": toast(m.text,"wait",6000); break;
+    case "notice": if(m.gone&&m.game_id!=null) chalGone(m); else toast(m.text,"wait",6000); break;   // (gone: a challenge that won't become a game)
     case "computer": compEv(m); break;
     case "rengo_started": {   // an OGS rengo game you joined: its creator started it (gobana-reports#44)
       if(m.game_id==null||(S.game&&S.game.server===m.server&&S.game.id==m.game_id)) break;
@@ -815,6 +829,7 @@ function onEvent(m){
     case "history_stale": markHistStale(); break;   // games that ended while Gobana was closed went to Completed
     case "game":
       if(m.game) rvOnGame(m);
+      if(m.game&&S.chal&&S.chal.state==="waiting"&&S.chal.server===m.server&&String(S.chal.game_id)===String(m.game.id)&&m.game.phase&&m.game.phase!=="finished"){ S.chal.state="started"; chalShow(); }
       if(m.game && m.game.phase==="finished" && m.game.me){ markHistStale(); turnClear(m.server,m.game.id); }
       if(S.game && S.game.server===m.server && S.game.id==m.game.id){
         if(S.game.phase && S.game.phase!=="finished" && m.game.phase==="finished"){ play("end"); if(m.game.me&&S.game.phase==="stone removal") toast(resultText(m.game),"ok",6000); }
@@ -1066,7 +1081,11 @@ function appCard(a){
     case "up_to_date": line=`<div class="sub">Up to date</div>`; break;
     case "available": line=`<div class="sub">Version <b>${esc(v)}</b> is available.</div>`; btn=`<button class="b pri" id="auInst">Download and install</button>`; break;
     case "downloading": line=`<div class="sub">Downloading ${esc(v)}: ${a.progress??0}%</div><div style="height:4px;background:var(--line);border-radius:2px;margin-top:6px"><div style="height:4px;width:${Math.max(0,Math.min(100,a.progress??0))}%;background:var(--accent);border-radius:2px"></div></div>`; break;
-    case "ready": line=`<div class="sub">Version <b>${esc(v)}</b> is ready to install.</div>`+(a.waiting?`<div class="sub">Waiting: ${esc(a.waiting)}</div>`:""); btn=`<button class="b pri" id="auInst">Install now</button>`; break;
+    // (what holds back the automatic install never holds back Install now: a game only gets a note — gobana-reports#58)
+    case "ready": { const game=["a live game is in progress","a Wi-Fi game is in progress","you just played a move"].includes(a.waiting||"");
+      line=`<div class="sub">Version <b>${esc(v)}</b> is ready to install.</div>`+(a.waiting?`<div class="sub">${esc(trT("Installs by itself later: {0}",tr(a.waiting)))}</div>`:"")
+        +`<div class="sub">${game?"Install now installs it straight away. Gobana closes for a moment, and your game goes on without you meanwhile.":"Install now installs it straight away. Gobana closes for a moment."}</div>`;
+      btn=`<button class="b pri" id="auInst">Install now</button>`; break; }
     case "installing": line=`<div class="sub">Installing ${esc(v)}… Gobana closes for a moment.</div>`; break;
     case "needs_user": line=`<div class="sub">Version <b>${esc(v)}</b> is ready: Android asks you to confirm the install.</div>`+(a.error?`<div class="sub">${esc(a.error)}</div>`:""); btn=`<button class="b pri" id="auInst">Install</button>`; break;
     case "needs_permission": line=`<div class="sub">Version <b>${esc(v)}</b> is ready. To install updates, allow Gobana to install apps: Android asks once.</div>`; btn=`<button class="b pri" id="auAllow">Allow</button><button class="b" id="auInst">Install</button>`; break;
@@ -2243,15 +2262,41 @@ function renderSrvBots(){
   const prev=$("#bot")?.value;
   el.innerHTML=srvNote(k,true)+`<div class="card"><b>Play a bot on OGS</b><div class="sub" style="margin-bottom:8px">${bots.length} bots online now. Stronger bots are at the top.</div>
     <label class="f" style="margin-bottom:8px">Bot<select id="bot">${opts}</select></label>${formHTML("b_")}
-    <div class="actions"><button class="b pri" id="chal" ${bots.length?"":"disabled"}>Challenge</button></div><div class="sub" id="botinfo"></div></div>`;
+    <div class="actions"><button class="b pri" id="chal" ${bots.length?"":"disabled"}>Challenge</button></div><div id="chalst" role="status" aria-live="polite">${chalLine(k)}</div><div class="sub" id="botinfo"></div></div>`;
   if(prev) $("#bot").value=prev;
   const info=()=>{const b=bots.find(x=>x.id==$("#bot").value); $("#botinfo").textContent=b&&b.sizes?("Board sizes: "+listJoin(b.sizes)):""};
   $("#bot").onchange=info; info();
   $("#chal").onclick=async()=>{
-    const v=formVals("b_"); v.bot_id=+$("#bot").value;
+    const v=formVals("b_"); v.bot_id=+$("#bot").value; const who=(bots.find(x=>x.id==v.bot_id)||{}).name||"";
+    const c=S.chal={server:k,game_id:null,who,state:"sending",back:{tab:S.tab,srv:k}}; chalShow();
     try{ const d=await submit("Challenging bot","challenge_bot",v,"Challenge sent ✓ — waiting for the bot to accept");
-      if(d&&d.game_id) setTimeout(()=>openGame("ogs",d.game_id),2500); }catch(e){}
+      if(S.chal!==c) return;
+      // the game opens when the bot accepts and it starts (the "game" / "games" events open a new game of yours), not
+      // before: a bot can still decline, and then no game page opens (gobana-reports#57)
+      if(c.state==="sending"){ c.state="waiting"; c.game_id=d&&d.game_id!=null?d.game_id:null; } chalShow();    }catch(e){ if(S.chal===c){ c.state="failed"; c.text=e&&e.message||""; chalShow(); } }
   };
+}
+/* ---------- a bot challenge on OGS, until it becomes a game (gobana-reports#57) ----------
+   OGS gives the game's number as soon as the challenge is made, but the game only starts once the bot accepts. The
+   bot's card says where it stands (sending, waiting, declined, failed); the game opens when it starts. If the bot
+   declines (or nobody accepts in time) and that game is open anyway, it closes and Gobana goes back to where the
+   challenge was made, with the reason on the card. */
+function chalLine(k){
+  const c=S.chal; if(!c||c.server!==k) return "";
+  if(c.state==="sending") return `<div class="sub" style="margin-top:6px">${esc(tr("Sending the challenge…"))}</div>`;
+  if(c.state==="waiting") return `<div class="sub" style="margin-top:6px">${esc(c.who?trT("Challenge sent ✓ — waiting for {0} to accept",c.who):tr("Challenge sent ✓ — waiting for the bot to accept"))}</div>`;
+  if(c.state==="gone"||c.state==="failed") return `<div class="sub" style="margin-top:6px;color:var(--bad)"><b>${esc(c.state==="failed"?trT("Challenge not sent: {0}",tr(c.text||"")):tr(c.text||""))}</b></div>`;
+  return "";
+}
+function chalShow(){ const el=$("#chalst"); if(el&&S.chal) el.innerHTML=chalLine(S.chal.server); }
+/** A challenge of ours that won't become a game (declined, or not accepted in time): leave its game if it's open. */
+function chalGone(m){
+  const c=S.chal&&S.chal.server===m.server&&(S.chal.game_id==null||String(S.chal.game_id)===String(m.game_id))&&["sending","waiting"].includes(S.chal.state)?S.chal:null;
+  if(c){ c.state="gone"; c.text=m.text; }
+  const g=S.game, open=g&&g.server===m.server&&String(g.id)===String(m.game_id)&&!g.archived&&!(g.moves||[]).length&&g.phase!=="finished";
+  if(open){ if(c&&c.back){ S.tab=c.back.tab; if(c.back.srv) S.srv=c.back.srv; } closeGame(false); }
+  chalShow();
+  toast(m.text,"bad",10000);
 }
 
 /* ---------- watch ---------- */
@@ -2300,17 +2345,24 @@ function pointsMargin(g){
 }
 /** Gobana's count of a final position: dead stones (a set of "x,y") come off and are captures; an empty region
  *  touching one colour only is its territory. */
-function countFinal(b0,W,H,caps,dead,komi,rules,handicap){
-  const b=b0.map(r=>r.slice()), deadOf={1:0,2:0};
-  dead.forEach(k=>{ const [x,y]=k.split(",").map(Number); if(b[y]&&b[y][x]){ deadOf[b[y][x]]++; b[y][x]=0; } });
-  const terr={1:0,2:0}, stones={1:0,2:0}, seen=new Set();
+/** Whose territory each point is, with the dead stones taken off: 1 Black, 2 White, 0 a stone, dame (an empty region
+ *  that touches both colours, or none). Returns {own, b} (b: the board without the dead stones). */
+function territoryMap(b0,W,H,dead){
+  const b=b0.map(r=>r.slice()), own=Array.from({length:H},()=>Array(W).fill(0)), seen=new Set();
+  dead.forEach(k=>{ const [x,y]=k.split(",").map(Number); if(b[y]&&b[y][x]) b[y][x]=0; });
   for(let y=0;y<H;y++) for(let x=0;x<W;x++){
-    if(b[y][x]){ stones[b[y][x]]++; continue; }
-    if(seen.has(x+","+y)) continue;
+    if(b[y][x]||seen.has(x+","+y)) continue;
     const reg=[[x,y]], by=new Set(); seen.add(x+","+y);
     for(let i=0;i<reg.length;i++) for(const [u,w] of nb(reg[i][0],reg[i][1],W,H)){
       if(b[w][u]) by.add(b[w][u]); else if(!seen.has(u+","+w)){ seen.add(u+","+w); reg.push([u,w]); } }
-    if(by.size===1) terr[[...by][0]]+=reg.length; }
+    if(by.size===1){ const c=[...by][0]; for(const [u,w] of reg) own[w][u]=c; } }
+  return {own,b};
+}
+function countFinal(b0,W,H,caps,dead,komi,rules,handicap){
+  const deadOf={1:0,2:0};
+  dead.forEach(k=>{ const [x,y]=k.split(",").map(Number); if(b0[y]&&b0[y][x]) deadOf[b0[y][x]]++; });
+  const {own,b}=territoryMap(b0,W,H,dead), terr={1:0,2:0}, stones={1:0,2:0};
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){ if(b[y][x]) stones[b[y][x]]++; else if(own[y][x]) terr[own[y][x]]++; }
   const area=AREA_RULES.test(rules||""), k=komi==null||isNaN(+komi)?0:+komi, h=+handicap||0;
   // handicap compensation under area rules: Chinese gives White a point a handicap stone, AGA one fewer
   const hc=area&&h>1?(/aga/i.test(rules||"")?h-1:/chin/i.test(rules||"")?h:0):0;
@@ -2483,7 +2535,7 @@ async function openGame(srv,id){
   document.querySelectorAll("main>section").forEach(s=>s.hidden=true);
   $("#srvbar").hidden=true; $("#playseg").hidden=true;
   $("#game").hidden=false; $("#game").style.display="block"; $("#tabs").style.display="none"; document.body.classList.add("ingame");
-  $("#boardwrap").innerHTML=`<div class="empty">Loading game…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").innerHTML=`<div class="gi-top"><span class="gi-srv">${esc(LABEL[srv]||srv)}</span></div>`; $("#glinks").innerHTML=""; $("#gest").hidden=true;
+  $("#boardwrap").innerHTML=`<div class="empty">Loading game…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").innerHTML=`<div class="gi-top"><span class="gi-srv">${esc(LABEL[srv]||srv)}</span></div>`; setGlinks(null); gtoolsRows(); $("#gest").hidden=true;
   clearPlayers();
   // the game kept open in the background (gobana-reports#41): back to it as it is now, no loading again
   if(bgSame(srv,id)){ const g=S.bgw; S.bgw=null; S.game=g; S.clockT=g._clockT||0; history.replaceState(null,"","#"+srv+"/"+id); renderGame(); return; }
@@ -2507,7 +2559,7 @@ async function openArchived(srv,id,log){
   document.querySelectorAll("main>section").forEach(s=>s.hidden=true);
   $("#srvbar").hidden=true; $("#playseg").hidden=true;
   $("#game").hidden=false; $("#game").style.display="block"; $("#tabs").style.display="none"; document.body.classList.add("ingame");
-  $("#boardwrap").innerHTML=`<div class="empty">Loading game record…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").innerHTML=`<div class="gi-top"><span class="gi-srv">${esc(LABEL[srv]||srv)}</span></div>`; $("#glinks").innerHTML=""; $("#gest").hidden=true;
+  $("#boardwrap").innerHTML=`<div class="empty">Loading game record…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").innerHTML=`<div class="gi-top"><span class="gi-srv">${esc(LABEL[srv]||srv)}</span></div>`; setGlinks(null); gtoolsRows(); $("#gest").hidden=true;
   clearPlayers();
   const req=S.game={server:srv,id,loading:true,archived:true};
   // (log: the file the Completed row came from — two games can share an id when a server reuses its numbers)
@@ -2687,17 +2739,24 @@ function openReport(){
   return st.ready;
 }
 function reportDialog(ctx,st){
-  const el=sheet("repdlg","Report a bug in Gobana",`<div class="row" style="gap:8px"><b class="grow"><span aria-hidden="true">🐞</span> Report a bug in Gobana</b><button class="b" id="repx">Close</button></div>
-    <div class="sub" style="margin:2px 0 4px">For something wrong with Gobana itself. It goes to Gobana's developers, not to the server or the other player.</div>
-    <div class="sub" style="margin:2px 0 8px">With this screen: <span data-noi18n>${esc(ctx.page)}</span></div>
+  // (gobana-reports#56) what to write and Send come first, so Send shows without scrolling, keyboard open or not;
+  // the details follow, and Close is at the bottom, far from where the 🐞 Bug button was tapped: a double tap on Bug
+  // never closes the form (and a tap on the dimmed page around it doesn't either, just after it opened or once
+  // something is written)
+  const el=sheet("repdlg","Report a bug in Gobana",`<b style="display:block;margin:2px 0 2px"><span aria-hidden="true">🐞</span> Report a bug in Gobana</b>
+    <div class="sub" style="margin:0 0 8px">With this screen: <span data-noi18n>${esc(ctx.page)}</span></div>
     <label for="repwhat"><b>What's wrong?</b></label>
-    <textarea id="repwhat" rows="4" maxlength="4000" required placeholder="What happened? What did you expect?" style="width:100%;box-sizing:border-box;font:inherit;padding:8px;margin-top:4px;border-radius:8px;border:1px solid var(--line,#ccc);background:transparent;color:inherit"></textarea>
+    <textarea id="repwhat" rows="3" maxlength="4000" required placeholder="What happened? What did you expect?" style="width:100%;box-sizing:border-box;font:inherit;padding:8px;margin-top:4px;border-radius:8px;border:1px solid var(--line,#ccc);background:transparent;color:inherit"></textarea>
+    <div class="actions" style="margin-top:8px"><button class="b pri" id="repsend">Send bug report</button></div>
+    <div id="represult" role="status" aria-live="polite" style="margin-top:6px"></div>
+    <div class="sub" style="margin:8px 0 0">For something wrong with Gobana itself. It goes to Gobana's developers, not to the server or the other player.</div>
     <div id="repshot"><div class="sub" style="margin:8px 0" role="status"><span>Taking a screenshot of this screen…</span></div></div>
     <div class="sub">Also attached: this screen's log and the usual diagnostics (versions, which servers are connected), with names, emails, IP addresses and passwords removed.</div>
     <details id="repall" style="margin-top:6px"><summary style="cursor:pointer">See everything</summary><pre id="repbody" data-noi18n style="max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:11px;padding:8px;border-radius:8px;border:1px solid var(--line,#ccc);margin:6px 0 0"></pre></details>
-    <div class="actions"><button class="b pri" id="repsend">Send bug report</button></div>
-    <div id="represult" role="status" aria-live="polite" style="margin-top:6px"></div>`);
+    <div class="actions" style="margin-top:12px"><button class="b" id="repx">Close</button></div>`);
   el.classList.add("noshot");            // not in its own screenshot
+  const opened=Date.now();
+  el.addEventListener("click",e=>{ if(e.target===el&&(Date.now()-opened<1500||el.querySelector("#repwhat").value.trim())) e.stopImmediatePropagation(); },true);
   const what=el.querySelector("#repwhat"), send=el.querySelector("#repsend"), res=el.querySelector("#represult"), all=el.querySelector("#repall"), pre=el.querySelector("#repbody");
   el.querySelector("#repx").onclick=()=>el.remove();
   setTimeout(()=>what.focus(),0);
@@ -2800,23 +2859,34 @@ function ginfoHTML(g){
 /** The game's links, as buttons in the tools row under the board (gobana-reports#47): the record, sharing, AI and the
     picture (not for your own game while it's going), DGS notes, and the game on its server. */
 function glinksHTML(g){
-  const links=[];
-  if(g.server==="dgs"&&g.me&&!g.archived) links.push(`<a href="#" class="b" id="gnotes">Notes</a>`);
-  if(!myActive(g)) links.push(`<a href="#" class="b" id="gsgf">Save SGF</a>`,...(canShare()?[`<a href="#" class="b" id="gshare">Share</a>`]:[]),`<a href="#" class="b" id="gai">Analyze with AI</a>`,`<a href="#" class="b" id="gpic">Picture</a>`);
-  if(g.url) links.push(`<a class="b" id="gurl" href="${esc(g.url)}" target="_blank" rel="noopener"><span>open on ${esc(LABEL[g.server])}</span>&nbsp;↗</a>`);
-  return links.join("");
+  // (gobana-reports#55) three rows: A studying it (with Review and Estimate score), B its record, C its server page
+  const A=[], B=[], C=[];
+  if(!myActive(g)){ A.push(`<a href="#" class="b" id="gai">Analyze with AI</a>`);
+    B.push(`<a href="#" class="b" id="gsgf">Save SGF</a>`,...(canShare()?[`<a href="#" class="b" id="gshare">Share</a>`]:[]),`<a href="#" class="b" id="gpic">Picture</a>`); }
+  if(g.server==="dgs"&&g.me&&!g.archived) B.push(`<a href="#" class="b" id="gnotes">Notes</a>`);
+  if(g.url) C.push(`<a class="b" id="gurl" href="${esc(g.url)}" target="_blank" rel="noopener"><span>open on ${esc(LABEL[g.server])}</span>&nbsp;↗</a>`);
+  return {A:A.join(""),B:B.join(""),C:C.join("")};
 }
+/** Put the game's links in the tools rows, and hide the rows left empty. */
+function setGlinks(g){
+  const l=g?glinksHTML(g):{A:"",B:"",C:""};
+  const put=(s,h)=>{ const e=$(s); if(e) e.innerHTML=h; }; put("#glinksA",l.A); put("#glinks",l.B); put("#glinksC",l.C);
+  const c=$("#gtC"); if(c&&c.classList) c.classList.toggle("solo",!l.C);
+}
+function gtoolsRows(){ if(typeof document.querySelectorAll!=="function") return;
+  for(const r of Array.from(document.querySelectorAll("#gtools .gt-row")||[])) r.hidden=!Array.from(r.querySelectorAll(".b")).some(b=>!b.hidden); }
 function renderGame(){
   renderOffline();
   const g=S.game; if(!ready(g)) return;
   $("#ginfo").innerHTML=ginfoHTML(g);
-  $("#glinks").innerHTML=glinksHTML(g);
+  setGlinks(g);
   if(g.url_note&&$("#gurl")) $("#gurl").title=tr(g.url_note);       // what the server's page needs (was in brackets beside the link)
   $("#grev").hidden=myActive(g);
   // the score estimate (the one Study's review has) for games you watch and your finished ones; not for your own
   // game while it's going (fair play, like Review and AI): gobana-reports#38
   const estOk=!myActive(g), estOn=estOk&&S.gest===g.server+":"+g.id, eb=$("#gestb");
   eb.hidden=!estOk; eb.textContent=tr(estOn?"Hide estimate":"Estimate score"); eb.classList.toggle("pri",estOn); eb.setAttribute("aria-pressed",String(estOn));
+  gtoolsRows();
   if($("#gai")) $("#gai").onclick=e=>{ e.preventDefault(); if(ready(S.game)&&!myActive(S.game)) aiAnalyze(gameAiSrc(S.game)); };
   if($("#gpic")) $("#gpic").onclick=e=>{ e.preventDefault(); const sv=bzWhole(document.querySelector("#boardwrap svg")); saveBoardPicture(sv,`${(LABEL[g.server]||g.server).replace(/[^A-Za-z0-9]+/g,"")}-${g.id}-move${(g.moves||[]).length}.png`,"save"); };
   if($("#gnotes")) $("#gnotes").onclick=e=>{ e.preventDefault(); if(ready(S.game)) showGameNotes(S.game); };
@@ -2843,6 +2913,11 @@ function renderGame(){
     s+=`<circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.47}" fill="url(#${v===1?"gk":"gw"})" ${v===2?'stroke="#999" stroke-width=".5"':""} opacity="${dead?0.45:1}"/>`;
     if(dead) s+=`<path d="M${pad+x*c-6} ${pad+y*c-6}L${pad+x*c+6} ${pad+y*c+6}M${pad+x*c+6} ${pad+y*c-6}L${pad+x*c-6} ${pad+y*c+6}" stroke="#e33" stroke-width="2"/>`;
   }
+  // scoring (every server, and the computer): a dot in the owner's colour on each empty point of territory, counted
+  // with the stones marked dead taken off; dame and seki points get none (gobana-reports#59)
+  if(live&&g.phase==="stone removal"){ const t=territoryMap(st.b,W,H,removed);
+    for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const o=t.own[y][x]; if(!o||st.b[y][x]) continue;
+      s+=`<circle class="terr terr${o===1?"b":"w"}" cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.16}" fill="${o===1?"#111":"#f6f6f2"}" stroke="${o===1?"#000":"#444"}" stroke-width=".8"/>`; } }
   if(st.last){const [x,y]=st.last; s+=`<circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.18}" fill="none" stroke="${st.b[y][x]===1?"#fff":"#000"}" stroke-width="2"/>`;}
   if(est) for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const o=est.own[y][x]; if(o&&!(st.b[y][x]&&!est.dead.has(x+","+y)))
     s+=`<rect x="${pad+x*c-6}" y="${pad+y*c-6}" width="12" height="12" fill="${o>0?"#111":"#f4f4ee"}" opacity=".8"/>`; }
@@ -3053,12 +3128,12 @@ function renderActions(){
     } else stt.innerHTML=`<span>Watching live</span> · <span>move ${g.moves.length}</span>`+(g.clock&&g.clock.to_move?` · <span>${g.clock.to_move==="black"?esc(g.black.name):esc(g.white.name)} to play</span>`:"");
   } else if(g.phase==="stone removal" && g.server==="playok"){
     const pc=g.pok_count;
-    stt.innerHTML=`<b>Counting.</b> Dead stones are marked ✕. `+(!g.me?"":pc==="mark"?`Your turn: tap your opponent's dead groups, then <b>Done</b>. <b>Keep playing</b> goes back to the game.`
+    stt.innerHTML=`<b>Counting.</b> Dead stones are marked ✕; dots show whose territory each point is. `+(!g.me?"":pc==="mark"?`Your turn: tap your opponent's dead groups, then <b>Done</b>. <b>Keep playing</b> goes back to the game.`
       :pc==="agree"?`Your opponent marked the dead groups. Agree, or say no to go back to the game.`:`Waiting for your opponent.`);
     if(g.me && pc==="mark") h+=`<button class="b pri" id="a-acc">Done</button><button class="b" id="a-rej">Keep playing</button>`;
     if(g.me && pc==="agree") h+=`<button class="b pri" id="a-acc">Agree</button><button class="b" id="a-rej">No — keep playing</button>`;
   } else if(g.phase==="stone removal"){
-    stt.innerHTML=`<b>Scoring.</b> Dead stones are marked ✕.`+(g.me?(g.server==="computer"?` KataGo marked the stones it thinks are dead: tap a stone to change that, then Accept.`:g.server==="dgs"?` Tap a stone to change it: each change goes to your opponent, who accepts or changes it back. Accept when you agree.`:` Tap a stone to mark it dead or alive, then Accept.`):"")
+    stt.innerHTML=`<b>Scoring.</b> Dead stones are marked ✕; dots show whose territory each point is.`+(g.me?(g.server==="computer"?` KataGo marked the stones it thinks are dead: tap a stone to change that, then Accept.`:g.server==="dgs"?` Tap a stone to change it: each change goes to your opponent, who accepts or changes it back. Accept when you agree.`:` Tap a stone to mark it dead or alive, then Accept.`):"")
       +(g.me&&g.score_note?`<div class="sub">${esc(g.score_note)}</div>`:"")
       +(g.me&&g.accepted?`<div class="sub"><b>${esc(trT("You accepted — waiting for {0}",(g.me==="black"?g.white:g.black)?.name||tr("your opponent")))}</b>${g.server==="igs"||g.server==="ogs"?" "+esc(tr("Changing a stone now means accepting again.")):""}</div>`
         :g.me&&g.agree_by?`<div class="sub" id="agreeleft" data-by="${+g.agree_by}"></div>`:"");
@@ -3074,6 +3149,8 @@ function renderActions(){
     else if(g.me && (g.caps||{}).rematch && !g.archived && !(rematchFor(g)&&["sending","sent"].includes(rematchFor(g).state))) h+=`<button class="b" id="a-rematch">Rematch</button>`;
   }
   a.innerHTML=h; a.classList.toggle("g2", g.phase==="play" && !!g.me);
+  // two equal columns; an odd one out at the end takes the whole row instead of leaving a gap (gobana-reports#55)
+  if(a.classList.contains("g2")){ const bs=[...a.children].filter(e=>e.matches("button.b:not(.quiet)")&&!e.style.gridColumn); if(bs.length%2) bs[bs.length-1].style.gridColumn="1/-1"; }
   const on=(id,f)=>{const e=$("#"+id); if(e) e.onclick=f};
   on("a-conf",()=>S.sel&&playMove(S.sel[0],S.sel[1]));
   on("a-pass",async()=>{ if(await askConfirm("Pass?","Pass")) passMove(); });

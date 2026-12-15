@@ -149,17 +149,43 @@ test("the sha256 doesn't match: the file is thrown away, nothing is installed, t
   assert.equal(r.u.state.error, APP_TEXT.badSha);
 });
 
-test("a game in progress (or Gobana on screen) makes a ready update wait; Install now still waits for the game", async () => {
+test("a game in progress (or Gobana on screen) makes a ready update wait; Install now installs anyway", async () => {
   const r = rig({ busy: APP_TEXT.liveGame });
   await r.u.start(); await r.u.check(); await r.u.whenIdle();
   assert.equal(r.u.state.status, "ready");
   assert.equal(r.u.state.waiting, APP_TEXT.liveGame);
-  await r.u.installNow();
+  await r.u.maybeInstall();                                               // on its own: still waits for the game
   assert.ok(!r.calls.some((c) => c.startsWith("install")));
   r.s.busy = null; r.s.fg = true;
   await r.u.maybeInstall();
   assert.equal(r.u.state.waiting, APP_TEXT.background);
+  assert.ok(!r.calls.some((c) => c.startsWith("install")));
   await r.u.installNow();                                                 // asked: on screen is fine
+  r.u.stop();
+  assert.ok(r.calls.some((c) => c.startsWith("install")));
+});
+
+// gobana-reports#58: "you just played a move" (or any game) never stops an install the person asked for
+for (const why of [APP_TEXT.justPlayed, APP_TEXT.liveGame, APP_TEXT.lanGame, APP_TEXT.searching]) {
+  test(`Install now while "${why}": installs at once; on its own it waits`, async () => {
+    const r = rig({ busy: why });
+    await r.u.start(); await r.u.check(); await r.u.whenIdle();
+    assert.equal(r.u.state.waiting, why);
+    assert.ok(!r.calls.some((c) => c.startsWith("install")));
+    await r.u.installNow();
+    r.u.stop();
+    assert.equal(r.u.state.status, "installing");
+    assert.equal(r.u.state.waiting, null);
+    assert.ok(r.calls.some((c) => c.startsWith("install")));
+  });
+}
+
+test("Install now before the download finished: downloads, then installs even during a game", async () => {
+  const r = rig({ busy: APP_TEXT.justPlayed, settings: { app_auto: false } });
+  await r.u.start(); await r.u.check(); await r.u.whenIdle();
+  assert.equal(r.u.state.status, "available");
+  await r.u.installNow(); await r.u.whenIdle();
+  for (let i = 0; i < 8; i++) await new Promise((x) => setImmediate(x));
   r.u.stop();
   assert.ok(r.calls.some((c) => c.startsWith("install")));
 });

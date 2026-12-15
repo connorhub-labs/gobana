@@ -17,7 +17,7 @@ function load() {
     classList: { set: new Set<string>(), add(c: string) { this.set.add(c); } }, addEventListener() {}, focus() {}, remove() {} };
   let resolveShot: (u: string) => void = () => {};
   const calls: string[] = [], posted: any[] = [];
-  const dlg: any = { classList: { set: new Set<string>(), add(c: string) { this.set.add(c); } }, querySelector: (s: string) => node(s.slice(1)), remove() {} };
+  const dlg: any = { classList: { set: new Set<string>(), add(c: string) { this.set.add(c); } }, querySelector: (s: string) => node(s.slice(1)), addEventListener() {}, remove() {} };
   const ctx: any = {
     REP_BUSY: false, PAGE_ERRS: [], esc: String, tr: (s: string) => s, trT: (k: string, ...v: unknown[]) => k.replace(/\{(\d+)\}/g, (_, i) => String(v[+i] ?? "")),
     toast: () => {}, setTimeout: (f: () => void) => { f(); return 0; }, clearTimeout() {}, JSON, String, Promise,

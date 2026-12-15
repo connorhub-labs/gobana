@@ -3122,5 +3122,15 @@
 "The human-like strengths (20 kyu to 1 dan) need a one-time download of about {0} MB. On mobile data that uses your data allowance and can cost money.": "ระดับฝีมือแบบมนุษย์ (20 คิวถึง 1 ดั้ง) ต้องดาวน์โหลดครั้งเดียวประมาณ {0} MB หากใช้เน็ตมือถือจะกินโควตาข้อมูลและอาจเสียค่าใช้จ่าย",
 "Wait for Wi-Fi": "รอ Wi-Fi",
 "Waiting for Wi-Fi: tap Play again when you're on Wi-Fi.": "กำลังรอ Wi-Fi: แตะ เล่น อีกครั้งเมื่อเชื่อมต่อ Wi-Fi แล้ว",
-"You're on mobile data": "คุณกำลังใช้เน็ตมือถือ"
+"You're on mobile data": "คุณกำลังใช้เน็ตมือถือ",
+"Install now installs it straight away. Gobana closes for a moment, and your game goes on without you meanwhile.": "ติดตั้งเลยจะติดตั้งทันที Gobana จะปิดไปครู่หนึ่ง และเกมของคุณจะดำเนินต่อไประหว่างนั้น",
+"Install now installs it straight away. Gobana closes for a moment.": "ติดตั้งเลยจะติดตั้งทันที Gobana จะปิดไปครู่หนึ่ง",
+"Installs by itself later: {0}": "จะติดตั้งเองภายหลัง: {0}",
+"{0} didn't accept your OGS challenge in time": "{0} ไม่ได้ตอบรับคำท้าบน OGS ของคุณทันเวลา",
+"didn't accept your OGS challenge in time": "ไม่ได้ตอบรับคำท้าบน OGS ของคุณทันเวลา",
+"Nobody accepted your OGS challenge in time": "ไม่มีใครตอบรับคำท้าบน OGS ของคุณทันเวลา",
+"Challenge not sent: {0}": "ส่งคำท้าไม่สำเร็จ: {0}",
+"Challenge sent ✓ — waiting for {0} to accept": "ส่งคำท้าแล้ว ✓ — กำลังรอ {0} ตอบรับ",
+"Sending the challenge…": "กำลังส่งคำท้า…",
+"Dead stones are marked ✕; dots show whose territory each point is.": "หมากตายมีเครื่องหมาย ✕ จุดเล็ก ๆ บอกว่าแต่ละจุดเป็นเขตของใคร"
 }

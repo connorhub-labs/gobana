@@ -38,9 +38,12 @@ test("your game while it's going: handicap and komi to Black; no time line witho
 
 test("gobana-reports#47: the links are buttons in the tools row; your game while it's going: no record or AI links", () => {
   const c = load();
-  assert.equal(text(c.glinksHTML(igs)), "Save SGF|Analyze with AI|Picture|open on IGS|&nbsp;↗");
-  assert.match(c.glinksHTML(igs), /<a href="#" class="b" id="gsgf">Save SGF<\/a>/);
-  assert.equal(text(c.glinksHTML(dgs)), "Notes");
+  // (gobana-reports#55) in rows: A studying it, B its record, C the game on its server
+  const l = c.glinksHTML(igs);
+  assert.deepEqual([text(l.A), text(l.B), text(l.C)], ["Analyze with AI", "Save SGF|Picture", "open on IGS|&nbsp;↗"]);
+  assert.match(l.B, /<a href="#" class="b" id="gsgf">Save SGF<\/a>/);
+  const d = c.glinksHTML(dgs);
+  assert.deepEqual([d.A, text(d.B), d.C], ["", "Notes", ""]);
 });
 
 test("gobana-reports#47-49: above the board only the game (the back arrow beside its details); the tools under the board, above the chat", () => {

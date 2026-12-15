@@ -439,6 +439,17 @@ export class OGS implements Adapter {
     if (gid) this.send("game/connect", { game_id: gid, chat: true }).catch((e) => this.hub.platform.log.info(`OGS game/connect: ${errText(e)}`));
   }
 
+  /** Is this game still only our live challenge (kept alive, its players not both set)? With both players set it has
+   *  started: the keepalive stops here too. */
+  private awaitingAccept(gid: Json, j: Json): boolean {
+    const id = pyInt(gid, -2);
+    const cid = [...this.keepalive].find(([, [g]]) => g !== null && g !== undefined && pyInt(g, -1) === id)?.[0];
+    if (cid === undefined) return false;
+    const pl = isObj(j.players) ? j.players : {};
+    if ((pl.black || {}).id && (pl.white || {}).id && (j.phase ?? "play") === "play") { this.dropKeepalive(cid, true, "game started (overview)"); return false; }
+    return true;
+  }
+
   /** The game started for real (gamedata or phase "play" for a game we keep a challenge alive for, as the official
    *  ChallengeModal waits for gamedata): stop those keepalives. */
   private challengeGameStarted(gid: Json, why: string): void {
@@ -457,6 +468,13 @@ export class OGS implements Adapter {
     const gid = e[0];
     if (!started && gid && !this.watching.has(pyInt(gid)) && this.connected)
       this.send("game/disconnect", { game_id: gid }).catch(() => {});
+    // nobody accepted it in time: no game comes of it (the page leaves that game if it's open, gobana-reports#57)
+    if (!started && reason === "expired") {
+      const who = gid ? this.sentTo.get(pyInt(gid))?.who : "";
+      if (gid) this.sentTo.delete(pyInt(gid));
+      void this.hub.broadcast({ ev: "notice", server: this.name, text: who ? `${who} didn't accept your OGS challenge in time` : "Nobody accepted your OGS challenge in time",
+                                game_id: gid ?? null, gone: true }).catch(() => {});
+    }
   }
 
   /** A notification we've dealt with: OGS stops showing (and resending) it (notification/delete, as the official client). */
@@ -650,7 +668,9 @@ export class OGS implements Adapter {
       if (sent || gid) {
         this.sentTo.delete(gid);
         const who = sent?.who || (isObj(data.user) ? String(data.user.username ?? "") : "");
-        await this.hub.broadcast({ ev: "notice", server: this.name, text: who ? `${who} declined your OGS challenge` : "Your OGS challenge was declined" });
+        // (game_id + gone: the page closes that game if it's open, and says so where the challenge was made, gobana-reports#57)
+        await this.hub.broadcast({ ev: "notice", server: this.name, text: who ? `${who} declined your OGS challenge` : "Your OGS challenge was declined",
+                                   game_id: gid || null, gone: true });
         void this.refreshOverview(500);
       }
     } else if (ev === "automatch/start") {
@@ -1191,6 +1211,9 @@ export class OGS implements Adapter {
     const games: Json[] = [];
     for (const e of this.ovRaw) {
       const gid = e.id, j = e.json || {};
+      // a live challenge of ours nobody has accepted yet isn't a game: Home doesn't list it, so the page doesn't open it
+      // (it opens when the game starts; a decline never shows a game, gobana-reports#57)
+      if (gid && this.awaitingAccept(gid, j)) continue;
       if (gid && Object.keys(j).length) games.push(this.summary(gid, e, j));   // full state arrives via game/connect
     }
     this.overview = games;

@@ -3122,5 +3122,15 @@
 "The human-like strengths (20 kyu to 1 dan) need a one-time download of about {0} MB. On mobile data that uses your data allowance and can cost money.": "Для уровней в человеческом стиле (от 20 кю до 1 дана) нужно один раз загрузить около {0} МБ. Через мобильный интернет это расходует трафик и может стоить денег.",
 "Wait for Wi-Fi": "Подождать Wi-Fi",
 "Waiting for Wi-Fi: tap Play again when you're on Wi-Fi.": "Ждём Wi-Fi: нажмите «Играть» ещё раз, когда будете в сети Wi-Fi.",
-"You're on mobile data": "Вы используете мобильный интернет"
+"You're on mobile data": "Вы используете мобильный интернет",
+"Install now installs it straight away. Gobana closes for a moment, and your game goes on without you meanwhile.": "«Установить сейчас» установит его сразу. Gobana ненадолго закроется, а твоя партия тем временем продолжится без тебя.",
+"Install now installs it straight away. Gobana closes for a moment.": "«Установить сейчас» установит его сразу. Gobana ненадолго закроется.",
+"Installs by itself later: {0}": "Установится само позже: {0}",
+"{0} didn't accept your OGS challenge in time": "{0}: вызов на OGS не принят вовремя",
+"didn't accept your OGS challenge in time": "– вызов на OGS не принят вовремя",
+"Nobody accepted your OGS challenge in time": "Никто не принял твой вызов на OGS вовремя",
+"Challenge not sent: {0}": "Вызов не отправлен: {0}",
+"Challenge sent ✓ — waiting for {0} to accept": "Вызов отправлен ✓ — ждём, пока {0} примет",
+"Sending the challenge…": "Отправляем вызов…",
+"Dead stones are marked ✕; dots show whose territory each point is.": "Мёртвые камни отмечены ✕; точки показывают, чья территория в каждом пункте."
 }

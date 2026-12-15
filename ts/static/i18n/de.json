@@ -3122,5 +3122,15 @@
 "The human-like strengths (20 kyu to 1 dan) need a one-time download of about {0} MB. On mobile data that uses your data allowance and can cost money.": "Die menschenähnlichen Stärken (20 Kyu bis 1 Dan) brauchen einmalig einen Download von etwa {0} MB. Über mobile Daten verbraucht das dein Datenvolumen und kann Geld kosten.",
 "Wait for Wi-Fi": "Auf Wi-Fi warten",
 "Waiting for Wi-Fi: tap Play again when you're on Wi-Fi.": "Wartet auf Wi-Fi: Tippe wieder auf Spielen, wenn du im Wi-Fi bist.",
-"You're on mobile data": "Du nutzt mobile Daten"
+"You're on mobile data": "Du nutzt mobile Daten",
+"Install now installs it straight away. Gobana closes for a moment, and your game goes on without you meanwhile.": "Jetzt installieren installiert sie sofort. Gobana schließt sich kurz, und deine Partie läuft so lange ohne dich weiter.",
+"Install now installs it straight away. Gobana closes for a moment.": "Jetzt installieren installiert sie sofort. Gobana schließt sich kurz.",
+"Installs by itself later: {0}": "Installiert sich später von selbst: {0}",
+"{0} didn't accept your OGS challenge in time": "{0} hat deine OGS-Herausforderung nicht rechtzeitig angenommen",
+"didn't accept your OGS challenge in time": "hat deine OGS-Herausforderung nicht rechtzeitig angenommen",
+"Nobody accepted your OGS challenge in time": "Niemand hat deine OGS-Herausforderung rechtzeitig angenommen",
+"Challenge not sent: {0}": "Herausforderung nicht gesendet: {0}",
+"Challenge sent ✓ — waiting for {0} to accept": "Herausforderung gesendet ✓ — warte, bis {0} annimmt",
+"Sending the challenge…": "Herausforderung wird gesendet…",
+"Dead stones are marked ✕; dots show whose territory each point is.": "Tote Steine sind mit ✕ markiert; Punkte zeigen, wessen Gebiet jeder Schnittpunkt ist."
 }

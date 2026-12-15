@@ -3122,5 +3122,15 @@
 "The human-like strengths (20 kyu to 1 dan) need a one-time download of about {0} MB. On mobile data that uses your data allowance and can cost money.": "Lidské síly (20 kyu až 1 dan) potřebují jednorázové stažení asi {0} MB. Na mobilních datech to čerpá datový limit a může to stát peníze.",
 "Wait for Wi-Fi": "Počkat na Wi-Fi",
 "Waiting for Wi-Fi: tap Play again when you're on Wi-Fi.": "Čeká se na Wi-Fi: až budete na Wi-Fi, klepněte znovu na Hrát.",
-"You're on mobile data": "Jste na mobilních datech"
+"You're on mobile data": "Jste na mobilních datech",
+"Install now installs it straight away. Gobana closes for a moment, and your game goes on without you meanwhile.": "Nainstalovat hned ji nainstaluje hned. Gobana se na chvíli zavře a tvoje hra mezitím běží dál bez tebe.",
+"Install now installs it straight away. Gobana closes for a moment.": "Nainstalovat hned ji nainstaluje hned. Gobana se na chvíli zavře.",
+"Installs by itself later: {0}": "Nainstaluje se samo později: {0}",
+"{0} didn't accept your OGS challenge in time": "{0}: výzva na OGS nebyla včas přijata",
+"didn't accept your OGS challenge in time": "– výzva na OGS nebyla včas přijata",
+"Nobody accepted your OGS challenge in time": "Tvou výzvu na OGS nikdo včas nepřijal",
+"Challenge not sent: {0}": "Výzva nebyla odeslána: {0}",
+"Challenge sent ✓ — waiting for {0} to accept": "Výzva odeslána ✓ — čekáme, až ji {0} přijme",
+"Sending the challenge…": "Odesílám výzvu…",
+"Dead stones are marked ✕; dots show whose territory each point is.": "Mrtvé kameny jsou označené ✕; tečky ukazují, čí území který bod je."
 }
