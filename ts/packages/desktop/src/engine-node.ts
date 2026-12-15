@@ -1,0 +1,150 @@
+/**
+ * The computer player on a computer (core/src/katago.ts): KataGo as a child process speaking GTP. Its program
+ * (katago-<target>.tar.gz from Gobana's release) and networks are downloaded into ~/.gobana/katago the first time,
+ * checked against their SHA-256, and kept, so it plays offline after that. GOBANA_KATAGO=<path to a katago program>
+ * uses that program instead of a downloaded one (development, or a build of your own).
+ */
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { createWriteStream, existsSync, promises as fsp } from "node:fs";
+import { cpus, setPriority } from "node:os";
+import { join, resolve, sep } from "node:path";
+import { createInterface } from "node:readline";
+import { gunzipSync } from "node:zlib";
+import { katago, type Engine, type EngineFile, type EngineProcess } from "@gobana/core";
+
+const SAFE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const safeName = (n: string) => { if (!SAFE.test(n) || n.includes("..")) throw new Error(`bad file name ${n}`); return n; };
+
+/** The regular files in a tar archive (ustar / GNU long names / pax headers skipped), as [path, mode, bytes]. */
+export function untar(data: Uint8Array): [string, number, Uint8Array][] {
+  const out: [string, number, Uint8Array][] = [];
+  const str = (a: number, n: number) => { let s = ""; for (let i = a; i < a + n && data[i]; i++) s += String.fromCharCode(data[i]); return s; };
+  let off = 0, longName: string | null = null;
+  while (off + 512 <= data.length) {
+    if (data.subarray(off, off + 512).every((b) => b === 0)) break;
+    const size = parseInt(str(off + 124, 12).trim() || "0", 8);
+    const type = String.fromCharCode(data[off + 156] || 48);
+    const prefix = str(off + 345, 155);
+    let name = longName ?? (prefix ? `${prefix}/${str(off, 100)}` : str(off, 100));
+    longName = null;
+    const mode = parseInt(str(off + 100, 8).trim() || "644", 8);
+    const body = data.subarray(off + 512, off + 512 + size);
+    off += 512 + Math.ceil(size / 512) * 512;
+    if (type === "L") { longName = new TextDecoder().decode(body).replace(/\0+$/, ""); continue; }
+    if (type !== "0" && type !== "\0" && type !== "7") continue;          // folders, links, pax headers: not needed
+    name = name.replace(/^\.\//, "");
+    if (!name || name.startsWith("/") || name.includes("\\") || name.split("/").includes("..")) throw new Error(`unsafe path in the archive: ${name}`);
+    out.push([name, mode, body]);
+  }
+  return out;
+}
+
+export function nodeEngine(home: string): Engine | undefined {
+  const own = process.env.GOBANA_KATAGO;
+  const target = own ? "bundled" : katago.engineTarget(process.platform, process.arch);
+  if (!target) return undefined;
+  const dir = resolve(home, "katago");
+  const folderOf = (name: string) => join(dir, safeName(name).replace(/\.tar\.gz$/, ""));
+  const exeName = process.platform === "win32" ? "katago.exe" : "katago";
+
+  async function findExe(folder: string): Promise<string | null> {
+    const ents = await fsp.readdir(folder, { withFileTypes: true }).catch(() => []);
+    for (const e of ents) if (e.isFile() && e.name === exeName) return join(folder, e.name);
+    for (const e of ents) if (e.isDirectory()) { const f = await findExe(join(folder, e.name)); if (f) return f; }
+    return null;
+  }
+
+  return {
+    target,
+    threads: Math.max(1, cpus().length),
+    releases: process.env.GOBANA_KATAGO_RELEASES || undefined,
+    async have(names) {
+      const out: Record<string, boolean> = {};
+      for (const n of names) {
+        try { out[n] = n.endsWith(".tar.gz") ? existsSync(join(folderOf(n), ".ok")) : existsSync(join(dir, safeName(n))); }
+        catch { out[n] = false; }
+      }
+      return out;
+    },
+
+    async download(f: EngineFile, progress) {
+      const name = safeName(f.name);
+      await fsp.mkdir(dir, { recursive: true });
+      const part = join(dir, name + ".part");
+      const ctl = new AbortController();
+      let stall: ReturnType<typeof setTimeout> = setTimeout(() => ctl.abort(), 60000);
+      const alive = () => { clearTimeout(stall); stall = setTimeout(() => ctl.abort(), 60000); };
+      try {
+        const r = await fetch(f.url, { redirect: "follow", signal: ctl.signal, headers: { "User-Agent": "Gobana" } });
+        if (!r.ok || !r.body) throw new Error(`HTTP ${r.status} from ${new URL(f.url).host}`);
+        const total = Number(r.headers.get("content-length")) || f.size || 0;
+        const hash = createHash("sha256");
+        const file = createWriteStream(part);
+        const closed = new Promise<void>((res, rej) => { file.on("close", () => res()); file.on("error", rej); });
+        let done = 0;
+        try {
+          for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
+            alive();
+            hash.update(chunk); done += chunk.length;
+            if (!file.write(chunk)) await new Promise<void>((res) => file.once("drain", () => res()));
+            progress(done, total);
+          }
+        } finally { file.end(); await closed; }
+        if (hash.digest("hex") !== f.sha256.toLowerCase()) throw new Error("the download was damaged (its checksum didn't match): try again");
+        if (f.program) {
+          const folder = folderOf(name), tmp = folder + ".new";
+          await fsp.rm(tmp, { recursive: true, force: true });
+          for (const [p, mode, body] of untar(gunzipSync(await fsp.readFile(part)))) {
+            const dest = resolve(tmp, p);
+            if (!dest.startsWith(resolve(tmp) + sep)) throw new Error(`unsafe path in the archive: ${p}`);
+            await fsp.mkdir(resolve(dest, ".."), { recursive: true });
+            await fsp.writeFile(dest, body, { mode: mode & 0o777 || 0o644 });
+          }
+          if (!(await findExe(tmp))) throw new Error(`the download has no ${exeName}`);
+          await fsp.writeFile(join(tmp, ".ok"), f.sha256);
+          await fsp.rm(folder, { recursive: true, force: true });
+          await fsp.rename(tmp, folder);
+          await fsp.rm(part, { force: true });
+        } else {
+          await fsp.rename(part, join(dir, name));
+        }
+      } catch (e) {
+        await fsp.rm(part, { force: true }).catch(() => {});
+        if (ctl.signal.aborted) throw new Error("the download stalled: check the internet connection and try again");
+        throw e;
+      } finally { clearTimeout(stall); }
+    },
+
+    async start(o) {
+      const exe = own ? resolve(own) : o.program ? await findExe(folderOf(o.program)) : null;
+      if (!exe || !existsSync(exe)) throw new Error("the computer player's program isn't on this computer: download it again");
+      await fsp.mkdir(dir, { recursive: true });
+      const cfg = join(dir, `gobana-${createHash("sha256").update(o.config).digest("hex").slice(0, 12)}.cfg`);
+      await fsp.writeFile(cfg, o.config);
+      const args = ["gtp", "-model", join(dir, safeName(o.model)), "-config", cfg];
+      if (o.humanModel) args.push("-human-model", join(dir, safeName(o.humanModel)));
+      const p = spawn(exe, args, { cwd: dir, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+      try { if (p.pid) setPriority(p.pid, 10); } catch { /* keep the normal priority */ }   // the page stays smooth while it thinks
+      let err = "";
+      p.stderr.on("data", (d: Buffer) => { err = (err + d.toString()).slice(-2000); });
+      const exitFns: ((why: string) => void)[] = [];
+      let exited: string | null = null;
+      const fire = (why: string) => { if (exited !== null) return; exited = why; for (const f of exitFns) f(why); };
+      p.once("error", (e) => fire(String(e.message || e)));
+      p.once("exit", (code, sig) => {
+        const last = err.trim().split(/\r?\n/).filter((l) => /error|exception|fail|could not/i.test(l)).pop();
+        fire(sig ? `stopped by ${sig}` : `exit code ${code}${last ? `: ${last.slice(0, 200)}` : ""}`);
+      });
+      p.stdin.on("error", () => { /* it went away: exit says why */ });
+      const rl = createInterface({ input: p.stdout });
+      const proc: EngineProcess = {
+        write: (line) => { if (exited === null) p.stdin.write(line.replace(/[\r\n]/g, " ") + "\n"); },
+        onLine: (fn) => { rl.on("line", fn); },
+        onExit: (fn) => { if (exited !== null) fn(exited); else exitFns.push(fn); },
+        kill: () => { try { p.kill(); } catch { /* gone */ } },
+      };
+      return proc;
+    },
+  };
+}
