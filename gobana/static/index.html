@@ -61,7 +61,7 @@ body.flatstones circle[fill="url(#gw)"],body.flatstones circle[fill="url(#rgw)"]
 #toast.ok{border-color:var(--accent)}#toast.bad{border-color:var(--bad);color:#ffc9c9}#toast.wait{border-color:var(--warn)}#toast.info{border-color:#5a6676}
 /* game view */
 #game{display:none}
-#goff{margin-left:6px;font-size:12px;padding:4px 10px;border-radius:99px;border:1px solid var(--bad);color:#ffc9c9;white-space:nowrap}
+#goff{font-size:12px;padding:4px 10px;border-radius:99px;border:1px solid var(--bad);color:#ffc9c9;white-space:nowrap}
 .players{display:flex;gap:8px;margin-bottom:8px}
 .pl{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
 .pl{position:relative}
@@ -97,7 +97,17 @@ svg{display:block;width:100%;height:100%}
 #hrep{white-space:nowrap;flex:none}
 #ginfo{margin:0 0 8px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:13px;line-height:1.45}
 #ginfo:empty{display:none}
-#gest{text-align:center;margin:4px 0}
+#gest{text-align:center;margin:10px 0 0}
+.ghead{display:flex;align-items:flex-start;gap:6px}
+.ghead #ginfo{flex:1 1 auto;min-width:0}
+#back{flex:none;width:38px;min-width:38px;height:38px;padding:0;font-size:18px;line-height:1}
+#goffrow:has(#goff[hidden]){display:none}
+#goffrow{margin:-2px 0 8px}
+.gtools{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.gtools .b,#glinks .b{flex:0 1 auto;padding:7px 11px;font-size:13px;text-decoration:none}
+#glinks{display:contents}
+#glinks a.b{color:var(--text);display:inline-flex;align-items:center;box-sizing:border-box;min-height:44px;background:#2c3440;border:1px solid #3a4452;border-radius:12px}
+#gactions:empty{display:none}
 #ginfo .gi-top{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-bottom:3px}
 #ginfo .gi-srv{font-weight:700;font-size:14px;padding:1px 10px;border-radius:99px;background:var(--accent);color:#0e1013}
 #ginfo .gi-who{color:var(--text);font-weight:600}
@@ -228,21 +238,15 @@ body.ingame #idlebar{display:none}
   <section id="v-players" hidden></section>
   <section id="v-profile" hidden></section>
   <section id="game">
-    <div class="row" style="margin-bottom:8px;flex-wrap:wrap;row-gap:6px">
-      <button class="b" id="back">← Back</button>
-      <button class="b" id="snd" title="Game sounds on/off" style="margin-left:6px">🔊</button>
-      <button class="b" id="grev" style="margin-left:6px">Review</button>
-      <button class="b" id="gestb" style="margin-left:6px" hidden aria-pressed="false">Estimate score</button>
-      <span id="goff" role="status" hidden></span>
-    </div>
-    <!-- the game's details and links (ginfoHTML): the server first, then the board and the time -->
-    <div id="ginfo"></div>
+    <!-- the game's details (ginfoHTML): the server first, then the board and the time; the back arrow sits beside
+         them, not on a row of its own, so everything above the board is about the game (gobana-reports#49) -->
+    <div class="ghead"><button class="b" id="back" aria-label="Back" title="Back">←</button><div id="ginfo"></div></div>
+    <div id="goffrow"><span id="goff" role="status" hidden></span></div>
     <div id="gresult" hidden></div>
     <div class="pl" id="ptop"><div class="n"></div><div class="c" data-noi18n></div></div>
     <div id="boardwrap"></div>
     <div class="pl" id="pbtm"><div class="n"></div><div class="c" data-noi18n></div></div>
     <div class="gnav" id="gnav"></div>
-    <div id="gest" class="sub" role="status" hidden></div>
     <div id="gstatus" class="sub"></div>
     <div class="actions" id="gactions"></div>
     <div id="gundo"></div>
@@ -250,6 +254,10 @@ body.ingame #idlebar{display:none}
     <div id="gcount"></div>
     <div id="gemote"></div>
     <div id="goffer" role="dialog" aria-live="polite" hidden></div>
+    <!-- the game's tools, under the board and above the chat (gobana-reports#47-49): sound, Review, the score
+         estimate, the record and picture, the game on its server -->
+    <div id="gest" class="sub" role="status" hidden></div>
+    <div class="gtools" id="gtools"><button class="b" id="snd" title="Game sounds on/off" aria-label="Game sounds on/off">🔊</button><button class="b" id="grev">Review</button><button class="b" id="gestb" hidden aria-pressed="false">Estimate score</button><span id="glinks"></span></div>
     <div id="gchat" hidden><div id="gchatlog" aria-live="polite" data-noi18n></div>
       <form id="gchatform" autocomplete="off"><input id="gchatin" maxlength="1000" placeholder="Message your opponent" aria-label="Chat message"><button class="b" id="gchatsend">Send</button></form></div>
   </section>
@@ -2242,7 +2250,7 @@ async function openGame(srv,id){
   document.querySelectorAll("main>section").forEach(s=>s.hidden=true);
   $("#srvbar").hidden=true; $("#playseg").hidden=true;
   $("#game").hidden=false; $("#game").style.display="block"; $("#tabs").style.display="none"; document.body.classList.add("ingame");
-  $("#boardwrap").innerHTML=`<div class="empty">Loading game…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").innerHTML=`<div class="gi-top"><span class="gi-srv">${esc(LABEL[srv]||srv)}</span></div>`;
+  $("#boardwrap").innerHTML=`<div class="empty">Loading game…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").innerHTML=`<div class="gi-top"><span class="gi-srv">${esc(LABEL[srv]||srv)}</span></div>`; $("#glinks").innerHTML=""; $("#gest").hidden=true;
   clearPlayers();
   // the game kept open in the background (gobana-reports#41): back to it as it is now, no loading again
   if(bgSame(srv,id)){ const g=S.bgw; S.bgw=null; S.game=g; S.clockT=g._clockT||0; history.replaceState(null,"","#"+srv+"/"+id); renderGame(); return; }
@@ -2266,7 +2274,7 @@ async function openArchived(srv,id,log){
   document.querySelectorAll("main>section").forEach(s=>s.hidden=true);
   $("#srvbar").hidden=true; $("#playseg").hidden=true;
   $("#game").hidden=false; $("#game").style.display="block"; $("#tabs").style.display="none"; document.body.classList.add("ingame");
-  $("#boardwrap").innerHTML=`<div class="empty">Loading game record…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").innerHTML=`<div class="gi-top"><span class="gi-srv">${esc(LABEL[srv]||srv)}</span></div>`;
+  $("#boardwrap").innerHTML=`<div class="empty">Loading game record…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").innerHTML=`<div class="gi-top"><span class="gi-srv">${esc(LABEL[srv]||srv)}</span></div>`; $("#glinks").innerHTML=""; $("#gest").hidden=true;
   clearPlayers();
   const req=S.game={server:srv,id,loading:true,archived:true};
   // (log: the file the Completed row came from — two games can share an id when a server reuses its numbers)
@@ -2534,26 +2542,32 @@ async function showGameNotes(g){
   catch(e){ el.remove(); toast(trT("Couldn't load your notes: {0}",tr(e.message)),"bad",6000); }
 }
 /* The game's details above the board (gobana-reports#40): the server first, as a badge, with what this game is to
-   you; then the board (size, rules, handicap, komi) and the time, each on its own labelled line; then the links. The
-   players and their clocks are beside the board. */
+   you; then the board (size, rules, handicap, komi) and the time, each on its own labelled line. The players and
+   their clocks are beside the board; the links are with the tools under it (glinksHTML, gobana-reports#47). */
 function ginfoHTML(g){
   const board=[`${esc(g.width)}×${esc(g.height)}`, g.rules?esc(RULES_WORD[String(g.rules).toLowerCase()]||g.rules):"",
     g.handicap>1?esc(trT("handicap {0}",g.handicap)):"", g.komi!=null?esc(g.komi<0?trT("komi {0} to Black",-g.komi):trT("komi {0}",g.komi)):""].filter(Boolean).join(" · ");
   const who=g.archived?"Game record":g.phase==="finished"?"Finished":g.me?"Your game":"Watching";
-  const links=[];
-  if(g.url) links.push(`<a href="${esc(g.url)}" target="_blank" rel="noopener">open on ${esc(LABEL[g.server])}</a>${g.url_note?` <span class="sub">(${esc(tr(g.url_note))})</span>`:""}`);
-  if(g.server==="dgs"&&g.me&&!g.archived) links.push(`<a href="#" id="gnotes">Notes</a>`);
-  if(!myActive(g)) links.push(`<a href="#" id="gsgf">Save SGF</a>`,...(canShare()?[`<a href="#" id="gshare">Share</a>`]:[]),`<a href="#" id="gai">Analyze with AI</a>`,`<a href="#" id="gpic">Picture</a>`);
   return `<div class="gi-top"><span class="gi-srv">${esc(LABEL[g.server]||g.server)}</span><span class="gi-who">${who}</span>${g.name?`<span class="gi-name" data-noi18n>${esc(String(g.name).slice(0,60))}</span>`:""}</div>
     <div class="gi-row"><span class="gi-k">Board</span><span>${board}</span></div>
     ${g.time?`<div class="gi-row"><span class="gi-k">Time</span><span>${esc(tTime(g.time))}</span></div>`:""}
-    ${g.rengo?rengoTeams(g):""}
-    ${links.length?`<div class="gi-links">${links.join("")}</div>`:""}`;
+    ${g.rengo?rengoTeams(g):""}`;
+}
+/** The game's links, as buttons in the tools row under the board (gobana-reports#47): the record, sharing, AI and the
+    picture (not for your own game while it's going), DGS notes, and the game on its server. */
+function glinksHTML(g){
+  const links=[];
+  if(g.server==="dgs"&&g.me&&!g.archived) links.push(`<a href="#" class="b" id="gnotes">Notes</a>`);
+  if(!myActive(g)) links.push(`<a href="#" class="b" id="gsgf">Save SGF</a>`,...(canShare()?[`<a href="#" class="b" id="gshare">Share</a>`]:[]),`<a href="#" class="b" id="gai">Analyze with AI</a>`,`<a href="#" class="b" id="gpic">Picture</a>`);
+  if(g.url) links.push(`<a class="b" id="gurl" href="${esc(g.url)}" target="_blank" rel="noopener"><span>open on ${esc(LABEL[g.server])}</span>&nbsp;↗</a>`);
+  return links.join("");
 }
 function renderGame(){
   renderOffline();
   const g=S.game; if(!ready(g)) return;
   $("#ginfo").innerHTML=ginfoHTML(g);
+  $("#glinks").innerHTML=glinksHTML(g);
+  if(g.url_note&&$("#gurl")) $("#gurl").title=tr(g.url_note);       // what the server's page needs (was in brackets beside the link)
   $("#grev").hidden=myActive(g);
   // the score estimate (the one Study's review has) for games you watch and your finished ones; not for your own
   // game while it's going (fair play, like Review and AI): gobana-reports#38

@@ -22,20 +22,36 @@ function load() {
 }
 const text = (h: string) => h.replace(/<[^>]+>/g, "|").replace(/\s+/g, " ").replace(/(\s*\|\s*)+/g, "|").replace(/^\||\|$/g, "");
 
-test("watching: the server's badge first, then what it is, the board, the time, the links", () => {
-  const h = load().ginfoHTML({ server: "igs", id: 1, width: 19, height: 19, rules: "japanese", komi: 6.5, handicap: 0, time: "60 min + 5×30 s",
-    phase: "play", me: null, url: "https://example.org/g/1" });
+const igs = { server: "igs", id: 1, width: 19, height: 19, rules: "japanese", komi: 6.5, handicap: 0, time: "60 min + 5×30 s",
+  phase: "play", me: null, url: "https://example.org/g/1" };
+const dgs = { server: "dgs", id: 2, width: 9, height: 9, rules: "", komi: -3, handicap: 3, phase: "play", me: "black" };
+
+test("watching: the server's badge first, then what it is, the board, the time (the links are with the tools now)", () => {
+  const h = load().ginfoHTML(igs);
   assert.match(h, /^<div class="gi-top"><span class="gi-srv">IGS<\/span><span class="gi-who">Watching<\/span>/);
-  assert.equal(text(h), "IGS|Watching|Board|19×19 · Japanese · komi 6.5|Time|60 min + 5×30 s|open on IGS|Save SGF|Analyze with AI|Picture");
+  assert.equal(text(h), "IGS|Watching|Board|19×19 · Japanese · komi 6.5|Time|60 min + 5×30 s");
 });
 
-test("your game while it's going: no record or AI links; handicap and komi to Black; no time line without a time", () => {
-  const h = load().ginfoHTML({ server: "dgs", id: 2, width: 9, height: 9, rules: "", komi: -3, handicap: 3, phase: "play", me: "black" });
-  assert.equal(text(h), "DGS|Your game|Board|9×9 · handicap 3 · komi 3 to Black|Notes");
+test("your game while it's going: handicap and komi to Black; no time line without a time", () => {
+  assert.equal(text(load().ginfoHTML(dgs)), "DGS|Your game|Board|9×9 · handicap 3 · komi 3 to Black");
 });
 
-test("the card sits under the button row, on its own (not squeezed beside the buttons)", () => {
-  const row = PAGE.slice(PAGE.indexOf('<section id="game">'), PAGE.indexOf('<div id="gresult"'));
-  assert.match(row, /<\/div>\s*<!--[^>]*-->\s*<div id="ginfo"><\/div>\s*$/);
+test("gobana-reports#47: the links are buttons in the tools row; your game while it's going: no record or AI links", () => {
+  const c = load();
+  assert.equal(text(c.glinksHTML(igs)), "Save SGF|Analyze with AI|Picture|open on IGS|&nbsp;↗");
+  assert.match(c.glinksHTML(igs), /<a href="#" class="b" id="gsgf">Save SGF<\/a>/);
+  assert.equal(text(c.glinksHTML(dgs)), "Notes");
+});
+
+test("gobana-reports#47-49: above the board only the game (the back arrow beside its details); the tools under the board, above the chat", () => {
+  const top = PAGE.slice(PAGE.indexOf('<section id="game">'), PAGE.indexOf('<div id="boardwrap"'));
+  assert.match(top, /<div class="ghead"><button class="b" id="back" aria-label="Back" title="Back">←<\/button><div id="ginfo"><\/div><\/div>/);
+  for (const id of ["snd", "grev", "gestb", "gest"]) assert.ok(!top.includes(`id="${id}"`), `${id} isn't above the board`);
+  const below = PAGE.slice(PAGE.indexOf('<div id="boardwrap"'), PAGE.indexOf('<div id="gchat"'));
+  const tools = below.slice(below.indexOf('<div class="gtools" id="gtools">'));
+  for (const id of ["snd", "grev", "gestb", "glinks"]) assert.ok(tools.includes(`id="${id}"`), `${id} in the tools row`);
+  assert.ok(below.indexOf('id="gest"') > below.indexOf('id="gactions"'), "the estimate line under the game's own buttons");
+  assert.ok(below.indexOf('id="gtools"') > below.indexOf('id="gactions"'));
   assert.match(PAGE, /#ginfo \.gi-srv\{font-weight:700;[^}]*background:var\(--accent\)/);
+  assert.match(PAGE, /\.ghead #ginfo\{flex:1 1 auto;min-width:0\}/);
 });
