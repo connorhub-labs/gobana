@@ -5,8 +5,8 @@
  * quota_count is watched: below QUOTA_LOW polling slows right down, at QUOTA_STOP nothing more is sent until it resets.
  * Needs an account. The quick suite can't post game offers or invitations: those go through DGS's own web forms.
  */
-import type { Adapter, Hub } from "./hub";
-import { HttpSession, parseJson } from "./session";
+import type { Adapter, BackgroundCheck, Hub } from "./hub";
+import { checkHeaders, HttpSession, parseJson } from "./session";
 import { nodes, resultCode, toSnapshot } from "./sgf";
 import { errText, isObj, localShort, playerIdArg, pyInt, qs, same, Signal, sleep, stripTags, unescapeHtml, type Json } from "./util";
 
@@ -402,6 +402,8 @@ export class DGS implements Adapter {
   pendingMsg = new Map<number, string>();
   /** invitations already announced to the page */
   private seenInvites = new Set<number>();
+  /** invitations to us offered on the page and not answered yet (checkInvites says when one goes) */
+  private openInvites = new Set<number>();
   private kick = new Signal();
   private loginGen = 0;
   private stopped = false;
@@ -463,6 +465,13 @@ export class DGS implements Adapter {
 
   private get(url: string) {
     return this.session!.get(url);
+  }
+
+  /** gobana-reports#45: DGS's own "status" list (the games waiting for your move), one request a check. */
+  backgroundCheck(): BackgroundCheck | null {
+    if (!this.connected || !this.user || !this.session) return null;
+    return { server: this.name, label: this.label, kind: "dgs", me: this.user.id ?? null, headers: checkHeaders(this.session),
+             url: DGS_BASE + "quick_do.php?" + qs({ obj: "game", cmd: "list", view: "status", with: "user_id", limit: "all" }) };
   }
 
   /** true signed in, false failed, null superseded by relogin(). */
@@ -593,11 +602,19 @@ export class DGS implements Adapter {
   async checkInvites() {
     const d = await this.q({ obj: "message", cmd: "list", filter_folders: "0", with: "user_id", limit: "30" });
     for (const msg of d.list_result || []) {
-      if (msg.type !== "INVITATION" || msg.game_status !== "INVITED" || this.seenInvites.has(msg.id)) continue;
+      if (msg.type !== "INVITATION") continue;
+      // one we offered that isn't open any more (withdrawn, declined or answered on the website): it goes from Home
+      // (gobana-reports#54)
+      if (msg.game_status !== "INVITED") {
+        if (this.openInvites.delete(msg.id)) await this.hub.broadcast({ ev: "invite_gone", server: this.name, challenge_id: msg.id });
+        continue;
+      }
+      if (this.seenInvites.has(msg.id)) continue;
       if ((msg.user_from || {}).handle === this.user?.username) continue;      // our own invitation
-      this.seenInvites.add(msg.id);
+      this.seenInvites.add(msg.id); this.openInvites.add(msg.id);
+      // (a DGS game is a correspondence game: its invitation stays offered for days, not minutes)
       await this.hub.broadcast({ ev: "invite", server: this.name, from: (msg.user_from || {}).handle ?? "someone", challenge_id: msg.id,
-                                 direct: true, text: inviteText(msg) });
+                                 direct: true, speed: "correspondence", text: inviteText(msg) });
     }
   }
 

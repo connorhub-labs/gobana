@@ -48,6 +48,10 @@ export interface ConnorNetPlugin {
   /** Android: the game ("server/gameid") of a tapped "your move" notification, once; an "openGame" event says one was
    *  tapped while the app was running. */
   takeOpen(): Promise<{ open?: string }>;
+  /** Android (gobana-reports#45): the "your move" check with Gobana closed, about every 15 minutes (WorkManager,
+   *  TurnCheckWorker.java): one GET per check; known = "server:gameid" of games already waiting for you. on false, or
+   *  no checks, stops it. */
+  turnWatch(o: { on: boolean; checks: unknown[]; title: string; against: string; known: string[] }): Promise<void>;
   /** Android: take back the "your move" notification with this id. */
   cancelNotify(o: { id: number }): Promise<void>;
   /** Android: what another app shared to Gobana (once): {text, file?}, {error}, or {} if nothing. A "shared" event

@@ -39,8 +39,8 @@
  *   POST /web/api/daily/accept     {game, variant, offerId}                                   -> {id: <game>}
  *   401 = the cookie lapsed; 404 = the service is off. Daily offers have no time setting of their own.
  */
-import type { Adapter, Hub } from "./hub";
-import { HttpSession, parseJson } from "./session";
+import type { Adapter, BackgroundCheck, Hub } from "./hub";
+import { checkHeaders, HttpSession, parseJson } from "./session";
 import { resultCode } from "./sgf";
 import { errText, isObj, playerIdArg, pyInt, sleep, stripTags, unescapeHtml, type Json } from "./util";
 
@@ -341,6 +341,13 @@ export class LittleGolem implements Adapter {
     return false;
   }
 
+  /** gobana-reports#45: Little Golem's own list of your games, "onmove" being the ones waiting for you. */
+  backgroundCheck(): BackgroundCheck | null {
+    if (!this.token || !this.user) return null;
+    return { server: this.name, label: this.label, kind: "lg", me: this.user.id ?? null, url: `${this.api}/games/mygames`,
+             headers: { ...checkHeaders(this.http), Authorization: `Bearer ${this.token}` } };
+  }
+
   /** An API call; signs in first, and again once if the token has lapsed. */
   async call(method: string, path: string, body?: Json): Promise<Json> {
     if (!this.token && !(await this.login())) throw new Error(this.error || "Save a Little Golem login first (Me → Manage logins)");
@@ -549,12 +556,19 @@ export class LittleGolem implements Adapter {
 
   async loadInvitations() {
     const list = await this.call("GET", "/invitations");
-    const before = new Set(this.invitations.map((i) => i.id));
+    const old = this.invitations;
+    const before = new Set(old.map((i) => i.id));
     this.invitations = (Array.isArray(list) ? list : []).filter((i: Json) => i && i.gtype === "go19" && LG_VARIANTS[i.variant]);
+    // (Little Golem games are correspondence games: an invitation stays offered for days, not minutes)
     for (const inv of this.invitations)
       if (!before.has(inv.id) && inv.to?.plid === this.user?.id)
         await this.hub.broadcast({ ev: "invite", server: this.name, from: inv.from?.real_name || "someone",
-                                   challenge_id: String(inv.id), text: this.invitationText(inv, false) });
+                                   challenge_id: String(inv.id), speed: "correspondence", text: this.invitationText(inv, false) });
+    // one to us that's no longer there (withdrawn, or answered on the website) goes from Home (gobana-reports#54)
+    const now = new Set(this.invitations.map((i) => i.id));
+    if (Array.isArray(list)) for (const inv of old)
+      if (!now.has(inv.id) && inv.to?.plid === this.user?.id)
+        await this.hub.broadcast({ ev: "invite_gone", server: this.name, challenge_id: String(inv.id) });
     await this.hub.broadcast(this.seeksMsg());
   }
 

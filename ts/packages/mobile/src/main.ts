@@ -1,6 +1,6 @@
 /** The app's start: the core with the phone's platform, the page wired to it, and app lifecycle (OGS sign-in links,
  *  keeping games connected in the background on Android). */
-import { startCore, api, type Hub } from "@gobana/core";
+import { startCore, api, backgroundChecks, type Hub } from "@gobana/core";
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import { CapacitorBarcodeScanner, CapacitorBarcodeScannerTypeHint } from "@capacitor/barcode-scanner";
@@ -131,10 +131,34 @@ async function reconnectOffline() {
 }
 window.addEventListener("online", () => void reconnectOffline());
 
+// gobana-reports#45: "your move" with Gobana closed. The page says whether alerts are on, their wording and which games
+// already wait for you (GobanaTurnsBackground); with each signed-in server's background check from the core, Android
+// checks about every 15 minutes (TurnCheckWorker). Handed over again whenever Gobana leaves the screen (sign-ins and
+// tokens may have changed since).
+let turnPrefs: { on: boolean; title: string; against: string; known: string[] } | null = null;
+let turnSent = "";
+async function syncTurns(force = false): Promise<void> {
+  if (Capacitor.getPlatform() !== "android" || !turnPrefs) return;
+  const hub = await hubReady;
+  const checks = turnPrefs.on ? backgroundChecks(hub.adapters.values()) : [];
+  const o = { ...turnPrefs, on: turnPrefs.on && checks.length > 0, checks };
+  const s = JSON.stringify(o);
+  if (!force && s === turnSent) return;
+  turnSent = s;
+  await ConnorNet.turnWatch(o).catch((e) => log.info(`background turn check: ${String(e?.message ?? e)}`));
+}
+if (Capacitor.getPlatform() === "android")
+  (window as any).GobanaTurnsBackground = (o: { on: boolean; title: string; against: string; known: string[] }) => {
+    turnPrefs = { on: !!o.on, title: String(o.title || "Your move on {0}"), against: String(o.against || "against {0}"),
+                  known: Array.isArray(o.known) ? o.known.map(String) : [] };
+    void syncTurns();
+  };
+
 // connections stay up for a while when the app goes to the background (Android shows a notification meanwhile)
 let kept = false;
 App.addListener("appStateChange", ({ isActive }) => {
   if (isActive) void reconnectOffline();
+  if (!isActive) void syncTurns(true);
   onScreen = isActive;
   void hubReady.then((hub) => hub.appUpdater?.appState(isActive)).catch(() => {});
   if (kept === !isActive) return;

@@ -1,8 +1,8 @@
 /** OGS (online-go.com): REST + its WebSocket. Port of the OGS class in server.py; behaviour must match it. */
-import type { Adapter, Hub } from "./hub";
+import type { Adapter, BackgroundCheck, Hub } from "./hub";
 import { Liveness } from "./live";
 import type { WebSocketConn } from "./platform";
-import { HttpSession, parseJson } from "./session";
+import { checkHeaders, HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
 import { challengeBody, decList, enc, errText, isObj, playerIdArg, pyInt, rankStr, sleep, tcStr, withTimeout, type Json } from "./util";
 
@@ -140,6 +140,20 @@ export function ogsGroup(b: number[][], x: number, y: number): { stones: [number
   return { stones, libs: libs.size };
 }
 
+const OGS_SCORE_PARTS = ["territory", "stones", "prisoners", "komi", "handicap", "total"] as const;
+/** gobana-reports#53: OGS's own count of a finished game (gamedata "score": per colour territory, stones (area rules),
+ *  prisoners, komi, handicap and total), numbers only, or null when OGS gave none. As server.py ogs_score. */
+export function ogsScore(sc: unknown): Json | null {
+  if (!isObj(sc)) return null;
+  const out: Json = {};
+  for (const c of ["black", "white"]) {
+    const s = (sc as Json)[c];
+    if (!isObj(s) || typeof s.total !== "number") return null;
+    out[c] = Object.fromEntries(OGS_SCORE_PARTS.map((k) => [k, typeof s[k] === "number" ? s[k] : 0]));
+  }
+  return out;
+}
+
 /** OGS's rating -> rank (rank_utils rating_to_rank: 30 = 1d). */
 export function ogsRatingToRank(rating: number): number {
   return Math.log(Math.min(6000, Math.max(100, rating)) / 525) * 23.15;
@@ -267,6 +281,13 @@ export class OGS implements Adapter {
     this.timers = [];
     this.ws?.close();
     this.wakeUp?.();
+  }
+
+  /** gobana-reports#45: OGS's overview (your games, whose move each is), with this sign-in's token or cookies. */
+  backgroundCheck(): BackgroundCheck | null {
+    if (!this.user || !this.session) return null;
+    return { server: this.name, label: this.label, kind: "ogs", me: this.user.id ?? null, headers: checkHeaders(this.session),
+             url: `${this.base}/api/v1/ui/overview` };
   }
 
   async login(): Promise<void> {
@@ -860,6 +881,7 @@ export class OGS implements Adapter {
       caps: OGS_CAPS, chat: this.ex(gid).chat.slice(-100), undo: this.ex(gid).undo,
       can_cancel: this.canCancel(g),
       ...(g.phase === "stone removal" && this.ex(gid).acceptedMarks !== undefined && this.ex(gid).acceptedMarks === (g.removed || "") ? { accepted: true } : {}),
+      ...(g.phase === "finished" && ogsScore(g.score) ? { score: ogsScore(g.score) } : {}),
     };
   }
 

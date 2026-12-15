@@ -40,6 +40,22 @@ export interface Adapter {
   history?(): Promise<Json[]>;
   profile?(): Promise<Json>;
   historyGame?(gid: Json): Promise<Json>;
+  /** gobana-reports#45: how the phone can ask this server "whose move is it?" with Gobana closed (Android's background
+   *  check, TurnCheckWorker): one HTTP GET with this sign-in's headers, read by `kind`. null when signed out. */
+  backgroundCheck?(): BackgroundCheck | null;
+}
+
+/** One background turn check (see Adapter.backgroundCheck). Kept on the device only, in the app's private storage. */
+export interface BackgroundCheck { server: string; label: string; kind: "ogs" | "dgs" | "lg"; url: string;
+  headers: Record<string, string>; me: Json }
+
+/** Every signed-in server's background check (the phone app hands them to Android when Gobana leaves the screen). */
+export function backgroundChecks(adapters: Iterable<Adapter>): BackgroundCheck[] {
+  const out: BackgroundCheck[] = [];
+  for (const a of adapters) {
+    try { const c = a.backgroundCheck?.(); if (c && c.url) out.push(c); } catch { /* that server sits this one out */ }
+  }
+  return out;
 }
 
 /** One open page (a browser tab over /ws, or the phone app's own page). */
@@ -110,9 +126,12 @@ export function sameGame(row: Json, logged: Json): boolean {
   return at >= from - slack && at <= to + slack;
 }
 
-/** Where each phase starts on 19x19 (a pro game there runs about 200-280 moves): opening 0-39, early middle 40-99,
- *  late middle 100-149, endgame 150+. Other boards scale these by area (phaseCutoffs). */
-const PHASE_START_19 = { early: 40, late: 100, end: 150 };
+/** Where each phase starts on 19x19, by the usual move counts (gobana-reports#50): opening to about move 50, middle
+ *  game to about 170 (between the 150 and 200 often quoted), endgame after. Other boards scale these by area
+ *  (phaseCutoffs). */
+const PHASE_START_19 = { middle: 50, end: 170 };
+/** The middle game used to be two buttons: an older page's "early" / "late" mean the middle game now. */
+const PHASE_ALIAS: Record<string, string> = { early: "middle", late: "middle" };
 const WATCH_CAP = 400;
 
 /** A rank on one scale across servers: 1k = -1, 1d = 0, 9d = 8, pros above. Ratings (Elo-like numbers) map roughly
@@ -127,12 +146,12 @@ export function strengthOf(rank: unknown): number | null {
   return null;
 }
 
-/** The move numbers where the early middle game, late middle game and endgame start on a width x height board:
- *  the 19x19 ones times the board's area / 361, rounded (9x9: 9 / 22 / 34, 13x13: 19 / 47 / 70). */
-export function phaseCutoffs(width: number, height = width): { early: number; late: number; end: number } {
+/** The move numbers where the middle game and the endgame start on a width x height board: the 19x19 ones times the
+ *  board's area / 361, rounded (9x9: 11 / 38, 13x13: 23 / 80). */
+export function phaseCutoffs(width: number, height = width): { middle: number; end: number } {
   const w = width > 0 ? width : 19, h = height > 0 ? height : w;
   const at = (c: number) => Math.max(1, Math.floor(c * w * h / 361 + 0.5));
-  return { early: at(PHASE_START_19.early), late: at(PHASE_START_19.late), end: at(PHASE_START_19.end) };
+  return { middle: at(PHASE_START_19.middle), end: at(PHASE_START_19.end) };
 }
 
 /** A watch-list game's board, from width/height or its size ("13x13"); 19x19 when it doesn't say. */
@@ -148,7 +167,7 @@ export function phaseOf(g: Json): string | null {
   const n = g.moves;
   if (!Number.isInteger(n)) return null;
   const c = phaseCutoffs(...boardOf(g));
-  return n < c.early ? "opening" : n < c.late ? "early" : n < c.end ? "late" : "end";
+  return n < c.middle ? "opening" : n < c.end ? "middle" : "end";
 }
 
 /** Servers whose games are all correspondence: their invitations never depend on being Active. */
@@ -160,8 +179,10 @@ const STABLE_IDS = new Set(["ogs", "dgs", "littlegolem", "fox", "playgo"]);
 export const ENDED_AWAY = "Ended while Gobana was closed";
 /** a live game on a server with lasting ids that the server can't tell us about is closed after this long (s) */
 const GIVE_UP_S = 6 * 3600;
-/** How long an open invitation is offered to pages that connect later (the server says when it's withdrawn sooner). */
-export const INVITE_KEEP_MS = 6 * 3600_000, INVITE_KEEP_CORR_MS = 7 * 24 * 3600_000;
+/** How long an open invitation stays offered (on Home, and to pages that connect later) when the server doesn't say
+ *  it's gone sooner: a live one a few minutes (nobody waits longer for an answer to a live game: gobana-reports#54),
+ *  a correspondence one a week. */
+export const INVITE_KEEP_MS = 10 * 60_000, INVITE_KEEP_CORR_MS = 7 * 24 * 3600_000;
 
 export class Hub {
   readonly clients = new Set<Client>();
@@ -195,12 +216,14 @@ export class Hub {
 
   dropInvite(server: unknown, cid: unknown): void { this.invites.delete(`${server}|${cid}`); }
 
-  /** The open invitations as the page gets them on connecting: quiet (no toast or sound), with the seconds left. */
+  /** The open invitations as the page gets them on connecting: quiet (no toast or sound), with the seconds left (an
+   *  answer window: secs; otherwise how long it's still offered: expires_in, so the page doesn't keep it longer). */
   pendingInvites(now = Date.now()): Json[] {
     const out: Json[] = [];
     for (const [k, v] of this.invites) {
       if (v.until <= now) { this.invites.delete(k); continue; }
-      out.push({ ...v.msg, silent: true, replay: true, ...(v.msg.secs ? { secs: Math.max(1, Math.round((v.until - now) / 1000)) } : {}) });
+      const left = Math.max(1, Math.round((v.until - now) / 1000));
+      out.push({ ...v.msg, silent: true, replay: true, ...(v.msg.secs ? { secs: left } : { expires_in: left }) });
     }
     return out;
   }
@@ -640,7 +663,7 @@ export class Hub {
     const names = srv === "all" ? SERVER_ORDER.filter((k) => this.adapters.has(k) && CATALOG[k].watch && CATALOG[k].kinds.includes("live")
                                                     && this.modes[k] !== "hidden")
                                 : (this.adapters.has(srv) ? [srv] : []);
-    const phase = req.phase || "all";
+    const phase = PHASE_ALIAS[req.phase] ?? (req.phase || "all");
     const base = { size: req.size ?? "all", hide_bots: req.hide_bots ?? true,
                    list: srv === "all" ? "live" : (req.list ?? "live") };
     const key = JSON.stringify([names, phase, base]);
@@ -655,8 +678,9 @@ export class Hub {
         if (r.status === "rejected") { errors[k] = errText(r.reason); return; }
         const [total, games, recent] = r.value;
         // a server that lists its finished games apart from the live ones (Yike) offers them under "Finished" only
-        const keep = (phase === "finished" ? games.concat(recent) : games).map((g) => ({ ...g, server: k }))
-          .filter((g) => phase === "all" || phaseOf(g) === phase);
+        // ph: the stage by these move counts, so a card says the same as the filter (OGS has its own idea: gobana-reports#50)
+        const keep = (phase === "finished" ? games.concat(recent) : games).map((g) => { const ph = phaseOf(g); return { ...g, server: k, ...(ph ? { ph } : {}) }; })
+          .filter((g) => phase === "all" || g.ph === phase);
         per[k] = keep;
         counts[k] = { total, fetched: games.length, match: keep.length,
                       moves_known: games.some((g) => Number.isInteger(g.moves)) || !games.length };

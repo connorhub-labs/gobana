@@ -63,11 +63,16 @@ test("Yike Live with nothing being played: no live games, the count is 0, the fi
 
 test("Yike Live: the stage filters work on the live games' move numbers", async () => {
   const { hub } = yike([P1, P2]);
-  const late = await hub.watchFiltered({ server: "yike", phase: "late" });       // 19x19: moves 100-149
-  assert.deepEqual(late.games.map((g: any) => g.moves).sort(), [102, 117, 122]);
-  const early = await hub.watchFiltered({ server: "yike", phase: "early" });     // 40-99
-  assert.equal(early.games.length, 9);
-  assert.equal(early.counts.yike.total, 13);
+  const all = await hub.watchFiltered({ server: "yike", phase: "all" });
+  const mid = await hub.watchFiltered({ server: "yike", phase: "middle" });      // 19x19: moves 50-169 (gobana-reports#50)
+  const want = all.games.map((g: any) => g.moves).filter((n: number) => n >= 50 && n < 170).sort();
+  assert.deepEqual(mid.games.map((g: any) => g.moves).sort(), want);
+  for (const n of [102, 117, 122]) assert.ok(want.includes(n), String(n));
+  assert.equal(mid.counts.yike.total, 13);
+  assert.ok(mid.games.every((g: any) => g.ph === "middle"), "each game carries the stage the filter used");
+  // an older page's two middle-game buttons ask for the one middle game
+  for (const old of ["early", "late"])
+    assert.deepEqual((await hub.watchFiltered({ server: "yike", phase: old })).games.map((g: any) => g.moves).sort(), want, old);
 });
 
 // the page: a count of live games, "No Yike pro games are live right now", and the finished ones under a heading
@@ -91,7 +96,7 @@ function drawn(d: any, phase = "all") {
   vm.runInContext(`const $=s=>el(s.slice(1));
     const tr=t=>t, trT=(k,...v)=>k.replace(/\\{(\\d+)\\}/g,(_,i)=>v[+i]??""), srvName=l=>l, esc=s=>String(s??"");
     const LABEL={yike:"Yike"}, WATCHERS=[["yike","Yike"]], PHASE_LABEL={all:"All games",finished:"Finished"};
-    const rankShow=r=>r, stageText=s=>s||"", fstar=()=>"", friendsFirst=g=>g, openGame=()=>{};
+    const rankShow=r=>r, stageText=s=>s||"", watchStage=g=>g.stage, fstar=()=>"", friendsFirst=g=>g, openGame=()=>{};
     const W={srv:"yike",phase:this.phase,data:this.d,list:"live"};
     ${fnSrc("drawWatch")} drawWatch();`, ctx);
   return els;
