@@ -141,7 +141,7 @@ test("the page's endpoint: a game's page sends that game's connection log", asyn
 });
 
 // ---------- the page: the switch shows Report or Log ----------
-const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8");
+const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8");
 
 function fn(name: string): string {
   const m = new RegExp(`^function ${name}\\(`, "m").exec(PAGE);
@@ -184,13 +184,13 @@ test("it reads as a bug report about Gobana, not reporting a player or a game (g
   assert.ok(PAGE.includes('trT("Report on {0}",LABEL[k]||k)'));
   // and every language has the new words
   for (const lang of ["de", "fr", "ru", "pl", "pt-BR", "ja", "zh-Hans"]) {
-    const t = JSON.parse(readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "i18n", `${lang}.json`), "utf8"));
+    const t = JSON.parse(readFileSync(join(__dirname, "..", "..", "..", "..", "static", "i18n", `${lang}.json`), "utf8"));
     for (const k of ["Bug", "Report a bug", "Report a bug in Gobana", "Send bug report"]) assert.ok(t[k], `${lang}: ${k}`);
   }
 });
 
 test("the screenshot tool is bundled with the page (no CDN)", () => {
-  const lib = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "html-to-image.js"), "utf8");
+  const lib = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "html-to-image.js"), "utf8");
   assert.match(lib, /MIT License/);
   assert.match(lib, /htmlToImage/);
   assert.match(PAGE, /s\.src="\/static\/html-to-image\.js"/);

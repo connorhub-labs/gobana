@@ -14,7 +14,7 @@ import { HttpSession } from "../src/session";
 import { fakePlatform } from "./fake";
 
 const ROOT = join(__dirname, "..", "..", "..", "..", "..");
-const PAGE = readFileSync(join(ROOT, "gobana", "static", "index.html"), "utf8").replace(/\r\n/g, "\n");
+const PAGE = readFileSync(join(ROOT, "ts", "static", "index.html"), "utf8").replace(/\r\n/g, "\n");
 const APP = join(ROOT, "ts", "packages", "mobile");
 const JAVA = (f: string) => readFileSync(join(APP, "android", "app", "src", "main", "java", "com", "gobana", "app", f), "utf8");
 

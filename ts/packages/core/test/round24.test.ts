@@ -106,7 +106,7 @@ test("PlayOK watch list: the rooms with their players come along; picking one mo
 });
 
 test("the page: PlayOK's watch list has a room menu that sends the room picked", () => {
-  const p = readFileSync([4, 5].map((n) => join(__dirname, ...Array(n).fill(".."), "gobana", "static", "index.html")).find((x) => existsSync(x))!, "utf8");
+  const p = readFileSync([3, 4].map((n) => join(__dirname, ...Array(n).fill(".."), "static", "index.html")).find((x) => existsSync(x))!, "utf8");
   assert.ok(p.includes('...(k==="playok"&&W.room?{room:W.room}:{})'));
   assert.ok(p.includes('$("#wroom").onchange=e=>{W.room=e.target.value; W.from=0; loadWatch(true)};'));
 });

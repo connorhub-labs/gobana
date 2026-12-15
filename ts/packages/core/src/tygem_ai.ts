@@ -1,5 +1,5 @@
 /**
- * Playing Tygem's KataGo AI. Port of tygem_ai.py: a WebSocket to the AI server, the account's login (mode 1), then GTP
+ * Playing Tygem's KataGo AI: a WebSocket to the AI server, the account's login (mode 1), then GTP
  * in PK_GTP_REQ (222) / PK_GTP_RSP (223). Like the Tygem app, Gobana keeps the board, the clock and the scoring,
  * and sends the result (GAME_DONE_IND, 114) at the end.
  */

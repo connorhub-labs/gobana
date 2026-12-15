@@ -82,7 +82,7 @@ export interface Lan {
 
 /**
  * Small named records: settings, logins, OAuth tokens, game logs. Desktop keeps them as files in ~/.gobana (logins
- * in ~/.gobana/logins, mode 0600, same files as the Python version); phones keep secrets in Keychain/Keystore.
+ * in ~/.gobana/logins, mode 0600); phones keep secrets in Keychain/Keystore.
  * Keys are like "settings", "logins/ogs" or "gamelogs/ogs/123".
  */
 export interface Storage {
@@ -133,6 +133,9 @@ export interface Engine {
   readonly releases?: string;
   /** Which of these files are on the device, complete and checked. */
   have(names: string[]): Promise<Record<string, boolean>>;
+  /** Is the connection metered (mobile data)? Then the human-style network (about 99 MB) waits for the person's yes.
+   *  Without it (computers) the page goes by what the browser knows. */
+  metered?(): Promise<boolean>;
   /** Download a file into the engine's folder, check its SHA-256, and (a program) unpack it. */
   download(f: EngineFile, progress: (done: number, total: number) => void): Promise<void>;
   /** Start the engine: program = the downloaded program's file name (null when bundled); model and humanModel are
@@ -154,8 +157,8 @@ export interface Platform {
   log: Logger;
   /** "desktop" or "mobile": a few features (phone access, tray, updater) only exist on one. */
   kind: "desktop" | "mobile";
-  /** This computer's name, where there is one (desktop): Fox derives its guest identity from it, like the Python
-   * version, so switching versions keeps the same Fox guest. Without it a random id is kept in storage. */
+  /** This computer's name, where there is one (desktop): Fox derives its guest identity from it, so the
+   * same computer keeps the same Fox guest. Without it a random id is kept in storage. */
   deviceName?: string;
   /** Device details for problem reports (report.ts): OS, log tail, home folder (redacted), ... */
   diagnostics?(): Promise<import("./report").DiagInfo>;

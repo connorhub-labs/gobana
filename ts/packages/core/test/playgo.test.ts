@@ -11,7 +11,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 const noElapsed = (x: any): any => Array.isArray(x) ? x.map(noElapsed)
   : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== "elapsed").map(([k, v]) => [k, noElapsed(v)])) : x;
 
-test("PlayGo: the same PlayGo messages give the page exactly what the Python version gives", async () => {
+test("PlayGo: the same PlayGo messages give the page exactly what the fixtures say", async () => {
   const hub = new Hub(fakePlatform([]).platform);
   const p = new PlayGo(hub);
   p.connected = true;

@@ -1,6 +1,6 @@
 /**
- * Copy to another device: a one-time, encrypted copy of this Gobana's logins and settings (port of copyout.py; same
- * format, so a phone can receive from the Python version too).
+ * Copy to another device: a one-time, encrypted copy of this Gobana's logins and settings (the format is fixed, so
+ * older Gobana versions can still send and receive).
  * The sending device shows a code (as a QR code): <its address>/api/copy/<id>#k=<key>. The receiver fetches
  * /api/copy/<id> once and decrypts it with the key after #, which never reaches any server. Each copy works once and
  * for 5 minutes. Payload: base64url(iv[12] + AES-256-GCM ciphertext), associated data "connorgo-copy-1", plaintext JSON

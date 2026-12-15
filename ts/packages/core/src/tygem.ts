@@ -1,5 +1,5 @@
 /**
- * Tygem, experimental: watching over Tygem's WebSocket lobby protocol. Port of tygem.py (see its docstring).
+ * Tygem, experimental: watching over Tygem's WebSocket lobby protocol.
  * Packet: u16 size (BE) | u8 version (19) | u8 command | body, with an XOR/CRC trailer on everything we send.
  * Guests log in with id "+". Joining a room streams the game so far as move packets, then live moves.
  * Playing people (tygem_play) and games against Tygem's AI (tygem_ai) plug in through `play` and `ai`.

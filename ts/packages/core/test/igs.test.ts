@@ -13,7 +13,7 @@ const ticks = async (n = 5) => { for (let i = 0; i < n; i++) await new Promise((
 const noElapsed = (x: any): any => Array.isArray(x) ? x.map(noElapsed)
   : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).filter(([k]) => !["elapsed", "caps", "chat", "undo"].includes(k)).map(([k, v]) => [k, noElapsed(v)])) : x;
 
-test("IGS: the same telnet lines give the page exactly what the Python version gives", async () => {
+test("IGS: the same telnet lines give the page exactly what the fixtures say", async () => {
   const hub = new Hub(fakePlatform([]).platform);
   const g = new IGS(hub);
   g.user = { id: "chris", username: "chris" }; g.guest = false; g.connected = true;

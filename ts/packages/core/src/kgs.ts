@@ -1,5 +1,5 @@
 /**
- * KGS, using the KGS JSON protocol (https://www.gokgs.com/json/). Port of kgs.py.
+ * KGS, using the KGS JSON protocol (https://www.gokgs.com/json/).
  * One long-poll GET is kept open at all times; upstream messages are POSTed. Games are SGF trees that change through
  * sgfEvents; the main line is the path from the root to the ACTIVATED node. KGS has no guest access over JSON.
  */
@@ -364,7 +364,7 @@ export class KGS implements Adapter {
   async takeBack() { this.elsewhere = false; await this.relogin(); }
 
   async relogin() {
-    this.loginChanged = true;          // reconnect straight away when this session ends (the Python one waited 5 s)
+    this.loginChanged = true;          // reconnect straight away when this session ends, without the usual 5 s wait
     this.kick.set();
     if (this.connected && this.session) {
       try { await this.post({ type: "LOGOUT" }); } catch { /* it's going anyway */ }

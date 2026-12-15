@@ -95,7 +95,7 @@ test("OGS chat: a bot's greeting in several languages, a shared variation or rev
   assert.ok(chat.every((l: any) => typeof l.text === "string"));
 
   // the page shows it in the reader's language, else English, else the first one
-  const html = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8");
+  const html = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8");
   const fn = /^function chatText\(l\)\{[\s\S]*?\n\}$/m.exec(html);
   assert.ok(fn, "chatText is in the page");
   const ctx: any = { I18N: { lang: "fr" }, tr: (s: string) => s, trT: (s: string, ...v: string[]) => s.replace(/\{(\d+)\}/g, (_: string, i: string) => v[+i] ?? "") };
@@ -118,7 +118,7 @@ test("OGS chat: a bot's greeting in several languages, a shared variation or rev
 });
 
 test("the page: a chat line it already shows isn't added again (same id, or same sender, text and time)", () => {
-  const page = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8");
+  const page = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8");
   const m = /^const sameChatLine=.*$/m.exec(page);
   assert.ok(m, "sameChatLine is in the page");
   const ctx: any = {};

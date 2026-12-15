@@ -9,7 +9,7 @@ import vm from "node:vm";
 import { Hub } from "../src/hub";
 import { fakePlatform } from "./fake";
 
-const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8");
+const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8");
 
 function pagePiece(name: string): string {
   const m = new RegExp(`^(?:async )?(?:function ${name}\\(|const ${name}=)`, "m").exec(PAGE);

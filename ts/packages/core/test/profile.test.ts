@@ -7,7 +7,7 @@ import vm from "node:vm";
 import { Hub } from "../src/hub";
 import { fakePlatform } from "./fake";
 
-const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8");
+const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8");
 
 /** One top-level function or const from the page, by name (up to its closing brace at the start of a line). */
 function pagePiece(name: string): string {

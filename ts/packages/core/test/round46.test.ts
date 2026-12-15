@@ -8,7 +8,7 @@ import { Hub } from "../src/hub";
 import { KGS } from "../src/kgs";
 import { fakePlatform, fakeClient } from "./fake";
 
-const page = () => readFileSync([4, 5].map((n) => join(__dirname, ...Array(n).fill(".."), "gobana", "static", "index.html")).find((p) => existsSync(p))!, "utf8");
+const page = () => readFileSync([3, 4].map((n) => join(__dirname, ...Array(n).fill(".."), "static", "index.html")).find((p) => existsSync(p))!, "utf8");
 const players = { black: { name: "chris" }, white: { name: "bob" } };
 
 function kgs(onPost: (k: KGS, msg: any) => void = () => {}, archive: any[] = []) {

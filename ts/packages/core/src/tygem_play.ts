@@ -1,5 +1,5 @@
 /**
- * Playing people on Tygem (room-server protocol). Port of tygem_play.py; see its docstring for the message flow:
+ * Playing people on Tygem (room-server protocol). The message flow:
  * player lists (WHO), challenges (INVITE), the host's room (CREATE / JOIN), settings (MATCH_REQ / MATCH_RSP / MATCH_IND),
  * moves (MOVE_EX / MOVE / PASS), clocks (TIME), resigning (LOSE / DONE) and counting (STORE_INFO / USER_IND / DONE).
  * Tygem allows one session per account: while this one is on, the Tygem app can't sign in with the same account.

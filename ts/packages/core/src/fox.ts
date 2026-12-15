@@ -1,6 +1,6 @@
 /**
- * Fox Weiqi (foxwq), experimental: watching live games, AI games and automatch. Port of fox.py (see its docstring
- * for the protocol). HTTP login to newframe.foxwq.com, then a binary gateway (FGW) over TCP: frames of
+ * Fox Weiqi (foxwq), experimental: watching live games, AI games and automatch.
+ * HTTP login to newframe.foxwq.com, then a binary gateway (FGW) over TCP: frames of
  * u16 len | i16 msgtype | u8 flag | raw | adler32, with protobuf heads and payloads.
  *
  * Capture 2026-12-04: the official Fox Android app V6.9.8's own outgoing gateway traffic during one game (game

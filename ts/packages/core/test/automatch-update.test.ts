@@ -90,7 +90,7 @@ test("KGS: AUTOMATCH_CANCEL, then AUTOMATCH_CREATE with the new settings", async
 });
 
 test("the page: Update search while searching, once a setting differs from the running search", () => {
-  const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8");
+  const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8");
   assert.ok(PAGE.includes('const amUpd=on=>on?`<button class="b pri" id="am_upd" hidden>Update search</button>`:"";'));
   assert.equal((PAGE.match(/id="am_go">\$\{on\?"Stop searching":"Start automatch"\}<\/button>\$\{amUpd\(on\)\}/g) || []).length, 3, "OGS, IGS and KGS cards");
   assert.ok(PAGE.includes('const check=()=>{ if(!upd.disabled) upd.hidden=!(on()&&amChanged(k,amVals(k))); };'));
@@ -111,7 +111,7 @@ test("gobana-reports#29: KGS automatch is 19x19 only; the page says so before se
   await k.act("automatch_start", { rank: "5k", speeds: ["fast"], size: 19 });
   assert.deepEqual(posted.map((m) => m.type), ["AUTOMATCH_CREATE"]);
   assert.ok(!("size" in posted[0]) && !("boardSize" in posted[0]), "AUTOMATCH_CREATE has no size field to fill in");
-  const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8").replace(/\r\n/g, "\n");
+  const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8").replace(/\r\n/g, "\n");
   assert.ok(PAGE.includes('${amOnly19(k)?`<div class="sub" style="margin-bottom:8px"><b>Board: 19×19 only</b>'), "the card says 19x19 only");
   assert.ok(PAGE.includes('if(on()) return submit("Stopping automatch","automatch_stop",{},"Automatch stopped ✓").catch(()=>{});\n    if(!await amSizeOk(k)) return;'),
     "Start automatch asks first when the board picked above isn't 19x19");

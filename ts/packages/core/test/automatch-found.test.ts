@@ -10,7 +10,7 @@ import { OGS } from "../src/ogs";
 import { fakePlatform, fakeClient } from "./fake";
 
 const ROOT = join(__dirname, "..", "..", "..", "..", "..");
-const PAGE = readFileSync(join(ROOT, "gobana", "static", "index.html"), "utf8").replace(/\r\n/g, "\n");
+const PAGE = readFileSync(join(ROOT, "ts", "static", "index.html"), "utf8").replace(/\r\n/g, "\n");
 
 function page(game: any = null) {
   const cut = (a: string, b: string) => { const i = PAGE.indexOf(a), j = PAGE.indexOf(b, i); assert.ok(i > 0 && j > i, a); return PAGE.slice(i, j); };

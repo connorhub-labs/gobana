@@ -6,7 +6,7 @@ import { join } from "node:path";
 import vm from "node:vm";
 
 const ROOT = join(__dirname, "..", "..", "..", "..", "..");
-const PAGE = readFileSync(join(ROOT, "gobana", "static", "index.html"), "utf8");
+const PAGE = readFileSync(join(ROOT, "ts", "static", "index.html"), "utf8");
 
 function fnSrc(name: string): string {
   const m = new RegExp(`^function ${name}\\(`, "m").exec(PAGE);

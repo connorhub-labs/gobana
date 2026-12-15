@@ -8,12 +8,13 @@ import { fakePlatform, fakeClient, until } from "./fake";
 
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "kgs.json"), "utf8"));
 const tick = () => new Promise((r) => setImmediate(r));
-/** Features only the TypeScript version has (the Python version is being replaced): left out of the comparison. */
+/** The fixtures are frozen test data from the last Python version (tag python-final), maintained by hand. Features
+ *  added since are left out of the comparison. */
 const TS_ONLY = new Set(["caps", "chat", "undo"]);
 const pyView = (x: any): any => Array.isArray(x) ? x.map(pyView)
   : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).filter(([k]) => !TS_ONLY.has(k)).map(([k, v]) => [k, pyView(v)])) : x;
 
-test("KGS: the same KGS messages give the page exactly what the Python version gives", async () => {
+test("KGS: the same KGS messages give the page exactly what the fixtures say", async () => {
   const f = fakePlatform([]);
   const hub = new Hub(f.platform);
   const k = new KGS(hub);

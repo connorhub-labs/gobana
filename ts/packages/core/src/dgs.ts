@@ -1,5 +1,5 @@
 /**
- * Dragon Go Server (DGS): turn-based (correspondence) games over the DGS quick-suite. Port of dgs.py.
+ * Dragon Go Server (DGS): turn-based (correspondence) games over the DGS quick-suite.
  * DGS has no push channel, so the adapter polls: your games every 3 minutes, an open game every 90 seconds (it's
  * correspondence). DGS allows 500 requests an hour and blocks the account for a day past that, so every answer's
  * quota_count is watched: below QUOTA_LOW polling slows right down, at QUOTA_STOP nothing more is sent until it resets.

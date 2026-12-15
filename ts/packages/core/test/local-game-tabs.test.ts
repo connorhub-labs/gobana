@@ -9,7 +9,7 @@ import { Hub } from "../src/hub";
 import { reportPage, pageErrorsArg } from "../src/report";
 import { fakePlatform } from "./fake";
 
-const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8");
+const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8");
 
 test("a local game binds the review tabs, × and + New like any review", () => {
   assert.match(PAGE, /if\(rv&&rv\.local\)\{ rvLiveSub\(null\); renderLocalGame\(el,chips,rv\); rvBind\(null\); return; \}/);

@@ -1,5 +1,5 @@
 /**
- * Start Gobana at login (and the tray / menu-bar icon), like `gobana autostart` in the Python version:
+ * Start Gobana at login (and the tray / menu-bar icon), for `gobana autostart`:
  * a LaunchAgent on macOS, Startup items on Windows, a systemd user service on Linux.
  */
 import { spawnSync } from "node:child_process";

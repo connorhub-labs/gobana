@@ -130,6 +130,6 @@ test("Completed: a game closed as 'continued' isn't listed (it goes on under its
 });
 
 test("the page: game_continued moves the open game view to the new number", () => {
-  const page = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8");
+  const page = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8");
   assert.ok(/case "game_continued":[\s\S]{0,300}S\.game\.id==m\.old_id\) openGame\(m\.server,m\.game_id\)/.test(page));
 });

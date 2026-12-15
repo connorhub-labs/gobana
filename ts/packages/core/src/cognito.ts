@@ -1,6 +1,6 @@
 /**
- * Amazon Cognito sign-in (USER_SRP_AUTH and refresh), for PlayGo. A port of what the Python version gets from pycognito
- * (aws_srp.py), on BigInt and Web Crypto only so it runs on desktop and phones alike. The password never leaves the
+ * Amazon Cognito sign-in (USER_SRP_AUTH and refresh), for PlayGo. The SRP maths pycognito does (its aws_srp module),
+ * on BigInt and Web Crypto only so it runs on desktop and phones alike. The password never leaves the
  * device: SRP proves it to Cognito without sending it. Tested against pycognito's own output (test/cognito.test.ts).
  */
 import type { Http } from "./platform";

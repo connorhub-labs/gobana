@@ -1,5 +1,5 @@
 /** gobana-reports#53: a game won on points says how it was counted: the ruleset, and per side territory (or stones),
- * captures where they count, komi and the total, from the server's own count (OGS, as the Python version passes it on:
+ * captures where they count, komi and the total, from the server's own count (OGS, passed on as in
  * fixtures/ogs.json "scored") or Gobana's count of the final position when it agrees with the server's result. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,13 +11,13 @@ import { OGS, ogsScore } from "../src/ogs";
 import { fakePlatform } from "./fake";
 
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "ogs.json"), "utf8")).scored;
-const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "gobana", "static", "index.html"), "utf8").replace(/\r\n/g, "\n");
+const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8").replace(/\r\n/g, "\n");
 const fn = (name: string) => { const i = PAGE.indexOf(`function ${name}(`); assert.ok(i >= 0, name); let d = 0;
   for (let j = PAGE.indexOf("{", i); j < PAGE.length; j++) { if (PAGE[j] === "{") d++; else if (PAGE[j] === "}" && --d === 0) return PAGE.slice(i, j + 1) + "\n"; }
   throw new Error(name); };
 const parity = (g: any) => { const { caps, chat, undo, can_cancel, ...rest } = g; if (rest.clock) { const { pauses_left, ...c } = rest.clock; rest.clock = c; } return rest; };
 
-test("OGS: a finished game passes on OGS's own count, as the Python version does; a bad or missing one isn't passed", () => {
+test("OGS: a finished game passes on OGS's own count; a bad or missing one isn't passed", () => {
   const ogs = new OGS(new Hub(fakePlatform([]).platform));
   ogs.user = { id: 7, username: "chris", ranking: 25 };
   ogs.games.set(98, JSON.parse(JSON.stringify(fx.gamedata)));

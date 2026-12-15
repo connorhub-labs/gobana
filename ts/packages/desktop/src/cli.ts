@@ -1,5 +1,5 @@
 /**
- * Gobana command line (the same commands as the Python version):
+ * Gobana command line:
  *   gobana                 run Gobana (open http://localhost:8101)
  *   gobana --open          run it and open the page
  *   gobana open [f.sgf]    open Gobana in its own app window (starting it first if needed); with a game record, in Study

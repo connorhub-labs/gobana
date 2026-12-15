@@ -8,7 +8,7 @@ import { join } from "node:path";
 import vm from "node:vm";
 
 const ROOT = join(__dirname, "..", "..", "..", "..", "..");
-const PAGE = readFileSync(join(ROOT, "gobana", "static", "index.html"), "utf8").replace(/\r\n/g, "\n");
+const PAGE = readFileSync(join(ROOT, "ts", "static", "index.html"), "utf8").replace(/\r\n/g, "\n");
 
 function load(opts: { hidden?: boolean; notify?: boolean; native?: boolean; refuse?: boolean } = {}) {
   const a = PAGE.indexOf('/* ---------- "your move" notifications');

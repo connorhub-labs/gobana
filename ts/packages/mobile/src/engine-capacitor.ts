@@ -5,6 +5,7 @@ import type { Engine, EngineProcess } from "@gobana/core";
 
 interface KataGoPluginApi {
   info(): Promise<{ available: boolean; threads: number }>;
+  metered(): Promise<{ metered: boolean; cellular: boolean }>;
   have(o: { names: string[] }): Promise<Record<string, boolean>>;
   download(o: { name: string; url: string; sha256: string }): Promise<void>;
   start(o: { model: string; humanModel?: string; config: string }): Promise<{ id: string }>;
@@ -33,6 +34,8 @@ export async function androidEngine(): Promise<Engine | undefined> {
     target: "bundled",
     threads: info.threads,
     have: (names) => KataGo.have({ names }),
+    // mobile data (or a metered Wi-Fi)? can't tell: don't ask
+    metered: () => KataGo.metered().then((r) => !!r.metered, () => false),
     async download(f, fn) {
       progress = (e) => { if (e.name === f.name) fn(e.done, e.total > 0 ? e.total : f.size ?? 0); };
       try { await KataGo.download({ name: f.name, url: f.url, sha256: f.sha256 }); }

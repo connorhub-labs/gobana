@@ -14,7 +14,7 @@ setClock(() => T);
 
 const person = (nick: string, geuk: number) => new Person(utf8(nick), geuk, nick, 0);
 
-test("Tygem clock words, clocks and player blocks match Python", () => {
+test("Tygem clock words, clocks and player blocks match the fixtures", () => {
   const u = fx.units;
   for (const [s, p, byo, blk, w] of u.enc) assert.equal(encTime(s, p, byo, blk), w);
   for (const [w, want] of u.dec) assert.deepEqual(decTime(w), want);
@@ -102,11 +102,10 @@ function countRsp(board: Board, dead: [number, number][], req: Uint8Array): Uint
   return out;
 }
 
-// The expected log came from the Python version (tools/make_fixtures.py). Its clock words and counting were then
-// changed in the TypeScript version only (little-endian clock words, Tygem's server count, no clock before the first
-// move): the "game" entries were
-// re-recorded from this test after checking that only those bytes changed. Regenerate from Python once it has them.
-test("a whole game between two Tygem sessions (challenge, room, settings, moves, passes, counting) sends what Python sends", async () => {
+// The expected log is frozen test data from the last Python version (tag python-final), maintained by hand. Its clock
+// words and counting changed since (little-endian clock words, Tygem's server count, no clock before the first
+// move): the "game" entries were re-recorded from this test after checking that only those bytes changed.
+test("a whole game between two Tygem sessions (challenge, room, settings, moves, passes, counting) sends what the fixture says", async () => {
   const { log, A, B, held, settle, server } = await twoSessions();
   server.dead = [[6, 6]];
   const step = (w: string) => log.push(["step", w]);

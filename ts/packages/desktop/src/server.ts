@@ -176,7 +176,7 @@ function attach(hub: Hub, ws: WebSocket) {
     close: () => ws.close(),
     get closed() { return ws.readyState !== ws.OPEN; },
   };
-  // ping every 25 s (like the Python heartbeat=25) and drop pages that stopped answering
+  // ping every 25 s and drop pages that stopped answering
   let alive = true;
   ws.on("pong", () => { alive = true; });
   const beat = setInterval(() => { if (!alive) ws.terminate(); else { alive = false; ws.ping(); } }, 25000);

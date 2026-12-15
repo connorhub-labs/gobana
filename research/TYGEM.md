@@ -1,6 +1,6 @@
 # Tygem protocol notes
 
-Notes on what the official Tygem clients send, for `ts/packages/core/src/tygem_play.ts` (and `gobana/tygem_play.py`).
+Notes on what the official Tygem clients send, for `ts/packages/core/src/tygem_play.ts`.
 No Tygem client code is kept in this repo; references below name its functions only.
 
 ## 2026-12-11: room servers by name (gobana-reports#26)

@@ -7,7 +7,7 @@ import { hex } from "../src/bytes";
 
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "tygem_ai.json"), "utf8"));
 
-test("the Go board (captures, ko, suicide, counting) matches Python move for move", () => {
+test("the Go board (captures, ko, suicide, counting) matches the fixtures move for move", () => {
   for (const g of fx.boards) {
     const b = new Board(g.n);
     let x = g.seed, c = 1;
@@ -25,7 +25,7 @@ test("the Go board (captures, ko, suicide, counting) matches Python move for mov
   }
 });
 
-test("GTP vertices, the clock and the result report match Python", () => {
+test("GTP vertices, the clock and the result report match the fixtures", () => {
   for (const [x, y, n, s] of fx.vertex) assert.equal(gtpVertex(x, y, n), s);
   for (const [s, n, v] of fx.parse) assert.deepEqual(parseVertex(s, n), v, s);
   const owner = { name: "tygem" } as unknown as AIOwner;

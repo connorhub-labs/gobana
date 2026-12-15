@@ -8,7 +8,7 @@ import { fakePlatform } from "./fake";
 
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "update.json"), "utf8"));
 
-test("versions and release notes read like Python's updater", () => {
+test("versions and release notes read as the fixtures say", () => {
   for (const [v, want] of fx.parse) assert.deepEqual(parseVersion(v), want, String(v));
   for (const [t, want] of fx.remote) assert.equal(remoteVersion(t), want);
   for (const [a, b, want] of fx.notes) assert.deepEqual(notesBetween(fx.changelog, a, b), want, `${a}..${b}`);

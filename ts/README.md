@@ -1,22 +1,23 @@
-# Gobana in TypeScript
+# Gobana
 
-The next Gobana: **one core that every platform runs**, so Windows, Mac, Linux, Android, iPhone and iPad stay in
-step. It does everything the Python version in `gobana/` does; the Python version keeps shipping until the switch.
+**One core that every platform runs**, so Windows, Mac, Linux, Android, iPhone and iPad stay in step. (This
+replaced the original Python version, archived at the git tag `python-final`.)
 
 ```
+ts/static             the page (index.html, one file, no build step), its icons and translations (i18n/)
 ts/packages/core      the shared core: Go server adapters, game logic, SGF, the page protocol, the /api endpoints,
                       game logs, problem reports, the update check. No Node or browser APIs: everything outside goes
                       through the Platform interfaces (platform.ts): Http, WebSockets, Sockets (raw TCP for IGS),
                       Storage, Logger.
-ts/packages/desktop   Windows/Mac/Linux: runs the core as a local server for the same page (gobana/static/index.html),
-                      with the same guard, same-origin rule and ~/.gobana files as the Python version, plus the
+ts/packages/desktop   Windows/Mac/Linux: runs the core as a local server for the same page (ts/static/index.html),
+                      with the guard and same-origin rule and the ~/.gobana files, plus the
                       command line, start at login, tray icons and self-update.
 ts/packages/mobile    Android and iPhone/iPad (Capacitor): the same page and core inside the app. The ConnorNet plugin
                       (Java / Swift) gives the core HTTP, WebSockets and TCP.
 ts/installer          Windows (Inno Setup), Mac (.pkg) and Linux (.tar.gz + get-gobana.sh), each with its own Node.
 ```
 
-The page talks to the core with the same messages as before (`{id, op}` requests, `{ev}` events; see hub.ts), over
+The page talks to the core with messages (`{id, op}` requests, `{ev}` events; see hub.ts), over
 the /ws WebSocket on desktop and in-process in the app (mobile/src/bridge.ts). `status` carries `protocol`.
 
 ## Run and test
@@ -25,29 +26,30 @@ the /ws WebSocket on desktop and in-process in the app (mobile/src/bridge.ts). `
 cd ts
 npm ci
 npm test                    # builds (core, desktop, mobile type check), then runs every test
-npm start                   # the desktop server on http://localhost:8101 (stop the Python one first, or set GOBANA_PORT)
+npm start                   # the desktop server on http://localhost:8101 (or set GOBANA_PORT)
 npm run bundle              # build/app (gobana.js + the page + tray scripts) and build/gobana-app.tar.gz
 npm run mobile              # build the app's web part and copy it into the Android and Xcode projects
 ```
 
-Parity with the Python version is tested, not assumed: `python ts/tools/make_fixtures.py` writes what the Python code
-outputs for the same inputs (every adapter, game logs, report redaction, version checks), and the tests require exactly
-that. CI regenerates the fixtures, so a Python change that isn't mirrored here fails the build.
+The expected outputs in `packages/core/test/fixtures` (every adapter, game logs, report redaction, version checks) are
+fixed test data: they started as what the Python version gave for the same inputs and are edited by hand now (see the
+README there).
 
 CI (`.github/workflows/`): `ts.yml` tests on Windows/Mac/Linux × Node 20/22; `ts-installers.yml` builds each
 installer, installs it, checks login items, tray icon and restart, **updates it to a newer release served locally**,
-and uninstalls it; `ts-mobile.yml` builds the APK and the iOS simulator app and starts each one.
+and uninstalls it, builds KataGo for each platform, and builds the APK and the iOS simulator app and starts each one;
+`codeql.yml` scans the code.
 
 ## Where it's at
 
 | Part | Status |
 | --- | --- |
 | Core: platform interfaces, page protocol (hub), /api endpoints | done |
-| OGS, KGS, IGS, DGS | ported, parity-tested |
-| PlayGo, Fox, Tygem (watching, AI games, playing people), opt-in switch | ported, parity-tested |
-| Game logs, problem reports, update check | ported, parity-tested |
+| OGS, KGS, IGS, DGS | done |
+| PlayGo, Fox, Tygem (watching, AI games, playing people), opt-in switch | done |
+| Game logs, problem reports, update check | done |
 | Desktop: server, guard, CLI, start at login, tray, self-update | done |
-| Copy to another device (QR; app scans, computers paste) | done, format shared with Python |
+| Copy to another device (QR; app scans, computers paste) | done |
 | Installers: Windows, Mac (universal), Linux x64/ARM64 | built and install-tested in CI |
 | Android app | APK built and started on an emulator in CI |
 | iPhone/iPad app | built and started on the simulator in CI; real devices need signing (below) |
@@ -58,7 +60,6 @@ and uninstalls it; `ts-mobile.yml` builds the APK and the iOS simulator app and 
   Add `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` as repo secrets.
 - **Apple Developer account** ($99/year) to sign the iPhone/iPad app for TestFlight or the App Store; until then it
   runs on the simulator, or on your own device from Xcode with a free account (7-day signing).
-- **The switch:** point the release job at these installers, so new downloads and updates are the TypeScript version.
 
 ## Phones: what's different
 

@@ -1,4 +1,4 @@
-/** Small helpers shared by the adapters. Ported from server.py; outputs must match it (see test/util.test.ts). */
+/** Small helpers shared by the adapters (see test/util.test.ts). Some copy Python's semantics, as named below. */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Json = any;

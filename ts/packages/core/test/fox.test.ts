@@ -9,7 +9,8 @@ import { fakePlatform, fakeClient } from "./fake";
 import { sleep } from "../src/util";
 
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "fox.json"), "utf8"));
-// "elapsed" depends on the clock; caps/chat/undo/draw in a game are TS-only additions (Python has no undo, draw or chat)
+// fixtures: frozen test data from the last Python version (tag python-final), maintained by hand.
+// "elapsed" depends on the clock; caps/chat/undo/draw in a game came later and aren't in the fixtures
 const TS_ONLY = new Set(["caps", "chat", "undo", "draw", "count"]);
 const noElapsed = (x: any): any => Array.isArray(x) ? x.map(noElapsed)
   : x && typeof x === "object" ? Object.fromEntries(Object.entries(x)
@@ -39,7 +40,7 @@ test("gobana-reports#31: a move in one of my Fox games sends Home's list again (
   assert.notEqual(turns[0], turns[1], "my_turn follows the moves");
 });
 
-test("Fox bytes on the wire match Python: MD5, Adler-32, varints, frames, gateway packets", () => {
+test("Fox bytes on the wire match the fixtures: MD5, Adler-32, varints, frames, gateway packets", () => {
   for (const [s, h] of fx.md5) assert.equal(md5(s), h);
   for (const [h, a] of fx.adler) assert.equal(adler32(unhex(h)), a);
   for (const [n, h] of fx.varint) assert.equal(hex(varint(n)), h, String(n));
@@ -60,7 +61,7 @@ test("Fox bytes on the wire match Python: MD5, Adler-32, varints, frames, gatewa
   assert.equal(hex(idKey("7-1-100-5")), fx.key[1]);
 });
 
-test("Fox: the same Fox messages give the page exactly what the Python version gives", async () => {
+test("Fox: the same Fox messages give the page exactly what the fixtures say", async () => {
   const hub = new Hub(fakePlatform([]).platform);
   const f = new Fox(hub);
   f.dev = md5("connorgo-testhost");
@@ -74,7 +75,7 @@ test("Fox: the same Fox messages give the page exactly what the Python version g
     if (id === 111) return gamePage();
     throw new Error("not in this test");
   };
-  // the room-list replies, as the Python fixture encoded them
+  // the room-list replies, as the fixture encodes them
   const homePage = () => unhex(fx.home_p1);
   const gamePage = () => unhex(fx.game_p1);
   assert.deepEqual(await f.watchlist({}), fx.watchlist[0]);

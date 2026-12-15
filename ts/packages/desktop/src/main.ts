@@ -1,4 +1,4 @@
-﻿/** `gobana serve`: run Gobana's desktop server. Same settings and data folder as the Python version. */
+﻿/** `gobana serve`: run Gobana's desktop server. */
 import { join } from "node:path";
 import { mkdirSync, chmodSync } from "node:fs";
 import type { Server } from "node:http";
