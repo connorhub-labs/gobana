@@ -21,6 +21,7 @@ export * from "./littlegolem";
 export * from "./yike";
 export * from "./lan";
 export * from "./clubs";
+export * as katago from "./katago";
 export * as ranks from "./ranks";
 export * from "./gamelog";
 export * as report from "./report";
@@ -32,6 +33,7 @@ export * as api from "./api";
 import { Hub } from "./hub";
 import { applyModes } from "./experimental";
 import { StorageGameLog } from "./gamelog";
+import { Computer } from "./katago";
 import type { Platform } from "./platform";
 
 /** Make the hub with every ported adapter and start them. Each platform calls this once. */
@@ -40,6 +42,12 @@ export async function startCore(platform: Platform): Promise<Hub> {
   hub.gamelog = await StorageGameLog.open(platform.storage, platform.log);
   // every server the person hasn't hidden; the experimental ones are hidden until they're turned on
   await applyModes(hub);
+  // Play the computer, where the device can run KataGo (katago.ts)
+  if (platform.engine) {
+    const c = new Computer(hub);
+    hub.adapters.set(c.name, c);
+    await c.start().catch((e) => platform.log.error("computer player", e));
+  }
   return hub;
 }
 
