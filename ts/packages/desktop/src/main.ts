@@ -1,9 +1,10 @@
-/** `gobana serve`: run Gobana's desktop server. Same settings and data folder as the Python version. */
+﻿/** `gobana serve`: run Gobana's desktop server. Same settings and data folder as the Python version. */
 import { join } from "node:path";
 import { mkdirSync, chmodSync } from "node:fs";
 import type { Server } from "node:http";
 import { startCore, update as upd, type Hub } from "@gobana/core";
 import { nodePlatform, fileLogger } from "./platform-node";
+import { nodeEngine } from "./engine-node";
 import { makeServer } from "./server";
 import { diagnostics, tail } from "./diag-node";
 import { autostart } from "./autostart";
@@ -49,6 +50,7 @@ export async function main() {
     return diagnostics(state);
   };
   platform.recentLog = async (maxBytes) => tail(join(HOME, "gobana.log"), Infinity, maxBytes);
+  platform.engine = nodeEngine(HOME);             // Play the computer (KataGo), where there's a build for this computer
   const hub = await startCore(platform);
   [hub.update.can_update, hub.update.why_not] = howInstalled();
   const server = makeServer({ hub, staticDir: findStatic(), port: PORT });

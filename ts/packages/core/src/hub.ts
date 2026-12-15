@@ -25,6 +25,8 @@ export const EXPERIMENTAL: Record<string, string> = Object.fromEntries(
 export interface Adapter {
   readonly name: string;
   readonly label: string;
+  /** Runs on this device with no server or account (the computer player, katago.ts): no profile, no sign-in. */
+  readonly local?: boolean;
   overview: Json[];
   status(): Record<string, Json>;
   start(): Promise<void>;
@@ -270,6 +272,7 @@ export class Hub {
   /** Does this device have a live game in progress on this server (being played or counted, not correspondence)? */
   liveGameOn(name: string): boolean {
     const a = this.adapters.get(name);
+    if (a?.local) return false;            // a game against the computer waits; nothing is cut short
     return Boolean(a?.overview?.some((g) => (g?.phase === "play" || g?.phase === "stone removal")
       && g?.speed !== "correspondence" && !CORRESPONDENCE_ONLY.has(name)));
   }
@@ -591,7 +594,7 @@ export class Hub {
       }
       return p;
     };
-    return Promise.all([...this.adapters].map(([n, a]) => one(n, a)));
+    return Promise.all([...this.adapters].filter(([, a]) => !a.local).map(([n, a]) => one(n, a)));
   }
 
   /** A game's Connection log (the page's Log button, and the Report button's log): what Gobana itself sent and got

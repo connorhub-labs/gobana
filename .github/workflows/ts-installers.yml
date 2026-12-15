@@ -3,6 +3,8 @@
 #   Windows: Gobana-Setup.exe   Mac: Gobana.pkg   Linux: gobana-linux-x64.tar.gz / -arm64 (+ get-gobana.sh)
 #   Android: Gobana.apk         iPhone/iPad: simulator build (a device build needs an Apple Developer account)
 #   gobana-app.tar.gz + SHA256SUMS: the app files every installed computer updates itself from
+#   katago-<version>-<target>.tar.gz + katago-SHA256SUMS: the computer player's engine, downloaded on first use
+#   (built on pull requests too: the Android app carries its own)
 # On a version bump that reaches main, the release job publishes them as GitHub release vX.Y.Z, where these links
 # always point to the newest: https://github.com/connorhub-labs/gobana/releases/latest/download/<file>
 # Each installer carries its own Node runtime (latest Node 22, checked against nodejs.org's SHA256SUMS), so nothing
@@ -57,6 +59,63 @@ jobs:
             ts/build/next/gobana-app.tar.gz
             ts/build/next/SHA256SUMS
           include-hidden-files: true
+
+  # The computer player's engine, KataGo (gobana-reports#52, docs/katago.md), for each platform: ts/tools/build-katago.sh
+  # (the official Windows build repacked; macOS, Linux and Android built from source). The computers download theirs
+  # from the release on first use (published by the release job below); the Android app carries its own. Each
+  # computer's engine plays a short game here (ts/tools/katago-e2e.js) before it can be published.
+  engine:
+    name: KataGo ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-x64
+            runner: windows-latest
+          - target: macos-universal
+            runner: macos-latest
+          - target: linux-x64
+            runner: ubuntu-22.04
+          - target: linux-arm64
+            runner: ubuntu-22.04-arm
+          - target: android-arm64
+            runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: ${{ runner.temp }}/katago-out
+          key: katago-${{ matrix.target }}-${{ hashFiles('ts/tools/build-katago.sh') }}
+      - name: Tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          case "${{ matrix.target }}" in
+            linux-*) sudo apt-get update -q && sudo apt-get install -yq cmake libeigen3-dev zlib1g-dev ;;
+            macos-*) brew install eigen ;;
+          esac
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash ts/tools/build-katago.sh "${{ matrix.target }}" "$RUNNER_TEMP/katago-out"
+      - name: Play a game against it
+        if: matrix.target != 'android-arm64'
+        working-directory: ts
+        run: |
+          npm ci
+          npm run build
+          node tools/katago-e2e.js "$RUNNER_TEMP/katago-out"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: katago-${{ matrix.target }}
+          path: ${{ runner.temp }}/katago-out/*
 
   windows:
     name: Windows installer
@@ -288,6 +347,7 @@ jobs:
 
   android:
     name: Android app
+    needs: engine
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -299,6 +359,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      # the computer player: KataGo for arm64 phones, installed by the APK as a program (KataGoPlugin.java)
+      - uses: actions/download-artifact@v7
+        with:
+          name: katago-android-arm64
+          path: ts/packages/mobile/android/app/src/main/jniLibs/arm64-v8a
+      - name: The engine goes in as libkatago.so only
+        run: |
+          D=ts/packages/mobile/android/app/src/main/jniLibs/arm64-v8a
+          mv "$D/KataGo-LICENSE.txt" "$RUNNER_TEMP/" && ls -la "$D" && test -s "$D/libkatago.so"
       - name: Build the web part and sync it into the Android project
         working-directory: ts
         run: |
@@ -344,6 +413,7 @@ jobs:
             grep -qi "SHA-256 digest: 9677056df7105305d5b82be85252" "$RUNNER_TEMP/certs.txt" || { echo "Gobana.apk isn't signed with the release key"; exit 1; }
           fi
           ls -la "$RUNNER_TEMP/out"
+          unzip -l "$RUNNER_TEMP/out/Gobana.apk" | grep "lib/arm64-v8a/libkatago.so" || { echo "the APK has no computer player"; exit 1; }
       - name: Enable KVM for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -428,7 +498,7 @@ jobs:
 
   release:
     name: Publish release
-    needs: [app, windows, mac, linux, android, ios]
+    needs: [app, engine, windows, mac, linux, android, ios]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     permissions:
@@ -469,6 +539,10 @@ jobs:
             APK_DIR="$(dirname "$(find dl/android-app -name Gobana.apk | head -1)")"
             cp "$APK_DIR/Gobana.apk" "$APK_DIR/Gobana.apk.json" dist/
           fi
+          # the computer player's engine for each computer, downloaded on first use (core/src/katago.ts programUrls)
+          cp dl/katago-windows-x64/katago-*.tar.gz dl/katago-macos-universal/katago-*.tar.gz \
+             dl/katago-linux-x64/katago-*.tar.gz dl/katago-linux-arm64/katago-*.tar.gz dist/
+          (cd dist && sha256sum katago-*.tar.gz > katago-SHA256SUMS)
           (cd dist && sha256sum * > SHA256SUMS)
           awk -v v="$V" '$0 ~ "^## "v"$" {on=1; next} /^## / {if (on) exit} on' CHANGELOG.md > notes.md
           cat >> notes.md <<'EOF'

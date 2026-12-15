@@ -98,6 +98,48 @@ export interface Storage {
   stat(key: string): Promise<{ mtime: number; size: number } | null>;
 }
 
+/** A file the computer player needs, downloaded once and kept on the device: a neural network, or (on computers) the
+ *  engine program itself as a .tar.gz, which the platform unpacks into a folder of its own. */
+export interface EngineFile {
+  name: string;
+  url: string;
+  /** Lower-case hex SHA-256 the download must have; anything else is thrown away. */
+  sha256: string;
+  /** The size, when known ahead (for the progress bar). */
+  size?: number;
+  /** The engine program's archive (unpacked after the check), not a network. */
+  program?: boolean;
+}
+
+/** One running engine (KataGo, speaking GTP on its standard input and output). */
+export interface EngineProcess {
+  /** One GTP command; the platform adds the newline. */
+  write(line: string): void;
+  /** Every line the engine writes to its standard output, without the line ending. */
+  onLine(fn: (line: string) => void): void;
+  /** Called once when the engine stops: it quit, crashed, was killed or couldn't start. */
+  onExit(fn: (why: string) => void): void;
+  kill(): void;
+}
+
+/** The computer player (KataGo) on this device. A platform without one doesn't offer Play the computer. */
+export interface Engine {
+  /** Where the engine program comes from: "bundled" (it came with the app, or the person pointed to one) or the
+   *  download for this computer ("windows-x64", "macos-universal", "linux-x64", "linux-arm64"). */
+  readonly target: string;
+  /** How many CPU threads a search may use. */
+  readonly threads: number;
+  /** Where to fetch the engine program and its katago-SHA256SUMS instead of Gobana's GitHub releases (tests). */
+  readonly releases?: string;
+  /** Which of these files are on the device, complete and checked. */
+  have(names: string[]): Promise<Record<string, boolean>>;
+  /** Download a file into the engine's folder, check its SHA-256, and (a program) unpack it. */
+  download(f: EngineFile, progress: (done: number, total: number) => void): Promise<void>;
+  /** Start the engine: program = the downloaded program's file name (null when bundled); model and humanModel are
+   *  downloaded networks' file names; config is the text of KataGo's config file. */
+  start(o: { program: string | null; model: string; humanModel?: string; config: string }): Promise<EngineProcess>;
+}
+
 export interface Logger {
   info(msg: string): void;
   warn(msg: string): void;
@@ -122,6 +164,8 @@ export interface Platform {
   recentLog?(maxBytes: number): Promise<string[]>;
   /** Wi-Fi lobbies and games between Gobana devices on the same network. */
   lan?: Lan;
+  /** Play the computer (KataGo): missing where it can't run yet (iPhone/iPad: docs/katago.md). */
+  engine?: Engine;
   /** Gobana's own version, sent to the Go servers as the client version. */
   version: string;
 }

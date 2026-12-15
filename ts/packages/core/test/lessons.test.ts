@@ -105,3 +105,15 @@ test("gobana-reports#46: the boards say what the text says (captures, the ladder
   assert.equal(tryIt("extension", 1, "O3").ok, true);
   assert.equal(tryIt("invade", 0, "G3").ok, true);
 });
+
+test("gobana-reports#46: the table shape lesson shows D4, D5, F3, F5 with a at E3 (Meaningful Stones, Example 2.3.5)", () => {
+  const c = load();
+  const L = c.LESSONS.find((l: any) => l.id === "table");
+  assert.ok(L, "table");
+  assert.equal(L.topic, "shape");
+  const s = L.steps[0];
+  assert.equal(s.b, "D4 D5 F3 F5"); assert.equal(s.w, undefined);
+  assert.deepEqual({ ...s.lb }, { E3: "a" });
+  assert.match(s.text, /one stone fewer than the mouth shape/);
+  assert.match(L.steps[1].text, /almost as good as the mouth shape/);
+});

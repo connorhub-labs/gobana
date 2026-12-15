@@ -1082,3 +1082,51 @@ _, _blob = copyout.seal(_b, _key, _iv)
 copy_fx = {"bundle": _b, "key": copyout.b64u(_key), "iv": copyout.b64u(_iv), "blob": _blob}
 (OUT / "copy.json").write_text(json.dumps(copy_fx, indent=0, ensure_ascii=False))
 print("copy fixtures written")
+
+# ---------- play the computer (gobana-reports#52): what both versions share about KataGo ----------
+import katago  # noqa: E402
+from tygem_ai import Board as _KBoard  # noqa: E402
+
+
+def _kboard(n, moves, handicap=0):
+    b = _KBoard(n)
+    for x, y in katago.handicap_points(n, handicap):
+        b.b[y][x] = 1
+    c = 2 if handicap > 1 else 1
+    for x, y in moves:
+        if x >= 0:
+            b.play(x, y, c)
+        c = 3 - c
+    return b
+
+
+def _kanswer(ls):
+    try:
+        return [katago.gtp_answer(ls), None]
+    except ValueError as e:
+        return [None, str(e)]
+
+
+_kmoves = [[2, 2], [6, 6], [2, 6], [6, 2], [4, 4], [3, 4], [4, 3], [5, 4], [4, 5], [3, 3], [-1, -1], [5, 5]]
+_ksums = [("a" * 64 + "  katago-linux-x64.tar.gz\n" + "B" * 64 + " *katago-windows-x64.tar.gz\r\n", "katago-windows-x64.tar.gz"),
+          ("a" * 64 + "  katago-linux-x64.tar.gz\n", "katago-linux-x64.tar.gz"), ("nothing here", "x"),
+          ("abc  katago-linux-x64.tar.gz", "katago-linux-x64.tar.gz")]
+kg = {
+    "version": katago.KATAGO_VERSION,
+    "networks": katago.NETWORKS,
+    "levels": katago.LEVELS,
+    "level_of": [[v, katago.level_of(v)["id"]] for v in ["20k", "max", "nope", None, 5]],
+    "needs": [[lv["id"], katago.needs(lv["id"])] for lv in katago.LEVELS],
+    "target": [[o, a, katago.engine_target(o, a)] for o in ["win32", "darwin", "linux", "freebsd"] for a in ["x64", "arm64", "ia32"]],
+    "urls": [[t, v, b, katago.program_urls(t, v, b)] for t, v, b in [("windows-x64", "1.2.3", None), ("linux-arm64", "0.9.9", "http://127.0.0.1:8130/r/")]],
+    "sums": [[s, n, katago.sum_for(s, n)] for s, n in _ksums],
+    "config": [[lv["id"], k, t, katago.engine_config(lv["id"], k, t)] for lv in katago.LEVELS for k in ["desktop", "mobile"] for t in [1, 6, "x"]],
+    "handicap": [[n, h, katago.handicap_points(n, h)] for n in [7, 9, 13, 19, 8] for h in range(0, 11)],
+    "count": [[n, mv, hc, dead, komi, rules, katago.count_board(_kboard(n, mv, hc), dead, komi, rules, hc)]
+              for n, mv, hc in [(9, _kmoves, 0), (13, _kmoves[:6], 3), (19, [], 4)]
+              for dead in [[], [[4, 4], [3, 3]]] for komi in [6.5, 0.5] for rules in ["japanese", "chinese"]],
+    "answer": [[ls, _kanswer(ls)] for ls in [["= D4"], ["=5 pass"], ["= A1 B2", "C3"], ["="], ["? illegal move"], ["?3 cannot undo"], ["?"]]],
+    "vertices": [[t, n, katago.parse_vertices(t, n)] for t, n in [("A1 B2\nC3", 9), ("", 9), ("pass resign Z9 I5 A0 J9 T19 A99", 19), ("  e5   ", 9)]],
+}
+(OUT / "katago.json").write_text(json.dumps(kg, indent=0))
+print("katago fixtures written")
