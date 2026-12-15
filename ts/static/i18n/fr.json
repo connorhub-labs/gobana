@@ -3122,5 +3122,8 @@
 "The human-like strengths (20 kyu to 1 dan) need a one-time download of about {0} MB. On mobile data that uses your data allowance and can cost money.": "Les niveaux au style humain (20 kyu à 1 dan) demandent un téléchargement unique d'environ {0} Mo. En données mobiles, cela consomme votre forfait et peut coûter de l'argent.",
 "Wait for Wi-Fi": "Attendre le Wi-Fi",
 "Waiting for Wi-Fi: tap Play again when you're on Wi-Fi.": "En attente du Wi-Fi : touchez Jouer à nouveau une fois en Wi-Fi.",
-"You're on mobile data": "Vous êtes en données mobiles"
+"You're on mobile data": "Vous êtes en données mobiles",
+"Install now installs it straight away. Gobana closes for a moment, and your game goes on without you meanwhile.": "Installer maintenant l'installe tout de suite. Gobana se ferme un instant et ta partie continue sans toi pendant ce temps.",
+"Install now installs it straight away. Gobana closes for a moment.": "Installer maintenant l'installe tout de suite. Gobana se ferme un instant.",
+"Installs by itself later: {0}": "S'installera d'elle-même plus tard : {0}"
 }

@@ -3122,5 +3122,8 @@
 "The human-like strengths (20 kyu to 1 dan) need a one-time download of about {0} MB. On mobile data that uses your data allowance and can cost money.": "仿人類棋力（20級到1段）需要一次性下載約 {0} MB。使用行動數據會消耗流量，可能產生費用。",
 "Wait for Wi-Fi": "等待 Wi-Fi",
 "Waiting for Wi-Fi: tap Play again when you're on Wi-Fi.": "正在等待 Wi-Fi：連上 Wi-Fi 後再點一次「對弈」。",
-"You're on mobile data": "你正在使用行動數據"
+"You're on mobile data": "你正在使用行動數據",
+"Install now installs it straight away. Gobana closes for a moment, and your game goes on without you meanwhile.": "點「立即安裝」會馬上安裝。Gobana 會關閉片刻，這段期間對局照常進行。",
+"Install now installs it straight away. Gobana closes for a moment.": "點「立即安裝」會馬上安裝。Gobana 會關閉片刻。",
+"Installs by itself later: {0}": "稍後會自動安裝：{0}"
 }

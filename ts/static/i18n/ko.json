@@ -3122,5 +3122,8 @@
 "The human-like strengths (20 kyu to 1 dan) need a one-time download of about {0} MB. On mobile data that uses your data allowance and can cost money.": "사람처럼 두는 기력(20급~1단)은 약 {0} MB를 한 번 내려받아야 합니다. 모바일 데이터로는 데이터 사용량이 소모되고 요금이 나올 수 있습니다.",
 "Wait for Wi-Fi": "Wi-Fi 기다리기",
 "Waiting for Wi-Fi: tap Play again when you're on Wi-Fi.": "Wi-Fi를 기다리는 중: Wi-Fi에 연결되면 대국을 다시 누르세요.",
-"You're on mobile data": "모바일 데이터를 사용 중입니다"
+"You're on mobile data": "모바일 데이터를 사용 중입니다",
+"Install now installs it straight away. Gobana closes for a moment, and your game goes on without you meanwhile.": "지금 설치를 누르면 바로 설치합니다. Gobana가 잠시 닫히고, 그동안 대국은 계속 진행됩니다.",
+"Install now installs it straight away. Gobana closes for a moment.": "지금 설치를 누르면 바로 설치합니다. Gobana가 잠시 닫힙니다.",
+"Installs by itself later: {0}": "나중에 자동으로 설치됩니다: {0}"
 }

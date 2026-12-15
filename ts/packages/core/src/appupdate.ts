@@ -5,7 +5,7 @@
  *  - Testing: https://go.connorhub.com/download/latest.json, the test build on the home network (docs/android-updates.md).
  * Checked at start, every 6 hours and on "Check now"; a newer versionCode is downloaded in the background (the native
  * side checks nothing but writes the file and hashes it: the sha256 is compared here), then installed with Android's
- * PackageInstaller, but never while a game is going. When Android wants the person to confirm, they're asked at most
+ * PackageInstaller, on its own never while a game is going (Install now, tapped by the person, installs at once). When Android wants the person to confirm, they're asked at most
  * once a day (a notification, or a card in the app). Nothing about the person is sent: plain GETs of public files.
  *
  * The pure rules are exported for the tests; AppUpdater runs them against a small native interface (mobile/src/appupdate-native.ts).
@@ -353,8 +353,9 @@ export class AppUpdater {
   }
 
   /**
-   * Install the downloaded update if nothing stands in the way: no game in progress, and either the person asked
-   * (`asked`) or Gobana is in the background with Update automatically on. Otherwise it waits (checked every minute).
+   * Install the downloaded update. Asked by the person (`asked`, Install now): at once, game or no game. On its own
+   * (Update automatically on): only with no game in progress and Gobana in the background; otherwise it waits
+   * (checked every minute).
    */
   async maybeInstall(asked = false): Promise<void> {
     const offer = this.state.offer;
@@ -369,7 +370,9 @@ export class AppUpdater {
       this.nag();
       return;
     }
-    const busy = this.d.busy();
+    // a game in progress holds back only the automatic install: Install now, tapped by the person, always installs
+    // (the page says beforehand that Gobana closes for a moment; gobana-reports#58)
+    const busy = asked ? null : this.d.busy();
     let waiting: string | null = null;
     if (busy) waiting = busy;
     else if (!asked && !this.state.auto) waiting = APP_TEXT.tapInstall;

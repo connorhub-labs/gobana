@@ -1066,7 +1066,11 @@ function appCard(a){
     case "up_to_date": line=`<div class="sub">Up to date</div>`; break;
     case "available": line=`<div class="sub">Version <b>${esc(v)}</b> is available.</div>`; btn=`<button class="b pri" id="auInst">Download and install</button>`; break;
     case "downloading": line=`<div class="sub">Downloading ${esc(v)}: ${a.progress??0}%</div><div style="height:4px;background:var(--line);border-radius:2px;margin-top:6px"><div style="height:4px;width:${Math.max(0,Math.min(100,a.progress??0))}%;background:var(--accent);border-radius:2px"></div></div>`; break;
-    case "ready": line=`<div class="sub">Version <b>${esc(v)}</b> is ready to install.</div>`+(a.waiting?`<div class="sub">Waiting: ${esc(a.waiting)}</div>`:""); btn=`<button class="b pri" id="auInst">Install now</button>`; break;
+    // (what holds back the automatic install never holds back Install now: a game only gets a note — gobana-reports#58)
+    case "ready": { const game=["a live game is in progress","a Wi-Fi game is in progress","you just played a move"].includes(a.waiting||"");
+      line=`<div class="sub">Version <b>${esc(v)}</b> is ready to install.</div>`+(a.waiting?`<div class="sub">${esc(trT("Installs by itself later: {0}",tr(a.waiting)))}</div>`:"")
+        +`<div class="sub">${game?"Install now installs it straight away. Gobana closes for a moment, and your game goes on without you meanwhile.":"Install now installs it straight away. Gobana closes for a moment."}</div>`;
+      btn=`<button class="b pri" id="auInst">Install now</button>`; break; }
     case "installing": line=`<div class="sub">Installing ${esc(v)}… Gobana closes for a moment.</div>`; break;
     case "needs_user": line=`<div class="sub">Version <b>${esc(v)}</b> is ready: Android asks you to confirm the install.</div>`+(a.error?`<div class="sub">${esc(a.error)}</div>`:""); btn=`<button class="b pri" id="auInst">Install</button>`; break;
     case "needs_permission": line=`<div class="sub">Version <b>${esc(v)}</b> is ready. To install updates, allow Gobana to install apps: Android asks once.</div>`; btn=`<button class="b pri" id="auAllow">Allow</button><button class="b" id="auInst">Install</button>`; break;
