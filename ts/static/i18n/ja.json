@@ -3131,5 +3131,6 @@
 "Nobody accepted your OGS challenge in time": "OGSでの対局申し込みは時間内に承諾されませんでした",
 "Challenge not sent: {0}": "対局を申し込めませんでした: {0}",
 "Challenge sent ✓ — waiting for {0} to accept": "対局を申し込みました ✓ — {0}の承諾を待っています",
-"Sending the challenge…": "対局を申し込んでいます…"
+"Sending the challenge…": "対局を申し込んでいます…",
+"Dead stones are marked ✕; dots show whose territory each point is.": "死に石には✕が付いています。点はどちらの地かを示します。"
 }

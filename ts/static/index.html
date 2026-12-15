@@ -2332,17 +2332,24 @@ function pointsMargin(g){
 }
 /** Gobana's count of a final position: dead stones (a set of "x,y") come off and are captures; an empty region
  *  touching one colour only is its territory. */
-function countFinal(b0,W,H,caps,dead,komi,rules,handicap){
-  const b=b0.map(r=>r.slice()), deadOf={1:0,2:0};
-  dead.forEach(k=>{ const [x,y]=k.split(",").map(Number); if(b[y]&&b[y][x]){ deadOf[b[y][x]]++; b[y][x]=0; } });
-  const terr={1:0,2:0}, stones={1:0,2:0}, seen=new Set();
+/** Whose territory each point is, with the dead stones taken off: 1 Black, 2 White, 0 a stone, dame (an empty region
+ *  that touches both colours, or none). Returns {own, b} (b: the board without the dead stones). */
+function territoryMap(b0,W,H,dead){
+  const b=b0.map(r=>r.slice()), own=Array.from({length:H},()=>Array(W).fill(0)), seen=new Set();
+  dead.forEach(k=>{ const [x,y]=k.split(",").map(Number); if(b[y]&&b[y][x]) b[y][x]=0; });
   for(let y=0;y<H;y++) for(let x=0;x<W;x++){
-    if(b[y][x]){ stones[b[y][x]]++; continue; }
-    if(seen.has(x+","+y)) continue;
+    if(b[y][x]||seen.has(x+","+y)) continue;
     const reg=[[x,y]], by=new Set(); seen.add(x+","+y);
     for(let i=0;i<reg.length;i++) for(const [u,w] of nb(reg[i][0],reg[i][1],W,H)){
       if(b[w][u]) by.add(b[w][u]); else if(!seen.has(u+","+w)){ seen.add(u+","+w); reg.push([u,w]); } }
-    if(by.size===1) terr[[...by][0]]+=reg.length; }
+    if(by.size===1){ const c=[...by][0]; for(const [u,w] of reg) own[w][u]=c; } }
+  return {own,b};
+}
+function countFinal(b0,W,H,caps,dead,komi,rules,handicap){
+  const deadOf={1:0,2:0};
+  dead.forEach(k=>{ const [x,y]=k.split(",").map(Number); if(b0[y]&&b0[y][x]) deadOf[b0[y][x]]++; });
+  const {own,b}=territoryMap(b0,W,H,dead), terr={1:0,2:0}, stones={1:0,2:0};
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){ if(b[y][x]) stones[b[y][x]]++; else if(own[y][x]) terr[own[y][x]]++; }
   const area=AREA_RULES.test(rules||""), k=komi==null||isNaN(+komi)?0:+komi, h=+handicap||0;
   // handicap compensation under area rules: Chinese gives White a point a handicap stone, AGA one fewer
   const hc=area&&h>1?(/aga/i.test(rules||"")?h-1:/chin/i.test(rules||"")?h:0):0;
@@ -2882,6 +2889,11 @@ function renderGame(){
     s+=`<circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.47}" fill="url(#${v===1?"gk":"gw"})" ${v===2?'stroke="#999" stroke-width=".5"':""} opacity="${dead?0.45:1}"/>`;
     if(dead) s+=`<path d="M${pad+x*c-6} ${pad+y*c-6}L${pad+x*c+6} ${pad+y*c+6}M${pad+x*c+6} ${pad+y*c-6}L${pad+x*c-6} ${pad+y*c+6}" stroke="#e33" stroke-width="2"/>`;
   }
+  // scoring (every server, and the computer): a dot in the owner's colour on each empty point of territory, counted
+  // with the stones marked dead taken off; dame and seki points get none (gobana-reports#59)
+  if(live&&g.phase==="stone removal"){ const t=territoryMap(st.b,W,H,removed);
+    for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const o=t.own[y][x]; if(!o||st.b[y][x]) continue;
+      s+=`<circle class="terr terr${o===1?"b":"w"}" cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.16}" fill="${o===1?"#111":"#f6f6f2"}" stroke="${o===1?"#000":"#444"}" stroke-width=".8"/>`; } }
   if(st.last){const [x,y]=st.last; s+=`<circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.18}" fill="none" stroke="${st.b[y][x]===1?"#fff":"#000"}" stroke-width="2"/>`;}
   if(est) for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const o=est.own[y][x]; if(o&&!(st.b[y][x]&&!est.dead.has(x+","+y)))
     s+=`<rect x="${pad+x*c-6}" y="${pad+y*c-6}" width="12" height="12" fill="${o>0?"#111":"#f4f4ee"}" opacity=".8"/>`; }
@@ -3092,12 +3104,12 @@ function renderActions(){
     } else stt.innerHTML=`<span>Watching live</span> · <span>move ${g.moves.length}</span>`+(g.clock&&g.clock.to_move?` · <span>${g.clock.to_move==="black"?esc(g.black.name):esc(g.white.name)} to play</span>`:"");
   } else if(g.phase==="stone removal" && g.server==="playok"){
     const pc=g.pok_count;
-    stt.innerHTML=`<b>Counting.</b> Dead stones are marked ✕. `+(!g.me?"":pc==="mark"?`Your turn: tap your opponent's dead groups, then <b>Done</b>. <b>Keep playing</b> goes back to the game.`
+    stt.innerHTML=`<b>Counting.</b> Dead stones are marked ✕; dots show whose territory each point is. `+(!g.me?"":pc==="mark"?`Your turn: tap your opponent's dead groups, then <b>Done</b>. <b>Keep playing</b> goes back to the game.`
       :pc==="agree"?`Your opponent marked the dead groups. Agree, or say no to go back to the game.`:`Waiting for your opponent.`);
     if(g.me && pc==="mark") h+=`<button class="b pri" id="a-acc">Done</button><button class="b" id="a-rej">Keep playing</button>`;
     if(g.me && pc==="agree") h+=`<button class="b pri" id="a-acc">Agree</button><button class="b" id="a-rej">No — keep playing</button>`;
   } else if(g.phase==="stone removal"){
-    stt.innerHTML=`<b>Scoring.</b> Dead stones are marked ✕.`+(g.me?(g.server==="computer"?` KataGo marked the stones it thinks are dead: tap a stone to change that, then Accept.`:g.server==="dgs"?` Tap a stone to change it: each change goes to your opponent, who accepts or changes it back. Accept when you agree.`:` Tap a stone to mark it dead or alive, then Accept.`):"")
+    stt.innerHTML=`<b>Scoring.</b> Dead stones are marked ✕; dots show whose territory each point is.`+(g.me?(g.server==="computer"?` KataGo marked the stones it thinks are dead: tap a stone to change that, then Accept.`:g.server==="dgs"?` Tap a stone to change it: each change goes to your opponent, who accepts or changes it back. Accept when you agree.`:` Tap a stone to mark it dead or alive, then Accept.`):"")
       +(g.me&&g.score_note?`<div class="sub">${esc(g.score_note)}</div>`:"")
       +(g.me&&g.accepted?`<div class="sub"><b>${esc(trT("You accepted — waiting for {0}",(g.me==="black"?g.white:g.black)?.name||tr("your opponent")))}</b>${g.server==="igs"||g.server==="ogs"?" "+esc(tr("Changing a stone now means accepting again.")):""}</div>`
         :g.me&&g.agree_by?`<div class="sub" id="agreeleft" data-by="${+g.agree_by}"></div>`:"");

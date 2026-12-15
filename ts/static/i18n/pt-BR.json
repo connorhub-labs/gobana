@@ -3131,5 +3131,6 @@
 "Nobody accepted your OGS challenge in time": "Ninguém aceitou seu desafio no OGS a tempo",
 "Challenge not sent: {0}": "Desafio não enviado: {0}",
 "Challenge sent ✓ — waiting for {0} to accept": "Desafio enviado ✓ — aguardando {0} aceitar",
-"Sending the challenge…": "Enviando o desafio…"
+"Sending the challenge…": "Enviando o desafio…",
+"Dead stones are marked ✕; dots show whose territory each point is.": "As pedras mortas estão marcadas com ✕; os pontinhos mostram de quem é cada território."
 }

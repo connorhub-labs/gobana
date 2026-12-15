@@ -835,7 +835,7 @@
 "Days per block of stones",
 "days per move",
 "Days per period",
-"Dead stones are marked ✕.",
+"Dead stones are marked ✕; dots show whose territory each point is.",
 "Decline",
 "Declined ✓",
 "declined the undo",

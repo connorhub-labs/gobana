@@ -3131,5 +3131,6 @@
 "Nobody accepted your OGS challenge in time": "ไม่มีใครตอบรับคำท้าบน OGS ของคุณทันเวลา",
 "Challenge not sent: {0}": "ส่งคำท้าไม่สำเร็จ: {0}",
 "Challenge sent ✓ — waiting for {0} to accept": "ส่งคำท้าแล้ว ✓ — กำลังรอ {0} ตอบรับ",
-"Sending the challenge…": "กำลังส่งคำท้า…"
+"Sending the challenge…": "กำลังส่งคำท้า…",
+"Dead stones are marked ✕; dots show whose territory each point is.": "หมากตายมีเครื่องหมาย ✕ จุดเล็ก ๆ บอกว่าแต่ละจุดเป็นเขตของใคร"
 }

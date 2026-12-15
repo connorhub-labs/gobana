@@ -3131,5 +3131,6 @@
 "Nobody accepted your OGS challenge in time": "Tvou výzvu na OGS nikdo včas nepřijal",
 "Challenge not sent: {0}": "Výzva nebyla odeslána: {0}",
 "Challenge sent ✓ — waiting for {0} to accept": "Výzva odeslána ✓ — čekáme, až ji {0} přijme",
-"Sending the challenge…": "Odesílám výzvu…"
+"Sending the challenge…": "Odesílám výzvu…",
+"Dead stones are marked ✕; dots show whose territory each point is.": "Mrtvé kameny jsou označené ✕; tečky ukazují, čí území který bod je."
 }

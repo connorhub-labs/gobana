@@ -3131,5 +3131,6 @@
 "Nobody accepted your OGS challenge in time": "Ніхто не прийняв твій виклик на OGS вчасно",
 "Challenge not sent: {0}": "Виклик не надіслано: {0}",
 "Challenge sent ✓ — waiting for {0} to accept": "Виклик надіслано ✓ — чекаємо, поки {0} прийме",
-"Sending the challenge…": "Надсилаємо виклик…"
+"Sending the challenge…": "Надсилаємо виклик…",
+"Dead stones are marked ✕; dots show whose territory each point is.": "Мертві камені позначено ✕; крапки показують, чия територія в кожному пункті."
 }

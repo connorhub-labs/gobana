@@ -3131,5 +3131,6 @@
 "Nobody accepted your OGS challenge in time": "没有人及时接受你在 OGS 的对局邀请",
 "Challenge not sent: {0}": "对局邀请没有发出：{0}",
 "Challenge sent ✓ — waiting for {0} to accept": "对局邀请已发出 ✓ — 等待 {0} 接受",
-"Sending the challenge…": "正在发出对局邀请…"
+"Sending the challenge…": "正在发出对局邀请…",
+"Dead stones are marked ✕; dots show whose territory each point is.": "死子以 ✕ 标记；小点表示每个点是谁的地。"
 }

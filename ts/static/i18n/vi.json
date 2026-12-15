@@ -3131,5 +3131,6 @@
 "Nobody accepted your OGS challenge in time": "Không ai nhận lời thách đấu OGS của bạn kịp thời",
 "Challenge not sent: {0}": "Chưa gửi được lời thách đấu: {0}",
 "Challenge sent ✓ — waiting for {0} to accept": "Đã gửi lời thách đấu ✓ — đang chờ {0} nhận lời",
-"Sending the challenge…": "Đang gửi lời thách đấu…"
+"Sending the challenge…": "Đang gửi lời thách đấu…",
+"Dead stones are marked ✕; dots show whose territory each point is.": "Quân chết được đánh dấu ✕; chấm nhỏ cho biết mỗi điểm là đất của ai."
 }
