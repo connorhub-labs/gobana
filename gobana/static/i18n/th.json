@@ -3111,5 +3111,9 @@
 "The computer stopped: {0}": "คอมพิวเตอร์หยุดทำงาน: {0}",
 "The first game downloads about {0} MB once; after that it plays without the internet.": "เกมแรกจะดาวน์โหลดราว {0} MB ครั้งเดียว หลังจากนั้นเล่นได้โดยไม่ต้องใช้อินเทอร์เน็ต",
 "Wait for the computer's move first": "รอตาเดินของคอมพิวเตอร์ก่อน",
-"Your colour{0}": "สีหมากของคุณ{0}"
+"Your colour{0}": "สีหมากของคุณ{0}",
+"About": "เกี่ยวกับ",
+"Free software under the GNU General Public License, version 3 or later.": "ซอฟต์แวร์เสรีภายใต้สัญญาอนุญาต GNU General Public License รุ่น 3 หรือใหม่กว่า",
+"KataGo, the computer player: MIT licence": "KataGo ผู้เล่นคอมพิวเตอร์: สัญญาอนุญาต MIT",
+"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "เครือข่ายของ KataGo (จาก katagotraining.org): KataGo Neural Network License"
 }

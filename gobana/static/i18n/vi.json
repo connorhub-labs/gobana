@@ -3111,5 +3111,9 @@
 "The computer stopped: {0}": "Máy đã dừng: {0}",
 "The first game downloads about {0} MB once; after that it plays without the internet.": "Ván đầu tiên tải khoảng {0} MB một lần; sau đó chơi không cần internet.",
 "Wait for the computer's move first": "Hãy chờ máy đi trước",
-"Your colour{0}": "Màu quân của bạn{0}"
+"Your colour{0}": "Màu quân của bạn{0}",
+"About": "Giới thiệu",
+"Free software under the GNU General Public License, version 3 or later.": "Phần mềm tự do theo Giấy phép Công cộng GNU, phiên bản 3 trở lên.",
+"KataGo, the computer player: MIT licence": "KataGo, người chơi máy: giấy phép MIT",
+"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "Mạng của KataGo (từ katagotraining.org): KataGo Neural Network License"
 }

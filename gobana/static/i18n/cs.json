@@ -3111,5 +3111,9 @@
 "The computer stopped: {0}": "Počítač se zastavil: {0}",
 "The first game downloads about {0} MB once; after that it plays without the internet.": "První partie jednorázově stáhne asi {0} MB; potom se hraje bez internetu.",
 "Wait for the computer's move first": "Nejdřív počkej na tah počítače",
-"Your colour{0}": "Tvoje barva{0}"
+"Your colour{0}": "Tvoje barva{0}",
+"About": "O aplikaci",
+"Free software under the GNU General Public License, version 3 or later.": "Svobodný software pod licencí GNU General Public License, verze 3 nebo novější.",
+"KataGo, the computer player: MIT licence": "KataGo, počítačový hráč: licence MIT",
+"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "Sítě KataGo (z katagotraining.org): KataGo Neural Network License"
 }

@@ -3111,5 +3111,9 @@
 "The computer stopped: {0}": "Компьютер остановился: {0}",
 "The first game downloads about {0} MB once; after that it plays without the internet.": "Первая партия один раз загружает около {0} МБ; потом играет без интернета.",
 "Wait for the computer's move first": "Сначала дождись хода компьютера",
-"Your colour{0}": "Твой цвет{0}"
+"Your colour{0}": "Твой цвет{0}",
+"About": "О приложении",
+"Free software under the GNU General Public License, version 3 or later.": "Свободное ПО под лицензией GNU General Public License версии 3 или новее.",
+"KataGo, the computer player: MIT licence": "KataGo, компьютерный соперник: лицензия MIT",
+"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "Сети KataGo (с katagotraining.org): KataGo Neural Network License"
 }

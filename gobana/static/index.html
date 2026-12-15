@@ -1162,7 +1162,56 @@ function meExtras(){
       <div class="row srow" style="margin-top:12px"><div class="grow"><b>AI analysis</b><div class="sub">Where "Analyze with AI" sends a game: ${esc(aiLabel(aiPref()))}</div></div>
       <div class="ctl"><button class="b" id="maich">Change</button></div></div>${lookCard()}${notifyRow()}</div>
     ${profileCard()}${friendsCard()}<div class="sect">Another device</div>${copyCard()}
-    `+reportCard();
+    `+reportCard()+aboutCard();
+}
+// no-i18n: licence notices stay word for word as their authors wrote them (licenses/ in the repo has the full texts)
+const LICENCES={
+  katago:`Copyright 2025 David J Wu ("lightvector") and/or other authors of the content in this repository.
+(See 'CONTRIBUTORS' file for a list of authors as well as other indirect contributors).
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Parts of KataGo come from other projects under their own licences (cpp/external in
+https://github.com/lightvector/KataGo).`,
+  nets:`KataGo Neural Network License
+Copyright 2026 David J Wu ("lightvector").
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of the neural net files or
+training weight files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+https://katagotraining.org/network_license/`};
+/** About: Gobana's own licence, and the computer player's (KataGo and its networks) where it's on this device. */
+function aboutCard(){
+  const pre=t=>`<pre data-noi18n translate="no" style="max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:11px;padding:8px;border-radius:8px;border:1px solid var(--line,#ccc);margin:6px 0 0">${esc(t)}</pre>`;
+  return `<div class="sect">About</div><div class="card" id="about"><b>Gobana</b>
+    <div class="sub" style="margin:4px 0 8px">Free software under the GNU General Public License, version 3 or later.</div>
+    ${compOn()?`<details style="margin-top:6px"><summary>KataGo, the computer player: MIT licence</summary>${pre(LICENCES.katago)}</details>
+    <details style="margin-top:6px"><summary>KataGo's networks (from katagotraining.org): KataGo Neural Network License</summary>${pre(LICENCES.nets)}</details>`:""}</div>`;
 }
 function reportCard(){
   return `<div class="sect">Help</div><div class="card" id="report"><b>Report a problem</b>

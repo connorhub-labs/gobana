@@ -3111,5 +3111,9 @@
 "The computer stopped: {0}": "電腦已停止：{0}",
 "The first game downloads about {0} MB once; after that it plays without the internet.": "第一局會下載約 {0} MB（僅一次）；之後無需連網即可對弈。",
 "Wait for the computer's move first": "請先等電腦落子",
-"Your colour{0}": "你的棋色{0}"
+"Your colour{0}": "你的棋色{0}",
+"About": "關於",
+"Free software under the GNU General Public License, version 3 or later.": "依據 GNU 通用公共授權條款第 3 版或更新版本發布的自由軟體。",
+"KataGo, the computer player: MIT licence": "KataGo（電腦對手）：MIT 授權",
+"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "KataGo 的網路（來自 katagotraining.org）：KataGo Neural Network License"
 }

@@ -3111,5 +3111,9 @@
 "The computer stopped: {0}": "O computador parou: {0}",
 "The first game downloads about {0} MB once; after that it plays without the internet.": "A primeira partida baixa cerca de {0} MB uma vez; depois joga sem internet.",
 "Wait for the computer's move first": "Espere primeiro a jogada do computador",
-"Your colour{0}": "Sua cor{0}"
+"Your colour{0}": "Sua cor{0}",
+"About": "Sobre",
+"Free software under the GNU General Public License, version 3 or later.": "Software livre sob a Licença Pública Geral GNU, versão 3 ou posterior.",
+"KataGo, the computer player: MIT licence": "KataGo, o jogador do computador: licença MIT",
+"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "As redes do KataGo (de katagotraining.org): KataGo Neural Network License"
 }

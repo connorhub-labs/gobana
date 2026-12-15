@@ -3111,5 +3111,9 @@
 "The computer stopped: {0}": "コンピューターが止まりました: {0}",
 "The first game downloads about {0} MB once; after that it plays without the internet.": "最初の対局で一度だけ約{0} MBをダウンロードします。その後はインターネットなしで対局できます。",
 "Wait for the computer's move first": "先にコンピューターの手を待ってください",
-"Your colour{0}": "自分の色{0}"
+"Your colour{0}": "自分の色{0}",
+"About": "このアプリについて",
+"Free software under the GNU General Public License, version 3 or later.": "GNU 一般公衆利用許諾書（バージョン3以降）のもとで配布されるフリーソフトウェアです。",
+"KataGo, the computer player: MIT licence": "KataGo（コンピューターの対局相手）: MITライセンス",
+"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "KataGoのネットワーク（katagotraining.org）: KataGo Neural Network License"
 }
