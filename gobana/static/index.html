@@ -3586,7 +3586,8 @@ function renderPuzzle(el,head){
 }
 
 /* ---------- Study → Lessons (gobana-reports#39): short lessons by level, each a few steps of text with a board ----------
-   To add a lesson, add an entry to LESSONS: {id, level: "beginner"|"intermediate"|"advanced", title, about, steps}.
+   To add a lesson, add an entry to LESSONS: {id, level: "beginner"|"intermediate"|"advanced", topic (one of
+   LESSON_TOPICS), title, about, steps}; the list shows them by level, then topic (gobana-reports#46).
    A step: {text: a sentence or a list of paragraphs, size (9 if left out), b: "D4 E5" Black stones, w: "D5" White
    stones, lb: {"E5":"a"} letters on points, moves: ["B E4", ...] (stepped through with ◀ ▶), tryit: {c: 1 Black / 2
    White to play, right: ["D6"], ok: "said when right", no: "said when wrong" (optional), say: {"E4": "said for that
@@ -3594,50 +3595,132 @@ function renderPuzzle(el,head){
    translated like the rest of the page (gobana/static/i18n), so new lesson text needs translations too.
    The text is Gobana's own. */
 const LESSON_LEVELS=[["beginner","Beginner"],["intermediate","Intermediate"],["advanced","Advanced"]];
+const LESSON_TOPICS=[["capture","Capturing"],["life","Life and death"],["shape","Shape"],["opening","Openings"],["corners","Corners (joseki)"],["moyo","Frameworks (moyo)"],["invasion","Invasion and reduction"],["tesuji","Tesuji"],["endgame","Endgame"],["strategy","Strategy"]];
 const LESSONS=[
-  {id:"hane",level:"beginner",title:"Hane",about:"Bending around the opponent's stone",steps:[
+  {id:"hane",level:"beginner",topic:"shape",title:"Hane",about:"Bending around the opponent's stone",steps:[
     {b:"D4",w:"D5",lb:{"E5":"a","C5":"b"},text:"A hane bends around an opponent's stone: it's diagonal to one of your stones and touches the enemy stone next to it. Here Black's stone is under White's, and a or b would be a hane."},
     {b:"E4 E5",w:"D4 D5",text:"A proverb says: hane at the head of two stones. White's two stones point up the board. Black to play: stop them where it hurts most.",
       tryit:{c:1,right:["D6"],ok:"Right. Black's hane at D6 bends around the head of White's two stones: White is held low, and Black faces open space.",no:"Not this one. Look for the point that stops White's two stones growing upward."}}]},
-  {id:"tiger",level:"beginner",title:"Tiger's mouth",about:"A connection that bites",steps:[
+  {id:"tiger",level:"beginner",topic:"shape",title:"Tiger's mouth",about:"A connection that bites",steps:[
     {b:"D4 F4 E5",lb:{"E4":"a"},text:"Three stones around an empty point, open on one side, make a tiger's mouth (a hanging connection). If White plays at a, that stone has one liberty left and Black captures it at once."},
     {b:"D4 E5",w:"D5",text:"White threatens to cut at E4, between Black's two stones. Protect the cut with a tiger's mouth.",
       tryit:{c:1,right:["F4","E3"],ok:"Right. Now if White plays at E4, Black captures it.",say:{"E4":"That connects too, solidly. A tiger's mouth (F4 or E3) protects the cut just as well and reaches further. Try one."}}}]},
-  {id:"bamboo",level:"beginner",title:"Bamboo joint",about:"Two pairs that can't be cut",steps:[
+  {id:"bamboo",level:"beginner",topic:"shape",title:"Bamboo joint",about:"Two pairs that can't be cut",steps:[
     {b:"D3 E3 D5 E5",lb:{"D4":"a","E4":"b"},text:"Two pairs of stones side by side with a line between them make a bamboo joint. It can't be cut: if the opponent plays at a, you play at b, and the other way round."},
     {b:"D3 E3 D5 E5",w:"D4",text:"White has pushed into one of the gaps. Keep Black's stones together.",
       tryit:{c:1,right:["E4"],ok:"Right. E4 joins the two pairs: the bamboo joint did its job."}}]},
-  {id:"ponnuki",level:"beginner",title:"Ponnuki",about:"The diamond left by a capture",steps:[
+  {id:"ponnuki",level:"beginner",topic:"shape",title:"Ponnuki",about:"The diamond left by a capture",steps:[
     {b:"D5 F5 E6",w:"E5",moves:["B E4"],text:["White's stone has one liberty left. Tap ▶ to see Black capture it.","The four Black stones around the empty point make a ponnuki: a diamond with no weak points, facing every direction. A proverb says a ponnuki is worth thirty points."]},
     {b:"C4 E4 D3",w:"D4",text:"Your turn: capture White's stone and make a ponnuki.",
       tryit:{c:1,right:["D5"],ok:"Right: a ponnuki, strong in every direction."}}]},
-  {id:"triangle",level:"beginner",title:"Empty triangle",about:"The best-known bad shape",steps:[
+  {id:"triangle",level:"beginner",topic:"shape",title:"Empty triangle",about:"The best-known bad shape",steps:[
     {b:"D4 E4 D5",lb:{"E5":"a"},text:"Three stones in an L, with the fourth corner (a) empty, are an empty triangle. It's the best-known bad shape: the stones are bunched up and have fewer liberties than they could."},
     {b:"B3 C3 B4 F3 F4 F5",text:"Count the liberties. The empty triangle on the left has 7. The three stones in a line on the right have 8, and reach further."}]},
-  {id:"dumpling",level:"beginner",title:"Dumpling",about:"Many stones, little work",steps:[
+  {id:"dumpling",level:"beginner",topic:"shape",title:"Dumpling",about:"Many stones, little work",steps:[
     {b:"D4 E4 D5 E5 D6",text:"A clump like this is a dumpling: five stones but only 9 liberties, doing the work of two or three. You get one when you have to keep adding stones to a heavy group."},
     {b:"D2 D3 D4 D5 D6",text:"The same five stones in a line have 12 liberties and cover much more of the board. Avoid making dumplings, and look for ways to push the opponent into one."}]},
-  {id:"knight",level:"beginner",title:"Knight's move",about:"A light, fast link, and how it's cut",steps:[
+  {id:"knight",level:"beginner",topic:"shape",title:"Knight's move",about:"A light, fast link, and how it's cut",steps:[
     {b:"D3 E5",lb:{"D4":"a","E4":"b"},text:"A knight's move (keima) is a stone two lines along and one across from your own, like the knight in chess. It's light and quick, and usually hard to cut."},
     {b:"D3 E5",w:"D4 E4",text:"But if White gets both a and b, Black's stones are cut apart. That's the knight's move cut: pushing through between the stones."},
     {b:"D3 E5",w:"D4",text:"White pushes in at D4. Black to play: don't let White get both points.",
       tryit:{c:1,right:["E4"],ok:"Right. With E4, Black keeps the stones in touch: White can't push through both points any more."}}]},
-  {id:"goodbad",level:"beginner",title:"Good shape and bad shape",about:"Spread out, don't pile up",steps:[
+  {id:"goodbad",level:"beginner",topic:"shape",title:"Good shape and bad shape",about:"Spread out, don't pile up",steps:[
     {b:"B4 D4 C5 F4 G4 F5",text:"Side by side: on the left a tiger's mouth, on the right an empty triangle. The same three stones, but the tiger's mouth covers more ground and leaves no cut the opponent can use. Good shape spreads out; bad shape piles up."},
     {b:"D3 D4",lb:{"E3":"a","E4":"b","F3":"c"},text:"Black's two stones want to reach to the right. Which is good shape: a, b or c?",
       tryit:{c:1,right:["F3"],ok:"Right: c is a light jump that stays linked to both stones. a and b would each make an empty triangle.",
         say:{"E3":"That makes an empty triangle with D3 and D4. Look for a lighter move.","E4":"That makes an empty triangle with D3 and D4. Look for a lighter move."}}}]},
-  {id:"jump",level:"intermediate",title:"One-point jump",about:"Moving fast without being cut",steps:[
+  {id:"jump",level:"intermediate",topic:"shape",title:"One-point jump",about:"Moving fast without being cut",steps:[
     {b:"D4 D6",lb:{"D5":"a"},text:"A one-point jump leaves one space between your stones. It moves twice as fast as crawling a line at a time, and it's hard to cut: a stone at a touches both of yours."},
     {b:"D4 D6",w:"E5",text:"White peeps at E5, threatening to cut at D5. Black to play.",
       tryit:{c:1,right:["D5"],ok:"Right. Answer a peep by connecting: there's rarely anything better."}}]},
-  {id:"crawl",level:"intermediate",title:"Crawling on the second line",about:"Safe, but small",steps:[
+  {id:"crawl",level:"intermediate",topic:"shape",title:"Crawling on the second line",about:"Safe, but small",steps:[
     {b:"C2 D2 E2 F2",w:"C3 D3 E3 F3 G3",text:"Black's four stones on the second line are safe, but they've made only a sliver of territory, while White's stones on the third line face the whole board. Don't crawl along the second line if you can help it: the third and fourth lines balance territory and strength."}]},
-  {id:"three",level:"advanced",title:"The vital point of three",about:"Life and death: the middle point",steps:[
+  {id:"three",level:"advanced",topic:"life",title:"The vital point of three",about:"Life and death: the middle point",steps:[
     {b:"A2 B2 C2 D2 D1",w:"A3 B3 C3 D3 E3 E2 E1",lb:{"B1":"a"},text:"Black's group has three empty points in a row inside it: a straight three. If Black plays at a, it has two eyes and lives. If White plays there first, Black can't make two eyes. The middle of a three-point space is its vital point."},
     {b:"A2 B2 C2 D2 D1",w:"A3 B3 C3 D3 E3 E2 E1",text:"White to play: kill Black's group.",
       tryit:{c:2,right:["B1"],ok:"Right. With White at B1, Black's space can make only one eye: the group is dead.",
         say:{"A1":"Black answers at B1 and has two eyes. Try the middle point.","C1":"Black answers at B1 and has two eyes. Try the middle point."}}}]},
+  {id:"liberties",level:"beginner",topic:"capture",title:"Liberties",about:"The empty points a stone needs",steps:[
+    {b:"E5",lb:{D5:"1",F5:"2",E4:"3",E6:"4"},text:"The empty points next to a stone, along the lines, are its liberties. This stone has four, numbered here. Diagonal points don't count."},
+    {b:"A1 E1",lb:{A2:"1",B1:"2",D1:"1",F1:"2",E2:"3"},text:"On the edge a stone has only three liberties, and in the corner only two. That's why stones near the edge are easier to capture."},
+    {b:"D5 E5",lb:{C5:"1",F5:"2",D4:"3",E4:"4",D6:"5",E6:"6"},text:"Stones next to each other along a line are one group and share their liberties: these two have six. A group is captured only when it has none left."}]},
+  {id:"atari",level:"beginner",topic:"capture",title:"Atari",about:"One liberty left",steps:[
+    {b:"D5 F5 E6",w:"E5",lb:{E4:"a"},text:"White's stone has only one liberty left, at a. A stone or group with one liberty is in atari: if Black plays at a, it's captured and taken off the board."},
+    {b:"D5 F5 E6",w:"E5",text:"Black to play: capture White's stone.",tryit:{c:1,right:["E4"],ok:"Right. White's stone has no liberties left, so it comes off the board. Each stone you capture is a point for you."}},
+    {b:"D5 F5",w:"E5",text:"Now White's stone has two liberties. Put it in atari.",tryit:{c:1,right:["E4","E6"],ok:"Right: White has one liberty left. A stone in atari can still try to run away, so check it can't escape before you count it as yours."}}]},
+  {id:"escape",level:"beginner",topic:"capture",title:"Escaping from atari",about:"Extend to gain liberties",steps:[
+    {b:"D5 F5 E6",w:"E5",text:"White's stone is in atari. White to play: save it.",tryit:{c:2,right:["E4"],ok:"Right. Extending to E4 joins the stones: together they have three liberties (D4, F4 and E3), and Black can't capture them at once."}},
+    {b:"B1 C2",w:"C1",text:["On the edge it's different. White's stone at C1 is in atari, and extending to D1 gives it only two liberties.","Black ataris again, and again: stones chased along the first line rarely escape. Don't run with stones that can't get out; give them up and play elsewhere."]}]},
+  {id:"ladder",level:"beginner",topic:"capture",title:"The ladder (shicho)",about:"Atari after atari, all the way to the edge",steps:[
+    {b:"C4 C5 D3",w:"D4",moves:["B E4","W D5","B D6","W E5","B F5","W E6","B E7","W F6","B G6","W F7","B F8","W G7","B H7","W G8","B G9","W H8","B H9","W J8","B J7"],text:["Black's atari at E4 starts a ladder (shicho). Tap ▶ to follow it.","Every time White extends, the stones get only two liberties, and Black ataris again from the other side. The ladder runs across the board until it hits the edge: there the chain is in atari with nowhere to go, and Black captures it next."]},
+    {b:"C4 C5 D3",w:"D4 G7",text:"Now White has a stone at G7, on the ladder's path (a ladder breaker). If Black starts the ladder, White's stones reach it and escape, and Black is left with cutting points everywhere. Before you start a ladder, look along its path."}]},
+  {id:"doubleatari",level:"beginner",topic:"capture",title:"Double atari",about:"Two ataris with one move",steps:[
+    {b:"C5 D6 F6 G5",w:"D5 F5",text:"Black to play: find the move that puts both White stones in atari at once.",tryit:{c:1,right:["E5"],ok:"Right. White can save only one of them: Black captures the other."}}]},
+  {id:"ko",level:"beginner",topic:"capture",title:"Ko",about:"Why you can't take back at once",steps:[
+    {b:"D4 C5 D6",w:"E4 F5 E6 D5",moves:["B E5"],text:["White's stone at D5 is in atari. Tap ▶: Black captures it.","Now Black's stone at E5 is in atari too. If White could take it back at once, the two could repeat forever. The ko rule says White must play somewhere else first (a ko threat), and only then may take back."]}]},
+  {id:"twoeyes",level:"beginner",topic:"life",title:"Two eyes",about:"A group with two eyes can't be captured",steps:[
+    {b:"B1 A2 B2 C2 D2 D1",w:"A3 B3 C3 D3 E3 E2 E1",lb:{A1:"a",C1:"b"},text:"Black's group has two separate empty points inside it, a and b: two eyes. White can't play at either one (the stone would have no liberties), so the group can never be captured. Two eyes means alive."},
+    {b:"B1 A2 B2 C2 D2",w:"A3 B3 C3 D3 E3 E2 E1",lb:{A1:"a",C1:"b",D1:"c"},text:"Black has one eye at a. The two empty points b and c are not an eye yet. Black to play: make a second eye.",tryit:{c:1,right:["D1"],ok:"Right. D1 closes off b as a second eye: the group lives.",say:{C1:"Then c isn't an eye: White's stone at E1 touches it, and White can play there. Try the other point."}}}]},
+  {id:"falseeye",level:"beginner",topic:"life",title:"False eyes",about:"An eye that can be taken away",steps:[
+    {b:"A2 B2 C1",w:"C2 D1",lb:{B1:"a"},text:["Point a looks like an eye, but Black's stone at C1 is cut off and has only one liberty: a itself.","White can play at a and capture it, and then a is no eye at all. An eye on the edge needs both points diagonal to it; here White holds C2, so a is a false eye."]}]},
+  {id:"straightfour",level:"beginner",topic:"life",title:"Straight four",about:"Four in a row lives",steps:[
+    {b:"A2 B2 C2 D2 E2 E1",w:"A3 B3 C3 D3 E3 F3 F2 F1",moves:["W B1","B C1"],lb:{B1:"a",C1:"b"},text:["Black's group has four empty points in a row: a straight four. Tap ▶ to see White try to kill it.","If White plays at a, Black plays at b, and the other way round: Black always gets two eyes. Points like a and b, where getting one means you get the other, are called miai."]}]},
+  {id:"bentthree",level:"intermediate",topic:"life",title:"Bent three",about:"The vital point is the corner of the bend",steps:[
+    {b:"A3 B3 B2 C2 C1",w:"A4 B4 C4 C3 D3 D2 D1",lb:{A1:"a"},text:"Black's eye space is three points bent around a corner (A1, A2, B1): a bent three. Like the straight three, it has one vital point, a, the point touching the other two."},
+    {b:"A3 B3 B2 C2 C1",w:"A4 B4 C4 C3 D3 D2 D1",text:"White to play: kill Black's group.",tryit:{c:2,right:["A1"],ok:"Right. With White at A1, Black can make only one eye.",say:{A2:"Black answers at A1 and has two eyes. Try the point touching both others.",B1:"Black answers at A1 and has two eyes. Try the point touching both others."}}}]},
+  {id:"crosscut",level:"beginner",topic:"shape",title:"Crosscut",about:"When in doubt, extend",steps:[
+    {b:"D4 E5",w:"E4 D5",lb:{D3:"a",F5:"b"},text:["Black and White have cut each other: a crosscut. Each side has two weak stones.","A proverb says: at a crosscut, extend. Moves like a or b make one of your stones stronger without starting a fight you can't win; an atari straight away often helps the opponent."]}]},
+  {id:"corners",level:"beginner",topic:"opening",title:"Corners first",about:"Corners, then sides, then the center",steps:[
+    {size:19,b:"Q16 D4",w:"D16 Q4",text:["Games start in the corners. Two edges help you there, so a few stones make territory and a group lives easily.","On a side only one edge helps, and in the center none. That's the usual order of the opening: corners, then sides, then the center."]},
+    {size:19,lb:{C3:"a",D3:"b",D4:"c",E3:"d",E4:"e"},text:"The usual corner points: a the 3-3 point (safe territory), b the 3-4 point (balanced), c the 4-4 or star point (fast, aims at the sides), d the 5-3 point and e the 5-4 point (aim outward)."},
+    {size:19,text:"Black to play: take a corner on the 3-3 point.",tryit:{c:1,right:["C3","C17","R3","R17"],ok:"Right: the 3-3 point. It's solid territory at once, but low: the opponent can build a wall outside it.",no:"Not quite. The 3-3 point is the third line from both edges in a corner."}}]},
+  {id:"lines",level:"beginner",topic:"opening",title:"Third and fourth lines",about:"Territory and influence",steps:[
+    {size:19,b:"D7 D10 D13",w:"G3 K3 N3",lb:{C3:"3",D4:"4"},text:["Stones on the third line (like White's at the bottom) make territory: the points beneath them are hard to take away.","Stones on the fourth line (like Black's on the left) make influence: less territory now, but power toward the center. A good opening balances the two."]},
+    {size:19,b:"C3 D3 E3 F3 G3",w:"C4 D4 E4 F4 G4",text:"Lower than the third line is usually too small, higher than the fourth too loose. Here Black's stones on the third line have territory, and White's on the fourth face the whole board. Both are playable."}]},
+  {id:"counting",level:"beginner",topic:"endgame",title:"Counting the score",about:"Territory, captures and komi",steps:[
+    {b:"D1 D2 D3 D4 D5 D6 D7 D8 D9",w:"F1 F2 F3 F4 F5 F6 F7 F8 F9",lb:{E5:"a"},text:["A finished game: Black's wall on the left, White's on the right. Each side's territory is the empty points it surrounds: Black has columns A to C (27 points), White columns G to J (27 points).","Points like a, between the walls, belong to no one (dame)."]},
+    {b:"D1 D2 D3 D4 D5 D6 D7 D8 D9",w:"F1 F2 F3 F4 F5 F6 F7 F8 F9",text:["Territory scoring (Japanese and Korean rules): territory plus the stones you captured. Area scoring (Chinese rules): territory plus your stones on the board.","White gets komi (often 6.5 points) for playing second. Here both sides have 27 points of territory and nothing captured, so with komi White wins by 6.5."]}]},
+  {id:"approach",level:"intermediate",topic:"opening",title:"Approaching a corner",about:"Kakari: don't let the corner grow",steps:[
+    {size:19,b:"Q16",lb:{R14:"a",Q14:"b",O17:"c"},text:"Black has a star point in the corner. White can approach it before Black adds a second stone: a low approach at a, a high approach at b, or the same from the other side at c."},
+    {size:19,b:"Q16",text:"White to play: make a low approach to Black's corner.",tryit:{c:2,right:["R14","O17"],ok:"Right: a low approach, on the third line two points away from the star point. It aims at the 3-3 point and makes a base on the side.",say:{Q14:"That's the high approach: also good, aiming at the center more than at territory. Try the low one, on the third line.",O16:"That's the high approach from the other side. Try the low one, on the third line."}}}]},
+  {id:"enclosure",level:"intermediate",topic:"opening",title:"Corner enclosure",about:"Shimari: two stones that own a corner",steps:[
+    {size:19,b:"R16 P17",text:["Black has played the 3-4 point and then a knight's move from it: a corner enclosure (shimari). It's hard for White to get into this corner, and it backs up both sides.","Making an enclosure takes a move, so the opponent gets a turn elsewhere: approaching or enclosing is often the first choice in the opening."]}]},
+  {id:"extension",level:"intermediate",topic:"opening",title:"Extending from a wall",about:"Two stones, three spaces",steps:[
+    {size:19,b:"K3 K4",w:"K5",text:["Black has two stones standing up from the third line. A stone needs room on the side to make a base, so Black extends along the third line.","A proverb says: from a two-stone wall, extend three spaces; from a three-stone wall, extend four. Closer is slow, further leaves a gap to invade."]},
+    {size:19,b:"K3 K4",w:"K5",text:"Black to play: extend three spaces from the wall along the third line.",tryit:{c:1,right:["O3","F3"],ok:"Right: three empty points between the wall and the new stone. Black has a base, and White can't easily get in between.",no:"Count the spaces: three empty points between the wall and the new stone, on the third line."}}]},
+  {id:"sanrensei",level:"intermediate",topic:"opening",title:"Two and three star points",about:"Nirensei and sanrensei",steps:[
+    {size:19,b:"Q16 Q4",w:"D16 D4",text:"Black's two star points on the same side make a nirensei: they work together along the right side."},
+    {size:19,b:"Q16 Q10 Q4",w:"D16 D4",text:"With a third stone in the middle of the side it's a sanrensei: a big framework (moyo) on the right that White will have to deal with. It's fast and strong, but it's influence, not territory yet."}]},
+  {id:"joseki44",level:"intermediate",topic:"corners",title:"A basic star-point joseki",about:"Answer the approach, extend, settle",steps:[
+    {size:19,moves:["B Q16","W R14","B O17","W R11"],text:["A joseki is a corner sequence that's fair to both sides. Tap ▶ to step through one of the most common.","Black takes the star point; White approaches low; Black answers with a knight's move on the other side, keeping the corner; White extends two spaces down the side to make a base. Both are settled, and Black has the next move elsewhere."]},
+    {size:19,b:"Q16 O17",w:"R14 R11",text:"Learn joseki for their ideas, not by heart: who gets territory, who gets a wall, who plays next. A joseki that fits badly with your other stones is a poor choice even if it's 'correct'."}]},
+  {id:"invade33",level:"intermediate",topic:"corners",title:"The 3-3 invasion",about:"Living small inside a star point",steps:[
+    {size:19,b:"D4",moves:["W C3","B D3","W C4","B D5"],text:["Under a lone star point there's room to live: the 3-3 invasion. Tap ▶ to see it start.","Black blocks on one side, White crawls, and Black bends around the head of White's stones. White will live in the corner with a few points; Black gets a strong wall facing the side. Who comes out ahead depends on the rest of the board."]}]},
+  {id:"pincer",level:"intermediate",topic:"corners",title:"Pincer or not",about:"Pressing an approach stone against your side",steps:[
+    {size:19,b:"Q16 R10",w:"R14",text:["White approached Black's corner. Instead of answering in the corner, Black has pinched White's stone from below with a pincer: White now has no easy extension down the side.","A pincer works best when it also builds something for you. If the side is White's, a quiet answer in the corner is better."]}]},
+  {id:"moyo",level:"intermediate",topic:"moyo",title:"Frameworks",about:"Moyo: an area that isn't territory yet",steps:[
+    {size:19,b:"Q16 Q10 Q4 K4 K16",w:"D16 D4 C10",text:["Black has a big framework on the right: a moyo. It isn't territory yet; White can still invade or reduce it.","To use a moyo, make it bigger where it's also hard to enter, and attack the opponent's stones that come in: the profit comes from the attack."]},
+    {size:19,b:"Q16 Q10 Q4",w:"D16 D10 D4",lb:{K10:"a"},text:"When both sides have frameworks, the points where they meet (like a) are the biggest: a move there grows your moyo and shrinks the opponent's at the same time."}]},
+  {id:"reduce",level:"intermediate",topic:"invasion",title:"Reducing a framework",about:"From the outside, lightly",steps:[
+    {size:19,w:"D4 K4 Q4 Q10",b:"D16 Q16",lb:{K7:"a",K6:"b"},text:["White's framework along the bottom is big. Invading deep inside could get the stone killed; instead Black reduces from outside, at a or b.","A reducing stone wants to stay light: it shrinks White's area, then runs to the center or joins Black's stones. You don't have to live inside to make a moyo smaller."]}]},
+  {id:"invade",level:"intermediate",topic:"invasion",title:"Invading a wide extension",about:"Room for a base between the stones",steps:[
+    {size:19,w:"D3 K3",b:"Q16 D16",text:"White's two stones on the third line are six lines apart: too wide. Black to play: invade between them.",tryit:{c:1,right:["F3","G3","H3"],ok:"Right. The invading stone sits in the middle and can extend two spaces toward either side to make a base: White can't stop both.",no:"Look between White's two stones, on the third line, where there's room to extend either way."}}]},
+  {id:"shoulder",level:"intermediate",topic:"invasion",title:"Shoulder hit",about:"Keep a third-line stone low",steps:[
+    {size:19,w:"K3",b:"L4",text:["Black's stone touches White's diagonally, on the side toward the center: a shoulder hit.","White can crawl along the third line and make some territory, while Black builds a wall above. Use it when the wall works with your other stones, and to keep a side framework from growing."]}]},
+  {id:"sente",level:"intermediate",topic:"endgame",title:"Sente and gote",about:"Who plays next counts too",steps:[
+    {b:"D1 D2 D3 D4 D5 D6 D7 D8 D9",w:"F1 F2 F3 F4 F5 F6 F7 F8 F9",text:["A move the opponent has to answer is sente: you keep the initiative and play the next big point too. A move they can ignore is gote.","In the endgame, play your sente moves first, then the biggest gote move. A sente move worth 3 points can be bigger than a gote move worth 5."]}]},
+  {id:"dame",level:"intermediate",topic:"endgame",title:"Neutral points and closing up",about:"Fill dame, check your walls",steps:[
+    {b:"D1 D2 D3 D4 D5 D6 D7 D8 D9",w:"F1 F2 F3 F4 F5 F6 F7 F8 F9",lb:{E1:"a",E9:"b"},text:["The points in column E, between the walls, are dame: neutral, worth nothing to either side.","Under territory scoring filling them gains no points, but fill them anyway before passing: a forgotten dame next to a weak wall can leave a cut or an atari behind."]}]},
+  {id:"miai",level:"advanced",topic:"strategy",title:"Miai",about:"Two equal options: you'll get one",steps:[
+    {b:"A2 B2 C2 D2 E2 E1",w:"A3 B3 C3 D3 E3 F3 F2 F1",lb:{B1:"a",C1:"b"},text:["Points a and b are miai: if White takes one, Black takes the other, and the group lives either way. Black doesn't need to play here now.","Spotting miai saves moves: don't defend what is already safe two ways. The same idea works for connections, eyes and bases on the side."]}]},
+  {id:"thickness",level:"advanced",topic:"strategy",title:"Using thickness",about:"A wall is for attacking, not for territory",steps:[
+    {size:19,b:"D4 E4 F4 G4 H4 J4",lb:{K3:"a",O4:"b"},text:["Black's wall along the bottom is thick: it has no weaknesses. A proverb says: don't use thickness to make territory.","Enclosing the area next to the wall (a) is small and slow. Better is to drive an opponent's group toward it, or to play far away (b and beyond) so the wall's power reaches further."]}]},
+  {id:"attackfar",level:"advanced",topic:"strategy",title:"Attack from a distance",about:"Don't touch the stones you attack",steps:[
+    {size:19,w:"K10",b:"D16 Q16 D4 Q4",lb:{K13:"a",K11:"b"},text:["White has a lone stone in Black's area. Playing right next to it (b) helps it: White answers, and gets stronger with every exchange.","Attack from a distance (a): take away its room and its base, and make profit while it runs. The aim of an attack is to gain something, not always to capture."]}]},
+  {id:"light",level:"advanced",topic:"strategy",title:"Light and heavy",about:"Know which stones to give up",steps:[
+    {size:19,b:"D4 D10 D16 Q16",w:"C7",text:["Stones that are easy to give up are light; stones you have to save, which keep needing moves, are heavy.","When you play in the opponent's area, play lightly: keep options, and if a stone gets into trouble, sacrifice it rather than adding stone after stone to a group that will be attacked anyway."]}]},
+  {id:"kothreat",level:"advanced",topic:"tesuji",title:"Ko threats",about:"Making the opponent answer elsewhere",steps:[
+    {b:"D4 C5 D6",w:"E4 F5 E6 D5",moves:["B E5"],text:["Black has taken the ko. White can't retake at once, so White plays a ko threat: a move elsewhere that Black has to answer, like an atari on a group.","If Black answers, White retakes the ko and now Black needs a threat. Count your threats before starting a ko; the side with more, or bigger, threats wins it."]}]},
 ];
 const LS={id:null,step:0,k:0,tried:null};
 const lsDone=()=>{ try{ return JSON.parse(localStorage.getItem("cg_lessons")||"{}")||{}; }catch(e){ return {}; } };
@@ -3663,16 +3746,18 @@ function renderLessons(el,head){
   const L=LESSONS.find(x=>x.id===LS.id);
   if(!L){
     const done=lsDone();
-    el.innerHTML=head+`<div class="card" style="padding:10px 12px"><b>Lessons</b><div class="sub">Short lessons with boards to try things on, for every level. Start with shape: the patterns stones make, good and bad.</div></div>`+
+    el.innerHTML=head+`<div class="card" style="padding:10px 12px"><b>Lessons</b><div class="sub">Short lessons with boards to try things on, for every level and topic: capturing, life and death, shape, openings, corners, frameworks, invasion, tesuji, endgame and strategy.</div></div>`+
       LESSON_LEVELS.map(([lv,name])=>{ const ls=LESSONS.filter(x=>x.level===lv); if(!ls.length) return "";
-        return `<div class="sect">${name}</div>`+ls.map(x=>`<div class="card game" data-lsn="${esc(x.id)}" role="button" tabindex="0" style="cursor:pointer"><div class="row" style="gap:8px"><b class="grow">${esc(x.title)}</b>${done[x.id]?`<span class="pill ok">done ✓</span>`:""}</div><div class="sub">${esc(x.about)}</div></div>`).join(""); }).join("");
+        const n=ls.filter(x=>done[x.id]).length;
+        return `<div class="sect">${name} <span class="sub" style="text-transform:none;letter-spacing:0;font-weight:400;margin-left:6px">${esc(trT("{0} of {1} done",n,ls.length))}</span></div>`+LESSON_TOPICS.map(([tp,tname])=>{ const lt=ls.filter(x=>x.topic===tp); if(!lt.length) return "";
+          return `<div class="sub" style="margin:8px 2px 4px;font-weight:600">${tname}</div>`+lt.map(x=>`<div class="card game" data-lsn="${esc(x.id)}" role="button" tabindex="0" style="cursor:pointer"><div class="row" style="gap:8px"><b class="grow">${esc(x.title)}</b>${done[x.id]?`<span class="pill ok">done ✓</span>`:""}</div><div class="sub">${esc(x.about)}</div></div>`).join(""); }).join(""); }).join("");
     el.querySelectorAll("[data-lsn]").forEach(c=>c.onclick=c.onkeydown=e=>{ if(e.type==="keydown"&&e.key!=="Enter"&&e.key!==" ") return; LS.id=c.dataset.lsn; LS.step=0; LS.k=0; LS.tried=null; renderStudy(); window.scrollTo(0,0); });
     return;
   }
   const i=Math.min(LS.step,L.steps.length-1), st=L.steps[i], n=st.size||9, mv=st.moves||[], t=st.tryit, tr0=LS.tried;
-  const rv=lsReview(st,LS.k,tr0), pos=rvPos(rv), svg=rvBoardSvg(rv,pos,null), lvName=LESSON_LEVELS.find(([k])=>k===L.level)?.[1]||"";
+  const rv=lsReview(st,LS.k,tr0), pos=rvPos(rv), svg=rvBoardSvg(rv,pos,null), lvName=LESSON_LEVELS.find(([k])=>k===L.level)?.[1]||"", tpName=LESSON_TOPICS.find(([k])=>k===L.topic)?.[1]||"";
   const toPlay=t&&(t.c===2?"White to play":"Black to play");
-  el.innerHTML=head+`<div class="card" style="padding:10px 12px"><div class="row" style="gap:8px"><div class="grow"><b>${esc(L.title)}</b><div class="sub">${esc(lvName)} · <span>${esc(trT("Step {0} of {1}",i+1,L.steps.length))}</span></div></div><button class="b" id="lslist">All lessons</button></div></div>
+  el.innerHTML=head+`<div class="card" style="padding:10px 12px"><div class="row" style="gap:8px"><div class="grow"><b>${esc(L.title)}</b><div class="sub">${esc(lvName)}${tpName?` · ${esc(tpName)}`:""} · <span>${esc(trT("Step {0} of {1}",i+1,L.steps.length))}</span></div></div><button class="b" id="lslist">All lessons</button></div></div>
     <div id="rvboard">${svg}</div>
     ${mv.length?`<div class="actions" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center"><button class="b" id="lsmp"${LS.k<=0?" disabled":""} aria-label="Back one move">◀</button><span class="sub" style="text-align:center">${esc(trT("Move {0} of {1}",LS.k,mv.length))}</span><button class="b" id="lsmn"${LS.k>=mv.length?" disabled":""} aria-label="Forward one move">▶</button></div>`:""}
     <div class="card" style="padding:10px 12px">${lsText(st.text)}</div>

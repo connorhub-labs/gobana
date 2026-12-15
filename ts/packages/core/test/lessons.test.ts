@@ -66,3 +66,42 @@ test("Study has a Lessons tab", () => {
   assert.ok(PAGE.includes('[["reviews","Reviews"],["lessons","Lessons"],["problems","Problems"]'));
   assert.ok(PAGE.includes('if(RV.mode==="lessons"){ rvUnsub(); renderLessons(el,head);'));
 });
+
+test("gobana-reports#46: a library of lessons, every one with a level and a topic, every level with several topics", () => {
+  const c = load();
+  const topics = vm.runInContext("LESSON_TOPICS", c).map((t: any) => t[0]);
+  assert.ok(c.LESSONS.length >= 40, `${c.LESSONS.length} lessons`);
+  for (const L of c.LESSONS) assert.ok(topics.includes(L.topic), `${L.id}: topic ${L.topic}`);
+  for (const lv of ["beginner", "intermediate", "advanced"]) {
+    const ts = new Set(c.LESSONS.filter((l: any) => l.level === lv).map((l: any) => l.topic));
+    assert.ok(ts.size >= 2, `${lv}: ${[...ts]}`);
+  }
+  const ids = c.LESSONS.map((l: any) => l.id);
+  for (const id of ["liberties", "atari", "ladder", "ko", "twoeyes", "falseeye", "corners", "approach", "extension", "joseki44", "invade33",
+                    "moyo", "reduce", "invade", "bentthree", "counting", "sente", "miai"]) assert.ok(ids.includes(id), id);
+  for (const tp of ["capture", "life", "shape", "opening", "corners", "moyo", "invasion", "tesuji", "endgame", "strategy"])
+    assert.ok(c.LESSONS.some((l: any) => l.topic === tp), tp);
+});
+
+test("gobana-reports#46: the boards say what the text says (captures, the ladder, the eyes)", () => {
+  const c = load();
+  const get = (id: string, i: number) => c.LESSONS.find((l: any) => l.id === id).steps[i];
+  // the ladder: after every move White's chain is in atari on the edge, and extending is no help (still one liberty)
+  const lad = get("ladder", 0), end = c.rvPos(c.lsReview(lad, lad.moves.length, null));
+  const chain = c.group(end.b, 3, 5, 9, 9);
+  assert.equal(end.b[5][3], 2); assert.equal(chain.libs, 1, "in atari");
+  assert.equal(chain.st.length, 10, "the whole chain");
+  // ko: Black's capture takes D5 off
+  assert.equal(c.rvPos(c.lsReview(get("ko", 0), 1, null)).b[4][3], 0);
+  // the try-its: the right answers are right
+  const tryIt = (id: string, i: number, p: string) => { const L = c.LESSONS.find((l: any) => l.id === id), st = L.steps[i], n = st.size || 9;
+    const q = c.lsPt(p, n); c.lsTry(L, st, q[0], q[1], c.rvPos(c.lsReview(st, 0, null))); return c.LS.tried; };
+  assert.equal(tryIt("twoeyes", 1, "D1").ok, true);
+  assert.match(tryIt("twoeyes", 1, "C1").msg, /isn't an eye/);
+  assert.equal(tryIt("bentthree", 1, "A1").ok, true);
+  assert.equal(tryIt("doubleatari", 0, "E5").ok, true);
+  assert.equal(tryIt("corners", 2, "R17").ok, true);
+  assert.equal(tryIt("approach", 1, "R14").ok, true);
+  assert.equal(tryIt("extension", 1, "O3").ok, true);
+  assert.equal(tryIt("invade", 0, "G3").ok, true);
+});
