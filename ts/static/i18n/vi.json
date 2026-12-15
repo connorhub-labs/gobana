@@ -3115,5 +3115,12 @@
 "About": "Giới thiệu",
 "Free software under the GNU General Public License, version 3 or later.": "Phần mềm tự do theo Giấy phép Công cộng GNU, phiên bản 3 trở lên.",
 "KataGo, the computer player: MIT licence": "KataGo, người chơi máy: giấy phép MIT",
-"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "Mạng của KataGo (từ katagotraining.org): KataGo Neural Network License"
+"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "Mạng của KataGo (từ katagotraining.org): KataGo Neural Network License",
+"Download anyway": "Vẫn tải xuống",
+"On mobile data": "Đang dùng dữ liệu di động",
+"Strong and Strongest need only about {0} MB.": "Mạnh và Mạnh nhất chỉ cần khoảng {0} MB.",
+"The human-like strengths (20 kyu to 1 dan) need a one-time download of about {0} MB. On mobile data that uses your data allowance and can cost money.": "Các mức chơi giống người (20 kyu đến 1 đẳng) cần tải một lần khoảng {0} MB. Trên dữ liệu di động, việc này dùng dung lượng gói cước và có thể tốn tiền.",
+"Wait for Wi-Fi": "Chờ Wi-Fi",
+"Waiting for Wi-Fi: tap Play again when you're on Wi-Fi.": "Đang chờ Wi-Fi: chạm Chơi lần nữa khi bạn đã vào Wi-Fi.",
+"You're on mobile data": "Bạn đang dùng dữ liệu di động"
 }

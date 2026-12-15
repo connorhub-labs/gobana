@@ -2120,13 +2120,14 @@ function compNeedMB(level){ const h=compEng().have||{}; let mb=0;
 function compNote(level){
   const mb=compNeedMB(level), human=!["strong","max"].includes(level);
   const how=human?"Plays like a person of that rank (KataGo's human-style network).":"KataGo's own play, with a short search (Strong) or a longer one (Strongest).";
-  return how+" "+(mb?trT("The first game downloads about {0} MB once; after that it plays without the internet.",mb):tr("Downloaded: it plays without the internet."));
+  return tr(how)+" "+(mb?trT("The first game downloads about {0} MB once; after that it plays without the internet.",mb):tr("Downloaded: it plays without the internet."));
 }
 function compProgHTML(){
   const d=compEng().dl||{};
   if(d.busy){ const p=d.total?Math.round(d.done/d.total*100):0;
     return `<div class="sub" id="c_progt">${esc(trT("Downloading the computer player: {0}% ({1} of {2} MB)",p,Math.round(d.done/1e6),Math.round(d.total/1e6)))}</div><div style="height:6px;background:var(--line);border-radius:3px;margin-top:6px" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}"><div style="height:6px;width:${Math.max(0,Math.min(100,p))}%;background:var(--accent);border-radius:3px"></div></div>`; }
   if(d.error) return `<div class="sub bad" style="color:var(--bad)">${esc(trT("Couldn't download the computer player: {0}",tr(d.error)))}</div><div class="sub">Check the internet connection, then tap Play to try again.</div>`;
+  if(S.cwifi&&compNeedsHuman(compForm().level)) return `<div class="sub">${esc(tr("Waiting for Wi-Fi: tap Play again when you're on Wi-Fi."))}</div>`;
   return "";
 }
 function computerCardHTML(){
@@ -2147,7 +2148,7 @@ function computerCardHTML(){
 function bindComputerCard(){
   const f=compForm(), keep=()=>{ try{ localStorage.setItem("cg_cform",JSON.stringify(f)); }catch(e){} };
   const on=(id,k,after)=>{ const e=$("#"+id); if(e) e.onchange=()=>{ f[k]=e.value; keep(); if(after) after(); }; };
-  on("c_level","level",()=>{ $("#c_note").textContent=tr(compNote(f.level)); });
+  on("c_level","level",()=>{ $("#c_note").textContent=compNote(f.level); $("#c_prog").innerHTML=compProgHTML(); });
   on("c_size","size",()=>{ if(+f.size<13&&+f.hc>5) f.hc="5"; redrawComputerCard(); });
   on("c_color","color");
   // handicap stones go to Black: komi 0.5 then (the usual), 6.5 without; a komi the person typed stays
@@ -2156,14 +2157,33 @@ function bindComputerCard(){
   const b=$("#c_play"); if(b) b.onclick=()=>compStart();
 }
 function redrawComputerCard(){ const c=$("#ccard"); if(!c) return; c.outerHTML=computerCardHTML(); bindComputerCard(); }
-/** Play: start the game, or download first (the core answers {downloading}; the "ready" event starts it then). */
-async function compStart(){
-  const f=compForm(), b=$("#c_play"); if(b){ b.disabled=true; b.textContent="Sending…"; }
+/* Mobile data: the human-like strengths' network is about 99 MB, so on a metered connection it waits for a yes first
+   (Strong and Strongest need only the small one: no question). The app asks Android (the core answers {metered});
+   a browser goes by navigator.connection where it has one, else it doesn't ask. */
+const compNeedsHuman=level=>!["strong","max"].includes(level)&&!compEng().have?.human;
+function browserMetered(){ const c=navigator.connection; return !!c&&(c.type==="cellular"||c.saveData===true); }
+function compMeteredAsk(mb){
+  const el=sheet("cmetered","On mobile data",`<b>You're on mobile data</b>
+    <div style="margin:8px 0 6px">${esc(trT("The human-like strengths (20 kyu to 1 dan) need a one-time download of about {0} MB. On mobile data that uses your data allowance and can cost money.",mb))}</div>
+    <div class="sub" style="margin-bottom:14px">${esc(trT("Strong and Strongest need only about {0} MB.",compNeedMB("strong")))}</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="b" id="cm_wait">Wait for Wi-Fi</button><button class="b pri" id="cm_go">Download anyway</button></div>`);
+  el.querySelector("#cm_wait").onclick=()=>{ el.remove(); S.cwifi=true; toast(tr("Waiting for Wi-Fi: tap Play again when you're on Wi-Fi."),"ok",5000); redrawComputerCard(); };
+  el.querySelector("#cm_go").onclick=()=>{ el.remove(); S.cwifi=false; const p=$("#c_prog"); if(p) p.innerHTML=compProgHTML(); compStart(true); };
+  setTimeout(()=>el.querySelector("#cm_go")?.focus(),0);
+}
+/** Play: start the game, or download first (the core answers {downloading}; the "ready" event starts it then).
+ *  meteredOk: the person said Download anyway to the mobile-data question. */
+async function compStart(meteredOk){
+  const f=compForm(), b=$("#c_play");
+  if(!meteredOk&&compNeedsHuman(f.level)&&browserMetered()){ compMeteredAsk(compNeedMB(f.level)); return; }
+  if(b){ b.disabled=true; b.textContent="Sending…"; }
   const args={server:"computer",level:f.level,size:+f.size,color:f.color,handicap:+f.hc,komi:+f.komi,rules:f.rules};
   S.cwant=null;
-  try{ const d=await submit("Starting a game against the computer","new_game",args,d=>d&&d.downloading?tr("Downloading the computer player…"):"Game started ✓");
-    if(d&&d.game_id){ openGame("computer",d.game_id); return; }
-    if(d&&d.downloading){ S.cwant=args; const e=S.status?.servers?.computer?.engine; if(e) e.dl={busy:true,done:0,total:0}; redrawComputerCard(); return; } }
+  try{ const d=await submit("Starting a game against the computer","new_game",meteredOk?{...args,metered_ok:true}:args,
+                            d=>d&&d.metered?null:d&&d.downloading?tr("Downloading the computer player…"):"Game started ✓");
+    if(d&&d.game_id){ S.cwifi=false; openGame("computer",d.game_id); return; }
+    if(d&&d.metered){ $("#toast").style.display="none"; if(b){ b.disabled=false; b.textContent="Play"; } compMeteredAsk(d.mb||compNeedMB(f.level)); return; }
+    if(d&&d.downloading){ S.cwifi=false; S.cwant=args; const e=S.status?.servers?.computer?.engine; if(e) e.dl={busy:true,done:0,total:0}; redrawComputerCard(); return; } }
   catch(e){}
   if(b){ b.disabled=false; b.textContent="Play"; }
 }

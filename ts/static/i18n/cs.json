@@ -3115,5 +3115,12 @@
 "About": "O aplikaci",
 "Free software under the GNU General Public License, version 3 or later.": "Svobodný software pod licencí GNU General Public License, verze 3 nebo novější.",
 "KataGo, the computer player: MIT licence": "KataGo, počítačový hráč: licence MIT",
-"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "Sítě KataGo (z katagotraining.org): KataGo Neural Network License"
+"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "Sítě KataGo (z katagotraining.org): KataGo Neural Network License",
+"Download anyway": "Přesto stáhnout",
+"On mobile data": "Na mobilních datech",
+"Strong and Strongest need only about {0} MB.": "Silný a Nejsilnější potřebují jen asi {0} MB.",
+"The human-like strengths (20 kyu to 1 dan) need a one-time download of about {0} MB. On mobile data that uses your data allowance and can cost money.": "Lidské síly (20 kyu až 1 dan) potřebují jednorázové stažení asi {0} MB. Na mobilních datech to čerpá datový limit a může to stát peníze.",
+"Wait for Wi-Fi": "Počkat na Wi-Fi",
+"Waiting for Wi-Fi: tap Play again when you're on Wi-Fi.": "Čeká se na Wi-Fi: až budete na Wi-Fi, klepněte znovu na Hrát.",
+"You're on mobile data": "Jste na mobilních datech"
 }

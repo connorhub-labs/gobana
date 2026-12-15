@@ -1,5 +1,10 @@
 package com.gobana.app;
 
+import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -76,6 +81,29 @@ public class KataGoPlugin extends Plugin {
         File f = program();
         r.put("available", f.isFile() && f.canExecute());
         r.put("threads", Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2)));
+        call.resolve(r);
+    }
+
+    /** Whether the connection in use is metered (mobile data, or a Wi-Fi the person marked metered): the page asks
+     *  before the 99 MB human-style network goes over it. No connection at all counts as not metered (the download
+     *  then fails with its own message). */
+    @PluginMethod
+    public void metered(PluginCall call) {
+        boolean metered = false, cellular = false;
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+            Network n = cm == null ? null : cm.getActiveNetwork();
+            NetworkCapabilities c = n == null ? null : cm.getNetworkCapabilities(n);
+            if (c != null) {
+                cellular = c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR);
+                metered = cellular || !c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
+            }
+        } catch (Exception e) {
+            // can't tell: don't ask
+        }
+        JSObject r = new JSObject();
+        r.put("metered", metered);
+        r.put("cellular", cellular);
         call.resolve(r);
     }
 

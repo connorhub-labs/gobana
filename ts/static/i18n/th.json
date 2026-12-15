@@ -3115,5 +3115,12 @@
 "About": "เกี่ยวกับ",
 "Free software under the GNU General Public License, version 3 or later.": "ซอฟต์แวร์เสรีภายใต้สัญญาอนุญาต GNU General Public License รุ่น 3 หรือใหม่กว่า",
 "KataGo, the computer player: MIT licence": "KataGo ผู้เล่นคอมพิวเตอร์: สัญญาอนุญาต MIT",
-"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "เครือข่ายของ KataGo (จาก katagotraining.org): KataGo Neural Network License"
+"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "เครือข่ายของ KataGo (จาก katagotraining.org): KataGo Neural Network License",
+"Download anyway": "ดาวน์โหลดเลย",
+"On mobile data": "ใช้เน็ตมือถืออยู่",
+"Strong and Strongest need only about {0} MB.": "ฝีมือสูงและฝีมือสูงสุดใช้เพียงประมาณ {0} MB",
+"The human-like strengths (20 kyu to 1 dan) need a one-time download of about {0} MB. On mobile data that uses your data allowance and can cost money.": "ระดับฝีมือแบบมนุษย์ (20 คิวถึง 1 ดั้ง) ต้องดาวน์โหลดครั้งเดียวประมาณ {0} MB หากใช้เน็ตมือถือจะกินโควตาข้อมูลและอาจเสียค่าใช้จ่าย",
+"Wait for Wi-Fi": "รอ Wi-Fi",
+"Waiting for Wi-Fi: tap Play again when you're on Wi-Fi.": "กำลังรอ Wi-Fi: แตะ เล่น อีกครั้งเมื่อเชื่อมต่อ Wi-Fi แล้ว",
+"You're on mobile data": "คุณกำลังใช้เน็ตมือถือ"
 }

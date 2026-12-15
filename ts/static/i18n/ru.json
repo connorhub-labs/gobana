@@ -3115,5 +3115,12 @@
 "About": "О приложении",
 "Free software under the GNU General Public License, version 3 or later.": "Свободное ПО под лицензией GNU General Public License версии 3 или новее.",
 "KataGo, the computer player: MIT licence": "KataGo, компьютерный соперник: лицензия MIT",
-"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "Сети KataGo (с katagotraining.org): KataGo Neural Network License"
+"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "Сети KataGo (с katagotraining.org): KataGo Neural Network License",
+"Download anyway": "Всё равно загрузить",
+"On mobile data": "Мобильный интернет",
+"Strong and Strongest need only about {0} MB.": "Для уровней «Сильные» и «Сильнейший» нужно всего около {0} МБ.",
+"The human-like strengths (20 kyu to 1 dan) need a one-time download of about {0} MB. On mobile data that uses your data allowance and can cost money.": "Для уровней в человеческом стиле (от 20 кю до 1 дана) нужно один раз загрузить около {0} МБ. Через мобильный интернет это расходует трафик и может стоить денег.",
+"Wait for Wi-Fi": "Подождать Wi-Fi",
+"Waiting for Wi-Fi: tap Play again when you're on Wi-Fi.": "Ждём Wi-Fi: нажмите «Играть» ещё раз, когда будете в сети Wi-Fi.",
+"You're on mobile data": "Вы используете мобильный интернет"
 }

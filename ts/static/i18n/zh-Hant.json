@@ -3115,5 +3115,12 @@
 "About": "關於",
 "Free software under the GNU General Public License, version 3 or later.": "依據 GNU 通用公共授權條款第 3 版或更新版本發布的自由軟體。",
 "KataGo, the computer player: MIT licence": "KataGo（電腦對手）：MIT 授權",
-"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "KataGo 的網路（來自 katagotraining.org）：KataGo Neural Network License"
+"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "KataGo 的網路（來自 katagotraining.org）：KataGo Neural Network License",
+"Download anyway": "仍然下載",
+"On mobile data": "正在使用行動數據",
+"Strong and Strongest need only about {0} MB.": "「強」和「最強」只需約 {0} MB。",
+"The human-like strengths (20 kyu to 1 dan) need a one-time download of about {0} MB. On mobile data that uses your data allowance and can cost money.": "仿人類棋力（20級到1段）需要一次性下載約 {0} MB。使用行動數據會消耗流量，可能產生費用。",
+"Wait for Wi-Fi": "等待 Wi-Fi",
+"Waiting for Wi-Fi: tap Play again when you're on Wi-Fi.": "正在等待 Wi-Fi：連上 Wi-Fi 後再點一次「對弈」。",
+"You're on mobile data": "你正在使用行動數據"
 }

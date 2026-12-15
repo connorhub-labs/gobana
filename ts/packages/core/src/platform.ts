@@ -133,6 +133,9 @@ export interface Engine {
   readonly releases?: string;
   /** Which of these files are on the device, complete and checked. */
   have(names: string[]): Promise<Record<string, boolean>>;
+  /** Is the connection metered (mobile data)? Then the human-style network (about 99 MB) waits for the person's yes.
+   *  Without it (computers) the page goes by what the browser knows. */
+  metered?(): Promise<boolean>;
   /** Download a file into the engine's folder, check its SHA-256, and (a program) unpack it. */
   download(f: EngineFile, progress: (done: number, total: number) => void): Promise<void>;
   /** Start the engine: program = the downloaded program's file name (null when bundled); model and humanModel are

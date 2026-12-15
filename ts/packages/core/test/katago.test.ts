@@ -172,6 +172,34 @@ test("missing networks are downloaded first, with progress and ready; then the g
   assert.equal(e.starts[0].humanModel, NETWORKS.human.name);
 });
 
+test("on mobile data the 99 MB human-style network waits for a yes; the small one doesn't", async () => {
+  const e = fakeEngine({});
+  e.engine.metered = async () => true;
+  const { c, page } = await setup(e);
+  // a human-like strength: nothing downloads, the page is told how much it would be
+  const r = await c.act("new_game", { size: 9, level: "10k" });
+  assert.deepEqual(r, { metered: true, mb: Math.round((NETWORKS.main.size + NETWORKS.human.size) / 1e6) });
+  await new Promise((res) => setImmediate(res));
+  assert.deepEqual(e.downloads, []);
+  assert.ok(!page.got.some((m) => m.ev === "computer"), "no download started");
+  // Strong needs only the small network: no question
+  assert.deepEqual(await c.act("new_game", { size: 9, level: "strong" }), { downloading: true });
+  await until(() => page.got.some((m) => m.ev === "computer" && m.ready === "strong"));
+  assert.deepEqual(e.downloads, [NETWORKS.main.name]);
+  // Download anyway
+  assert.deepEqual(await c.act("new_game", { size: 9, level: "10k", metered_ok: true }), { downloading: true });
+  await until(() => page.got.some((m) => m.ev === "computer" && m.ready === "10k"));
+  assert.deepEqual(e.downloads, [NETWORKS.main.name, NETWORKS.human.name]);
+  // on Wi-Fi it doesn't ask either (a fresh device)
+  const e2 = fakeEngine({});
+  e2.engine.metered = async () => false;
+  const s2 = await setup(e2);
+  assert.deepEqual(await s2.c.act("new_game", { size: 9, level: "1d" }), { downloading: true });
+  // a platform that can't tell (computers) doesn't ask
+  const s3 = await setup(fakeEngine({}));
+  assert.deepEqual(await s3.c.act("new_game", { size: 9, level: "1d" }), { downloading: true });
+});
+
 test("a computer's engine program comes from this Gobana version's release, checked by its katago-SHA256SUMS", async () => {
   const e = fakeEngine({ files: ALL });
   (e.engine as { target: string }).target = "linux-x64";

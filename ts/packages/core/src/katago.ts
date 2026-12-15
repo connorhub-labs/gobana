@@ -376,6 +376,11 @@ export class Computer implements Adapter {
     throw new Error(`couldn't find the engine for this computer (${tried.join("; ")})`);
   }
 
+  /** Is the device on mobile data (or another metered connection)? false when the platform can't tell. */
+  async meteredNow(): Promise<boolean> {
+    try { return !!(await this.hub.platform.engine?.metered?.()); } catch { return false; }
+  }
+
   private async push(msg: Json) { await this.hub.broadcast({ ev: "computer", server: this.name, ...msg }); }
 
   /** Download what a strength needs, with progress events; ready (or the error) at the end. */
@@ -474,7 +479,13 @@ export class Computer implements Adapter {
     if (!Number.isFinite(komi) || Math.abs(komi) > 150) komi = handicap ? 0.5 : 6.5;
     komi = Math.round(komi * 2) / 2;
     const rules = m.rules === "chinese" ? "chinese" : "japanese";
-    if ((await this.missing(level)).length) {
+    const missing = await this.missing(level);
+    if (missing.length) {
+      // the human-style network on mobile data: not without a yes (the page asks, then sends metered_ok)
+      if (!m.metered_ok && missing.some((f) => f.name === NETWORKS.human.name) && (await this.meteredNow())) {
+        const mb = Math.round(missing.reduce((n, f) => n + (f.size ?? 0), 0) / 1e6);
+        return { metered: true, mb };
+      }
       void this.download(level);
       return { downloading: true };
     }

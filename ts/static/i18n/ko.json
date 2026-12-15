@@ -3115,5 +3115,12 @@
 "About": "정보",
 "Free software under the GNU General Public License, version 3 or later.": "GNU 일반 공중 사용 허가서 버전 3 이상을 따르는 자유 소프트웨어입니다.",
 "KataGo, the computer player: MIT licence": "KataGo(컴퓨터 상대): MIT 라이선스",
-"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "KataGo 신경망(katagotraining.org): KataGo Neural Network License"
+"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "KataGo 신경망(katagotraining.org): KataGo Neural Network License",
+"Download anyway": "그래도 내려받기",
+"On mobile data": "모바일 데이터 사용 중",
+"Strong and Strongest need only about {0} MB.": "강함과 최강은 약 {0} MB만 필요합니다.",
+"The human-like strengths (20 kyu to 1 dan) need a one-time download of about {0} MB. On mobile data that uses your data allowance and can cost money.": "사람처럼 두는 기력(20급~1단)은 약 {0} MB를 한 번 내려받아야 합니다. 모바일 데이터로는 데이터 사용량이 소모되고 요금이 나올 수 있습니다.",
+"Wait for Wi-Fi": "Wi-Fi 기다리기",
+"Waiting for Wi-Fi: tap Play again when you're on Wi-Fi.": "Wi-Fi를 기다리는 중: Wi-Fi에 연결되면 대국을 다시 누르세요.",
+"You're on mobile data": "모바일 데이터를 사용 중입니다"
 }

@@ -3115,5 +3115,12 @@
 "About": "このアプリについて",
 "Free software under the GNU General Public License, version 3 or later.": "GNU 一般公衆利用許諾書（バージョン3以降）のもとで配布されるフリーソフトウェアです。",
 "KataGo, the computer player: MIT licence": "KataGo（コンピューターの対局相手）: MITライセンス",
-"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "KataGoのネットワーク（katagotraining.org）: KataGo Neural Network License"
+"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "KataGoのネットワーク（katagotraining.org）: KataGo Neural Network License",
+"Download anyway": "それでもダウンロード",
+"On mobile data": "モバイルデータ通信中",
+"Strong and Strongest need only about {0} MB.": "「強い」と「最強」は約{0} MBだけです。",
+"The human-like strengths (20 kyu to 1 dan) need a one-time download of about {0} MB. On mobile data that uses your data allowance and can cost money.": "人間らしい強さ（20級〜1段）には、約{0} MBの一度きりのダウンロードが必要です。モバイルデータ通信ではデータ容量を使い、料金がかかることがあります。",
+"Wait for Wi-Fi": "Wi-Fiまで待つ",
+"Waiting for Wi-Fi: tap Play again when you're on Wi-Fi.": "Wi-Fiを待っています: Wi-Fiにつないだら、もう一度「対局」をタップしてください。",
+"You're on mobile data": "モバイルデータ通信中です"
 }

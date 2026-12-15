@@ -3115,5 +3115,12 @@
 "About": "Über",
 "Free software under the GNU General Public License, version 3 or later.": "Freie Software unter der GNU General Public License, Version 3 oder neuer.",
 "KataGo, the computer player: MIT licence": "KataGo, der Computergegner: MIT-Lizenz",
-"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "KataGos Netze (von katagotraining.org): KataGo Neural Network License"
+"KataGo's networks (from katagotraining.org): KataGo Neural Network License": "KataGos Netze (von katagotraining.org): KataGo Neural Network License",
+"Download anyway": "Trotzdem herunterladen",
+"On mobile data": "Mobile Daten",
+"Strong and Strongest need only about {0} MB.": "Stark und Am stärksten brauchen nur etwa {0} MB.",
+"The human-like strengths (20 kyu to 1 dan) need a one-time download of about {0} MB. On mobile data that uses your data allowance and can cost money.": "Die menschenähnlichen Stärken (20 Kyu bis 1 Dan) brauchen einmalig einen Download von etwa {0} MB. Über mobile Daten verbraucht das dein Datenvolumen und kann Geld kosten.",
+"Wait for Wi-Fi": "Auf Wi-Fi warten",
+"Waiting for Wi-Fi: tap Play again when you're on Wi-Fi.": "Wartet auf Wi-Fi: Tippe wieder auf Spielen, wenn du im Wi-Fi bist.",
+"You're on mobile data": "Du nutzt mobile Daten"
 }
