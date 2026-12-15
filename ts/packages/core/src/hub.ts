@@ -179,8 +179,10 @@ const STABLE_IDS = new Set(["ogs", "dgs", "littlegolem", "fox", "playgo"]);
 export const ENDED_AWAY = "Ended while Gobana was closed";
 /** a live game on a server with lasting ids that the server can't tell us about is closed after this long (s) */
 const GIVE_UP_S = 6 * 3600;
-/** How long an open invitation is offered to pages that connect later (the server says when it's withdrawn sooner). */
-export const INVITE_KEEP_MS = 6 * 3600_000, INVITE_KEEP_CORR_MS = 7 * 24 * 3600_000;
+/** How long an open invitation stays offered (on Home, and to pages that connect later) when the server doesn't say
+ *  it's gone sooner: a live one a few minutes (nobody waits longer for an answer to a live game: gobana-reports#54),
+ *  a correspondence one a week. */
+export const INVITE_KEEP_MS = 10 * 60_000, INVITE_KEEP_CORR_MS = 7 * 24 * 3600_000;
 
 export class Hub {
   readonly clients = new Set<Client>();
@@ -214,12 +216,14 @@ export class Hub {
 
   dropInvite(server: unknown, cid: unknown): void { this.invites.delete(`${server}|${cid}`); }
 
-  /** The open invitations as the page gets them on connecting: quiet (no toast or sound), with the seconds left. */
+  /** The open invitations as the page gets them on connecting: quiet (no toast or sound), with the seconds left (an
+   *  answer window: secs; otherwise how long it's still offered: expires_in, so the page doesn't keep it longer). */
   pendingInvites(now = Date.now()): Json[] {
     const out: Json[] = [];
     for (const [k, v] of this.invites) {
       if (v.until <= now) { this.invites.delete(k); continue; }
-      out.push({ ...v.msg, silent: true, replay: true, ...(v.msg.secs ? { secs: Math.max(1, Math.round((v.until - now) / 1000)) } : {}) });
+      const left = Math.max(1, Math.round((v.until - now) / 1000));
+      out.push({ ...v.msg, silent: true, replay: true, ...(v.msg.secs ? { secs: left } : { expires_in: left }) });
     }
     return out;
   }

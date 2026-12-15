@@ -402,6 +402,8 @@ export class DGS implements Adapter {
   pendingMsg = new Map<number, string>();
   /** invitations already announced to the page */
   private seenInvites = new Set<number>();
+  /** invitations to us offered on the page and not answered yet (checkInvites says when one goes) */
+  private openInvites = new Set<number>();
   private kick = new Signal();
   private loginGen = 0;
   private stopped = false;
@@ -600,11 +602,19 @@ export class DGS implements Adapter {
   async checkInvites() {
     const d = await this.q({ obj: "message", cmd: "list", filter_folders: "0", with: "user_id", limit: "30" });
     for (const msg of d.list_result || []) {
-      if (msg.type !== "INVITATION" || msg.game_status !== "INVITED" || this.seenInvites.has(msg.id)) continue;
+      if (msg.type !== "INVITATION") continue;
+      // one we offered that isn't open any more (withdrawn, declined or answered on the website): it goes from Home
+      // (gobana-reports#54)
+      if (msg.game_status !== "INVITED") {
+        if (this.openInvites.delete(msg.id)) await this.hub.broadcast({ ev: "invite_gone", server: this.name, challenge_id: msg.id });
+        continue;
+      }
+      if (this.seenInvites.has(msg.id)) continue;
       if ((msg.user_from || {}).handle === this.user?.username) continue;      // our own invitation
-      this.seenInvites.add(msg.id);
+      this.seenInvites.add(msg.id); this.openInvites.add(msg.id);
+      // (a DGS game is a correspondence game: its invitation stays offered for days, not minutes)
       await this.hub.broadcast({ ev: "invite", server: this.name, from: (msg.user_from || {}).handle ?? "someone", challenge_id: msg.id,
-                                 direct: true, text: inviteText(msg) });
+                                 direct: true, speed: "correspondence", text: inviteText(msg) });
     }
   }
 

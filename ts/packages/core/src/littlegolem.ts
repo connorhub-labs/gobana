@@ -556,12 +556,19 @@ export class LittleGolem implements Adapter {
 
   async loadInvitations() {
     const list = await this.call("GET", "/invitations");
-    const before = new Set(this.invitations.map((i) => i.id));
+    const old = this.invitations;
+    const before = new Set(old.map((i) => i.id));
     this.invitations = (Array.isArray(list) ? list : []).filter((i: Json) => i && i.gtype === "go19" && LG_VARIANTS[i.variant]);
+    // (Little Golem games are correspondence games: an invitation stays offered for days, not minutes)
     for (const inv of this.invitations)
       if (!before.has(inv.id) && inv.to?.plid === this.user?.id)
         await this.hub.broadcast({ ev: "invite", server: this.name, from: inv.from?.real_name || "someone",
-                                   challenge_id: String(inv.id), text: this.invitationText(inv, false) });
+                                   challenge_id: String(inv.id), speed: "correspondence", text: this.invitationText(inv, false) });
+    // one to us that's no longer there (withdrawn, or answered on the website) goes from Home (gobana-reports#54)
+    const now = new Set(this.invitations.map((i) => i.id));
+    if (Array.isArray(list)) for (const inv of old)
+      if (!now.has(inv.id) && inv.to?.plid === this.user?.id)
+        await this.hub.broadcast({ ev: "invite_gone", server: this.name, challenge_id: String(inv.id) });
     await this.hub.broadcast(this.seeksMsg());
   }
 

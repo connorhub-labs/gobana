@@ -44,7 +44,9 @@ CORRESPONDENCE_ONLY = {"dgs", "littlegolem"}
 # servers whose game ids stay that game's own (the server can say what became of one); the others reuse them
 STABLE_IDS = {"ogs", "dgs", "littlegolem", "fox", "playgo"}
 ENDED_AWAY = "Ended while Gobana was closed"
-INVITE_KEEP_S, INVITE_KEEP_CORR_S = 6 * 3600, 7 * 24 * 3600   # an open invitation offered to pages connecting later
+# how long an open invitation stays offered when the server doesn't say it's gone: live a few minutes
+# (gobana-reports#54), correspondence a week (as hub.ts)
+INVITE_KEEP_S, INVITE_KEEP_CORR_S = 10 * 60, 7 * 24 * 3600
 GIVE_UP_S = 6 * 3600      # a live game on such a server that it can't tell about is closed after this long
 
 # Every server: what kind of Go it has, whether Gobana can play and watch there, and (settings "server_modes") what
@@ -203,14 +205,16 @@ class Hub:
         self.invites.pop(f"{server}|{cid}", None)
 
     def pending_invites(self, now=None):
-        """The open invitations as a page gets them on connecting: quiet, with the seconds left."""
+        """The open invitations as a page gets them on connecting: quiet, with the seconds left (secs for an answer
+        window, otherwise expires_in: how long it's still offered). As hub.ts pendingInvites."""
         now = time.time() if now is None else now
         out = []
         for k, (msg, until) in list(self.invites.items()):
             if until <= now:
                 del self.invites[k]
                 continue
-            out.append(dict(msg, silent=True, replay=True, **({"secs": max(1, round(until - now))} if msg.get("secs") else {})))
+            left = max(1, round(until - now))
+            out.append(dict(msg, silent=True, replay=True, **({"secs": left} if msg.get("secs") else {"expires_in": left})))
         return out
 
     async def broadcast(self, msg):

@@ -150,7 +150,7 @@ test("Little Golem: an invitation to us is announced and can be accepted or decl
   hub.clients.add(page as any);
   await a.refresh();
   const ev = page.got.filter((e) => e.ev === "invite");
-  assert.deepEqual(ev, [{ ev: "invite", server: "littlegolem", from: "aoeui1", challenge_id: "7", text: "19×19 · unrated · they play Black · gl" }]);
+  assert.deepEqual(ev, [{ ev: "invite", server: "littlegolem", from: "aoeui1", challenge_id: "7", speed: "correspondence", text: "19×19 · unrated · they play Black · gl" }]);
   assert.equal(await a.act("decline_invite", { challenge_id: "7" }), null);
   assert.deepEqual(answers, [{ accept: false }]);
 });

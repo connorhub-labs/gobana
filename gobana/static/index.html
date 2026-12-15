@@ -794,6 +794,9 @@ function onEvent(m){
     case "invite": // a player's newest invitation replaces their older one (that one was withdrawn or has lapsed)
       // (secs: answer within this many seconds — the card counts down and goes when it's over)
       if(m.secs) m._until=Date.now()+m.secs*1000;
+      // (no answer window: it stays offered a few minutes if it's for a live game, days for a correspondence one, or
+      // as long as the hub says it still has: gobana-reports#54; the server saying it's withdrawn takes it off sooner)
+      else m._exp=Date.now()+(m.expires_in>0?m.expires_in*1000:m.speed==="correspondence"?INVITE_KEEP.corr:INVITE_KEEP.live);
       if(S.offerDone.has(offerKey(m.server,m.challenge_id))) break;          // answered already (sent again on reconnecting)
       { const known=(S.invites||[]).some(i=>i.server===m.server&&i.challenge_id===m.challenge_id);
       S.invites=(S.invites||[]).filter(i=>!(i.server===m.server&&(i.challenge_id===m.challenge_id||(m.from&&i.from===m.from)))).concat([m]);
@@ -1773,6 +1776,8 @@ function inviteCards(box,list,k){
    Decline say what's happening on the card itself (sending / done / failed) as well as in the toast, and an offer
    that was answered isn't offered again. */
 const offerKey=(server,id)=>server+"|"+id;
+/** how long an invitation with no answer window stays offered (as the hub's INVITE_KEEP_MS / INVITE_KEEP_CORR_MS) */
+const INVITE_KEEP={live:10*60e3, corr:7*864e5};
 S.offerSt=new Map();                 // key -> {st:"acc"|"dec" (sending), "accd"|"decd" (done), "fail", err}
 S.offerHidden=new Set();             // rematch pop-ups closed with Not now (the offer stays on Home and Play)
 S.offerDone=new Set((()=>{ try{ return JSON.parse(localStorage.getItem("cg_offdone")||"[]"); }catch(e){ return []; } })());
@@ -1783,7 +1788,7 @@ function offersToMe(){
   // (answered: gone, except for a moment while its card says Accepted ✓ / Declined ✓)
   const gone=key=>(S.offerDone.has(key)&&!S.offerSt.has(key))||seen.has(key);
   for(const i of S.invites||[]){
-    if(i._until&&i._until<=now) continue;
+    if((i._until&&i._until<=now)||(i._exp&&i._exp<=now)) continue;
     const key=offerKey(i.server,i.challenge_id); if(gone(key)) continue; seen.add(key);
     out.push({key,server:i.server,id:i.challenge_id,from:i.from||"",inv:i,text:partsText(i.text||"")+(SPEED_WORD[i.speed]?" · "+tr(SPEED_WORD[i.speed]):"")});
   }
@@ -1857,6 +1862,8 @@ function homeOffersHTML(){
 function redrawHome(){ if(S.tab==="games"&&!S.game&&S.gtab!=="done") renderGames(); }
 /* the countdown on time-limited invitation cards; an invitation whose time is up goes (the server answers it) */
 setInterval(()=>{
+  // an invitation that has stayed its time (a live one a few minutes, a correspondence one days) goes (#54)
+  if((S.invites||[]).some(i=>i._exp&&i._exp<=Date.now())){ S.invites=S.invites.filter(i=>!(i._exp&&i._exp<=Date.now())); renderInvites(); redrawHome(); renderOffer(); }
   const timed=(S.invites||[]).filter(i=>i._until); if(!timed.length) return;
   document.querySelectorAll("[data-oleft]").forEach(el=>{ const i=timed.find(x=>offerKey(x.server,x.challenge_id)===el.dataset.oleft); if(i) el.textContent=trT("{0} s left to answer",invLeft(i)); });
   if(timed.some(i=>i._until<=Date.now()&&!i._busy)){ renderInvites(); redrawHome(); renderOffer(); return; }
