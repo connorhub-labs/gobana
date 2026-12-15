@@ -25,7 +25,8 @@ WORK="${RUNNER_TEMP:-/tmp}/katago-build-$TARGET"
 rm -rf "$WORK" && mkdir -p "$WORK/stage"
 NAME="katago-${KATAGO_VERSION}-${TARGET}.tar.gz"
 
-sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+# Read the file on stdin: Git Bash's sha256sum prefixes the hash with a backslash when the path has one.
+sha256() { if command -v sha256sum >/dev/null; then sha256sum < "$1" | cut -d' ' -f1; else shasum -a 256 < "$1" | cut -d' ' -f1; fi; }
 check() { local got; got="$(sha256 "$1")"; [ "$got" = "$2" ] || { echo "$1: SHA-256 $got, expected $2" >&2; exit 1; }; }
 
 source_tree() {
@@ -84,7 +85,7 @@ case "$TARGET" in
     check "$WORK/eigen.tar.gz" "$EIGEN_TGZ_SHA256"
     tar -xzf "$WORK/eigen.tar.gz" -C "$WORK"
     cmake -S "$WORK/src/cpp" -B "$WORK/b" "${COMMON[@]}" -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-      -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static -DEIGEN3_INCLUDE_DIRS="$WORK/eigen-3.4.0"
+      -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static -DCMAKE_CXX_FLAGS="-include sys/endian.h" -DEIGEN3_INCLUDE_DIRS="$WORK/eigen-3.4.0"
     cmake --build "$WORK/b" -j "$(nproc)" --target katago
     "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip "$WORK/b/katago"
     file "$WORK/b/katago" | tee /dev/stderr | grep -q "ARM aarch64" || { echo "not an arm64 program" >&2; exit 1; }
