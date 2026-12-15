@@ -1,0 +1,2 @@
+# KataGo for Android, built by CI (tools/build-katago.sh android-arm64): see docs/katago.md
+*.so

@@ -10,6 +10,7 @@ import { ConnorNet } from "./connornet";
 import { Capacitor } from "@capacitor/core";
 import { appupdate } from "@gobana/core";
 import { androidUpdateNative } from "./appupdate-native";
+import { androidEngine } from "./engine-capacitor";
 
 declare const __GOBANA_VERSION__: string;
 (window as any).GOBANA_APP = true;          // the page shows the app's own parts (Scan code, the offline copy code)
@@ -74,7 +75,13 @@ void takeSgf();
 // gobana/gobana.log in the app's data (round 37: release builds don't pass the WebView console to logcat)
 const toFile = fileLog(appStorage());
 const log = memoryLogger((lvl, line) => { ConnorNet.log({ level: lvl, text: line }).catch(() => {}); toFile(line); });
-const hubReady: Promise<Hub> = startCore(capacitorPlatform(__GOBANA_VERSION__, log));
+const hubReady: Promise<Hub> = (async () => {
+  const platform = capacitorPlatform(__GOBANA_VERSION__, log);
+  // the computer player (gobana-reports#52): Android only; an iPhone/iPad app can't start KataGo (docs/katago.md)
+  if (Capacitor.getPlatform() === "android")
+    platform.engine = await androidEngine().catch((e) => { log.warn(`computer player: ${String(e?.message ?? e)}`); return undefined; });
+  return startCore(platform);
+})();
 installBridge(hubReady);
 hubReady.then(() => log.info(`Gobana ${__GOBANA_VERSION__} app started`), (e) => log.error("Gobana didn't start", e));
 

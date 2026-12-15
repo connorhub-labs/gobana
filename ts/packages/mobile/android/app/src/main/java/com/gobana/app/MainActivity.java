@@ -24,6 +24,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ConnorNetPlugin.class);
         registerPlugin(AppUpdatePlugin.class);
+        registerPlugin(KataGoPlugin.class);
         super.onCreate(savedInstanceState);
         keepClearOfSystemBars();
         recoverFromRendererCrash();
