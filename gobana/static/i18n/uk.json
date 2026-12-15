@@ -3042,5 +3042,14 @@
 "Middle game: the fights, to about move 170 on 19×19 (38 on 9×9)": "Мітельшпіль: бої, приблизно до 170-го ходу на 19×19 (38-го на 9×9)",
 "Whole board": "Уся дошка",
 "Taking a screenshot of this screen…": "Робимо знімок цього екрана…",
-"Sending… (finishing the screenshot first)": "Надсилання… (спершу завершуємо знімок екрана)"
+"Sending… (finishing the screenshot first)": "Надсилання… (спершу завершуємо знімок екрана)",
+"{0}'s own count": "Підрахунок {0}",
+"area: stones on the board + territory, and komi for White": "за площею: камені на дошці + територія, і комі білим",
+"Captures": "Полонені",
+"Counted by Gobana from the final position": "Підраховано Gobana за кінцевою позицією",
+"How it was counted": "Як рахували",
+"Komi: {0}": "Комі: {0}",
+"Territory": "Територія",
+"territory + captures (dead stones included), and komi for White": "територія + полонені (разом із мертвими каменями), і комі білим",
+"Total": "Разом"
 }

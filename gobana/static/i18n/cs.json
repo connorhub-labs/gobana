@@ -3042,5 +3042,14 @@
 "Middle game: the fights, to about move 170 on 19×19 (38 on 9×9)": "Střední hra: boje, zhruba do 170. tahu na 19×19 (38. na 9×9)",
 "Whole board": "Celá deska",
 "Taking a screenshot of this screen…": "Pořizuje se snímek této obrazovky…",
-"Sending… (finishing the screenshot first)": "Odesílá se… (nejdřív se dokončí snímek obrazovky)"
+"Sending… (finishing the screenshot first)": "Odesílá se… (nejdřív se dokončí snímek obrazovky)",
+"{0}'s own count": "Vlastní sčítání {0}",
+"area: stones on the board + territory, and komi for White": "plocha: kameny na desce + území, a komi pro bílého",
+"Captures": "Zajatci",
+"Counted by Gobana from the final position": "Sečteno aplikací Gobana z konečné pozice",
+"How it was counted": "Jak se sčítalo",
+"Komi: {0}": "Komi: {0}",
+"Territory": "Území",
+"territory + captures (dead stones included), and komi for White": "území + zajatci (včetně mrtvých kamenů), a komi pro bílého",
+"Total": "Celkem"
 }

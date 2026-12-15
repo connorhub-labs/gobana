@@ -3042,5 +3042,14 @@
 "Middle game: the fights, to about move 170 on 19×19 (38 on 9×9)": "중반: 싸움의 시기, 19×19에서 대략 170수까지 (9×9에서는 38수)",
 "Whole board": "판 전체",
 "Taking a screenshot of this screen…": "이 화면의 스크린샷을 찍는 중…",
-"Sending… (finishing the screenshot first)": "보내는 중… (먼저 스크린샷을 마무리하는 중)"
+"Sending… (finishing the screenshot first)": "보내는 중… (먼저 스크린샷을 마무리하는 중)",
+"{0}'s own count": "{0} 자체 계산",
+"area: stones on the board + territory, and komi for White": "계가(집+돌): 판 위의 돌 + 집, 백에게 덤",
+"Captures": "따낸 돌",
+"Counted by Gobana from the final position": "최종 국면에서 Gobana가 계산",
+"How it was counted": "계산 방식",
+"Komi: {0}": "덤: {0}",
+"Territory": "집",
+"territory + captures (dead stones included), and komi for White": "집 + 따낸 돌(사석 포함), 백에게 덤",
+"Total": "합계"
 }

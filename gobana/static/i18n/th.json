@@ -3042,5 +3042,14 @@
 "Middle game: the fights, to about move 170 on 19×19 (38 on 9×9)": "กลางเกม: ช่วงต่อสู้ ราวถึงตาที่ 170 บน 19×19 (38 บน 9×9)",
 "Whole board": "ทั้งกระดาน",
 "Taking a screenshot of this screen…": "กำลังจับภาพหน้าจอนี้…",
-"Sending… (finishing the screenshot first)": "กำลังส่ง… (กำลังจับภาพหน้าจอให้เสร็จก่อน)"
+"Sending… (finishing the screenshot first)": "กำลังส่ง… (กำลังจับภาพหน้าจอให้เสร็จก่อน)",
+"{0}'s own count": "การนับของ {0} เอง",
+"area: stones on the board + territory, and komi for White": "นับพื้นที่: หมากบนกระดาน + เขตแดน และโคมิให้ขาว",
+"Captures": "หมากที่จับได้",
+"Counted by Gobana from the final position": "Gobana นับจากตำแหน่งสุดท้าย",
+"How it was counted": "วิธีนับ",
+"Komi: {0}": "โคมิ: {0}",
+"Territory": "เขตแดน",
+"territory + captures (dead stones included), and komi for White": "เขตแดน + หมากที่จับได้ (รวมหมากตาย) และโคมิให้ขาว",
+"Total": "รวม"
 }

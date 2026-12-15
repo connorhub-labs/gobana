@@ -260,6 +260,350 @@
    }
   }
  },
+ "scored": {
+  "gamedata": {
+   "game_id": 98,
+   "game_name": "Friendly",
+   "width": 19,
+   "height": 19,
+   "players": {
+    "black": {
+     "id": 7,
+     "username": "chris",
+     "ranking": 25.2
+    },
+    "white": {
+     "id": 8,
+     "username": "opp",
+     "rank": 31
+    }
+   },
+   "initial_state": {
+    "black": "dd",
+    "white": ""
+   },
+   "initial_player": "white",
+   "handicap": 2,
+   "free_handicap_placement": true,
+   "komi": 0.5,
+   "rules": "japanese",
+   "moves": [
+    [
+     3,
+     3,
+     1000
+    ],
+    [
+     15,
+     15,
+     2000
+    ],
+    [
+     -1,
+     -1,
+     10
+    ]
+   ],
+   "phase": "finished",
+   "removed": "aa..bb",
+   "outcome": "1.5 points",
+   "winner": 8,
+   "clock": {
+    "current_player": 7,
+    "black_player_id": 7,
+    "white_player_id": 8,
+    "now": 1000000,
+    "last_move": 994000,
+    "black_time": {
+     "thinking_time": 300,
+     "periods": 5,
+     "period_time": 30
+    },
+    "white_time": 120.5,
+    "paused_since": null
+   },
+   "time_control": {
+    "speed": "live",
+    "system": "byoyomi",
+    "main_time": 600,
+    "periods": 5,
+    "period_time": 30
+   },
+   "score": {
+    "black": {
+     "handicap": 0,
+     "komi": 0,
+     "scoring_positions": "aabb",
+     "stones": 0,
+     "territory": 40,
+     "prisoners": 3,
+     "total": 43
+    },
+    "white": {
+     "handicap": 2,
+     "komi": 0.5,
+     "scoring_positions": "",
+     "stones": 0,
+     "territory": 39,
+     "prisoners": 4,
+     "total": 45.5
+    }
+   }
+  },
+  "norm": {
+   "server": "ogs",
+   "id": 98,
+   "name": "Friendly",
+   "width": 19,
+   "height": 19,
+   "black": {
+    "id": 7,
+    "name": "chris",
+    "rank": "5k"
+   },
+   "white": {
+    "id": 8,
+    "name": "opp",
+    "rank": "2d"
+   },
+   "initial": {
+    "black": [
+     [
+      3,
+      3
+     ]
+    ],
+    "white": []
+   },
+   "initial_player": "white",
+   "handicap": 2,
+   "free_handicap": true,
+   "komi": 0.5,
+   "rules": "japanese",
+   "moves": [
+    [
+     3,
+     3
+    ],
+    [
+     15,
+     15
+    ],
+    [
+     -1,
+     -1
+    ]
+   ],
+   "phase": "finished",
+   "removed": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   "outcome": "W+1.5",
+   "winner": "white",
+   "clock": {
+    "to_move": "black",
+    "black": {
+     "main": 300,
+     "periods": 5,
+     "period_time": 30,
+     "moves_left": null
+    },
+    "white": {
+     "main": 120.5,
+     "periods": 0,
+     "period_time": 0
+    },
+    "last_move": 994000,
+    "paused": false,
+    "elapsed": 6.0
+   },
+   "speed": "live",
+   "time": "10m + 5x30s",
+   "me": "black",
+   "url": "https://online-go.com/game/98",
+   "can_mark": true,
+   "score": {
+    "black": {
+     "territory": 40,
+     "stones": 0,
+     "prisoners": 3,
+     "komi": 0,
+     "handicap": 0,
+     "total": 43
+    },
+    "white": {
+     "territory": 39,
+     "stones": 0,
+     "prisoners": 4,
+     "komi": 0.5,
+     "handicap": 2,
+     "total": 45.5
+    }
+   }
+  },
+  "bad": {
+   "game_id": 97,
+   "game_name": "Friendly",
+   "width": 19,
+   "height": 19,
+   "players": {
+    "black": {
+     "id": 7,
+     "username": "chris",
+     "ranking": 25.2
+    },
+    "white": {
+     "id": 8,
+     "username": "opp",
+     "rank": 31
+    }
+   },
+   "initial_state": {
+    "black": "dd",
+    "white": ""
+   },
+   "initial_player": "white",
+   "handicap": 2,
+   "free_handicap_placement": true,
+   "komi": 0.5,
+   "rules": "japanese",
+   "moves": [
+    [
+     3,
+     3,
+     1000
+    ],
+    [
+     15,
+     15,
+     2000
+    ],
+    [
+     -1,
+     -1,
+     10
+    ]
+   ],
+   "phase": "finished",
+   "removed": "aa..bb",
+   "outcome": "",
+   "winner": 8,
+   "clock": {
+    "current_player": 7,
+    "black_player_id": 7,
+    "white_player_id": 8,
+    "now": 1000000,
+    "last_move": 994000,
+    "black_time": {
+     "thinking_time": 300,
+     "periods": 5,
+     "period_time": 30
+    },
+    "white_time": 120.5,
+    "paused_since": null
+   },
+   "time_control": {
+    "speed": "live",
+    "system": "byoyomi",
+    "main_time": 600,
+    "periods": 5,
+    "period_time": 30
+   },
+   "score": {
+    "black": {
+     "total": "x"
+    },
+    "white": {}
+   }
+  },
+  "bad_norm": {
+   "server": "ogs",
+   "id": 97,
+   "name": "Friendly",
+   "width": 19,
+   "height": 19,
+   "black": {
+    "id": 7,
+    "name": "chris",
+    "rank": "5k"
+   },
+   "white": {
+    "id": 8,
+    "name": "opp",
+    "rank": "2d"
+   },
+   "initial": {
+    "black": [
+     [
+      3,
+      3
+     ]
+    ],
+    "white": []
+   },
+   "initial_player": "white",
+   "handicap": 2,
+   "free_handicap": true,
+   "komi": 0.5,
+   "rules": "japanese",
+   "moves": [
+    [
+     3,
+     3
+    ],
+    [
+     15,
+     15
+    ],
+    [
+     -1,
+     -1
+    ]
+   ],
+   "phase": "finished",
+   "removed": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   "outcome": "",
+   "winner": "white",
+   "clock": {
+    "to_move": "black",
+    "black": {
+     "main": 300,
+     "periods": 5,
+     "period_time": 30,
+     "moves_left": null
+    },
+    "white": {
+     "main": 120.5,
+     "periods": 0,
+     "period_time": 0
+    },
+    "last_move": 994000,
+    "paused": false,
+    "elapsed": 6.0
+   },
+   "speed": "live",
+   "time": "10m + 5x30s",
+   "me": "black",
+   "url": "https://online-go.com/game/97",
+   "can_mark": true
+  }
+ },
  "rengo": {
   "gamedata": {
    "game_id": 120,

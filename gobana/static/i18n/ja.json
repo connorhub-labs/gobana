@@ -3042,5 +3042,14 @@
 "Middle game: the fights, to about move 170 on 19×19 (38 on 9×9)": "中盤：戦いの時期、19×19でおよそ170手まで（9×9では38手）",
 "Whole board": "盤全体",
 "Taking a screenshot of this screen…": "この画面のスクリーンショットを撮っています…",
-"Sending… (finishing the screenshot first)": "送信中…（先にスクリーンショットを仕上げています）"
+"Sending… (finishing the screenshot first)": "送信中…（先にスクリーンショットを仕上げています）",
+"{0}'s own count": "{0} による集計",
+"area: stones on the board + territory, and komi for White": "地と石: 盤上の石 + 地、白にコミ",
+"Captures": "アゲハマ",
+"Counted by Gobana from the final position": "最終局面から Gobana が集計",
+"How it was counted": "集計方法",
+"Komi: {0}": "コミ: {0}",
+"Territory": "地",
+"territory + captures (dead stones included), and komi for White": "地 + アゲハマ（死に石を含む）、白にコミ",
+"Total": "合計"
 }

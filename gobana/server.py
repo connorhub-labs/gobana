@@ -736,6 +736,7 @@ class OGS:
                 "me_id": my_id} if teams else {}),
             **({"accepted": True} if g.get("phase") == "stone removal" and g.get("accepted_marks") is not None
                and g.get("accepted_marks") == (g.get("removed") or "") else {}),
+            **({"score": ogs_score(g["score"])} if g.get("phase") == "finished" and ogs_score(g.get("score")) else {}),
         }
 
     def seeks_msg(self):
@@ -1044,6 +1045,24 @@ def _num(v):
         return int(t) if t.lstrip("-").isdigit() else float(t)
     except (TypeError, ValueError):
         return float("nan")
+
+
+OGS_SCORE_PARTS = ("territory", "stones", "prisoners", "komi", "handicap", "total")
+
+
+def ogs_score(sc):
+    """gobana-reports#53: OGS's own count of a finished game (gamedata "score": per colour territory, stones (area
+    rules), prisoners, komi, handicap and total), numbers only, or None when OGS gave none. As ogs.ts ogsScore."""
+    if not isinstance(sc, dict):
+        return None
+    out = {}
+    for c in ("black", "white"):
+        s = sc.get(c)
+        if not isinstance(s, dict) or not isinstance(s.get("total"), (int, float)) or isinstance(s.get("total"), bool):
+            return None
+        out[c] = {k: (s[k] if isinstance(s.get(k), (int, float)) and not isinstance(s.get(k), bool) else 0)
+                  for k in OGS_SCORE_PARTS}
+    return out
 
 
 def ogs_rengo_ids(g):

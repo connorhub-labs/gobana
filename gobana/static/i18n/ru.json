@@ -3042,5 +3042,14 @@
 "Middle game: the fights, to about move 170 on 19×19 (38 on 9×9)": "Середина игры: бои, примерно до 170-го хода на 19×19 (38-го на 9×9)",
 "Whole board": "Вся доска",
 "Taking a screenshot of this screen…": "Делаем снимок этого экрана…",
-"Sending… (finishing the screenshot first)": "Отправка… (сначала завершаем снимок экрана)"
+"Sending… (finishing the screenshot first)": "Отправка… (сначала завершаем снимок экрана)",
+"{0}'s own count": "Подсчёт {0}",
+"area: stones on the board + territory, and komi for White": "по площади: камни на доске + территория, и коми белым",
+"Captures": "Пленные",
+"Counted by Gobana from the final position": "Подсчитано Gobana по итоговой позиции",
+"How it was counted": "Как считали",
+"Komi: {0}": "Коми: {0}",
+"Territory": "Территория",
+"territory + captures (dead stones included), and komi for White": "территория + пленные (включая мёртвые камни), и коми белым",
+"Total": "Итого"
 }

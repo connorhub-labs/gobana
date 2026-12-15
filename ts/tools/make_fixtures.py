@@ -81,6 +81,14 @@ o.bots = {"1": {"id": 1, "username": "weak", "ranking": 10, "config": {"allowed_
 ov_e = {"id": 99, "name": "", "json": gd}
 ogs = {"gamedata": gd, "user": o.user, "norm": o.norm(99), "seeks": o.seeks_msg(), "bots": o.bots_msg(),
        "summary": o.summary(99, ov_e, gd), "seeks_in": list(seeks.values()), "bots_in": o.bots}
+# gobana-reports#53: a finished game carries OGS's own count (a bad one, and one still being played, don't)
+o.games[98] = dict(gd, game_id=98, phase="finished", outcome="1.5 points", winner=8,
+                   score={"black": {"handicap": 0, "komi": 0, "scoring_positions": "aabb", "stones": 0, "territory": 40,
+                                    "prisoners": 3, "total": 43},
+                          "white": {"handicap": 2, "komi": 0.5, "scoring_positions": "", "stones": 0, "territory": 39,
+                                    "prisoners": 4, "total": 45.5}})
+o.games[97] = dict(gd, game_id=97, phase="finished", score={"black": {"total": "x"}, "white": {}})
+ogs["scored"] = {"gamedata": o.games[98], "norm": o.norm(98), "bad": o.games[97], "bad_norm": o.norm(97)}
 # OGS rengo (gobana-reports#44): chris (7) plays Black with 9; 8 and 10 play White. Frames in OGS's shape (goban
 # ServerToClient: gamedata rengo/rengo_teams, game/N/player_update, seekgraph rengo fields and game_started)
 import copy

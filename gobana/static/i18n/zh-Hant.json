@@ -3042,5 +3042,14 @@
 "Middle game: the fights, to about move 170 on 19×19 (38 on 9×9)": "中盤：戰鬥階段，19×19 上大約到第 170 手（9×9 上到第 38 手）",
 "Whole board": "整個棋盤",
 "Taking a screenshot of this screen…": "正在擷取此畫面…",
-"Sending… (finishing the screenshot first)": "正在傳送…（先完成截圖）"
+"Sending… (finishing the screenshot first)": "正在傳送…（先完成截圖）",
+"{0}'s own count": "{0} 自己的計算",
+"area: stones on the board + territory, and komi for White": "數子：盤上棋子 + 地，白方貼目",
+"Captures": "提子",
+"Counted by Gobana from the final position": "由 Gobana 根據終局局面計算",
+"How it was counted": "計算方式",
+"Komi: {0}": "貼目：{0}",
+"Territory": "地",
+"territory + captures (dead stones included), and komi for White": "地 + 提子（含死子），白方貼目",
+"Total": "合計"
 }

@@ -3042,5 +3042,14 @@
 "Middle game: the fights, to about move 170 on 19×19 (38 on 9×9)": "Gra środkowa: walki, mniej więcej do 170. ruchu na 19×19 (38. na 9×9)",
 "Whole board": "Cała plansza",
 "Taking a screenshot of this screen…": "Robię zrzut tego ekranu…",
-"Sending… (finishing the screenshot first)": "Wysyłanie… (najpierw kończę zrzut ekranu)"
+"Sending… (finishing the screenshot first)": "Wysyłanie… (najpierw kończę zrzut ekranu)",
+"{0}'s own count": "Liczenie {0}",
+"area: stones on the board + territory, and komi for White": "obszar: kamienie na planszy + terytorium, i komi dla białych",
+"Captures": "Jeńcy",
+"Counted by Gobana from the final position": "Policzone przez aplikację Gobana z pozycji końcowej",
+"How it was counted": "Jak policzono",
+"Komi: {0}": "Komi: {0}",
+"Territory": "Terytorium",
+"territory + captures (dead stones included), and komi for White": "terytorium + jeńcy (z martwymi kamieniami), i komi dla białych",
+"Total": "Razem"
 }

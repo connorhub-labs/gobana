@@ -3042,5 +3042,14 @@
 "Middle game: the fights, to about move 170 on 19×19 (38 on 9×9)": "Meio-jogo: as lutas, até mais ou menos o lance 170 no 19×19 (38 no 9×9)",
 "Whole board": "Tabuleiro inteiro",
 "Taking a screenshot of this screen…": "Tirando uma captura desta tela…",
-"Sending… (finishing the screenshot first)": "Enviando… (terminando a captura primeiro)"
+"Sending… (finishing the screenshot first)": "Enviando… (terminando a captura primeiro)",
+"{0}'s own count": "Contagem do próprio {0}",
+"area: stones on the board + territory, and komi for White": "área: pedras no tabuleiro + território, e komi para as brancas",
+"Captures": "Capturas",
+"Counted by Gobana from the final position": "Contado pelo Gobana a partir da posição final",
+"How it was counted": "Como foi contado",
+"Komi: {0}": "Komi: {0}",
+"Territory": "Território",
+"territory + captures (dead stones included), and komi for White": "território + capturas (pedras mortas incluídas), e komi para as brancas",
+"Total": "Total"
 }

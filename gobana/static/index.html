@@ -37,6 +37,12 @@ main{padding:12px;max-width:760px;margin:0 auto}
 .sub{color:var(--dim);font-size:13px}
 .turn{color:var(--accent);font-weight:600}
 /* a finished game's result over the board (gobana-reports#16): your win in the accent colour, your loss in red */
+.scorebd{margin:6px auto 0;max-width:360px;text-align:left}
+.scorebd table{width:100%;border-collapse:collapse;margin:4px 0;font-variant-numeric:tabular-nums}
+.scorebd th,.scorebd td{padding:2px 6px;border-bottom:1px solid var(--line);text-align:right}
+.scorebd th:first-child,.scorebd td:first-child{text-align:left;color:var(--dim)}
+.scorebd tr.tot td{font-weight:600;border-bottom:0}
+.scorebd .rstone{width:10px;height:10px;margin-right:4px;vertical-align:-1px}
 .rbanner{border:1px solid var(--line);border-left:6px solid var(--dim);border-radius:10px;padding:8px 12px;margin:0 0 8px;background:var(--panel)}
 .rbanner.won{border-color:var(--accent);background:rgba(95,179,161,.14)}.rbanner.lost{border-color:var(--bad);background:rgba(224,108,108,.12)}
 .rbanner .rbig{font-size:20px;font-weight:700;line-height:1.3}.rbanner.won .rbig{color:var(--accent)}.rbanner.lost .rbig{color:var(--bad)}
@@ -2123,6 +2129,74 @@ function resultBanner(r){
   return `<div class="rbanner ${r.mine||"seen"}" role="status" data-noi18n>${r.mine?`<div class="rbig">${esc(tr(r.mine==="won"?"You won":"You lost"))}</div><div class="rline">${stone}${esc(r.line)}</div>`
     :`<div class="rbig">${stone}${esc(r.line)}</div>`}</div>`;
 }
+/* ---------- how a finished game was counted (gobana-reports#53) ----------
+   A game won on points says how: the ruleset (territory or area), and per side territory (or stones and territory),
+   captures where they count, komi, any handicap compensation and the total. The server's own count when it sends one
+   (OGS); otherwise Gobana counts the final position, with the dead stones the players marked (or, with none marked,
+   the ones the estimate finds dead), and shows the table only when its count gives the server's result. If not, it
+   says the rule instead of showing numbers that don't add up. */
+const AREA_RULES=/chin|aga|area|new.?zeal|^nz$|^ing$/i;
+/** The points margin of a finished game (B+12.5, "by 12.5 points", jigo = 0), signed for Black; null when it wasn't
+ *  won on points (resignation, time, ...). */
+function pointsMargin(g){
+  const o=String(g.outcome||"").trim(), sgf=/^([BW])\+([\d.]+)$/i.exec(o), pts=/^(?:by\s+)?([\d.]+)\s*points?$/i.exec(o);
+  if(/^(jigo|draw|0)$/i.test(o)) return 0;
+  const v=sgf?+sgf[2]:pts?+pts[1]:NaN, win=sgf?(sgf[1].toUpperCase()==="B"?"black":"white"):g.winner;
+  return isNaN(v)||!(win==="black"||win==="white")?null:win==="black"?v:-v;
+}
+/** Gobana's count of a final position: dead stones (a set of "x,y") come off and are captures; an empty region
+ *  touching one colour only is its territory. */
+function countFinal(b0,W,H,caps,dead,komi,rules,handicap){
+  const b=b0.map(r=>r.slice()), deadOf={1:0,2:0};
+  dead.forEach(k=>{ const [x,y]=k.split(",").map(Number); if(b[y]&&b[y][x]){ deadOf[b[y][x]]++; b[y][x]=0; } });
+  const terr={1:0,2:0}, stones={1:0,2:0}, seen=new Set();
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+    if(b[y][x]){ stones[b[y][x]]++; continue; }
+    if(seen.has(x+","+y)) continue;
+    const reg=[[x,y]], by=new Set(); seen.add(x+","+y);
+    for(let i=0;i<reg.length;i++) for(const [u,w] of nb(reg[i][0],reg[i][1],W,H)){
+      if(b[w][u]) by.add(b[w][u]); else if(!seen.has(u+","+w)){ seen.add(u+","+w); reg.push([u,w]); } }
+    if(by.size===1) terr[[...by][0]]+=reg.length; }
+  const area=AREA_RULES.test(rules||""), k=komi==null||isNaN(+komi)?0:+komi, h=+handicap||0;
+  // handicap compensation under area rules: Chinese gives White a point a handicap stone, AGA one fewer
+  const hc=area&&h>1?(/aga/i.test(rules||"")?h-1:/chin/i.test(rules||"")?h:0):0;
+  const side=c=>({territory:terr[c], stones:area?stones[c]:0, prisoners:area?0:(caps[c]||0)+deadOf[3-c],
+    komi:c===2?k:0, handicap:c===2?hc:0});
+  const out={black:side(1),white:side(2)};
+  for(const s of [out.black,out.white]) s.total=s.territory+s.stones+s.prisoners+s.komi+s.handicap;
+  return out;
+}
+/** The breakdown for a finished game, or null: {score, area, rules, by:"server"|"gobana"|null (null: only the rule)}. */
+function scoreBreakdown(g){
+  if(!g||g.phase!=="finished") return null;
+  const m=pointsMargin(g); if(m==null&&!g.score) return null;
+  const area=AREA_RULES.test(g.rules||"");
+  if(g.score&&g.score.black&&g.score.white) return {score:g.score, area:area||!!(g.score.black.stones||g.score.white.stones), rules:g.rules, by:"server"};
+  if(m==null) return null;
+  let sc=null;
+  try{ const st=boardState(g,null), W=g.width,H=g.height;
+    let dead=new Set((g.removed||[]).map(([x,y])=>x+","+y));
+    if(!dead.size) dead=estimateScore(st.b,W,H,st.caps||{},g.komi,g.rules).dead;
+    sc=countFinal(st.b,W,H,st.caps||{},dead,g.komi,g.rules,g.handicap);
+  }catch(e){ console.error(e); }
+  const ok=sc&&Math.abs((sc.black.total-sc.white.total)-m)<0.01;
+  return {score:ok?sc:null, area, rules:g.rules, by:ok?"gobana":null};
+}
+function scoreBreakdownHTML(g){
+  const r=scoreBreakdown(g); if(!r) return "";
+  const rw=RULES_WORD[String(r.rules||"").toLowerCase()]||"";
+  const how=r.area?"area: stones on the board + territory, and komi for White":"territory + captures (dead stones included), and komi for White";
+  const head=`<div class="sub"><b>How it was counted</b> · ${rw?esc(trT("{0} rules",tr(rw)))+" · ":""}${how}</div>`;
+  if(!r.score) return `<div class="scorebd" id="gscore">${head}${g.komi!=null&&g.komi!==""?`<div class="sub">${esc(trT("Komi: {0}",String(g.komi)))}</div>`:""}</div>`;
+  const s=r.score, n=v=>String(Math.round((+v||0)*10)/10), any=k=>!!(+s.black[k]||+s.white[k]);
+  const row=(label,k,show)=>show?`<tr><td>${label}</td><td>${n(s.black[k])}</td><td>${n(s.white[k])}</td></tr>`:"";
+  return `<div class="scorebd" id="gscore">${head}<table>
+    <tr><th></th><th><span aria-hidden="true" class="rstone black"></span>Black</th><th><span aria-hidden="true" class="rstone white"></span>White</th></tr>
+    ${row("Territory","territory",true)}${row("Stones","stones",r.area||any("stones"))}${row("Captures","prisoners",!r.area||any("prisoners"))}
+    ${row("Komi","komi",true)}${row("Handicap","handicap",any("handicap"))}
+    <tr class="tot"><td>Total</td><td>${n(s.black.total)}</td><td>${n(s.white.total)}</td></tr></table>
+    <div class="sub">${r.by==="server"?esc(trT("{0}'s own count",LABEL[g.server]||g.server)):"Counted by Gobana from the final position"}</div></div>`;
+}
 function outcomeWord(o){ o=String(o||"").trim();
   // SGF-style result codes (IGS): "B+Resign", "W+T", "B+12.5", "B+Forfeit"
   let m=/^[BW]\+(.+)$/i.exec(o);
@@ -2836,7 +2910,7 @@ function renderActions(){
   } else if(g.phase==="finished"){
     // (with no winner the result reads as its own sentence: "Game over. Cancelled")
     const tail=res.col?res.line:g.outcome?capFirst(tr(outcomeWord(g.outcome))):"";
-    stt.innerHTML=`<b>Game over.</b>${tail?` <span data-noi18n>${esc(tail)}</span>`:""}`
+    stt.innerHTML=`<b>Game over.</b>${tail?` <span data-noi18n>${esc(tail)}</span>`:""}`+scoreBreakdownHTML(g)
       +(g.finish_note&&!g.archived?`<div class="sub">${esc(tr(g.finish_note))}</div>`:"")   // (PlayOK: a Rematch's progress, an empty seat)
       +(!g.finish_note&&!g.archived?rematchLine(g):"");                                    // (the others: sending / sent / failed, and an answer)
     const rmAns=!g.archived&&rematchAnswer(g);
