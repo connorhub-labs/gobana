@@ -78,7 +78,9 @@ body.flatstones circle[fill="url(#gw)"],body.flatstones circle[fill="url(#rgw)"]
 .dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:5px;border:1px solid #000}
 .dot.w{background:#f4f4f0}.dot.k{background:#111}
 .qr{display:flex;align-items:center;gap:12px;margin:8px 0}.qr img{width:132px;height:132px;border-radius:8px;background:#fff;flex:none}
-#boardwrap{width:100%;max-width:640px;margin:0 auto;aspect-ratio:1;touch-action:manipulation}
+#boardwrap{width:100%;max-width:640px;margin:0 auto;aspect-ratio:1;touch-action:pan-y;position:relative}
+#boardwrap.bzoom{touch-action:none}
+#bzreset{position:absolute;top:6px;right:6px;min-height:34px;padding:4px 10px;font-size:13px;opacity:.92;box-shadow:0 2px 8px #0008}
 svg{display:block;width:100%;height:100%}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .actions button{flex:1}
@@ -2574,7 +2576,7 @@ function renderGame(){
   const estOk=!myActive(g), estOn=estOk&&S.gest===g.server+":"+g.id, eb=$("#gestb");
   eb.hidden=!estOk; eb.textContent=tr(estOn?"Hide estimate":"Estimate score"); eb.classList.toggle("pri",estOn); eb.setAttribute("aria-pressed",String(estOn));
   if($("#gai")) $("#gai").onclick=e=>{ e.preventDefault(); if(ready(S.game)&&!myActive(S.game)) aiAnalyze(gameAiSrc(S.game)); };
-  if($("#gpic")) $("#gpic").onclick=e=>{ e.preventDefault(); const sv=document.querySelector("#boardwrap svg"); saveBoardPicture(sv,`${(LABEL[g.server]||g.server).replace(/[^A-Za-z0-9]+/g,"")}-${g.id}-move${(g.moves||[]).length}.png`,"save"); };
+  if($("#gpic")) $("#gpic").onclick=e=>{ e.preventDefault(); const sv=bzWhole(document.querySelector("#boardwrap svg")); saveBoardPicture(sv,`${(LABEL[g.server]||g.server).replace(/[^A-Za-z0-9]+/g,"")}-${g.id}-move${(g.moves||[]).length}.png`,"save"); };
   if($("#gnotes")) $("#gnotes").onclick=e=>{ e.preventDefault(); if(ready(S.game)) showGameNotes(S.game); };
   if($("#gsgf")) $("#gsgf").onclick=e=>{ e.preventDefault(); saveSgf(S.game,"save"); };
   if($("#gshare")) $("#gshare").onclick=e=>{ e.preventDefault(); saveSgf(S.game,"share"); };
@@ -2583,7 +2585,8 @@ function renderGame(){
   const W=g.width,H=g.height,c=30,pad=c, vw=pad*2+c*(W-1), vh=pad*2+c*(H-1);
   let est=null; if(estOn) try{ est=estimateScore(st.b,W,H,st.caps||{},g.komi,g.rules); }catch(e){ console.error(e); }
   { const el=$("#gest"); el.hidden=!est; el.textContent=est?scoreText(est)+(live?"":" · "+trT("at move {0}",S.view)):""; }
-  let s=`<svg viewBox="0 0 ${vw} ${vh}" id="bsvg"><defs>
+  const zb=bzBox(g,vw,vh), zoomed=zb[2]<vw;
+  let s=`<svg viewBox="${zb.join(" ")}" id="bsvg" data-vw="${vw}" data-vh="${vh}"><defs>
     <radialGradient id="gk" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#555"/><stop offset="1" stop-color="#050505"/></radialGradient>
     <radialGradient id="gw" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#cfcfc8"/></radialGradient></defs>
     <rect width="${vw}" height="${vh}" rx="6" fill="var(--wood)"/>`;
@@ -2604,10 +2607,84 @@ function renderGame(){
   if(live&&g.setup_handicap&&S.hsel&&S.hsel.gid===g.id) for(const [x,y] of S.hsel) s+=`<circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.47}" fill="url(#gk)" opacity=".6"/>`;
   if(S.sel&&live){const [x,y]=S.sel; const col=(g.me==="white")?"gw":"gk"; s+=`<circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.47}" fill="url(#${col})" opacity=".55"/><circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.12}" fill="var(--accent)"/>`;}
   s+=`<rect id="hit" width="${vw}" height="${vh}" fill="transparent"/></svg>`;
-  $("#boardwrap").innerHTML=s;
+  $("#boardwrap").innerHTML=s+bzResetHTML(zoomed);
+  $("#boardwrap").classList.toggle("bzoom",zoomed);
   $("#hit").onclick=ev=>boardTap(ev,pad,c);
+  if($("#bzreset")) $("#bzreset").onclick=()=>bzReset();
   renderPlayers(); renderActions(); renderNav();
 }
+/* ---------- zoom and pan on the game board (gobana-reports#51) ----------
+   Two fingers pinch to zoom (up to 4×) around the point between them; one finger drags the board while it's zoomed
+   in (not zoomed, it scrolls the page as before); "Whole board" goes back. On a computer, a trackpad pinch (or
+   Ctrl + wheel) zooms. The zoom is the board's viewBox, so a tap still lands on the point under the finger (boardTap
+   reads the point through the SVG's own transform), and the end of a pinch or a drag is never taken for a move. It
+   stays while the game is open (moves coming in keep it) and goes when another game opens. */
+const BZ={key:null,s:1,cx:0,cy:0,noTap:0,max:4};
+const bzKey=g=>g?g.server+":"+g.id:null;
+/** The viewBox for this game's board: all of it, or the zoomed part (kept inside the board). */
+function bzBox(g,vw,vh){
+  if(BZ.key!==bzKey(g)||BZ.s<=1.01) return [0,0,vw,vh];
+  const w=vw/BZ.s,h=vh/BZ.s, x=Math.min(Math.max(BZ.cx-w/2,0),vw-w), y=Math.min(Math.max(BZ.cy-h/2,0),vh-h);
+  BZ.cx=x+w/2; BZ.cy=y+h/2;
+  return [+x.toFixed(2),+y.toFixed(2),+w.toFixed(2),+h.toFixed(2)];
+}
+const bzResetHTML=z=>z?`<button class="b" id="bzreset" type="button">Whole board</button>`:"";
+function bzReset(){ BZ.s=1; BZ.key=null; renderGame(); }
+/** The board as a picture: the whole board even when zoomed in. */
+function bzWhole(svg){ if(!svg||!svg.dataset||!svg.dataset.vw) return svg; const c=svg.cloneNode(true); c.setAttribute("viewBox",`0 0 ${svg.dataset.vw} ${svg.dataset.vh}`); return c; }
+/** Zoom to s, keeping the board point (px,py) under the screen point (sx,sy). */
+function bzTo(s,px,py,sx,sy){
+  const svg=$("#bsvg"); if(!svg||!S.game) return;
+  const vw=+svg.dataset.vw, vh=+svg.dataset.vh, r=svg.getBoundingClientRect();
+  BZ.key=bzKey(S.game); BZ.s=Math.min(BZ.max,Math.max(1,s));
+  const w=vw/BZ.s, h=vh/BZ.s, side=Math.min(r.width,r.height)||1;
+  // the board is square-ish and fills its box (xMidYMid meet): screen to board is the same scale both ways
+  const ox=r.left+(r.width-side*Math.min(1,vw/vh))/2, oy=r.top+(r.height-side*Math.min(1,vh/vw))/2, k=w/(side*Math.min(1,vw/vh));
+  BZ.cx=px-(sx-ox)*k+w/2; BZ.cy=py-(sy-oy)*k+h/2;
+  bzApply();
+}
+/** Put the zoom on the board on screen without drawing it again (during a gesture). */
+function bzApply(){
+  const svg=$("#bsvg"), wrap=$("#boardwrap"); if(!svg||!S.game) return;
+  const vw=+svg.dataset.vw, vh=+svg.dataset.vh, zb=bzBox(S.game,vw,vh), z=zb[2]<vw;
+  svg.setAttribute("viewBox",zb.join(" "));
+  wrap.classList.toggle("bzoom",z);
+  const b=$("#bzreset");
+  if(z&&!b){ wrap.insertAdjacentHTML("beforeend",bzResetHTML(true)); $("#bzreset").onclick=()=>bzReset(); }
+  else if(!z&&b) b.remove();
+}
+function bzPoint(x,y){ const svg=$("#bsvg"), p=svg.createSVGPoint(); p.x=x; p.y=y; return p.matrixTransform(svg.getScreenCTM().inverse()); }
+function bzInit(){
+  const el=$("#boardwrap"); if(!el||!el.addEventListener||!el.dataset||el.dataset.bz) return; el.dataset.bz="1";
+  let t=null;
+  const tp=e=>[...e.touches].map(x=>[x.clientX,x.clientY]);
+  const mid=p=>[(p[0][0]+p[1][0])/2,(p[0][1]+p[1][1])/2], dist=p=>Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])||1;
+  el.addEventListener("touchstart",e=>{
+    if(!S.game||!$("#bsvg")||e.target.closest("#bzreset")) return;
+    const p=tp(e);
+    if(p.length>=2){ e.preventDefault(); const m=mid(p), at=bzPoint(m[0],m[1]); t={pinch:true,d:dist(p),s:BZ.key===bzKey(S.game)?BZ.s:1,at}; }
+    else if(p.length===1&&BZ.key===bzKey(S.game)&&BZ.s>1.01){ const at=bzPoint(p[0][0],p[0][1]); t={pan:true,at,x:p[0][0],y:p[0][1],moved:false}; }
+  },{passive:false});
+  el.addEventListener("touchmove",e=>{
+    if(!t) return; const p=tp(e);
+    if(t.pinch&&p.length>=2){ e.preventDefault(); const m=mid(p); bzTo(t.s*dist(p)/t.d,t.at.x,t.at.y,m[0],m[1]); }
+    else if(t.pan&&p.length===1){ if(Math.hypot(p[0][0]-t.x,p[0][1]-t.y)>8) t.moved=true;
+      if(t.moved){ e.preventDefault(); bzTo(BZ.s,t.at.x,t.at.y,p[0][0],p[0][1]); } }
+  },{passive:false});
+  const end=e=>{
+    if(!t) return;
+    if(t.pinch||t.moved) BZ.noTap=Date.now()+450;
+    if(e.touches.length===0||t.pinch){ if(t.pinch&&BZ.s<1.08){ BZ.s=1; bzApply(); } t=null; }
+  };
+  el.addEventListener("touchend",end); el.addEventListener("touchcancel",end);
+  // a computer: trackpad pinch (Chrome and Edge send it as Ctrl + wheel) or Ctrl + mouse wheel
+  el.addEventListener("wheel",e=>{
+    if(!e.ctrlKey||!S.game||!$("#bsvg")) return; e.preventDefault();
+    const at=bzPoint(e.clientX,e.clientY), s=(BZ.key===bzKey(S.game)?BZ.s:1)*Math.exp(-e.deltaY/200);
+    bzTo(s<1.05?1:s,at.x,at.y,e.clientX,e.clientY);
+  },{passive:false});
+}
+bzInit();
 /* ---------- move history ---------- */
 function renderNav(){
   const g=S.game, el=$("#gnav"); if(!ready(g)){el.innerHTML="";return}
@@ -2651,6 +2728,7 @@ function rengoTeams(g){ if(!g.rengo) return "";
   return `<div class="gi-row"><span class="gi-k">${esc(tr("Black team"))}</span><span>${one("black")}</span></div><div class="gi-row"><span class="gi-k">${esc(tr("White team"))}</span><span>${one("white")}</span></div>`; }
 function boardTap(ev,pad,c){
   const g=S.game; if(!g) return;
+  if(Date.now()<BZ.noTap) return;                   // the end of a pinch or a drag, not a tap (gobana-reports#51)
   if(S.view!=null){ goMove(g.moves.length); toast("Back to the latest move","wait"); return; }
   const svg=$("#bsvg"), pt=svg.createSVGPoint(); pt.x=ev.clientX; pt.y=ev.clientY;
   const p=pt.matrixTransform(svg.getScreenCTM().inverse());
