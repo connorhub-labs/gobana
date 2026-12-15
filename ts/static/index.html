@@ -111,10 +111,17 @@ svg{display:block;width:100%;height:100%}
 #back{flex:none;width:38px;min-width:38px;height:38px;padding:0;font-size:18px;line-height:1}
 #goffrow:has(#goff[hidden]){display:none}
 #goffrow{margin:-2px 0 8px}
-.gtools{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
-.gtools .b,#glinks .b{flex:0 1 auto;padding:7px 11px;font-size:13px;text-decoration:none}
-#glinks{display:contents}
-#glinks a.b{color:var(--text);display:inline-flex;align-items:center;box-sizing:border-box;min-height:44px;background:#2c3440;border:1px solid #3a4452;border-radius:12px}
+/* the tools under the board (gobana-reports#55): full-width rows of equal buttons, the same height everywhere; a long
+   label wraps inside its button instead of pushing the row out of line */
+.gtools{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.gt-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.gt-row.gt-c{grid-template-columns:minmax(0,1fr) 52px;grid-auto-columns:52px}
+.gt-row.gt-c.solo{grid-template-columns:52px}
+.gl{display:contents}
+.gtools .b{box-sizing:border-box;min-height:44px;margin:0;padding:6px 8px;font-size:14px;line-height:1.2;text-align:center;white-space:normal;overflow-wrap:anywhere;text-decoration:none;display:flex;align-items:center;justify-content:center}
+.gtools .b[hidden]{display:none}
+.gtools a.b{color:var(--text);background:#2c3440;border:1px solid #3a4452;border-radius:12px}
+#snd{font-size:18px;padding:0}
 #gactions:empty{display:none}
 #ginfo .gi-top{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-bottom:3px}
 #ginfo .gi-srv{font-weight:700;font-size:14px;padding:1px 10px;border-radius:99px;background:var(--accent);color:#0e1013}
@@ -265,7 +272,13 @@ body.ingame #idlebar{display:none}
     <!-- the game's tools, under the board and above the chat (gobana-reports#47-49): sound, Review, the score
          estimate, the record and picture, the game on its server -->
     <div id="gest" class="sub" role="status" hidden></div>
-    <div class="gtools" id="gtools"><button class="b" id="snd" title="Game sounds on/off" aria-label="Game sounds on/off">🔊</button><button class="b" id="grev">Review</button><button class="b" id="gestb" hidden aria-pressed="false">Estimate score</button><span id="glinks"></span></div>
+    <!-- (gobana-reports#55) in rows of equal buttons, each row the full width: studying the game, its record, then the
+         game on its server and the sound switch; a row with nothing in it is hidden -->
+    <div class="gtools" id="gtools">
+      <div class="gt-row" id="gtA"><button class="b" id="grev">Review</button><button class="b" id="gestb" hidden aria-pressed="false">Estimate score</button><span class="gl" id="glinksA"></span></div>
+      <div class="gt-row" id="gtB"><span class="gl" id="glinks"></span></div>
+      <div class="gt-row gt-c" id="gtC"><span class="gl" id="glinksC"></span><button class="b" id="snd" title="Game sounds on/off" aria-label="Game sounds on/off">🔊</button></div>
+    </div>
     <div id="gchat" hidden><div id="gchatlog" aria-live="polite" data-noi18n></div>
       <form id="gchatform" autocomplete="off"><input id="gchatin" maxlength="1000" placeholder="Message your opponent" aria-label="Chat message"><button class="b" id="gchatsend">Send</button></form></div>
   </section>
@@ -2522,7 +2535,7 @@ async function openGame(srv,id){
   document.querySelectorAll("main>section").forEach(s=>s.hidden=true);
   $("#srvbar").hidden=true; $("#playseg").hidden=true;
   $("#game").hidden=false; $("#game").style.display="block"; $("#tabs").style.display="none"; document.body.classList.add("ingame");
-  $("#boardwrap").innerHTML=`<div class="empty">Loading game…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").innerHTML=`<div class="gi-top"><span class="gi-srv">${esc(LABEL[srv]||srv)}</span></div>`; $("#glinks").innerHTML=""; $("#gest").hidden=true;
+  $("#boardwrap").innerHTML=`<div class="empty">Loading game…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").innerHTML=`<div class="gi-top"><span class="gi-srv">${esc(LABEL[srv]||srv)}</span></div>`; setGlinks(null); gtoolsRows(); $("#gest").hidden=true;
   clearPlayers();
   // the game kept open in the background (gobana-reports#41): back to it as it is now, no loading again
   if(bgSame(srv,id)){ const g=S.bgw; S.bgw=null; S.game=g; S.clockT=g._clockT||0; history.replaceState(null,"","#"+srv+"/"+id); renderGame(); return; }
@@ -2546,7 +2559,7 @@ async function openArchived(srv,id,log){
   document.querySelectorAll("main>section").forEach(s=>s.hidden=true);
   $("#srvbar").hidden=true; $("#playseg").hidden=true;
   $("#game").hidden=false; $("#game").style.display="block"; $("#tabs").style.display="none"; document.body.classList.add("ingame");
-  $("#boardwrap").innerHTML=`<div class="empty">Loading game record…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").innerHTML=`<div class="gi-top"><span class="gi-srv">${esc(LABEL[srv]||srv)}</span></div>`; $("#glinks").innerHTML=""; $("#gest").hidden=true;
+  $("#boardwrap").innerHTML=`<div class="empty">Loading game record…</div>`; $("#gactions").innerHTML=""; $("#gstatus").textContent=""; $("#gresult").hidden=true; $("#ginfo").innerHTML=`<div class="gi-top"><span class="gi-srv">${esc(LABEL[srv]||srv)}</span></div>`; setGlinks(null); gtoolsRows(); $("#gest").hidden=true;
   clearPlayers();
   const req=S.game={server:srv,id,loading:true,archived:true};
   // (log: the file the Completed row came from — two games can share an id when a server reuses its numbers)
@@ -2846,23 +2859,34 @@ function ginfoHTML(g){
 /** The game's links, as buttons in the tools row under the board (gobana-reports#47): the record, sharing, AI and the
     picture (not for your own game while it's going), DGS notes, and the game on its server. */
 function glinksHTML(g){
-  const links=[];
-  if(g.server==="dgs"&&g.me&&!g.archived) links.push(`<a href="#" class="b" id="gnotes">Notes</a>`);
-  if(!myActive(g)) links.push(`<a href="#" class="b" id="gsgf">Save SGF</a>`,...(canShare()?[`<a href="#" class="b" id="gshare">Share</a>`]:[]),`<a href="#" class="b" id="gai">Analyze with AI</a>`,`<a href="#" class="b" id="gpic">Picture</a>`);
-  if(g.url) links.push(`<a class="b" id="gurl" href="${esc(g.url)}" target="_blank" rel="noopener"><span>open on ${esc(LABEL[g.server])}</span>&nbsp;↗</a>`);
-  return links.join("");
+  // (gobana-reports#55) three rows: A studying it (with Review and Estimate score), B its record, C its server page
+  const A=[], B=[], C=[];
+  if(!myActive(g)){ A.push(`<a href="#" class="b" id="gai">Analyze with AI</a>`);
+    B.push(`<a href="#" class="b" id="gsgf">Save SGF</a>`,...(canShare()?[`<a href="#" class="b" id="gshare">Share</a>`]:[]),`<a href="#" class="b" id="gpic">Picture</a>`); }
+  if(g.server==="dgs"&&g.me&&!g.archived) B.push(`<a href="#" class="b" id="gnotes">Notes</a>`);
+  if(g.url) C.push(`<a class="b" id="gurl" href="${esc(g.url)}" target="_blank" rel="noopener"><span>open on ${esc(LABEL[g.server])}</span>&nbsp;↗</a>`);
+  return {A:A.join(""),B:B.join(""),C:C.join("")};
 }
+/** Put the game's links in the tools rows, and hide the rows left empty. */
+function setGlinks(g){
+  const l=g?glinksHTML(g):{A:"",B:"",C:""};
+  const put=(s,h)=>{ const e=$(s); if(e) e.innerHTML=h; }; put("#glinksA",l.A); put("#glinks",l.B); put("#glinksC",l.C);
+  const c=$("#gtC"); if(c&&c.classList) c.classList.toggle("solo",!l.C);
+}
+function gtoolsRows(){ if(typeof document.querySelectorAll!=="function") return;
+  for(const r of Array.from(document.querySelectorAll("#gtools .gt-row")||[])) r.hidden=!Array.from(r.querySelectorAll(".b")).some(b=>!b.hidden); }
 function renderGame(){
   renderOffline();
   const g=S.game; if(!ready(g)) return;
   $("#ginfo").innerHTML=ginfoHTML(g);
-  $("#glinks").innerHTML=glinksHTML(g);
+  setGlinks(g);
   if(g.url_note&&$("#gurl")) $("#gurl").title=tr(g.url_note);       // what the server's page needs (was in brackets beside the link)
   $("#grev").hidden=myActive(g);
   // the score estimate (the one Study's review has) for games you watch and your finished ones; not for your own
   // game while it's going (fair play, like Review and AI): gobana-reports#38
   const estOk=!myActive(g), estOn=estOk&&S.gest===g.server+":"+g.id, eb=$("#gestb");
   eb.hidden=!estOk; eb.textContent=tr(estOn?"Hide estimate":"Estimate score"); eb.classList.toggle("pri",estOn); eb.setAttribute("aria-pressed",String(estOn));
+  gtoolsRows();
   if($("#gai")) $("#gai").onclick=e=>{ e.preventDefault(); if(ready(S.game)&&!myActive(S.game)) aiAnalyze(gameAiSrc(S.game)); };
   if($("#gpic")) $("#gpic").onclick=e=>{ e.preventDefault(); const sv=bzWhole(document.querySelector("#boardwrap svg")); saveBoardPicture(sv,`${(LABEL[g.server]||g.server).replace(/[^A-Za-z0-9]+/g,"")}-${g.id}-move${(g.moves||[]).length}.png`,"save"); };
   if($("#gnotes")) $("#gnotes").onclick=e=>{ e.preventDefault(); if(ready(S.game)) showGameNotes(S.game); };
@@ -3125,6 +3149,8 @@ function renderActions(){
     else if(g.me && (g.caps||{}).rematch && !g.archived && !(rematchFor(g)&&["sending","sent"].includes(rematchFor(g).state))) h+=`<button class="b" id="a-rematch">Rematch</button>`;
   }
   a.innerHTML=h; a.classList.toggle("g2", g.phase==="play" && !!g.me);
+  // two equal columns; an odd one out at the end takes the whole row instead of leaving a gap (gobana-reports#55)
+  if(a.classList.contains("g2")){ const bs=[...a.children].filter(e=>e.matches("button.b:not(.quiet)")&&!e.style.gridColumn); if(bs.length%2) bs[bs.length-1].style.gridColumn="1/-1"; }
   const on=(id,f)=>{const e=$("#"+id); if(e) e.onclick=f};
   on("a-conf",()=>S.sel&&playMove(S.sel[0],S.sel[1]));
   on("a-pass",async()=>{ if(await askConfirm("Pass?","Pass")) passMove(); });
