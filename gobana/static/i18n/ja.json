@@ -3051,5 +3051,9 @@
 "Komi: {0}": "コミ: {0}",
 "Territory": "地",
 "territory + captures (dead stones included), and komi for White": "地 + アゲハマ（死に石を含む）、白にコミ",
-"Total": "合計"
+"Total": "合計",
+"Table shape": "机の形",
+"Nearly the mouth shape, with one stone fewer": "口の形とほぼ同じで、石が1つ少ない",
+"These four stones make the table shape: a pair of stones, and two more stones two lines over with a gap between them. It's efficient: it has one stone fewer than the mouth shape, and a stone at a turns it into the mouth shape.": "この4つの石が机の形です。2つ並んだ石と、2路離れたところに間を1つあけた2つの石。効率のよい形で、口の形より石が1つ少なく、aに石を加えると口の形になります。",
+"For making an eye, the table shape is almost as good as the mouth shape.": "眼を作るうえでは、机の形は口の形とほぼ同じくらい良い形です。"
 }

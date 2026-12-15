@@ -3051,5 +3051,9 @@
 "Komi: {0}": "Komi : {0}",
 "Territory": "Territoire",
 "territory + captures (dead stones included), and komi for White": "territoire + prisonniers (pierres mortes comprises), et komi pour Blanc",
-"Total": "Total"
+"Total": "Total",
+"Table shape": "Forme de la table",
+"Nearly the mouth shape, with one stone fewer": "Presque la forme de la bouche, avec une pierre de moins",
+"These four stones make the table shape: a pair of stones, and two more stones two lines over with a gap between them. It's efficient: it has one stone fewer than the mouth shape, and a stone at a turns it into the mouth shape.": "Ces quatre pierres forment la forme de la table : une paire de pierres, et deux lignes plus loin deux autres pierres séparées par un espace. Elle est efficace : elle a une pierre de moins que la forme de la bouche, et une pierre en a la transforme en forme de la bouche.",
+"For making an eye, the table shape is almost as good as the mouth shape.": "Pour faire un œil, la forme de la table est presque aussi bonne que la forme de la bouche."
 }

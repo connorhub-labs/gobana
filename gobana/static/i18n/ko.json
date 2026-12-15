@@ -3051,5 +3051,9 @@
 "Komi: {0}": "덤: {0}",
 "Territory": "집",
 "territory + captures (dead stones included), and komi for White": "집 + 따낸 돌(사석 포함), 백에게 덤",
-"Total": "합계"
+"Total": "합계",
+"Table shape": "책상 모양",
+"Nearly the mouth shape, with one stone fewer": "입 모양과 거의 같고, 돌이 하나 적다",
+"These four stones make the table shape: a pair of stones, and two more stones two lines over with a gap between them. It's efficient: it has one stone fewer than the mouth shape, and a stone at a turns it into the mouth shape.": "이 네 개의 돌이 책상 모양입니다. 나란한 돌 두 개와, 두 줄 옆에 한 칸을 띄운 돌 두 개입니다. 효율적인 모양으로, 입 모양보다 돌이 하나 적고, a에 돌을 더하면 입 모양이 됩니다.",
+"For making an eye, the table shape is almost as good as the mouth shape.": "눈을 만드는 데에는 책상 모양이 입 모양만큼이나 거의 좋습니다."
 }

@@ -3051,5 +3051,9 @@
 "Komi: {0}": "Komi: {0}",
 "Territory": "Území",
 "territory + captures (dead stones included), and komi for White": "území + zajatci (včetně mrtvých kamenů), a komi pro bílého",
-"Total": "Celkem"
+"Total": "Celkem",
+"Table shape": "Tvar stolu",
+"Nearly the mouth shape, with one stone fewer": "Skoro tvar úst, o kámen méně",
+"These four stones make the table shape: a pair of stones, and two more stones two lines over with a gap between them. It's efficient: it has one stone fewer than the mouth shape, and a stone at a turns it into the mouth shape.": "Tyto čtyři kameny tvoří tvar stolu: dvojici kamenů a o dvě linie dál další dva kameny s mezerou mezi sebou. Je to úsporný tvar: má o kámen méně než tvar úst a kámen na a z něj tvar úst udělá.",
+"For making an eye, the table shape is almost as good as the mouth shape.": "Pro udělání oka je tvar stolu skoro stejně dobrý jako tvar úst."
 }

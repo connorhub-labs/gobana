@@ -3051,5 +3051,9 @@
 "Komi: {0}": "Komi: {0}",
 "Territory": "Đất",
 "territory + captures (dead stones included), and komi for White": "đất + quân bắt được (kể cả quân chết), và komi cho Trắng",
-"Total": "Tổng"
+"Total": "Tổng",
+"Table shape": "Hình cái bàn",
+"Nearly the mouth shape, with one stone fewer": "Gần như hình cái miệng, ít hơn một quân",
+"These four stones make the table shape: a pair of stones, and two more stones two lines over with a gap between them. It's efficient: it has one stone fewer than the mouth shape, and a stone at a turns it into the mouth shape.": "Bốn quân này tạo thành hình cái bàn: một cặp quân, và cách hai đường là hai quân nữa có một khoảng trống ở giữa. Hình này hiệu quả: ít hơn hình cái miệng một quân, và thêm một quân ở a thì thành hình cái miệng.",
+"For making an eye, the table shape is almost as good as the mouth shape.": "Để tạo mắt, hình cái bàn tốt gần bằng hình cái miệng."
 }

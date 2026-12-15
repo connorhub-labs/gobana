@@ -3051,5 +3051,9 @@
 "Komi: {0}": "贴目：{0}",
 "Territory": "地",
 "territory + captures (dead stones included), and komi for White": "地 + 提子（含死子），白方贴目",
-"Total": "合计"
+"Total": "合计",
+"Table shape": "桌子形",
+"Nearly the mouth shape, with one stone fewer": "几乎就是口形，却少一颗子",
+"These four stones make the table shape: a pair of stones, and two more stones two lines over with a gap between them. It's efficient: it has one stone fewer than the mouth shape, and a stone at a turns it into the mouth shape.": "这四颗子就是桌子形：一对并排的子，隔两路再有两颗子，中间空一个点。它很高效：比口形少一颗子，在a加一颗子就成了口形。",
+"For making an eye, the table shape is almost as good as the mouth shape.": "做眼的话，桌子形几乎和口形一样好。"
 }

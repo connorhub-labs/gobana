@@ -3051,5 +3051,9 @@
 "Komi: {0}": "โคมิ: {0}",
 "Territory": "เขตแดน",
 "territory + captures (dead stones included), and komi for White": "เขตแดน + หมากที่จับได้ (รวมหมากตาย) และโคมิให้ขาว",
-"Total": "รวม"
+"Total": "รวม",
+"Table shape": "รูปโต๊ะ",
+"Nearly the mouth shape, with one stone fewer": "เกือบเป็นรูปปาก แต่ใช้หมากน้อยกว่าหนึ่งเม็ด",
+"These four stones make the table shape: a pair of stones, and two more stones two lines over with a gap between them. It's efficient: it has one stone fewer than the mouth shape, and a stone at a turns it into the mouth shape.": "หมากสี่เม็ดนี้คือรูปโต๊ะ: หมากคู่หนึ่ง กับหมากอีกสองเม็ดที่อยู่ห่างออกไปสองเส้นและเว้นช่องว่างไว้ตรงกลาง เป็นรูปที่คุ้มค่า: ใช้หมากน้อยกว่ารูปปากหนึ่งเม็ด และถ้าเพิ่มหมากที่ a ก็จะกลายเป็นรูปปาก",
+"For making an eye, the table shape is almost as good as the mouth shape.": "ในการสร้างตา รูปโต๊ะดีเกือบเท่ารูปปาก"
 }

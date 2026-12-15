@@ -3051,5 +3051,9 @@
 "Komi: {0}": "Комі: {0}",
 "Territory": "Територія",
 "territory + captures (dead stones included), and komi for White": "територія + полонені (разом із мертвими каменями), і комі білим",
-"Total": "Разом"
+"Total": "Разом",
+"Table shape": "Форма «стіл»",
+"Nearly the mouth shape, with one stone fewer": "Майже форма «рот», але на камінь менше",
+"These four stones make the table shape: a pair of stones, and two more stones two lines over with a gap between them. It's efficient: it has one stone fewer than the mouth shape, and a stone at a turns it into the mouth shape.": "Ці чотири камені утворюють форму «стіл»: пара каменів і через дві лінії ще два камені з проміжком між ними. Це ощадна форма: у ній на камінь менше, ніж у формі «рот», а камінь в a перетворює її на форму «рот».",
+"For making an eye, the table shape is almost as good as the mouth shape.": "Щоб зробити око, форма «стіл» майже така ж добра, як форма «рот»."
 }
