@@ -81,6 +81,9 @@ body.flatstones circle[fill="url(#gw)"],body.flatstones circle[fill="url(#rgw)"]
 .pl .n{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pl .c{font-variant-numeric:tabular-nums;font-size:18px}
 .pl .c.low{color:var(--bad)}
+/* a long clock text (a correspondence deadline, DGS's time left): on its own line under the name, so the name always
+   shows (gobana-reports#61) */
+.pl.longc{flex-wrap:wrap;row-gap:2px}.pl.longc .n{flex-basis:100%}.pl.longc .c{font-size:14px;color:var(--dim)}
 .dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:5px;border:1px solid #000}
 .dot.w{background:#f4f4f0}.dot.k{background:#111}
 .qr{display:flex;align-items:center;gap:12px;margin:8px 0}.qr img{width:132px;height:132px;border-radius:8px;background:#fff;flex:none}
@@ -5571,7 +5574,8 @@ function renderPlayers(){
     n.innerHTML=`<span class="dot ${dot}"></span>${tap?`<span style="text-decoration:underline dotted;cursor:pointer" title="Player">${esc(p.name)}</span>`:esc(p.name)} <span class="sub">${esc(rankShow(p.rank))}</span>${mine?` <span class="sub">· ${mine}</span>`:""}`;
     n.onclick=tap?()=>playerInfo(g.server,p.name,p.id):null;
     const [txt,low]=clockText(cl,color); const c=el.querySelector(".c");
-    c.textContent=txt+(stopped?" · "+tr("paused"):"")+(st.caps[ci]?"  · "+trT("{0} cap",st.caps[ci]):""); c.classList.toggle("low",low&&!stopped);
+    c.textContent=[txt+(stopped?" · "+tr("paused"):""),st.caps[ci]?trT("{0} cap",st.caps[ci]):""].filter(Boolean).join("  · "); c.classList.toggle("low",low&&!stopped);
+    el.classList.toggle("longc",!!(cl&&cl[color]&&(cl[color].text!=null||txt===trT("No time limit")))&&String(txt).length>10);
   }
 }
 setInterval(()=>{ if(S.game && !S.game.loading && S.game.phase==="play") renderPlayers(); },1000);

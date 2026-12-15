@@ -64,7 +64,7 @@ test("the page: a stopped game's Ask for undo / Give 1 min are disabled, its clo
   assert.ok(p.includes('h+=`<button class="b" id="a-undo"${off}>Ask for undo</button>`'));
   assert.ok(p.includes('h+=`<button class="b" id="a-time"${off}>Give 1 min</button>`'));
   assert.ok(p.includes('el.classList.toggle("active", g.phase==="play" && cl && cl.to_move===color && !stopped);'));
-  assert.ok(p.includes('c.textContent=txt+(stopped?" · "+tr("paused"):"")'));
+  assert.ok(p.includes('c.textContent=[txt+(stopped?" · "+tr("paused"):""),'));
   assert.ok(p.includes(".pl.stopped .c{opacity:.55}"));
   assert.ok(p.includes("<b>Adjourned — a player left.</b> Resume when both are back, or later from Home → Active."));
 });
