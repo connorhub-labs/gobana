@@ -94,3 +94,50 @@ test("no dead stones marked: the estimate's dead stones are used", () => {
   assert.equal(r.by, "gobana");
   assert.equal(r.score.black.total, 11);
 });
+
+// ---------- the territory dots on a finished game (gobana-reports#62) ----------
+
+/** the page's own estimate (its section, as the page runs it) */
+const realEstimate = (() => {
+  const a = PAGE.indexOf("/* ---------- score estimate without AI"), b = PAGE.indexOf("/* ---------- AI analysis");
+  const c: any = { console };
+  vm.createContext(c);
+  vm.runInContext(PAGE.slice(a, b) + "\nthis.est=estimateScore;", c);
+  return c.est;
+})();
+const pts = (own: number[][], v: number) => own.flatMap((r, y) => r.map((o, x) => (o === v ? `${x},${y}` : ""))).filter(Boolean);
+
+test("a finished game's territory: the server's dead stones when it sent some", () => {
+  const p = page();
+  const g = game({ outcome: "B+5.5" }), st = p.boardState(g, null);
+  const t = p.finalTerritory(g, st);
+  assert.equal(t.by, "server");
+  assert.deepEqual([...t.dead], ["0,0"]);
+  assert.equal(pts(t.own, 1).length, 10, "Black's 10 points, A5 included");
+  assert.equal(pts(t.own, 2).length, 5, "White's 5");
+  assert.equal(p.finalTerritory(g, st), t, "worked out once per position");
+});
+
+test("a finished game's territory with no dead stones from the server: Gobana's estimate, as the result allows", () => {
+  const p = page(realEstimate);
+  // counted (B+5.5): the estimate finds A5 dead, which gives the server's result
+  let g: any = game({ outcome: "B+5.5", removed: [] }), t = p.finalTerritory(g, p.boardState(g, null));
+  assert.equal(t.by, "gobana");
+  assert.deepEqual([...t.dead], ["0,0"]);
+  assert.equal(pts(t.own, 1).length, 10);
+  // counted W+5.5: only "nothing dead" gives that result, so A5 stays and the left side is dame (no dots)
+  g = game({ outcome: "W+5.5", winner: "white", removed: [] }); t = p.finalTerritory(g, p.boardState(g, null));
+  assert.deepEqual([...t.dead], []);
+  assert.equal(pts(t.own, 1).length, 0);
+  assert.equal(pts(t.own, 2).length, 5);
+  // resigned: the estimate's own map (open points beyond the walls included), A5 dead
+  g = game({ outcome: "B+R", removed: [] }); t = p.finalTerritory(g, p.boardState(g, null));
+  assert.deepEqual([...t.dead], ["0,0"]);
+  assert.ok(pts(t.own, 1).includes("0,1") && pts(t.own, 2).includes("4,4"));
+});
+
+test("the game page draws them after the game (not over the estimate's squares, not when looking back)", () => {
+  assert.ok(PAGE.includes('const fin=live&&g.phase==="finished"&&!est?finalTerritory(g,st):null;'));
+  assert.ok(PAGE.includes('const t=live&&g.phase==="stone removal"?territoryMap(st.b,W,H,removed):fin;'));
+  assert.ok(PAGE.includes('opacity="${faded?0.45:1}"'), "stones counted dead are faded");
+});

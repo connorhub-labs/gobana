@@ -2391,6 +2391,26 @@ function scoreBreakdown(g){
   const ok=sc&&Math.abs((sc.black.total-sc.white.total)-m)<0.01;
   return {score:ok?sc:null, area, rules:g.rules, by:ok?"gobana":null};
 }
+/** Whose each point of a finished game's final position is, for the territory dots (gobana-reports#62): {own (rows of
+ *  1 Black, 2 White, 0 none), dead (Set "x,y" of the stones counted dead), by:"server"|"gobana"}. The server's dead
+ *  stones when it sent some; otherwise, for a game that was counted, the estimate's dead stones (or none, if only that
+ *  gives the server's result) with dame left out as in a count; for a resigned or timed-out game, the estimate's map. */
+function finalTerritory(g,st){
+  const W=g.width,H=g.height, key=st.b.map(r=>r.join("")).join("/")+"|"+JSON.stringify(g.removed||[])+"|"+g.outcome;
+  if(g._ft&&g._ft.key===key) return g._ft.v;
+  let v=null;
+  try{
+    const sv=new Set((g.removed||[]).map(([x,y])=>x+","+y)), m=pointsMargin(g);
+    if(sv.size) v={own:territoryMap(st.b,W,H,sv).own, dead:sv, by:"server"};
+    else {
+      const e=estimateScore(st.b,W,H,st.caps||{},g.komi,g.rules);
+      const fits=dead=>{ const sc=countFinal(st.b,W,H,st.caps||{},dead,g.komi,g.rules,g.handicap); return Math.abs((sc.black.total-sc.white.total)-m)<0.01; };
+      if(m!=null){ const dead=!fits(e.dead)&&fits(new Set())?new Set():e.dead; v={own:territoryMap(st.b,W,H,dead).own, dead, by:"gobana"}; }
+      else v={own:e.own.map(r=>r.map(o=>o>0?1:o<0?2:0)), dead:e.dead, by:"gobana"};
+    }
+  }catch(err){ console.error(err); }
+  g._ft={key,v}; return v;
+}
 function scoreBreakdownHTML(g){
   const r=scoreBreakdown(g); if(!r) return "";
   const rw=RULES_WORD[String(r.rules||"").toLowerCase()]||"";
@@ -2913,14 +2933,19 @@ function renderGame(){
   for(let i=0;i<W;i++){ s+=`<text x="${pad+i*c}" y="${pad*0.45}" font-size="10" text-anchor="middle" fill="#5a4320">${LET[i]||""}</text>`; }
   for(let j=0;j<H;j++){ s+=`<text x="${pad*0.4}" y="${pad+j*c+3.5}" font-size="10" text-anchor="middle" fill="#5a4320">${H-j}</text>`; }
   const removed=new Set(live&&(g.phase==="stone removal"||g.phase==="finished")?(g.removed||[]).map(([x,y])=>x+","+y):[]);
+  // a finished game shows its final territory too, from the server's dead stones or Gobana's estimate (#62); not
+  // under the estimate's squares, and not while stepping back through the moves
+  const fin=live&&g.phase==="finished"&&!est?finalTerritory(g,st):null;
   for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const v=st.b[y][x]; if(!v) continue;
-    const dead=removed.has(x+","+y);
-    s+=`<circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.47}" fill="url(#${v===1?"gk":"gw"})" ${v===2?'stroke="#999" stroke-width=".5"':""} opacity="${dead?0.45:1}"/>`;
+    const dead=removed.has(x+","+y), faded=dead||!!(fin&&fin.dead.has(x+","+y));
+    s+=`<circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.47}" fill="url(#${v===1?"gk":"gw"})" ${v===2?'stroke="#999" stroke-width=".5"':""} opacity="${faded?0.45:1}"/>`;
     if(dead) s+=`<path d="M${pad+x*c-6} ${pad+y*c-6}L${pad+x*c+6} ${pad+y*c+6}M${pad+x*c+6} ${pad+y*c-6}L${pad+x*c-6} ${pad+y*c+6}" stroke="#e33" stroke-width="2"/>`;
   }
   // scoring (every server, and the computer): a dot in the owner's colour on each empty point of territory, counted
-  // with the stones marked dead taken off; dame and seki points get none (gobana-reports#59)
-  if(live&&g.phase==="stone removal"){ const t=territoryMap(st.b,W,H,removed);
+  // with the stones marked dead taken off; dame and seki points get none (gobana-reports#59). After the game, the
+  // final position's (fin, above: #62)
+  const t=live&&g.phase==="stone removal"?territoryMap(st.b,W,H,removed):fin;
+  if(t){
     for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const o=t.own[y][x]; if(!o||st.b[y][x]) continue;
       s+=`<circle class="terr terr${o===1?"b":"w"}" cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.16}" fill="${o===1?"#111":"#f6f6f2"}" stroke="${o===1?"#000":"#444"}" stroke-width=".8"/>`; } }
   if(st.last){const [x,y]=st.last; s+=`<circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.18}" fill="none" stroke="${st.b[y][x]===1?"#fff":"#000"}" stroke-width="2"/>`;}
