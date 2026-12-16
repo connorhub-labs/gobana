@@ -3136,5 +3136,9 @@
 "{0} ahead by {1} (KataGo's estimate)": "{0} {1} 우세 (KataGo 추정)",
 "KataGo's answer had no ownership": "KataGo의 응답에 집 소유 정보가 없었습니다",
 "KataGo's estimate needs a square board up to 19×19": "KataGo 추정은 19×19까지의 정사각형 바둑판에서만 됩니다",
-"(KataGo's estimate)": "(KataGo 추정)"
+"(KataGo's estimate)": "(KataGo 추정)",
+"(KataGo's estimate, area scoring:": "(KataGo 추정, 계자 방식:",
+"(KataGo's estimate, territory scoring:": "(KataGo 추정, 집 계산 방식:",
+"{0} ahead by {1} (KataGo's estimate, area scoring: {2} to {3} with komi {4})": "{0} {1} 우세 (KataGo 추정, 계자 방식: {2} 대 {3}, 덤 {4})",
+"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0} {1} 우세 (KataGo 추정, 집 계산 방식: {2} 대 {3}, 덤 {4})"
 }

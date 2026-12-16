@@ -3136,5 +3136,9 @@
 "{0} ahead by {1} (KataGo's estimate)": "{0}領先 {1}（KataGo 估計）",
 "KataGo's answer had no ownership": "KataGo 的回答裡沒有歸屬資料",
 "KataGo's estimate needs a square board up to 19×19": "KataGo 估計需要不超過 19×19 的正方形棋盤",
-"(KataGo's estimate)": "（KataGo 估計）"
+"(KataGo's estimate)": "（KataGo 估計）",
+"(KataGo's estimate, area scoring:": "（KataGo 估計，數子法：",
+"(KataGo's estimate, territory scoring:": "（KataGo 估計，數目法：",
+"{0} ahead by {1} (KataGo's estimate, area scoring: {2} to {3} with komi {4})": "{0}領先 {1}（KataGo 估計，數子法：{2} 比 {3}，貼目 {4}）",
+"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0}領先 {1}（KataGo 估計，數目法：{2} 比 {3}，貼目 {4}）"
 }

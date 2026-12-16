@@ -3136,5 +3136,9 @@
 "{0} ahead by {1} (KataGo's estimate)": "{0}が{1}リード（KataGoの推定）",
 "KataGo's answer had no ownership": "KataGoの応答に地の所有情報がありませんでした",
 "KataGo's estimate needs a square board up to 19×19": "KataGoの推定には19×19までの正方形の碁盤が必要です",
-"(KataGo's estimate)": "（KataGoの推定）"
+"(KataGo's estimate)": "（KataGoの推定）",
+"(KataGo's estimate, area scoring:": "（KataGoの推定、面積計算：",
+"(KataGo's estimate, territory scoring:": "（KataGoの推定、地計算：",
+"{0} ahead by {1} (KataGo's estimate, area scoring: {2} to {3} with komi {4})": "{0}が{1}リード（KataGoの推定、面積計算：{2}対{3}、コミ{4}）",
+"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0}が{1}リード（KataGoの推定、地計算：{2}対{3}、コミ{4}）"
 }
