@@ -3132,5 +3132,13 @@
 "Challenge not sent: {0}": "Wyzwanie nie zostało wysłane: {0}",
 "Challenge sent ✓ — waiting for {0} to accept": "Wyzwanie wysłane ✓ — czekamy, aż {0} je przyjmie",
 "Sending the challenge…": "Wysyłanie wyzwania…",
-"Dead stones are marked ✕; dots show whose territory each point is.": "Martwe kamienie są oznaczone ✕; kropki pokazują, czyje terytorium jest w każdym punkcie."
+"Dead stones are marked ✕; dots show whose territory each point is.": "Martwe kamienie są oznaczone ✕; kropki pokazują, czyje terytorium jest w każdym punkcie.",
+"{0} ahead by {1} (KataGo's estimate)": "{0} prowadzi o {1} (szacunek KataGo)",
+"KataGo's answer had no ownership": "Odpowiedź KataGo nie zawierała przynależności punktów",
+"KataGo's estimate needs a square board up to 19×19": "Szacunek KataGo wymaga kwadratowej planszy do 19×19",
+"(KataGo's estimate)": "(szacunek KataGo)",
+"(KataGo's estimate, area scoring:": "(szacunek KataGo, liczenie obszaru:",
+"(KataGo's estimate, territory scoring:": "(szacunek KataGo, liczenie terytorium:",
+"{0} ahead by {1} (KataGo's estimate, area scoring: {2} to {3} with komi {4})": "{0} prowadzi o {1} (szacunek KataGo, liczenie obszaru: {2} do {3} z komi {4})",
+"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0} prowadzi o {1} (szacunek KataGo, liczenie terytorium: {2} do {3} z komi {4})"
 }

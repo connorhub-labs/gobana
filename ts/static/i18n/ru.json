@@ -3132,5 +3132,13 @@
 "Challenge not sent: {0}": "Вызов не отправлен: {0}",
 "Challenge sent ✓ — waiting for {0} to accept": "Вызов отправлен ✓ — ждём, пока {0} примет",
 "Sending the challenge…": "Отправляем вызов…",
-"Dead stones are marked ✕; dots show whose territory each point is.": "Мёртвые камни отмечены ✕; точки показывают, чья территория в каждом пункте."
+"Dead stones are marked ✕; dots show whose territory each point is.": "Мёртвые камни отмечены ✕; точки показывают, чья территория в каждом пункте.",
+"{0} ahead by {1} (KataGo's estimate)": "{0} впереди на {1} (оценка KataGo)",
+"KataGo's answer had no ownership": "В ответе KataGo не было принадлежности пунктов",
+"KataGo's estimate needs a square board up to 19×19": "Для оценки KataGo нужна квадратная доска до 19×19",
+"(KataGo's estimate)": "(оценка KataGo)",
+"(KataGo's estimate, area scoring:": "(оценка KataGo, подсчёт по площади:",
+"(KataGo's estimate, territory scoring:": "(оценка KataGo, подсчёт по территории:",
+"{0} ahead by {1} (KataGo's estimate, area scoring: {2} to {3} with komi {4})": "{0} впереди на {1} (оценка KataGo, подсчёт по площади: {2} против {3} с коми {4})",
+"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0} впереди на {1} (оценка KataGo, подсчёт по территории: {2} против {3} с коми {4})"
 }

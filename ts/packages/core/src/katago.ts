@@ -156,6 +156,26 @@ export function parseVertices(text: string, n: number): number[][] {
   return out;
 }
 
+/** kata-raw-nn's answer for an n×n board: {own (rows top first, + Black's), lead (Black's)}. Its "whiteOwnership" is
+ *  n lines of n numbers, + White's; "whiteLead" is in points. */
+export function parseRawNn(text: string, n: number): { own: number[][]; lead: number } {
+  const lines = text.split(/\r?\n/);
+  const i = lines.findIndex((l) => l.trim() === "whiteOwnership");
+  const lm = /^\s*whiteLead\s+(-?[\d.eE+-]+)/m.exec(text);
+  const nums = i < 0 ? [] : lines.slice(i + 1).join(" ").trim().split(/\s+/).slice(0, n * n).map(Number);
+  if (nums.length !== n * n || nums.some((v) => !Number.isFinite(v)) || !lm || !Number.isFinite(+lm[1])) throw new Error("KataGo's answer had no ownership");
+  return { own: Array.from({ length: n }, (_, y) => nums.slice(y * n, y * n + n).map((v) => Math.round(-v * 100) / 100 || 0)),
+           lead: Math.round(-Number(lm[1]) * 10) / 10 || 0 };
+}
+
+/** The size of a board for KataGo's estimate (rows of 0 / 1 Black / 2 White, square, up to 19×19), or an error. */
+function ownershipBoard(b: Json): number {
+  const n = Array.isArray(b) ? b.length : 0;
+  if (!(n >= 2 && n <= 19) || !b.every((r: Json) => Array.isArray(r) && r.length === n && r.every((v: Json) => v === 0 || v === 1 || v === 2)))
+    throw new Error("KataGo's estimate needs a square board up to 19×19");
+  return n;
+}
+
 const now = () => Date.now();
 const fmt = (x: number) => String(Number(x.toPrecision(6)));
 // i18n: the game page shows these (status_note with status_vars; score_note while counting)
@@ -312,6 +332,8 @@ export class Computer implements Adapter {
   have: Record<string, boolean> = {};
   private saving = Promise.resolve();
   private lastProgress = 0;
+  /** the newest ownership request (older ones still waiting for the engine are dropped) */
+  private ownSeq = 0;
 
   constructor(public hub: Hub) { this.runner = new Runner(this); }
 
@@ -585,6 +607,42 @@ export class Computer implements Adapter {
     await this.pushGame(g);
   }
 
+  /** KataGo's view of a position for the score estimate (gobana-reports#60): one look of its network (kata-raw-nn, no
+   *  search; tens of ms on a computer), {own: rows top first, -1 White's to 1 Black's, lead: Black's lead}. The page
+   *  shows its own estimate at once and asks this in the background; the answer is only ever a refinement, so it's
+   *  {unavailable} without the network, on a phone unless KataGo is already running for a game (starting it there takes
+   *  seconds and a lot of memory), and {busy} while a game's move is being thought about; a request that a newer one
+   *  overtook while waiting answers {stale} without asking KataGo. */
+  async ownership(m: Json): Promise<Json> {
+    const e = this.hub.platform.engine, b = m?.board;
+    const n = ownershipBoard(b);
+    if (!e) return { unavailable: true };
+    if (!this.have.main || !this.have.program) await this.refreshHave();
+    if (!this.have.main || !this.have.program) return { unavailable: true };
+    if (this.hub.platform.kind === "mobile" && !this.runner.proc) return { unavailable: true };
+    const seq = ++this.ownSeq;
+    const white = m.to_move === "white" || m.to_move === 2;
+    const rules = /chin|area|aga|tromp|nz|new.?zea/i.test(String(m.rules ?? "")) ? "chinese" : "japanese";
+    const k = Number(m.komi), komi = Number.isFinite(k) ? Math.max(-150, Math.min(150, Math.round(k * 2) / 2)) : 6.5;
+    const stones: string[] = [];
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (b[y][x]) stones.push(`${b[y][x] === 1 ? "b" : "w"} ${gtpVertex(x, y, n)}`);
+    return this.runner.lock.run(async () => {
+      if (seq !== this.ownSeq) return { stale: true };
+      if ([...this.games.values()].some((g) => g.thinking)) return { busy: true };
+      if (!this.runner.proc) await this.runner.open("strong");
+      this.runner.sync = null;              // the engine's board is this position now; a game sets its own again
+      await this.runner.send(`boardsize ${n}`);
+      await this.runner.send("clear_board");
+      await this.runner.send(`kata-set-rules ${rules}`);
+      await this.runner.send(`komi ${komi}`);
+      if (stones.length) await this.runner.send(`set_position ${stones.join(" ")}`);
+      if (white) await this.runner.send("play b pass");
+      const ans = await this.runner.send("kata-raw-nn 0");
+      this.runner.touch();
+      return parseRawNn(ans, n);
+    });
+  }
+
   async act(op: string, m: Json): Promise<Json> {
     if (op === "games") { await this.refreshOverview(); return this.overview; }
     if (op === "engine") { await this.refreshHave(); return this.status().engine; }
@@ -594,6 +652,7 @@ export class Computer implements Adapter {
       return { started: true };
     }
     if (op === "new_game") return this.newGame(m);
+    if (op === "ownership") return this.ownership(m);
     const g = this.games.get(String(m.game_id));
     if (!g) throw new Error("That game against the computer is gone");
     if (op === "open") { if (g.d.phase === "play" && g.toMove() === g.ai) void this.aiTurn(g); return this.norm(g); }
