@@ -3255,89 +3255,215 @@ const sgfName=(server,id,b,w)=>{ const safe=x=>String(x||"").replace(/[^A-Za-z0-
 const myActive=g=>!!(g&&g.me&&!g.archived&&g.phase!=="finished");
 function saveSgf(g,how){ if(!ready(g)||myActive(g)) return; saveText(sgfName(g.server,g.id,g.black?.name,g.white?.name), gameSgf(g), how||"save"); }
 
-/* ---------- score estimate without AI: influence (Bouzy 5/21) and a dead-group check ---------- */
-function influence(b,W,H){
-  let v=b.map(r=>r.map(c=>c===1?128:c===2?-128:0));
-  const N=[]; for(let y=0;y<H;y++){ N.push([]); for(let x=0;x<W;x++) N[y].push(nb(x,y,W,H)); }
-  for(let k=0;k<5;k++){ const o=v.map(r=>r.slice());
-    for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const val=v[y][x], ns=N[y][x];
-      if(val>=0&&!ns.some(([a,c])=>v[c][a]<0)) o[y][x]+=ns.filter(([a,c])=>v[c][a]>0).length;
-      if(val<=0&&!ns.some(([a,c])=>v[c][a]>0)) o[y][x]-=ns.filter(([a,c])=>v[c][a]<0).length; }
-    v=o; }
-  for(let k=0;k<21;k++){ const o=v.map(r=>r.slice());
-    for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const val=v[y][x], ns=N[y][x];
-      if(val>0) o[y][x]=Math.max(0,val-ns.filter(([a,c])=>v[c][a]<=0).length);
-      else if(val<0) o[y][x]=Math.min(0,val+ns.filter(([a,c])=>v[c][a]>=0).length); }
-    v=o; }
+/* ---------- score estimate without AI (gobana-reports#60) ----------
+   Fast enough to show at once on a phone (a few ms for 19×19 on a computer; the test fails over budget), no search and
+   no neural net. Life and death in this order:
+   1. chains, and for each colour the regions it walls in (the points that aren't its stones, joined);
+   2. Benson's unconditional life: chains with two vital regions, kept up to date as chains drop out;
+   3. groups: chains sharing a liberty, or a small walled-in region (shared eye space), are one group;
+   4. eye space: each small region walled in by one group, valued by size and shape (half eyes: 1 point 2 unless it's a
+      false eye, 2 points 2, 3 points 3, a square four 2, a pyramid four 3, other fours 4, bulky/crossed fives and
+      rabbity sixes 3, more 4; the other side's stones inside cut it down);
+   5. room: the empty points the group's own side holds next to it (an influence map from the living stones, which
+      doesn't pass through stones), so a group with an open but clearly own corner counts its eyes there (s60);
+      groups that share such an area are one;
+   6. a group short of two eyes (4 halves) and with no way out (no open liberties into neutral ground) is weak; weak
+      groups next to each other fight it out by liberties (an eye beats none), with seki when both have only shared
+      liberties left; weak groups that lose are dead, and stones inside a group's eye space live or die opposite it;
+   7. repeated with the dead stones off (their side's influence gone), up to three times.
+   Territory: an empty region bordered by one colour is that colour's (unless it's most of the board), a point next to
+   both colours' living stones or a seki liberty is nobody's, the rest by the influence map. */
+const EST_T={};
+function estTables(W,H){
+  const key=W+"x"+H; if(EST_T[key]) return EST_T[key];
+  const N=W*H, nb4=new Int32Array(N*4).fill(-1), dg4=new Int32Array(N*4).fill(-1), nn=new Uint8Array(N), nd=new Uint8Array(N);
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const i=y*W+x;
+    for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){ const u=x+dx,v=y+dy; if(u>=0&&v>=0&&u<W&&v<H) nb4[i*4+nn[i]++]=v*W+u; }
+    for(const [dx,dy] of [[-1,-1],[1,-1],[-1,1],[1,1]]){ const u=x+dx,v=y+dy; if(u>=0&&v>=0&&u<W&&v<H) dg4[i*4+nd[i]++]=v*W+u; } }
+  return EST_T[key]={N,nb4,dg4,nn,nd};
+}
+/** Half eyes for a small region walled in by one group: pts (its points), k (the other side's stones in it). */
+function estEyeHalves(pts,k,T){
+  const n=pts.length, {nb4,nn}=T, inR=new Set(pts);
+  const deg=pts.map(p=>{ let d=0; for(let j=0;j<nn[p];j++) if(inR.has(nb4[p*4+j])) d++; return d; });
+  const maxDeg=Math.max(...deg), sq=n>=4&&pts.some(p=>{ const W1=T.W; return inR.has(p+1)&&inR.has(p+W1)&&inR.has(p+W1+1)&&(p%W1)<W1-1; });
+  let v= n<=2?2 : n===3?3 : n===4?(sq?2:maxDeg===3?3:4) : n===5?(sq||maxDeg===4?3:4) : n===6?(maxDeg===4?3:4) : 4;
+  if(k){ if(k*2>=n||n<=3) v=Math.min(v,2); else if(n<=6) v=Math.min(v,3); }
   return v;
 }
+/** The points of a walled-in region R that are nearer colour c's stones in it than the wall around it (steps through
+ *  empty points, or dead stones). */
+function estShare(R,c,bd,dead,T){
+  const {N,nb4,nn}=T, inR=new Uint8Array(N); for(const p of R.pts) inR[p]=1;
+  const dA=new Int16Array(N).fill(9999), dB=new Int16Array(N).fill(9999), q=[], q2=[];
+  for(const p of R.pts) if(bd[p]===c&&!dead[p]){ dA[p]=0; q.push(p); }
+  for(const p of R.pts) if(!bd[p]||dead[p]) for(let j=0;j<nn[p];j++){ const r=nb4[p*4+j]; if(!inR[r]&&bd[r]===3-c){ dB[p]=1; q2.push(p); break; } }
+  const run=(d,qu)=>{ for(let a=0;a<qu.length;a++){ const p=qu[a]; for(let j=0;j<nn[p];j++){ const r=nb4[p*4+j]; if(inR[r]&&(!bd[r]||dead[r])&&d[r]>d[p]+1){ d[r]=d[p]+1; qu.push(r); } } } };
+  run(dA,q); run(dB,q2);
+  let n=0; for(const p of R.pts) if((!bd[p]||dead[p])&&dA[p]<dB[p]) n++;
+  return n;
+}
 function estimateScore(b0,W,H,caps,komi,rules){
-  const b=b0.map(r=>r.slice()), dead=new Set(), K=(x,y)=>x+","+y, on=(u,w)=>u>=0&&w>=0&&u<W&&w<H;
-  // groups as a player sees them: chains of one colour that share a liberty (C5, D4 and A4-B4 around C4 are one group)
-  const chainLen=new Map();   // stones in the chain at each point (set by groupsNow)
-  const groupsNow=()=>{ const ch=[], at=new Map(); chainLen.clear();
-    for(let y=0;y<H;y++) for(let x=0;x<W;x++){ if(!b[y][x]||at.has(K(x,y))) continue;
-      const g=group(b,x,y,W,H), libs=new Set(); for(const [a,d] of g.st) for(const [u,w] of nb(a,d,W,H)) if(!b[w][u]) libs.add(K(u,w));
-      g.st.forEach(([a,d])=>{ at.set(K(a,d),ch.length); chainLen.set(K(a,d),g.st.length); }); ch.push({c:b[y][x],st:g.st,libs}); }
-    const up=ch.map((_,i)=>i), top=i=>up[i]===i?i:(up[i]=top(up[i])), byLib=new Map();
-    ch.forEach((g,i)=>g.libs.forEach(l=>{ const k=l+"|"+g.c; if(byLib.has(k)) up[top(i)]=top(byLib.get(k)); else byLib.set(k,i); }));
-    const out=new Map(); ch.forEach((g,i)=>{ const r=top(i); if(!out.has(r)) out.set(r,{c:g.c,st:[],libs:new Set()}); const o=out.get(r); o.st.push(...g.st); g.libs.forEach(l=>o.libs.add(l)); });
-    return [...out.values()]; };
-  // real eyes: an empty point with only this colour around and not a false eye (the other colour on two of its
-  // diagonals, or on one at the edge: C4 and C1 in the report's corner), or a space walled in by this colour alone,
-  // the other side's small chains in it included (four empty points or more make two; over 40 it's open board)
-  const eyesOf=g=>{ const done=new Set(); let eyes=0;
-    for(const l of g.libs){ if(done.has(l)) continue; const [x,y]=l.split(",").map(Number), reg=[[x,y]], seen=new Set([l]); let ok=true;
-      for(let i=0;i<reg.length&&ok;i++) for(const [u,w] of nb(reg[i][0],reg[i][1],W,H)){ const k=K(u,w);
-        if(b[w][u]===g.c||seen.has(k)) continue;
-        if(b[w][u]&&chainLen.get(k)>5){ ok=false; break; }   // a real wall of theirs: not an eye space
-        seen.add(k); reg.push([u,w]); if(reg.length>40){ ok=false; break; } }
-      seen.forEach(k=>{ if(!b[+k.split(",")[1]][+k.split(",")[0]]) done.add(k); });
-      if(!ok) continue;
-      if(reg.length>1){ eyes+=reg.filter(([u,w])=>!b[w][u]).length>=4?2:1; continue; }
-      let opp=0, n=0; for(const [dx,dy] of [[-1,-1],[1,-1],[-1,1],[1,1]]) if(on(x+dx,y+dy)){ n++; if(b[y+dy][x+dx]===3-g.c) opp++; }
-      if(n===4?opp<2:opp<1) eyes++; }
-    return eyes; };
-  // a group is dead when it has no two eyes, has little room of its own, its points belong to the other side once it's
-  // taken off, and no friendly stone close by (not cut off by the other colour) stands in its own area. Groups of 15
-  // stones or more are taken as alive. Groups against a bigger enemy group are judged before the groups inside them:
-  // White's corner group dying is what keeps Black's A2/A3 inside it alive.
-  for(let pass=0;pass<2;pass++){
-    const base=influence(b,W,H), all=groupsNow(), of=new Map();
-    all.forEach(g=>g.st.forEach(([a,d])=>of.set(K(a,d),g)));
-    const wall=g=>{ let m=0; for(const [a,d] of g.st) for(const [u,w] of nb(a,d,W,H)) if(b[w][u]===3-g.c) m=Math.max(m,of.get(K(u,w)).st.length); return m; };
-    const order=all.filter(g=>g.st.length<15&&g.libs.size<=12).map(g=>[g,wall(g)]).sort((p,q)=>(q[1]-p[1])||(q[0].st.length-p[0].st.length)).map(p=>p[0]);
-    for(const g of order){
-      if(g.st.some(([a,d])=>b[d][a]!==g.c)) continue;   // (a group around it went this pass)
-      const c=g.c, sgn=c===1?1:-1, inG=new Set(g.st.map(([a,d])=>K(a,d)));
-      if(eyesOf(g)>=2) continue;
-      const room=new Set(); for(const [a,d] of g.st) for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++){ const u=a+dx,w=d+dy;
-        if(Math.abs(dx)+Math.abs(dy)<=2&&on(u,w)&&!b[w][u]&&Math.sign(base[w][u])===sgn) room.add(K(u,w)); }
-      if(!(g.libs.size<=3||g.st.length<=3||room.size<=6)) continue;
-      const t=b.map(r=>r.slice()); g.st.forEach(([a,d])=>t[d][a]=0);
-      const without=influence(t,W,H), theirs=g.st.filter(([a,d])=>Math.sign(without[d][a])===-sgn).length;
-      if(theirs<g.st.length*0.8) continue;
-      // help: a friendly stone standing in its own area at most two empty points away (not through their stones)
-      let help=false, edge=[...g.libs]; const near=new Set(g.libs);
-      for(let step=1;step<=2&&!help;step++){ const next=[];
-        for(const k of edge){ const [u,w]=k.split(",").map(Number);
-          for(const [p,q] of nb(u,w,W,H)){ const kk=K(p,q);
-            if(b[q][p]===c&&!inG.has(kk)&&Math.sign(without[q][p])===sgn){ help=true; break; }
-            if(!b[q][p]&&!near.has(kk)){ near.add(kk); next.push(kk); } }
-          if(help) break; }
-        edge=next; }
-      if(help) continue;
-      g.st.forEach(([a,d])=>{ dead.add(K(a,d)); b[d][a]=0; });
-    } }
-  const v=influence(b,W,H), own=v.map(r=>r.map(x=>x>0?1:x<0?-1:0));
-  let terr={1:0,2:0}, stones={1:0,2:0}, deadOf={1:0,2:0};
-  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
-    if(b[y][x]) stones[b[y][x]]++;
-    else if(own[y][x]) terr[own[y][x]>0?1:2]++;
-    if(dead.has(x+","+y)) deadOf[b0[y][x]]++; }
+  const T=estTables(W,H), {N,nb4,dg4,nn,nd}=T; T.W=W;
+  const bd=new Int8Array(N); for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const v=b0[y][x]; bd[y*W+x]=v===1?1:v===2?2:0; }
+  // 1. chains and their liberties
+  const ch=new Int32Array(N).fill(-1), chains=[], mk=new Int32Array(N); let stamp=0;
+  for(let i=0;i<N;i++){ if(!bd[i]||ch[i]>=0) continue;
+    const c=bd[i], id=chains.length, st=[i], libs=[]; ch[i]=id; stamp++;
+    for(let a=0;a<st.length;a++){ const p=st[a]; for(let j=0;j<nn[p];j++){ const q=nb4[p*4+j];
+      if(bd[q]===c){ if(ch[q]<0){ ch[q]=id; st.push(q); } } else if(!bd[q]&&mk[q]!==stamp){ mk[q]=stamp; libs.push(q); } } }
+    chains.push({c,st,libs}); }
+  const nC=chains.length;
+  // the regions each colour walls in: the points that aren't its stones, joined
+  const reg={1:[],2:[]}, regOf={1:new Int32Array(N).fill(-1),2:new Int32Array(N).fill(-1)};
+  for(const c of [1,2]){ const ro=regOf[c], list=reg[c];
+    for(let i=0;i<N;i++){ if(bd[i]===c||ro[i]>=0) continue;
+      const id=list.length, pts=[i], adj=new Set(); let empt=0; ro[i]=id;
+      for(let a=0;a<pts.length;a++){ const p=pts[a]; if(!bd[p]) empt++;
+        for(let j=0;j<nn[p];j++){ const q=nb4[p*4+j]; if(bd[q]===c) adj.add(ch[q]); else if(ro[q]<0){ ro[q]=id; pts.push(q); } } }
+      list.push({pts,empt,k:pts.length-empt,adj}); } }
+  // 2. Benson: a region is vital to a chain when all its empty points are that chain's liberties
+  const benson=new Uint8Array(nC), bensonReg={1:new Uint8Array(reg[1].length),2:new Uint8Array(reg[2].length)};
+  for(const c of [1,2]){ const R=reg[c], vitalOf=new Map(), vitalTo=R.map(()=>[]);
+    R.forEach((r,ri)=>{ if(r.empt>8) return;
+      for(const g of r.adj){ if(chains[g].libs.length<r.empt) continue;
+        let ok=true; for(const p of r.pts){ if(bd[p]) continue; let lib=false; for(let j=0;j<nn[p];j++) if(ch[nb4[p*4+j]]===g){ lib=true; break; } if(!lib){ ok=false; break; } }
+        if(ok){ if(!vitalOf.has(g)) vitalOf.set(g,[]); vitalOf.get(g).push(ri); vitalTo[ri].push(g); } } });
+    const X=new Set(); for(let g=0;g<nC;g++) if(chains[g].c===c&&(vitalOf.get(g)||[]).length>=2) X.add(g);
+    const live=new Uint8Array(R.length).fill(1);
+    for(let changed=true;changed;){ changed=false;
+      for(let ri=0;ri<R.length;ri++) if(live[ri]) for(const g of R[ri].adj) if(!X.has(g)){ live[ri]=0; changed=true; break; }
+      for(const g of [...X]){ let n=0; for(const ri of vitalOf.get(g)) if(live[ri]) n++; if(n<2){ X.delete(g); changed=true; } } }
+    X.forEach(g=>benson[g]=1);
+    R.forEach((r,ri)=>{ if(live[ri]&&vitalTo[ri].some(g=>X.has(g))) bensonReg[c][ri]=1; }); }
+  // 3. groups: chains sharing a liberty, or a small region of their colour's (shared eye space)
+  const up=new Int32Array(nC); for(let g=0;g<nC;g++) up[g]=g;
+  const top=g=>{ while(up[g]!==g){ up[g]=up[up[g]]; g=up[g]; } return g; }, join=(a,b)=>{ a=top(a); b=top(b); if(a!==b) up[b]=a; };
+  // a shared liberty joins chains when the other side can't cut there (its stone would have one liberty at most), two
+  // shared liberties always do (miai)
+  const pairs=new Map();
+  for(let p=0;p<N;p++){ if(bd[p]) continue;
+    for(const c of [1,2]){ const cs=[]; for(let j=0;j<nn[p];j++){ const q=nb4[p*4+j]; if(bd[q]===c&&!cs.includes(ch[q])) cs.push(ch[q]); }
+      if(cs.length<2) continue;
+      let libs=0; stamp++; mk[p]=stamp;
+      for(let j=0;j<nn[p]&&libs<2;j++){ const q=nb4[p*4+j];
+        if(!bd[q]){ if(mk[q]!==stamp){ mk[q]=stamp; libs++; } }
+        else if(bd[q]===3-c) for(const l of chains[ch[q]].libs) if(mk[l]!==stamp){ mk[l]=stamp; libs++; if(libs>=2) break; } }
+      if(libs<=1){ for(let a=1;a<cs.length;a++) join(cs[0],cs[a]); continue; }
+      for(let a=0;a<cs.length;a++) for(let b2=a+1;b2<cs.length;b2++){ const key=Math.min(cs[a],cs[b2])*nC+Math.max(cs[a],cs[b2]); const n=(pairs.get(key)||0)+1; pairs.set(key,n); if(n>=2) join(cs[a],cs[b2]); } } }
+  // (a region mostly filled with the other side's stones is a fight, not eye space)
+  const eyeish=r=>r.pts.length<=8&&r.k*2<=r.pts.length;
+  for(const c of [1,2]) for(const r of reg[c]) if(eyeish(r)&&r.adj.size>1){ let f=-1; for(const g of r.adj){ if(f<0) f=g; else join(f,g); } }
+  const gOf=new Int32Array(nC), groups=[];
+  for(let g=0;g<nC;g++){ const t=top(g); if(t===g){ gOf[g]=groups.length; groups.push({c:chains[g].c,chains:[],st:[],libs:[],benson:false,eyes:[]}); } }
+  for(let g=0;g<nC;g++){ const G=groups[gOf[g]=gOf[top(g)]]; G.chains.push(g); G.st.push(...chains[g].st); if(benson[g]) G.benson=true; }
+  const gAt=p=>bd[p]?gOf[ch[p]]:-1;
+  stamp++; for(const G of groups){ stamp++; for(const g of G.chains) for(const l of chains[g].libs) if(mk[l]!==stamp){ mk[l]=stamp; G.libs.push(l); } }
+  // 4. eye space: small regions walled in by one group (and the other side's stones inside them)
+  const eyePt=new Uint8Array(N), inside=new Int32Array(N).fill(-1);   // inside: the group whose eye space holds this point
+  for(const c of [1,2]) reg[c].forEach((r,ri)=>{
+    if(r.adj.size===0) return;
+    const gs=new Set([...r.adj].map(g=>gOf[g])); if(gs.size!==1) return;
+    const G=groups[[...gs][0]];
+    if(eyeish(r)||bensonReg[c][ri]){ G.eyes.push(r); for(const p of r.pts){ eyePt[p]=1; inside[p]=gOf[[...r.adj][0]]; } } });
+  // the influence map from the living stones: 2 on a stone, 1, ½, ¼, ⅛ at 1–4 steps through empty points (or dead stones)
+  const WT=[2,1,.5,.25,.125], fq=new Int32Array(N), fd=new Uint8Array(N), fs=new Int32Array(N); let fst=0;
+  const field=dead=>{ const f=new Float32Array(N);
+    for(let i=0;i<N;i++){ if(!bd[i]||dead[i]) continue; const sg=bd[i]===1?1:-1; f[i]+=WT[0]*sg; fst++; let h=0,t=0; fq[t++]=i; fs[i]=fst; fd[i]=0;
+      while(h<t){ const p=fq[h++], d=fd[p]; if(d>=4) continue;
+        for(let j=0;j<nn[p];j++){ const r=nb4[p*4+j]; if(fs[r]===fst) continue; fs[r]=fst; if(bd[r]&&!dead[r]) continue; fd[r]=d+1; f[r]+=sg*WT[d+1]; fq[t++]=r; } } }
+    return f; };
+  const TH=.45;
+  let dead=new Uint8Array(N), seki=new Uint8Array(N), own=new Int8Array(N), status=null;
+  for(let it=0;it<3;it++){
+    const f=field(dead);
+    for(let p=0;p<N;p++) own[p]=bd[p]&&!dead[p]?bd[p]:f[p]>TH?1:f[p]<-TH?2:0;
+    // 5. room: areas of owned empty (or dead) points; groups sharing one are joined for life
+    const area=new Int32Array(N).fill(-1), areas=[];
+    for(let p=0;p<N;p++){ if((bd[p]&&!dead[p])||!own[p]||area[p]>=0) continue;
+      const c=own[p], id=areas.length, pts=[p], gs=new Set(); let room=0; area[p]=id;
+      for(let a=0;a<pts.length;a++){ const q=pts[a]; if(!eyePt[q]) room++;
+        for(let j=0;j<nn[q];j++){ const r=nb4[q*4+j]; if(bd[r]===c&&!dead[r]) gs.add(gAt(r)); else if(!(bd[r]&&!dead[r])&&own[r]===c&&area[r]<0){ area[r]=id; pts.push(r); } } }
+      areas.push({c,room,gs}); }
+    const su=groups.map((_,i)=>i), stop=i=>{ while(su[i]!==i){ su[i]=su[su[i]]; i=su[i]; } return i; };
+    for(const A of areas){ let f=-1; for(const g of A.gs){ if(dead[groups[g].st[0]]) continue; if(f<0) f=g; else { const a=stop(f),b=stop(g); if(a!==b) su[b]=a; } } }
+    const halves=new Float32Array(groups.length), room=new Float32Array(groups.length), bens=new Uint8Array(groups.length);
+    groups.forEach((G,gi)=>{ const s=stop(gi); if(G.benson) bens[s]=1;
+      for(const r of G.eyes){
+        let h;
+        if(r.pts.length===1&&!bd[r.pts[0]]){ // one point: a false eye when the other side holds too many diagonals
+          const p=r.pts[0]; let opp=0; for(let j=0;j<nd[p];j++){ const q=dg4[p*4+j]; if(bd[q]===3-G.c&&!dead[q]) opp++; }
+          h=(nd[p]===4?opp<2:opp<1)?2:0;
+        } else h=estEyeHalves(r.pts,r.pts.filter(p=>bd[p]&&!dead[p]).length,T);
+        halves[s]+=h; } });
+    areas.forEach(A=>{ const seen=new Set(); for(const g of A.gs){ if(dead[groups[g].st[0]]) continue; const s=stop(g); if(!seen.has(s)){ seen.add(s); room[s]+=A.room; } } });
+    // 6. weak groups, their fights, and the dead
+    status=new Int8Array(groups.length);      // 1 alive, -1 dead (weak and lost)
+    const libsOf=gi=>groups[gi].libs.filter(l=>!bd[l]||dead[l]);
+    const weak=[], hvOf=new Float32Array(groups.length);
+    groups.forEach((G,gi)=>{ const s=stop(gi), r=room[s]; hvOf[gi]=bens[s]?9:halves[s]+(r>=7?4:r>=5?3:r>=3?2:r>=1?1:0); });
+    groups.forEach((G,gi)=>{ const hv=hvOf[gi];
+      if(hv>=4){ status[gi]=1; return; }
+      if(libsOf(gi).length<=1){ status[gi]=-1; weak.push(gi); return; }   // in atari, nowhere to go
+      // walled in by the other side's strong groups: it has to live inside, in its share of the space
+      const E=3-G.c, R=reg[E][regOf[E][G.st[0]]];
+      if(R.pts.length<=N/2&&R.adj.size&&[...R.adj].every(g=>hvOf[gOf[g]]>=4)){
+        const sh=estShare(R,G.c,bd,dead,T), need=G.st.length<=2?14:G.st.length<=5?10:7;
+        if(sh>=need||hv>=3) status[gi]=1; else { status[gi]=-1; weak.push(gi); }
+        return; }
+      // a way out: open liberties into neutral ground
+      let open=0; stamp++; const qq=[];
+      for(const l of G.libs) if(!own[l]&&mk[l]!==stamp){ mk[l]=stamp; qq.push(l); }
+      for(let a=0;a<qq.length&&open<6;a++){ open++; const q=qq[a]; for(let j=0;j<nn[q];j++){ const r2=nb4[q*4+j]; if(!bd[r2]&&!own[r2]&&mk[r2]!==stamp){ mk[r2]=stamp; qq.push(r2); } } }
+      if(open>=6||(hv>=3&&G.libs.length>=3)){ status[gi]=1; return; }
+      status[gi]=-1; weak.push(gi); });
+    // fights between weak groups next to each other (not one inside the other's eye space)
+    for(const gi of weak){ if(status[gi]!==-1) continue; const G=groups[gi];
+      const foes=new Set(); for(const p of G.st) for(let j=0;j<nn[p];j++){ const q=nb4[p*4+j]; if(bd[q]===3-G.c&&!dead[q]){ const e=gAt(q); if(status[e]===-1&&inside[q]!==gi&&inside[p]!==e) foes.add(e); } }
+      for(const e of foes){ if(status[e]!==-1||status[gi]!==-1) continue;
+        const la=libsOf(gi), lb=libsOf(e), sb=new Set(lb), shared=la.filter(l=>sb.has(l));
+        const ea=halves[stop(gi)]>=2, eb=halves[stop(e)]>=2;
+        // seki: neither has a liberty outside the shared ones and its own eye space, and filling one is self-atari
+        const outA=la.filter(l=>!sb.has(l)&&inside[l]!==gi).length, outB=lb.filter(l=>!shared.includes(l)&&inside[l]!==e).length;
+        if(!outA&&!outB&&shared.length&&(shared.length>=2||(ea&&eb))){ status[gi]=status[e]=2; shared.forEach(l=>seki[l]=1); continue; }
+        if(ea!==eb){ status[ea?gi:e]=2; continue; }
+        if(la.length!==lb.length){ status[la.length>lb.length?gi:e]=2; continue; }
+        status[gi]=status[e]=2; } }
+    // stones in a group's eye space live or die opposite it
+    groups.forEach((G,gi)=>{ const host=inside[G.st[0]]; if(host>=0&&G.st.every(p=>inside[p]===host)&&host!==gi) status[gi]=status[host]>0?-1:1; });
+    const nd2=new Uint8Array(N); let changed=false;
+    groups.forEach((G,gi)=>{ if(status[gi]===-1) for(const p of G.st) nd2[p]=1; });
+    for(let p=0;p<N;p++) if(nd2[p]!==dead[p]){ changed=true; break; }
+    dead=nd2; if(!changed) break;
+  }
+  // territory with the dead stones off
+  const f=field(dead), dm=new Set(), out=Array.from({length:H},()=>new Array(W).fill(0));
+  const fin=new Int8Array(N);
+  for(let p=0;p<N;p++) fin[p]=bd[p]&&!dead[p]?bd[p]:f[p]>TH?1:f[p]<-TH?2:0;
+  const seen=new Uint8Array(N);
+  for(let p=0;p<N;p++){ if((bd[p]&&!dead[p])||seen[p]) continue;
+    const pts=[p]; let by=0; seen[p]=1;
+    for(let a=0;a<pts.length;a++){ const q=pts[a]; for(let j=0;j<nn[q];j++){ const r=nb4[q*4+j]; if(bd[r]&&!dead[r]) by|=bd[r]; else if(!seen[r]){ seen[r]=1; pts.push(r); } } }
+    if((by===1||by===2)&&pts.length<=N/2) for(const q of pts) fin[q]=by;
+    else for(const q of pts){ let a1=false,a2=false; for(let j=0;j<nn[q];j++){ const r=nb4[q*4+j]; if(bd[r]&&!dead[r]){ if(bd[r]===1) a1=true; else a2=true; } } if(a1&&a2) fin[q]=0; } }
+  for(let p=0;p<N;p++) if(seki[p]&&!bd[p]) fin[p]=0;
+  // open points beyond the influence's reach: the owner of the nearest owned point, up to 3 steps (none on a tie)
+  { const dist=new Int8Array(N).fill(-1), from=new Int8Array(N), q=[]; const free=p=>(!bd[p]||dead[p])&&!seki[p];
+    for(let p=0;p<N;p++) if(free(p)&&fin[p]){ dist[p]=0; from[p]=fin[p]; q.push(p); }
+    for(let a=0;a<q.length;a++){ const p=q[a]; if(dist[p]>=3||from[p]===3) continue;
+      for(let j=0;j<nn[p];j++){ const r=nb4[p*4+j]; if(!free(r)||fin[r]) continue;
+        let both=false; for(let i=0;i<nn[r];i++){ const s=nb4[r*4+i]; if(bd[s]&&!dead[s]&&bd[s]!==from[p]) both=true; }
+        if(both) continue;
+        if(dist[r]<0){ dist[r]=dist[p]+1; from[r]=from[p]; q.push(r); } else if(dist[r]===dist[p]+1&&from[r]!==from[p]) from[r]=3; } }
+    for(let p=0;p<N;p++) if(dist[p]>0&&from[p]!==3) fin[p]=from[p]; }
+  const terr={1:0,2:0}, stones={1:0,2:0}, deadOf={1:0,2:0};
+  for(let p=0;p<N;p++){ const x=p%W, y=(p-x)/W;
+    if(bd[p]&&!dead[p]){ stones[bd[p]]++; out[y][x]=bd[p]===1?1:-1; continue; }
+    if(dead[p]){ dm.add(x+","+y); deadOf[bd[p]]++; }
+    if(fin[p]){ terr[fin[p]]++; out[y][x]=fin[p]===1?1:-1; } }
   const area=/chin|aga|area|new.?zeal|nz/i.test(rules||""), k=komi==null||isNaN(+komi)?6.5:+komi;
   const B=area?stones[1]+terr[1]:terr[1]+deadOf[2]+(caps[1]||0), Wt=(area?stones[2]+terr[2]:terr[2]+deadOf[1]+(caps[2]||0))+k;
-  return {own,dead,B,W:Wt,lead:B-Wt,area,komi:k,terr,deadOf};
+  return {own:out,dead:dm,B,W:Wt,lead:B-Wt,area,komi:k,terr,deadOf};
 }
 const scoreText=e=>e.area?`${e.lead>0?"Black":"White"} ahead by ${Math.abs(e.lead).toFixed(1)} (estimate, area scoring: ${e.B.toFixed(1)} to ${e.W.toFixed(1)} with komi ${e.komi})`
   :`${e.lead>0?"Black":"White"} ahead by ${Math.abs(e.lead).toFixed(1)} (estimate, territory scoring: ${e.B.toFixed(1)} to ${e.W.toFixed(1)} with komi ${e.komi})`;
