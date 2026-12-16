@@ -3132,5 +3132,9 @@
 "Challenge not sent: {0}": "Виклик не надіслано: {0}",
 "Challenge sent ✓ — waiting for {0} to accept": "Виклик надіслано ✓ — чекаємо, поки {0} прийме",
 "Sending the challenge…": "Надсилаємо виклик…",
-"Dead stones are marked ✕; dots show whose territory each point is.": "Мертві камені позначено ✕; крапки показують, чия територія в кожному пункті."
+"Dead stones are marked ✕; dots show whose territory each point is.": "Мертві камені позначено ✕; крапки показують, чия територія в кожному пункті.",
+"{0} ahead by {1} (KataGo's estimate)": "{0} попереду на {1} (оцінка KataGo)",
+"KataGo's answer had no ownership": "У відповіді KataGo не було належності пунктів",
+"KataGo's estimate needs a square board up to 19×19": "Для оцінки KataGo потрібна квадратна дошка до 19×19",
+"(KataGo's estimate)": "(оцінка KataGo)"
 }

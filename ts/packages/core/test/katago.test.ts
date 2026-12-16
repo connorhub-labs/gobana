@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { Hub } from "../src/hub";
 import type { Engine, EngineFile, EngineProcess } from "../src/platform";
 import { CGame, Computer, KATAGO_VERSION, LEVELS, NETWORKS, countBoard, engineConfig, engineTarget, gtpAnswer, handicapPoints,
-         levelOf, needs, parseVertices, programUrls, sumFor } from "../src/katago";
+         levelOf, needs, parseRawNn, parseVertices, programUrls, sumFor } from "../src/katago";
 import { fakeClient, fakePlatform, until } from "./fake";
 
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "katago.json"), "utf8"));
@@ -78,7 +78,7 @@ function fakeEngine(opts: { files?: Record<string, boolean>; moves?: string[]; d
       starts.push(o);
       const lineFns: ((l: string) => void)[] = [];
       const exitFns: ((w: string) => void)[] = [];
-      const answer = (text: string) => setImmediate(() => { for (const l of [text, ""]) for (const f of lineFns) f(l); });
+      const answer = (text: string) => setImmediate(() => { for (const l of [...text.split("\n"), ""]) for (const f of lineFns) f(l); });
       const p: EngineProcess = {
         write(cmd) {
           sent.push(cmd);
@@ -86,6 +86,7 @@ function fakeEngine(opts: { files?: Record<string, boolean>; moves?: string[]; d
           if (cmd === "name") answer("= KataGo");
           else if (cmd.startsWith("genmove")) answer(`= ${moves.shift() ?? "pass"}`);
           else if (cmd.startsWith("final_status_list")) answer(`= ${opts.dead ?? ""}`);
+          else if (cmd.startsWith("kata-raw-nn")) answer(`= ${RAW_NN_5}`);
           else answer("=");
         },
         onLine(fn) { lineFns.push(fn); },
@@ -255,4 +256,97 @@ test("games survive a restart; a computer with no engine has no games to start",
   const bare = fakePlatform([]);
   const c3 = new Computer(new Hub(bare.platform));
   await assert.rejects(c3.act("new_game", { size: 9 }), /isn't available/);
+});
+
+// ---------- KataGo's view of a position, for the score estimate (gobana-reports#60) ----------
+
+/** A real kata-raw-nn 0 answer (KataGo 1.18.1, the main network) for a 5×5 board: Black owns the two left columns,
+ *  White the two right ones, the middle column is open; komi 0.5. */
+const RAW_NN_5 = `symmetry 0
+whiteWin 0.559812
+whiteLoss 0.440187
+noResult 0.000001
+whiteLead 0.173
+whiteScoreSelfplay 0.501
+whiteScoreSelfplaySq 1.696
+varTimeLeft -1.000
+shorttermWinlossError -1.000
+shorttermScoreError -1.000
+policy
+0.000342     NAN 0.244840     NAN     NAN
+    NAN     NAN 0.210828     NAN     NAN
+0.000311     NAN 0.163511     NAN     NAN
+    NAN     NAN 0.150040     NAN     NAN
+0.000287     NAN 0.226065     NAN     NAN
+policyPass 0.003777
+whiteOwnership
+-0.9980378 -0.9994343 -0.1908949 0.9993494 0.9977667
+-0.9997036 -0.9996597 -0.1342696 0.9990139 0.9991354
+-0.9986790 -0.9993880 -0.0725905 0.9992658 0.9983788
+-0.9995627 -0.9994615 -0.1046066 0.9990754 0.9987704
+-0.9984831 -0.9989796 -0.1161007 0.9985670 0.9972014`;
+const B5 = [[0, 1, 0, 2, 0], [1, 1, 0, 2, 2], [0, 1, 0, 2, 0], [1, 1, 0, 2, 2], [0, 1, 0, 2, 0]];
+
+test("kata-raw-nn's ownership and lead are read from Black's side", () => {
+  const r = parseRawNn(RAW_NN_5, 5);
+  assert.deepEqual(r.own[0], [1, 1, 0.19, -1, -1]);
+  assert.deepEqual(r.own[4], [1, 1, 0.12, -1, -1]);
+  assert.equal(r.lead, -0.2);
+  assert.throws(() => parseRawNn("symmetry 0\nwhiteLead 1.0", 5), /no ownership/);
+  assert.throws(() => parseRawNn(RAW_NN_5, 6), /no ownership/);
+});
+
+test("ownership: one look of KataGo's network at the position, only when it's there and free", async () => {
+  // no network downloaded: unavailable, and KataGo isn't started
+  const none = fakeEngine({ files: {} });
+  const s0 = await setup(none);
+  assert.deepEqual(await s0.c.act("ownership", { board: B5, to_move: "black", komi: 0.5, rules: "japanese" }), { unavailable: true });
+  assert.equal(none.starts.length, 0);
+  // a bad board is refused
+  await assert.rejects(s0.c.act("ownership", { board: [[0, 1], [0]] }), /square board/);
+  await assert.rejects(s0.c.act("ownership", { board: Array.from({ length: 21 }, () => Array(21).fill(0)) }), /square board/);
+
+  // on a computer: KataGo starts if it isn't running; the position is set as it stands, White to move by a pass
+  const e = fakeEngine({ files: ALL });
+  const { c } = await setup(e);
+  const r = await c.act("ownership", { board: B5, to_move: "white", komi: 0.3, rules: "chinese" });
+  assert.equal(r.lead, -0.2);
+  assert.equal(r.own[2][0], 1);
+  assert.equal(e.starts.length, 1);
+  const tail = e.sent.slice(e.sent.indexOf("boardsize 5"));
+  assert.deepEqual(tail, ["boardsize 5", "clear_board", "kata-set-rules chinese", "komi 0.5",
+                          "set_position b B5 w D5 b A4 b B4 w D4 w E4 b B3 w D3 b A2 b B2 w D2 w E2 b B1 w D1",
+                          "play b pass", "kata-raw-nn 0"]);
+  assert.equal(c.runner.sync, null, "a game sets its own board again afterwards");
+  // a second look reuses the running engine
+  await c.act("ownership", { board: B5, to_move: "black", komi: 6.5, rules: "japanese" });
+  assert.equal(e.starts.length, 1);
+  assert.equal(e.sent.at(-2), "set_position b B5 w D5 b A4 b B4 w D4 w E4 b B3 w D3 b A2 b B2 w D2 w E2 b B1 w D1");
+
+  // requests that pile up: only the newest asks KataGo
+  const n0 = e.sent.filter((s) => s === "kata-raw-nn 0").length;
+  const all = await Promise.all([1, 2, 3].map(() => c.act("ownership", { board: B5, to_move: "black", komi: 6.5 })));
+  assert.deepEqual(all.slice(0, 2), [{ stale: true }, { stale: true }]);
+  assert.ok(all[2].own);
+  assert.equal(e.sent.filter((s) => s === "kata-raw-nn 0").length, n0 + 1);
+
+  // while the computer thinks about a game's move: busy
+  const { game_id } = await c.act("new_game", { size: 9, level: "strong", color: "black" });
+  const g = c.games.get(game_id)!;
+  g.thinking = true;
+  assert.deepEqual(await c.act("ownership", { board: B5, to_move: "black", komi: 6.5 }), { busy: true });
+  g.thinking = false;
+});
+
+test("ownership on a phone: only while KataGo is already running for a game", async () => {
+  const e = fakeEngine({ files: ALL, moves: ["E5"] });
+  const { c, f } = await setup(e);
+  (f.platform as { kind: string }).kind = "mobile";
+  assert.deepEqual(await c.act("ownership", { board: B5, to_move: "black", komi: 6.5 }), { unavailable: true });
+  assert.equal(e.starts.length, 0, "a phone doesn't start KataGo for an estimate");
+  const { game_id } = await c.act("new_game", { size: 9, level: "strong", color: "white" });
+  await until(() => c.games.get(game_id)!.d.moves.length === 1 && !c.games.get(game_id)!.thinking);
+  const r = await c.act("ownership", { board: B5, to_move: "black", komi: 6.5 });
+  assert.ok(r.own, "KataGo is running for the game: it answers");
+  assert.equal(e.starts.length, 1);
 });

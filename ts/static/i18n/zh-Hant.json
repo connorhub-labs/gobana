@@ -3132,5 +3132,9 @@
 "Challenge not sent: {0}": "對局邀請沒有送出：{0}",
 "Challenge sent ✓ — waiting for {0} to accept": "對局邀請已送出 ✓ — 等待 {0} 接受",
 "Sending the challenge…": "正在送出對局邀請…",
-"Dead stones are marked ✕; dots show whose territory each point is.": "死子以 ✕ 標示；小點表示每個點是誰的地。"
+"Dead stones are marked ✕; dots show whose territory each point is.": "死子以 ✕ 標示；小點表示每個點是誰的地。",
+"{0} ahead by {1} (KataGo's estimate)": "{0}領先 {1}（KataGo 估計）",
+"KataGo's answer had no ownership": "KataGo 的回答裡沒有歸屬資料",
+"KataGo's estimate needs a square board up to 19×19": "KataGo 估計需要不超過 19×19 的正方形棋盤",
+"(KataGo's estimate)": "（KataGo 估計）"
 }

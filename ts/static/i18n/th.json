@@ -3132,5 +3132,9 @@
 "Challenge not sent: {0}": "ส่งคำท้าไม่สำเร็จ: {0}",
 "Challenge sent ✓ — waiting for {0} to accept": "ส่งคำท้าแล้ว ✓ — กำลังรอ {0} ตอบรับ",
 "Sending the challenge…": "กำลังส่งคำท้า…",
-"Dead stones are marked ✕; dots show whose territory each point is.": "หมากตายมีเครื่องหมาย ✕ จุดเล็ก ๆ บอกว่าแต่ละจุดเป็นเขตของใคร"
+"Dead stones are marked ✕; dots show whose territory each point is.": "หมากตายมีเครื่องหมาย ✕ จุดเล็ก ๆ บอกว่าแต่ละจุดเป็นเขตของใคร",
+"{0} ahead by {1} (KataGo's estimate)": "{0} นำอยู่ {1} (ประมาณการของ KataGo)",
+"KataGo's answer had no ownership": "คำตอบของ KataGo ไม่มีข้อมูลความเป็นเจ้าของจุด",
+"KataGo's estimate needs a square board up to 19×19": "การประมาณของ KataGo ต้องใช้กระดานสี่เหลี่ยมจัตุรัสไม่เกิน 19×19",
+"(KataGo's estimate)": "(ประมาณการของ KataGo)"
 }

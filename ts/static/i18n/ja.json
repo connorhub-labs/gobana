@@ -3132,5 +3132,9 @@
 "Challenge not sent: {0}": "対局を申し込めませんでした: {0}",
 "Challenge sent ✓ — waiting for {0} to accept": "対局を申し込みました ✓ — {0}の承諾を待っています",
 "Sending the challenge…": "対局を申し込んでいます…",
-"Dead stones are marked ✕; dots show whose territory each point is.": "死に石には✕が付いています。点はどちらの地かを示します。"
+"Dead stones are marked ✕; dots show whose territory each point is.": "死に石には✕が付いています。点はどちらの地かを示します。",
+"{0} ahead by {1} (KataGo's estimate)": "{0}が{1}リード（KataGoの推定）",
+"KataGo's answer had no ownership": "KataGoの応答に地の所有情報がありませんでした",
+"KataGo's estimate needs a square board up to 19×19": "KataGoの推定には19×19までの正方形の碁盤が必要です",
+"(KataGo's estimate)": "（KataGoの推定）"
 }

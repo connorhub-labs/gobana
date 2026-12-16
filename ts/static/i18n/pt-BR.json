@@ -3132,5 +3132,9 @@
 "Challenge not sent: {0}": "Desafio não enviado: {0}",
 "Challenge sent ✓ — waiting for {0} to accept": "Desafio enviado ✓ — aguardando {0} aceitar",
 "Sending the challenge…": "Enviando o desafio…",
-"Dead stones are marked ✕; dots show whose territory each point is.": "As pedras mortas estão marcadas com ✕; os pontinhos mostram de quem é cada território."
+"Dead stones are marked ✕; dots show whose territory each point is.": "As pedras mortas estão marcadas com ✕; os pontinhos mostram de quem é cada território.",
+"{0} ahead by {1} (KataGo's estimate)": "{0} à frente por {1} (estimativa do KataGo)",
+"KataGo's answer had no ownership": "A resposta do KataGo não trouxe a posse dos pontos",
+"KataGo's estimate needs a square board up to 19×19": "A estimativa do KataGo precisa de um tabuleiro quadrado de até 19×19",
+"(KataGo's estimate)": "(estimativa do KataGo)"
 }

@@ -3132,5 +3132,9 @@
 "Challenge not sent: {0}": "대국 신청을 보내지 못했습니다: {0}",
 "Challenge sent ✓ — waiting for {0} to accept": "대국 신청을 보냈습니다 ✓ — {0}님의 수락을 기다리는 중",
 "Sending the challenge…": "대국 신청을 보내는 중…",
-"Dead stones are marked ✕; dots show whose territory each point is.": "죽은 돌은 ✕로 표시돼요. 점은 각 자리가 누구의 집인지 보여 줘요."
+"Dead stones are marked ✕; dots show whose territory each point is.": "죽은 돌은 ✕로 표시돼요. 점은 각 자리가 누구의 집인지 보여 줘요.",
+"{0} ahead by {1} (KataGo's estimate)": "{0} {1} 우세 (KataGo 추정)",
+"KataGo's answer had no ownership": "KataGo의 응답에 집 소유 정보가 없었습니다",
+"KataGo's estimate needs a square board up to 19×19": "KataGo 추정은 19×19까지의 정사각형 바둑판에서만 됩니다",
+"(KataGo's estimate)": "(KataGo 추정)"
 }

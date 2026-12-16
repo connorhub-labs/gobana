@@ -3132,5 +3132,9 @@
 "Challenge not sent: {0}": "Chưa gửi được lời thách đấu: {0}",
 "Challenge sent ✓ — waiting for {0} to accept": "Đã gửi lời thách đấu ✓ — đang chờ {0} nhận lời",
 "Sending the challenge…": "Đang gửi lời thách đấu…",
-"Dead stones are marked ✕; dots show whose territory each point is.": "Quân chết được đánh dấu ✕; chấm nhỏ cho biết mỗi điểm là đất của ai."
+"Dead stones are marked ✕; dots show whose territory each point is.": "Quân chết được đánh dấu ✕; chấm nhỏ cho biết mỗi điểm là đất của ai.",
+"{0} ahead by {1} (KataGo's estimate)": "{0} đang dẫn {1} (ước tính của KataGo)",
+"KataGo's answer had no ownership": "Câu trả lời của KataGo không có thông tin sở hữu điểm",
+"KataGo's estimate needs a square board up to 19×19": "Ước tính của KataGo cần bàn cờ vuông tối đa 19×19",
+"(KataGo's estimate)": "(ước tính của KataGo)"
 }
