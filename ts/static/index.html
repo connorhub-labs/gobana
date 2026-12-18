@@ -1614,6 +1614,36 @@ function igsPass(s){
   return true;
 }
 const PULL=new Set(["igs","dgs","tygem"]);   // servers whose open-game list is fetched on demand
+/* The Play forms keep what you last chose, per server (gobana-reports#67): board, time, colour, ranked, handicap, rules
+   and the rest of the lists, numbers and ticks (not names or messages), plus the size/speed filter. They come back
+   when the page does, and "Back to defaults" clears them for that server. Kept on this device only (localStorage). */
+const PF_ID=/^(s|fi|lg|pk|dg|b)_/, PF_SKIP=/_(opp|msg|comment)$/;
+const pfKey=k=>"cg_pf_"+k;
+function pfLoad(k){ try{ const v=JSON.parse(localStorage.getItem(pfKey(k))||"null"); return v&&typeof v==="object"&&!Array.isArray(v)?v:{}; }catch(e){ return {}; } }
+/** The controls whose value is kept: lists, numbers and ticks of the forms on Play (and its two filters) */
+function pfControls(el){
+  return [...el.querySelectorAll("select[id],input[id]")].filter(c=>(PF_ID.test(c.id)&&!PF_SKIP.test(c.id)||c.id==="fs"||c.id==="fsp")
+    &&(c.tagName==="SELECT"||["number","checkbox","radio","range"].includes(c.type)));
+}
+function pfNoteHTML(k){
+  return Object.keys(pfLoad(k)).length?`<div class="row" style="gap:8px;align-items:center;margin:0 2px 8px"><span class="sub grow">${esc(trT("Your last settings on {0} are kept.",LABEL[k]||k))}</span><button class="b" id="pfreset" style="min-height:36px;padding:3px 10px">Back to defaults</button></div>`:"";
+}
+function pfWire(k,el){
+  const saved=pfLoad(k);
+  for(const c of pfControls(el)){
+    if(!(c.id in saved)) continue;
+    const v=saved[c.id];
+    if(c.type==="checkbox"||c.type==="radio"){ if(typeof v!=="boolean"||c.checked===v) continue; c.checked=v; }
+    else if(c.tagName==="SELECT"){ if(typeof v!=="string"||c.value===v||![...c.options].some(o=>o.value===v)) continue; c.value=v; }
+    else { const n=+v; if(v===""||!isFinite(n)||c.value===String(v)||(c.min!==""&&n<+c.min)||(c.max!==""&&n>+c.max)) continue; c.value=String(n); }
+    c.dispatchEvent(new Event("change"));       // (the form's own parts that follow it, e.g. DGS's byo-yomi fields, update)
+  }
+  const keep=e=>{ const c=e.target; if(!c||!c.id||!pfControls(el).includes(c)) return;
+    const now=pfLoad(k); now[c.id]=(c.type==="checkbox"||c.type==="radio")?c.checked:c.value;
+    try{ localStorage.setItem(pfKey(k),JSON.stringify(now)); }catch(x){} };
+  el.onchange=keep; el.oninput=keep;
+  const rs=$("#pfreset"); if(rs) rs.onclick=()=>{ try{ localStorage.removeItem(pfKey(k)); }catch(x){} playFilter={size:"all",speed:"all"}; renderPlay(); toast("Back to the default settings ✓","ok"); };
+}
 function renderPlay(){
   const el=$("#v-play"), k=S.srv, l=LABEL[k];
   let top="";
@@ -1669,7 +1699,7 @@ function renderPlay(){
   else if(k==="tygem") top=`<div class="card"><b>Play people on Tygem</b><div class="sub" style="margin-bottom:8px">Pick the settings, then tap <b>Challenge</b> next to a player. Challenges from others show at the top of Play with a countdown: Tygem keeps them only 14 seconds, so Accept or Decline quickly. After you accept, their game settings (time, colour, rated or friendly) show at the top too: accept those to start. Your Tygem rank comes from games against people here. Korean rules, komi 6.5. While Gobana is online on Tygem, the Tygem app can't sign in with your account (Tygem allows one sign-in); Gobana signs out after 20 idle minutes.</div>${formHTML("s_")}</div>`;
   else top=`<div class="card"><b>Post an offer on DGS</b><div class="sub" style="margin-bottom:8px">Turn-based: days per move. Anyone on DGS can join your offer from the waiting room, or name a player to send them an invitation instead.</div>${dgsFormHTML("dg_",true)}
       <div class="actions"><button class="b pri" id="dgpost">Post offer</button></div></div>`;
-  el.innerHTML=`<div id="tinvites"></div><div id="reqtop"></div>`+activeCard()+srvNote(k,true)+(k==="ogs"?eventsCard():"")+myRankCard(k)+top+`<h2>${k==="igs"||k==="tygem"?"Players & requests":k==="dgs"?"Game offers":(k==="playgo"||k==="fox")?"Your search":k==="playok"?"Tables waiting for an opponent":k==="littlegolem"?"Invitations you've sent":"Open games"} on ${l}</h2>
+  el.innerHTML=`<div id="tinvites"></div><div id="reqtop"></div>`+activeCard()+srvNote(k,true)+(k==="ogs"?eventsCard():"")+myRankCard(k)+top+pfNoteHTML(k)+`<h2>${k==="igs"||k==="tygem"?"Players & requests":k==="dgs"?"Game offers":(k==="playgo"||k==="fox")?"Your search":k==="playok"?"Tables waiting for an opponent":k==="littlegolem"?"Invitations you've sent":"Open games"} on ${l}</h2>
       ${k==="igs"||k==="tygem"?igsFilterHTML():""}<div class="row" style="gap:8px;margin-bottom:8px${k==="igs"||k==="tygem"?";display:none":""}"><select id="fs"><option value="all">All sizes</option>${SIZES.map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select>
       ${k==="ogs"||k==="kgs"?`<select id="fsp"><option value="all">All speeds</option><option value="live">Live</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="correspondence">Correspondence</option></select>`:""}
       ${PULL.has(k)&&k!=="igs"?`<button class="b" id="sref">Refresh</button>`:""}</div>
@@ -1714,6 +1744,7 @@ function renderPlay(){
   if($("#s_opp")) $("#s_opp").oninput=()=>{ $("#post").textContent=$("#s_opp").value.trim()?"Send invitation":"Post game"; };
   if(playCaps(k)?.automatch) wireAutomatch(k);
   if($("#dg_byo")) dgsFormWire("dg_");
+  pfWire(k,el);
   renderAnswers(); renderInvites();
   if(PULL.has(k)) pullSeeks(false); else renderSeeks();
 }
