@@ -3140,5 +3140,7 @@
 "(KataGo's estimate, area scoring:": "(KataGo 추정, 계자 방식:",
 "(KataGo's estimate, territory scoring:": "(KataGo 추정, 집 계산 방식:",
 "{0} ahead by {1} (KataGo's estimate, area scoring: {2} to {3} with komi {4})": "{0} {1} 우세 (KataGo 추정, 계자 방식: {2} 대 {3}, 덤 {4})",
-"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0} {1} 우세 (KataGo 추정, 집 계산 방식: {2} 대 {3}, 덤 {4})"
+"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0} {1} 우세 (KataGo 추정, 집 계산 방식: {2} 대 {3}, 덤 {4})",
+"Black passed": "흑이 패스했습니다",
+"White passed": "백이 패스했습니다"
 }

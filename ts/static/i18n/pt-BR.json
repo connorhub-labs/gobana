@@ -3140,5 +3140,7 @@
 "(KataGo's estimate, area scoring:": "(estimativa do KataGo, contagem por área:",
 "(KataGo's estimate, territory scoring:": "(estimativa do KataGo, contagem por território:",
 "{0} ahead by {1} (KataGo's estimate, area scoring: {2} to {3} with komi {4})": "{0} à frente por {1} (estimativa do KataGo, contagem por área: {2} a {3} com komi {4})",
-"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0} à frente por {1} (estimativa do KataGo, contagem por território: {2} a {3} com komi {4})"
+"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0} à frente por {1} (estimativa do KataGo, contagem por território: {2} a {3} com komi {4})",
+"Black passed": "As pretas passaram",
+"White passed": "As brancas passaram"
 }

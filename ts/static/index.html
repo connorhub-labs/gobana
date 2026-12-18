@@ -94,6 +94,8 @@ svg{display:block;width:100%;height:100%}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .actions button{flex:1}
 #gstatus{text-align:center;margin:8px 0;min-height:22px}
+#gpass{margin-top:8px;padding:7px 12px;border-radius:10px;text-align:center;font-weight:600;font-size:14px;background:var(--panel);border:1px solid var(--accent);color:var(--text)}
+#gpass[hidden]{display:none}
 .gnav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
 .gnav button{min-width:44px;padding:8px 0}
 .gnav input[type=range]{flex:1;min-width:0;accent-color:var(--accent);padding:0}
@@ -264,6 +266,7 @@ body.ingame #idlebar{display:none}
     <div class="pl" id="ptop"><div class="n"></div><div class="c" data-noi18n></div></div>
     <div id="boardwrap"></div>
     <div class="pl" id="pbtm"><div class="n"></div><div class="c" data-noi18n></div></div>
+    <div id="gpass" role="status" hidden></div>
     <div class="gnav" id="gnav"></div>
     <div id="gstatus" class="sub"></div>
     <div class="actions" id="gactions"></div>
@@ -859,6 +862,7 @@ function onEvent(m){
         S.game.moves.push([m.x,m.y]); S.sel=null; moveSound(S.game);
         if(typeof m.can_cancel==="boolean") S.game.can_cancel=m.can_cancel; // "Cancel game" only while the server still takes it
         if(S.pending && S.pending.x===m.x && S.pending.y===m.y){ toast(m.x<0?"Pass played ✓":"Move played ✓","ok"); clearTimeout(S.pending.t); S.pending=null; turnClear(m.server,m.game_id); }
+        else if(m.x<0){ try{ toast(passText(boardState(S.game).lastBy),"wait",4000); }catch(e){} }   // the other side passed (#64)
         else if(S.view!=null) toast("New move played — ▶| for the latest","wait");
         // some servers (OGS) send the clock update — already naming who's next — before the move itself
         if(S.game.clock && S.game.clock.to_move && !(Date.now()-(S.clockT||0)<1500)){ S.game.clock.to_move = S.game.clock.to_move==="black"?"white":"black";
@@ -2828,11 +2832,11 @@ function boardState(g,upto){
   const on=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<W&&y<H;
   for(const [x,y] of g.initial.black) if(on(x,y)) b[+y|0][+x|0]=1;
   for(const [x,y] of g.initial.white) if(on(x,y)) b[+y|0][+x|0]=2;
-  let color = g.initial_player==="white"?2:1, last=null, n=0;
+  let color = g.initial_player==="white"?2:1, last=null, n=0, lastBy=0;
   const hcap = g.free_handicap ? (g.handicap||0) : 0;
   const mvs = upto==null ? g.moves : g.moves.slice(0,upto);
   for(const [x,y] of mvs){
-    n++;
+    n++; lastBy=color;
     if(on(x,y)&&b[y][x]===0){
       b[+y|0][+x|0]=color; last=[x,y];
       const opp=3-color;
@@ -2841,8 +2845,14 @@ function boardState(g,upto){
     } else last=null;
     if(!(hcap>1 && n<hcap)) color=3-color;
   }
-  return {b,last,caps,next:color};
+  // lastBy: who played the last move shown (1 black, 2 white; 0 before any); passed: that move was a pass (gobana-reports#64)
+  const lm=mvs[mvs.length-1];
+  return {b,last,caps,next:color,lastBy,passed:!!lm&&(lm[0]<0||lm[1]<0)};
 }
+/** A pass: every server reports it as a move with a negative point */
+const isPassMove=m=>!!m&&(m[0]<0||m[1]<0);
+/** "Black passed" / "White passed", for the one who played the move (1 black, 2 white) */
+const passText=by=>by===2?tr("White passed"):tr("Black passed");
 function nb(x,y,W,H){const r=[];if(x>0)r.push([x-1,y]);if(x<W-1)r.push([x+1,y]);if(y>0)r.push([x,y-1]);if(y<H-1)r.push([x,y+1]);return r}
 function group(b,x,y,W,H){const c=b[y][x],seen=new Set([x+","+y]),st=[[x,y]];let libs=0;const ls=new Set();
   for(let i=0;i<st.length;i++){for(const [nx,ny] of nb(st[i][0],st[i][1],W,H)){const k=nx+","+ny;if(b[ny][nx]===0){if(!ls.has(k)){ls.add(k);libs++}}else if(b[ny][nx]===c&&!seen.has(k)){seen.add(k);st.push([nx,ny])}}}
@@ -3049,7 +3059,10 @@ function renderNav(){
   }
   const r=$("#nr"); r.max=n; if(+r.value!==cur) r.value=cur;
   $("#n0").disabled=$("#nprev").disabled=!cur; $("#nn").disabled=$("#nl").disabled=cur>=n;
-  const mv=$("#nmv"); mv.textContent=S.view==null?`Move ${n}`+" · "+"Latest":`Move ${cur} / ${n}`; mv.classList.toggle("live",S.view==null);
+  // a pass is said out loud (gobana-reports#64): under the board, and with the move number
+  const ps=g._st&&g._st.passed?passText(g._st.lastBy):"", pe=$("#gpass");
+  pe.hidden=!ps; pe.textContent=ps?`${ps} · ${trT("move {0}",cur)}`:"";
+  const mv=$("#nmv"); mv.textContent=(S.view==null?`Move ${n}`+" · "+"Latest":`Move ${cur} / ${n}`)+(ps?" · "+ps:""); mv.classList.toggle("live",S.view==null);
 }
 function goMove(i){
   const g=S.game; if(!ready(g)) return; const n=g.moves.length;
@@ -5576,7 +5589,7 @@ function renderReviewInner(head){
       <div class="sub">${src.server?esc(LABEL[src.server]||src.server)+" · ":""}${live}${rv.komi!=null?" · "+esc(trT("komi {0}",rv.komi)):""}</div></div>
       ${src.server?`<button class="b pri" id="rvback">Return to game</button>`:""}</div></div>
     <div id="rvboard">${rvBoardSvg(rv,pos,est)}</div>
-    <div class="sub" style="margin:6px 2px"><span>Move ${pos.n}</span>${inMain?"":" "+trT("(variation)")} ·<span>${toPlay===1?"Black":"White"} to play</span> · <span>captures B ${pos.caps[1]} W ${pos.caps[2]}</span>${est?`<br><b style="color:var(--text)">${esc(scoreText(est))}</b>`:""}</div>
+    <div class="sub" style="margin:6px 2px"><span id="rvmv">Move ${pos.n}</span><b id="rvpn" style="color:var(--accent)">${node!==rv.root&&isPassMove(node.m)?" · "+esc(passText(node.c)):""}</b>${inMain?"":" "+trT("(variation)")} ·<span>${toPlay===1?"Black":"White"} to play</span> · <span>captures B ${pos.caps[1]} W ${pos.caps[2]}</span>${est?`<br><b style="color:var(--text)">${esc(scoreText(est))}</b>`:""}</div>
     <div class="gnav"><button class="b" id="rv0" aria-label="Start">|◀</button><button class="b" id="rvp" aria-label="Back">◀</button><button class="b" id="rvup" aria-label="Previous variation">▲</button><button class="b" id="rvdn" aria-label="Next variation">▼</button><button class="b" id="rvn" aria-label="Forward">▶</button><button class="b" id="rvl" aria-label="End of this line">▶|</button>${!inMain?`<button class="b" id="rvmain" style="padding:8px 10px">Back to game line</button>`:""}</div>
     ${kids}
     <div class="seg" role="radiogroup" aria-label="Tool" style="grid-template-columns:repeat(8,minmax(0,1fr));margin-top:10px">${RV_TOOLS.map(([k,l])=>`<button data-rvt="${k}" role="radio" aria-checked="${RV.tool===k}" class="${RV.tool===k?"on":""}" style="padding:8px 0">${l}</button>`).join("")}</div>

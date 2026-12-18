@@ -3140,5 +3140,7 @@
 "(KataGo's estimate, area scoring:": "(Schätzung von KataGo, Flächenwertung:",
 "(KataGo's estimate, territory scoring:": "(Schätzung von KataGo, Gebietswertung:",
 "{0} ahead by {1} (KataGo's estimate, area scoring: {2} to {3} with komi {4})": "{0} liegt mit {1} vorn (Schätzung von KataGo, Flächenwertung: {2} zu {3} mit Komi {4})",
-"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0} liegt mit {1} vorn (Schätzung von KataGo, Gebietswertung: {2} zu {3} mit Komi {4})"
+"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0} liegt mit {1} vorn (Schätzung von KataGo, Gebietswertung: {2} zu {3} mit Komi {4})",
+"Black passed": "Schwarz hat gepasst",
+"White passed": "Weiß hat gepasst"
 }

@@ -3140,5 +3140,7 @@
 "(KataGo's estimate, area scoring:": "(odhad KataGo, počítání plochy:",
 "(KataGo's estimate, territory scoring:": "(odhad KataGo, počítání území:",
 "{0} ahead by {1} (KataGo's estimate, area scoring: {2} to {3} with komi {4})": "{0} vede o {1} (odhad KataGo, počítání plochy: {2} ku {3} s komi {4})",
-"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0} vede o {1} (odhad KataGo, počítání území: {2} ku {3} s komi {4})"
+"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0} vede o {1} (odhad KataGo, počítání území: {2} ku {3} s komi {4})",
+"Black passed": "Černý pasoval",
+"White passed": "Bílý pasoval"
 }

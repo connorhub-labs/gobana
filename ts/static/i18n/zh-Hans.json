@@ -3140,5 +3140,7 @@
 "(KataGo's estimate, area scoring:": "（KataGo 估算，数子法：",
 "(KataGo's estimate, territory scoring:": "（KataGo 估算，数目法：",
 "{0} ahead by {1} (KataGo's estimate, area scoring: {2} to {3} with komi {4})": "{0}领先 {1}（KataGo 估算，数子法：{2} 比 {3}，贴目 {4}）",
-"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0}领先 {1}（KataGo 估算，数目法：{2} 比 {3}，贴目 {4}）"
+"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0}领先 {1}（KataGo 估算，数目法：{2} 比 {3}，贴目 {4}）",
+"Black passed": "黑方停一手",
+"White passed": "白方停一手"
 }

@@ -3140,5 +3140,7 @@
 "(KataGo's estimate, area scoring:": "(оцінка KataGo, підрахунок за площею:",
 "(KataGo's estimate, territory scoring:": "(оцінка KataGo, підрахунок за територією:",
 "{0} ahead by {1} (KataGo's estimate, area scoring: {2} to {3} with komi {4})": "{0} попереду на {1} (оцінка KataGo, підрахунок за площею: {2} проти {3} з комі {4})",
-"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0} попереду на {1} (оцінка KataGo, підрахунок за територією: {2} проти {3} з комі {4})"
+"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0} попереду на {1} (оцінка KataGo, підрахунок за територією: {2} проти {3} з комі {4})",
+"Black passed": "Чорні пропустили хід",
+"White passed": "Білі пропустили хід"
 }
