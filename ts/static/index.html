@@ -98,7 +98,8 @@ svg{display:block;width:100%;height:100%}
 #gpass[hidden]{display:none}
 .gnav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
 .gnav button{min-width:44px;padding:8px 0}
-.gnav input[type=range]{flex:1;min-width:0;accent-color:var(--accent);padding:0}
+.gnav input[type=range]{flex:1;min-width:0;accent-color:var(--accent);padding:0;height:36px;touch-action:pan-y}   /* tall enough for a finger */
+.gnav input[type=range]#rvr{flex:1 0 100%}
 .gnav .mv{flex:1 0 100%;text-align:center;font-variant-numeric:tabular-nums;font-size:13px;color:var(--dim)}
 .gnav .live{color:var(--accent);font-weight:600}
 #srvbar{display:flex;gap:6px;padding:8px 12px;max-width:760px;margin:0 auto;overflow-x:auto}
@@ -3633,6 +3634,8 @@ function rvPos(rv,path){
   return {b,caps,last,n,node};
 }
 const rvNext=n=>n.ch.findIndex(c=>c.main)>=0?n.ch.findIndex(c=>c.main):0;   // "forward" follows the game, else the first line
+/** The whole line through the move on screen: its path, then "forward" to the end (the scrub bar's length, gobana-reports#66) */
+function rvFull(rv){ const p=rv.path.slice(); let n=rvNode(rv,p); while(n.ch.length){ const i=rvNext(n); p.push(i); n=n.ch[i]; } return p; }
 function newReview(o){
   return Object.assign({id:"r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), created:Date.now(), komi:null, rules:"",
     black:{name:"Black",rank:""}, white:{name:"White",rank:""}, initial:{black:[],white:[]}, firstColor:1,
@@ -5589,8 +5592,8 @@ function renderReviewInner(head){
       <div class="sub">${src.server?esc(LABEL[src.server]||src.server)+" · ":""}${live}${rv.komi!=null?" · "+esc(trT("komi {0}",rv.komi)):""}</div></div>
       ${src.server?`<button class="b pri" id="rvback">Return to game</button>`:""}</div></div>
     <div id="rvboard">${rvBoardSvg(rv,pos,est)}</div>
-    <div class="sub" style="margin:6px 2px"><span id="rvmv">Move ${pos.n}</span><b id="rvpn" style="color:var(--accent)">${node!==rv.root&&isPassMove(node.m)?" · "+esc(passText(node.c)):""}</b>${inMain?"":" "+trT("(variation)")} ·<span>${toPlay===1?"Black":"White"} to play</span> · <span>captures B ${pos.caps[1]} W ${pos.caps[2]}</span>${est?`<br><b style="color:var(--text)">${esc(scoreText(est))}</b>`:""}</div>
-    <div class="gnav"><button class="b" id="rv0" aria-label="Start">|◀</button><button class="b" id="rvp" aria-label="Back">◀</button><button class="b" id="rvup" aria-label="Previous variation">▲</button><button class="b" id="rvdn" aria-label="Next variation">▼</button><button class="b" id="rvn" aria-label="Forward">▶</button><button class="b" id="rvl" aria-label="End of this line">▶|</button>${!inMain?`<button class="b" id="rvmain" style="padding:8px 10px">Back to game line</button>`:""}</div>
+    <div class="sub" style="margin:6px 2px"><span id="rvmv">Move ${pos.n}</span><b id="rvpn" style="color:var(--accent)">${node!==rv.root&&isPassMove(node.m)?" · "+esc(passText(node.c)):""}</b>${inMain?"":" "+trT("(variation)")} · <span>${toPlay===1?"Black":"White"} to play</span> · <span>captures B ${pos.caps[1]} W ${pos.caps[2]}</span>${est?`<br><b style="color:var(--text)">${esc(scoreText(est))}</b>`:""}</div>
+    <div class="gnav"><button class="b" id="rv0" aria-label="Start">|◀</button><button class="b" id="rvp" aria-label="Back">◀</button><button class="b" id="rvup" aria-label="Previous variation">▲</button><button class="b" id="rvdn" aria-label="Next variation">▼</button><button class="b" id="rvn" aria-label="Forward">▶</button><button class="b" id="rvl" aria-label="End of this line">▶|</button>${!inMain?`<button class="b" id="rvmain" style="padding:8px 10px">Back to game line</button>`:""}<input type="range" id="rvr" min="0" max="${rvFull(rv).length}" value="${rv.path.length}" aria-label="Move"></div>
     ${kids}
     <div class="seg" role="radiogroup" aria-label="Tool" style="grid-template-columns:repeat(8,minmax(0,1fr));margin-top:10px">${RV_TOOLS.map(([k,l])=>`<button data-rvt="${k}" role="radio" aria-checked="${RV.tool===k}" class="${RV.tool===k?"on":""}" style="padding:8px 0">${l}</button>`).join("")}</div>
     <div class="actions"><button class="b" id="rvpass">Pass</button><button class="b${RV.est?" pri":""}" id="rvest">${RV.est?"Hide estimate":"Estimate score"}</button><button class="b danger" id="rvdel">Delete this move</button></div>
@@ -5615,6 +5618,13 @@ function rvBind(rv,pos){
   if(!rv) return;
   const node=pos.node||rv.root;
   const back=$("#rvback"); if(back) back.onclick=()=>{ rvUnsub(); const {server,id,archived}=rv.src; archived?openArchived(server,id):openGame(server,id); };
+  // the scrub bar: the board and the move number follow the thumb at once; the whole page redraws when it's let go
+  // (redrawing under a finger would end the drag)
+  const sl=$("#rvr"), line=rvFull(rv);
+  sl.oninput=()=>{ const k=+sl.value; rv.path=line.slice(0,k); const p=rvPos(rv), nd=p.node||rv.root;
+    $("#rvboard").innerHTML=rvBoardSvg(rv,p,null); $("#rvmv").textContent=trT("Move {0}",p.n);
+    $("#rvpn").textContent=nd!==rv.root&&isPassMove(nd.m)?" · "+passText(nd.c):""; };
+  sl.onchange=()=>{ rv.path=line.slice(0,+sl.value); rvGo(rv,rv.path); };
   $("#rv0").onclick=()=>rvGo(rv,[]);
   $("#rvp").onclick=()=>rv.path.length&&rvGo(rv,rv.path.slice(0,-1));
   $("#rvn").onclick=()=>node.ch.length&&rvGo(rv,rv.path.concat(rvNext(node)));
