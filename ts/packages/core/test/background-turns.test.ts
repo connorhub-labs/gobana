@@ -81,7 +81,7 @@ test("the page hands Android the setting, the wording (with {0} kept) and the ga
 });
 
 test("the app: handed over on leaving the screen, Android only; WorkManager with the page's notification ids", () => {
-  const main = readFileSync(join(APP, "src", "main.ts"), "utf8");
+  const main = readFileSync(join(APP, "src", "main.ts"), "utf8").replace(/\r\n/g, "\n");
   assert.ok(main.includes('if (Capacitor.getPlatform() === "android")\n  (window as any).GobanaTurnsBackground'));
   assert.ok(main.includes("if (!isActive) void syncTurns(true);"));
   assert.ok(main.includes("backgroundChecks(hub.adapters.values())"));

@@ -30,7 +30,7 @@ test("Little Golem tournaments: Go's ladder and championship for each size, from
   assert.deepEqual(lgTournaments(null, false).rows.map((r: any) => [r.ladder, r.championship]), [[null, null], [null, null], [null, null]]);
 });
 
-function lg(opts: { login?: boolean; joinWorks?: boolean } = {}) {
+function lg(opts: { login?: boolean; joinWorks?: boolean; reply?: "yes" | "no" } = {}) {
   let overview = JSON.parse(OVERVIEW);
   const reqs: any[] = [];
   const f = fakePlatform([(r) => {
@@ -41,7 +41,8 @@ function lg(opts: { login?: boolean; joinWorks?: boolean } = {}) {
     if (r.url.endsWith("/trn/register")) {
       if (opts.joinWorks !== false)
         overview = { ...overview, ladders: overview.ladders.map((l: any) => l.gtype === body.gtype && l.variant === body.variant ? { ...l, registered: body.register } : l) };
-      return { text: "{}" };
+      // the app's reply (read from its code, not recorded live): {trninfo: {ladder: {players, position, registered}, …}}
+      return { text: opts.reply ? JSON.stringify({ trninfo: { ladder: { players: 51, position: 51, registered: opts.reply === "yes" }, championship: null } }) : "{}" };
     }
     if (r.url.endsWith("/games/mygames")) return { text: JSON.stringify({ onmove: [], waiting: [], recent: [] }) };
     if (r.url.endsWith("/invitations")) return { text: "[]" };
@@ -83,6 +84,14 @@ test("Little Golem ladder: Join and Leave are the app's one call, and the overvi
   const y = lg({ joinWorks: false });
   await y.login();
   await assert.rejects(y.a.act("lg_ladder", { size: 19, join: true }), /didn't add you to the ladder/);
+  // gobana-reports#65: the app's reply to /trn/register says where we stand even while the overview lags behind
+  const w = lg({ joinWorks: false, reply: "yes" });
+  await w.login();
+  const tw = await w.a.act("lg_ladder", { size: 19, join: true });
+  assert.equal(tw.rows.find((r: any) => r.size === 19).ladder.registered, true);
+  const v = lg({ reply: "no" });
+  await v.login();
+  await assert.rejects(v.a.act("lg_ladder", { size: 19, join: true }), /didn't add you to the ladder/);
   // no login: nothing is sent
   const z = lg({ login: false });
   await assert.rejects(z.a.act("lg_ladder", { size: 19, join: true }), /login/i);

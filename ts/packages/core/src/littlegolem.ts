@@ -756,10 +756,23 @@ export class LittleGolem implements Adapter {
         if (!variant) throw new Error("Little Golem's Go ladders are 9×9, 13×13 and 19×19");
         if (!this.token && !(await this.login())) throw new Error(this.error || "Save a Little Golem login first (Me → Manage logins)");
         const join = m.join !== false;
-        await this.call("POST", "/trn/register", { gtype: "go19", register: join, trntyp: "ld", variant });
-        const t = await this.tournaments(true);
-        const row = (t.rows as Json[]).find((r) => r.size === Number(m.size));
-        if (row?.ladder && row.ladder.registered !== join)
+        const reply = await this.call("POST", "/trn/register", { gtype: "go19", register: join, trntyp: "ld", variant });
+        // the app's own reply is {trninfo: {ladder: {players, position, registered}, …}}: the state right after the call
+        // (the overview can lag behind it), so that decides when it says; otherwise the overview is asked again
+        const said = isObj(reply) && isObj(reply.trninfo) && isObj(reply.trninfo.ladder) && typeof reply.trninfo.ladder.registered === "boolean"
+          ? reply.trninfo.ladder.registered : null;
+        const rowOf = (x: Json) => (x.rows as Json[]).find((r) => r.size === Number(m.size));
+        let t = await this.tournaments(true);
+        for (let again = 0; said === null && again < 2; again++) {
+          const r0 = rowOf(t);
+          if (!r0?.ladder || r0.ladder.registered === join) break;
+          await new Promise((res) => setTimeout(res, 1500));
+          t = await this.tournaments(true);
+        }
+        const row = rowOf(t);
+        const now = said !== null ? said : row?.ladder ? Boolean(row.ladder.registered) : join;
+        if (said !== null && row?.ladder) row.ladder.registered = said;
+        if (now !== join)
           throw new Error(join ? "Little Golem didn't add you to the ladder — try on its website" : "Little Golem still has you on the ladder — try on its website");
         if (join) await this.refresh().catch(() => {});   // the ladder games it started
         return t;

@@ -3140,5 +3140,10 @@
 "(KataGo's estimate, area scoring:": "(ประมาณการของ KataGo, นับแต้มแบบพื้นที่:",
 "(KataGo's estimate, territory scoring:": "(ประมาณการของ KataGo, นับแต้มแบบอาณาเขต:",
 "{0} ahead by {1} (KataGo's estimate, area scoring: {2} to {3} with komi {4})": "{0} นำอยู่ {1} (ประมาณการของ KataGo, นับแต้มแบบพื้นที่: {2} ต่อ {3} รวมโคมิ {4})",
-"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0} นำอยู่ {1} (ประมาณการของ KataGo, นับแต้มแบบอาณาเขต: {2} ต่อ {3} รวมโคมิ {4})"
+"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0} นำอยู่ {1} (ประมาณการของ KataGo, นับแต้มแบบอาณาเขต: {2} ต่อ {3} รวมโคมิ {4})",
+"Black passed": "ฝ่ายดำพาส",
+"White passed": "ฝ่ายขาวพาส",
+"Back to defaults": "กลับไปใช้ค่าเริ่มต้น",
+"Back to the default settings ✓": "กลับไปใช้ค่าเริ่มต้นแล้ว ✓",
+"Your last settings on {0} are kept.": "จดจำการตั้งค่าล่าสุดของคุณบน {0} ไว้แล้ว"
 }

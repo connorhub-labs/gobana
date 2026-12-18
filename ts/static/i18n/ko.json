@@ -3140,5 +3140,10 @@
 "(KataGo's estimate, area scoring:": "(KataGo 추정, 계자 방식:",
 "(KataGo's estimate, territory scoring:": "(KataGo 추정, 집 계산 방식:",
 "{0} ahead by {1} (KataGo's estimate, area scoring: {2} to {3} with komi {4})": "{0} {1} 우세 (KataGo 추정, 계자 방식: {2} 대 {3}, 덤 {4})",
-"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0} {1} 우세 (KataGo 추정, 집 계산 방식: {2} 대 {3}, 덤 {4})"
+"{0} ahead by {1} (KataGo's estimate, territory scoring: {2} to {3} with komi {4})": "{0} {1} 우세 (KataGo 추정, 집 계산 방식: {2} 대 {3}, 덤 {4})",
+"Black passed": "흑이 패스했습니다",
+"White passed": "백이 패스했습니다",
+"Back to defaults": "기본값으로 되돌리기",
+"Back to the default settings ✓": "기본 설정으로 되돌렸습니다 ✓",
+"Your last settings on {0} are kept.": "{0}에서 마지막으로 쓴 설정이 저장되어 있습니다."
 }

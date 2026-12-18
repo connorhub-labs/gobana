@@ -94,9 +94,12 @@ svg{display:block;width:100%;height:100%}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .actions button{flex:1}
 #gstatus{text-align:center;margin:8px 0;min-height:22px}
+#gpass{margin-top:8px;padding:7px 12px;border-radius:10px;text-align:center;font-weight:600;font-size:14px;background:var(--panel);border:1px solid var(--accent);color:var(--text)}
+#gpass[hidden]{display:none}
 .gnav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
 .gnav button{min-width:44px;padding:8px 0}
-.gnav input[type=range]{flex:1;min-width:0;accent-color:var(--accent);padding:0}
+.gnav input[type=range]{flex:1;min-width:0;accent-color:var(--accent);padding:0;height:36px;touch-action:pan-y}   /* tall enough for a finger */
+.gnav input[type=range]#rvr{flex:1 0 100%}
 .gnav .mv{flex:1 0 100%;text-align:center;font-variant-numeric:tabular-nums;font-size:13px;color:var(--dim)}
 .gnav .live{color:var(--accent);font-weight:600}
 #srvbar{display:flex;gap:6px;padding:8px 12px;max-width:760px;margin:0 auto;overflow-x:auto}
@@ -264,6 +267,7 @@ body.ingame #idlebar{display:none}
     <div class="pl" id="ptop"><div class="n"></div><div class="c" data-noi18n></div></div>
     <div id="boardwrap"></div>
     <div class="pl" id="pbtm"><div class="n"></div><div class="c" data-noi18n></div></div>
+    <div id="gpass" role="status" hidden></div>
     <div class="gnav" id="gnav"></div>
     <div id="gstatus" class="sub"></div>
     <div class="actions" id="gactions"></div>
@@ -859,6 +863,7 @@ function onEvent(m){
         S.game.moves.push([m.x,m.y]); S.sel=null; moveSound(S.game);
         if(typeof m.can_cancel==="boolean") S.game.can_cancel=m.can_cancel; // "Cancel game" only while the server still takes it
         if(S.pending && S.pending.x===m.x && S.pending.y===m.y){ toast(m.x<0?"Pass played ✓":"Move played ✓","ok"); clearTimeout(S.pending.t); S.pending=null; turnClear(m.server,m.game_id); }
+        else if(m.x<0){ try{ toast(passText(boardState(S.game).lastBy),"wait",4000); }catch(e){} }   // the other side passed (#64)
         else if(S.view!=null) toast("New move played — ▶| for the latest","wait");
         // some servers (OGS) send the clock update — already naming who's next — before the move itself
         if(S.game.clock && S.game.clock.to_move && !(Date.now()-(S.clockT||0)<1500)){ S.game.clock.to_move = S.game.clock.to_move==="black"?"white":"black";
@@ -1609,6 +1614,36 @@ function igsPass(s){
   return true;
 }
 const PULL=new Set(["igs","dgs","tygem"]);   // servers whose open-game list is fetched on demand
+/* The Play forms keep what you last chose, per server (gobana-reports#67): board, time, colour, ranked, handicap, rules
+   and the rest of the lists, numbers and ticks (not names or messages), plus the size/speed filter. They come back
+   when the page does, and "Back to defaults" clears them for that server. Kept on this device only (localStorage). */
+const PF_ID=/^(s|fi|lg|pk|dg|b)_/, PF_SKIP=/_(opp|msg|comment)$/;
+const pfKey=k=>"cg_pf_"+k;
+function pfLoad(k){ try{ const v=JSON.parse(localStorage.getItem(pfKey(k))||"null"); return v&&typeof v==="object"&&!Array.isArray(v)?v:{}; }catch(e){ return {}; } }
+/** The controls whose value is kept: lists, numbers and ticks of the forms on Play (and its two filters) */
+function pfControls(el){
+  return [...el.querySelectorAll("select[id],input[id]")].filter(c=>(PF_ID.test(c.id)&&!PF_SKIP.test(c.id)||c.id==="fs"||c.id==="fsp")
+    &&(c.tagName==="SELECT"||["number","checkbox","radio","range"].includes(c.type)));
+}
+function pfNoteHTML(k){
+  return Object.keys(pfLoad(k)).length?`<div class="row" style="gap:8px;align-items:center;margin:0 2px 8px"><span class="sub grow">${esc(trT("Your last settings on {0} are kept.",LABEL[k]||k))}</span><button class="b" id="pfreset" style="min-height:36px;padding:3px 10px">Back to defaults</button></div>`:"";
+}
+function pfWire(k,el){
+  const saved=pfLoad(k);
+  for(const c of pfControls(el)){
+    if(!(c.id in saved)) continue;
+    const v=saved[c.id];
+    if(c.type==="checkbox"||c.type==="radio"){ if(typeof v!=="boolean"||c.checked===v) continue; c.checked=v; }
+    else if(c.tagName==="SELECT"){ if(typeof v!=="string"||c.value===v||![...c.options].some(o=>o.value===v)) continue; c.value=v; }
+    else { const n=+v; if(v===""||!isFinite(n)||c.value===String(v)||(c.min!==""&&n<+c.min)||(c.max!==""&&n>+c.max)) continue; c.value=String(n); }
+    c.dispatchEvent(new Event("change"));       // (the form's own parts that follow it, e.g. DGS's byo-yomi fields, update)
+  }
+  const keep=e=>{ const c=e.target; if(!c||!c.id||!pfControls(el).includes(c)) return;
+    const now=pfLoad(k); now[c.id]=(c.type==="checkbox"||c.type==="radio")?c.checked:c.value;
+    try{ localStorage.setItem(pfKey(k),JSON.stringify(now)); }catch(x){} };
+  el.onchange=keep; el.oninput=keep;
+  const rs=$("#pfreset"); if(rs) rs.onclick=()=>{ try{ localStorage.removeItem(pfKey(k)); }catch(x){} playFilter={size:"all",speed:"all"}; renderPlay(); toast("Back to the default settings ✓","ok"); };
+}
 function renderPlay(){
   const el=$("#v-play"), k=S.srv, l=LABEL[k];
   let top="";
@@ -1664,7 +1699,7 @@ function renderPlay(){
   else if(k==="tygem") top=`<div class="card"><b>Play people on Tygem</b><div class="sub" style="margin-bottom:8px">Pick the settings, then tap <b>Challenge</b> next to a player. Challenges from others show at the top of Play with a countdown: Tygem keeps them only 14 seconds, so Accept or Decline quickly. After you accept, their game settings (time, colour, rated or friendly) show at the top too: accept those to start. Your Tygem rank comes from games against people here. Korean rules, komi 6.5. While Gobana is online on Tygem, the Tygem app can't sign in with your account (Tygem allows one sign-in); Gobana signs out after 20 idle minutes.</div>${formHTML("s_")}</div>`;
   else top=`<div class="card"><b>Post an offer on DGS</b><div class="sub" style="margin-bottom:8px">Turn-based: days per move. Anyone on DGS can join your offer from the waiting room, or name a player to send them an invitation instead.</div>${dgsFormHTML("dg_",true)}
       <div class="actions"><button class="b pri" id="dgpost">Post offer</button></div></div>`;
-  el.innerHTML=`<div id="tinvites"></div><div id="reqtop"></div>`+activeCard()+srvNote(k,true)+(k==="ogs"?eventsCard():"")+myRankCard(k)+top+`<h2>${k==="igs"||k==="tygem"?"Players & requests":k==="dgs"?"Game offers":(k==="playgo"||k==="fox")?"Your search":k==="playok"?"Tables waiting for an opponent":k==="littlegolem"?"Invitations you've sent":"Open games"} on ${l}</h2>
+  el.innerHTML=`<div id="tinvites"></div><div id="reqtop"></div>`+activeCard()+srvNote(k,true)+(k==="ogs"?eventsCard():"")+myRankCard(k)+top+pfNoteHTML(k)+`<h2>${k==="igs"||k==="tygem"?"Players & requests":k==="dgs"?"Game offers":(k==="playgo"||k==="fox")?"Your search":k==="playok"?"Tables waiting for an opponent":k==="littlegolem"?"Invitations you've sent":"Open games"} on ${l}</h2>
       ${k==="igs"||k==="tygem"?igsFilterHTML():""}<div class="row" style="gap:8px;margin-bottom:8px${k==="igs"||k==="tygem"?";display:none":""}"><select id="fs"><option value="all">All sizes</option>${SIZES.map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select>
       ${k==="ogs"||k==="kgs"?`<select id="fsp"><option value="all">All speeds</option><option value="live">Live</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="correspondence">Correspondence</option></select>`:""}
       ${PULL.has(k)&&k!=="igs"?`<button class="b" id="sref">Refresh</button>`:""}</div>
@@ -1709,6 +1744,7 @@ function renderPlay(){
   if($("#s_opp")) $("#s_opp").oninput=()=>{ $("#post").textContent=$("#s_opp").value.trim()?"Send invitation":"Post game"; };
   if(playCaps(k)?.automatch) wireAutomatch(k);
   if($("#dg_byo")) dgsFormWire("dg_");
+  pfWire(k,el);
   renderAnswers(); renderInvites();
   if(PULL.has(k)) pullSeeks(false); else renderSeeks();
 }
@@ -2828,11 +2864,11 @@ function boardState(g,upto){
   const on=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<W&&y<H;
   for(const [x,y] of g.initial.black) if(on(x,y)) b[+y|0][+x|0]=1;
   for(const [x,y] of g.initial.white) if(on(x,y)) b[+y|0][+x|0]=2;
-  let color = g.initial_player==="white"?2:1, last=null, n=0;
+  let color = g.initial_player==="white"?2:1, last=null, n=0, lastBy=0;
   const hcap = g.free_handicap ? (g.handicap||0) : 0;
   const mvs = upto==null ? g.moves : g.moves.slice(0,upto);
   for(const [x,y] of mvs){
-    n++;
+    n++; lastBy=color;
     if(on(x,y)&&b[y][x]===0){
       b[+y|0][+x|0]=color; last=[x,y];
       const opp=3-color;
@@ -2841,8 +2877,14 @@ function boardState(g,upto){
     } else last=null;
     if(!(hcap>1 && n<hcap)) color=3-color;
   }
-  return {b,last,caps,next:color};
+  // lastBy: who played the last move shown (1 black, 2 white; 0 before any); passed: that move was a pass (gobana-reports#64)
+  const lm=mvs[mvs.length-1];
+  return {b,last,caps,next:color,lastBy,passed:!!lm&&(lm[0]<0||lm[1]<0)};
 }
+/** A pass: every server reports it as a move with a negative point */
+const isPassMove=m=>!!m&&(m[0]<0||m[1]<0);
+/** "Black passed" / "White passed", for the one who played the move (1 black, 2 white) */
+const passText=by=>by===2?tr("White passed"):tr("Black passed");
 function nb(x,y,W,H){const r=[];if(x>0)r.push([x-1,y]);if(x<W-1)r.push([x+1,y]);if(y>0)r.push([x,y-1]);if(y<H-1)r.push([x,y+1]);return r}
 function group(b,x,y,W,H){const c=b[y][x],seen=new Set([x+","+y]),st=[[x,y]];let libs=0;const ls=new Set();
   for(let i=0;i<st.length;i++){for(const [nx,ny] of nb(st[i][0],st[i][1],W,H)){const k=nx+","+ny;if(b[ny][nx]===0){if(!ls.has(k)){ls.add(k);libs++}}else if(b[ny][nx]===c&&!seen.has(k)){seen.add(k);st.push([nx,ny])}}}
@@ -3049,7 +3091,10 @@ function renderNav(){
   }
   const r=$("#nr"); r.max=n; if(+r.value!==cur) r.value=cur;
   $("#n0").disabled=$("#nprev").disabled=!cur; $("#nn").disabled=$("#nl").disabled=cur>=n;
-  const mv=$("#nmv"); mv.textContent=S.view==null?`Move ${n}`+" · "+"Latest":`Move ${cur} / ${n}`; mv.classList.toggle("live",S.view==null);
+  // a pass is said out loud (gobana-reports#64): under the board, and with the move number
+  const ps=g._st&&g._st.passed?passText(g._st.lastBy):"", pe=$("#gpass");
+  pe.hidden=!ps; pe.textContent=ps?`${ps} · ${trT("move {0}",cur)}`:"";
+  const mv=$("#nmv"); mv.textContent=(S.view==null?`Move ${n}`+" · "+"Latest":`Move ${cur} / ${n}`)+(ps?" · "+ps:""); mv.classList.toggle("live",S.view==null);
 }
 function goMove(i){
   const g=S.game; if(!ready(g)) return; const n=g.moves.length;
@@ -3620,6 +3665,8 @@ function rvPos(rv,path){
   return {b,caps,last,n,node};
 }
 const rvNext=n=>n.ch.findIndex(c=>c.main)>=0?n.ch.findIndex(c=>c.main):0;   // "forward" follows the game, else the first line
+/** The whole line through the move on screen: its path, then "forward" to the end (the scrub bar's length, gobana-reports#66) */
+function rvFull(rv){ const p=rv.path.slice(); let n=rvNode(rv,p); while(n.ch.length){ const i=rvNext(n); p.push(i); n=n.ch[i]; } return p; }
 function newReview(o){
   return Object.assign({id:"r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), created:Date.now(), komi:null, rules:"",
     black:{name:"Black",rank:""}, white:{name:"White",rank:""}, initial:{black:[],white:[]}, firstColor:1,
@@ -5576,8 +5623,8 @@ function renderReviewInner(head){
       <div class="sub">${src.server?esc(LABEL[src.server]||src.server)+" · ":""}${live}${rv.komi!=null?" · "+esc(trT("komi {0}",rv.komi)):""}</div></div>
       ${src.server?`<button class="b pri" id="rvback">Return to game</button>`:""}</div></div>
     <div id="rvboard">${rvBoardSvg(rv,pos,est)}</div>
-    <div class="sub" style="margin:6px 2px"><span>Move ${pos.n}</span>${inMain?"":" "+trT("(variation)")} ·<span>${toPlay===1?"Black":"White"} to play</span> · <span>captures B ${pos.caps[1]} W ${pos.caps[2]}</span>${est?`<br><b style="color:var(--text)">${esc(scoreText(est))}</b>`:""}</div>
-    <div class="gnav"><button class="b" id="rv0" aria-label="Start">|◀</button><button class="b" id="rvp" aria-label="Back">◀</button><button class="b" id="rvup" aria-label="Previous variation">▲</button><button class="b" id="rvdn" aria-label="Next variation">▼</button><button class="b" id="rvn" aria-label="Forward">▶</button><button class="b" id="rvl" aria-label="End of this line">▶|</button>${!inMain?`<button class="b" id="rvmain" style="padding:8px 10px">Back to game line</button>`:""}</div>
+    <div class="sub" style="margin:6px 2px"><span id="rvmv">Move ${pos.n}</span><b id="rvpn" style="color:var(--accent)">${node!==rv.root&&isPassMove(node.m)?" · "+esc(passText(node.c)):""}</b>${inMain?"":" "+trT("(variation)")} · <span>${toPlay===1?"Black":"White"} to play</span> · <span>captures B ${pos.caps[1]} W ${pos.caps[2]}</span>${est?`<br><b style="color:var(--text)">${esc(scoreText(est))}</b>`:""}</div>
+    <div class="gnav"><button class="b" id="rv0" aria-label="Start">|◀</button><button class="b" id="rvp" aria-label="Back">◀</button><button class="b" id="rvup" aria-label="Previous variation">▲</button><button class="b" id="rvdn" aria-label="Next variation">▼</button><button class="b" id="rvn" aria-label="Forward">▶</button><button class="b" id="rvl" aria-label="End of this line">▶|</button>${!inMain?`<button class="b" id="rvmain" style="padding:8px 10px">Back to game line</button>`:""}<input type="range" id="rvr" min="0" max="${rvFull(rv).length}" value="${rv.path.length}" aria-label="Move"></div>
     ${kids}
     <div class="seg" role="radiogroup" aria-label="Tool" style="grid-template-columns:repeat(8,minmax(0,1fr));margin-top:10px">${RV_TOOLS.map(([k,l])=>`<button data-rvt="${k}" role="radio" aria-checked="${RV.tool===k}" class="${RV.tool===k?"on":""}" style="padding:8px 0">${l}</button>`).join("")}</div>
     <div class="actions"><button class="b" id="rvpass">Pass</button><button class="b${RV.est?" pri":""}" id="rvest">${RV.est?"Hide estimate":"Estimate score"}</button><button class="b danger" id="rvdel">Delete this move</button></div>
@@ -5602,6 +5649,13 @@ function rvBind(rv,pos){
   if(!rv) return;
   const node=pos.node||rv.root;
   const back=$("#rvback"); if(back) back.onclick=()=>{ rvUnsub(); const {server,id,archived}=rv.src; archived?openArchived(server,id):openGame(server,id); };
+  // the scrub bar: the board and the move number follow the thumb at once; the whole page redraws when it's let go
+  // (redrawing under a finger would end the drag)
+  const sl=$("#rvr"), line=rvFull(rv);
+  sl.oninput=()=>{ const k=+sl.value; rv.path=line.slice(0,k); const p=rvPos(rv), nd=p.node||rv.root;
+    $("#rvboard").innerHTML=rvBoardSvg(rv,p,null); $("#rvmv").textContent=trT("Move {0}",p.n);
+    $("#rvpn").textContent=nd!==rv.root&&isPassMove(nd.m)?" · "+passText(nd.c):""; };
+  sl.onchange=()=>{ rv.path=line.slice(0,+sl.value); rvGo(rv,rv.path); };
   $("#rv0").onclick=()=>rvGo(rv,[]);
   $("#rvp").onclick=()=>rv.path.length&&rvGo(rv,rv.path.slice(0,-1));
   $("#rvn").onclick=()=>node.ch.length&&rvGo(rv,rv.path.concat(rvNext(node)));

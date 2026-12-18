@@ -348,6 +348,9 @@ jobs:
   android:
     name: Android app
     needs: engine
+    # only the android-arm64 engine is used here, so a slow or cancelled Mac/Windows/Linux engine leg must not skip the
+    # APK; the download step below still fails if the Android engine is missing
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
