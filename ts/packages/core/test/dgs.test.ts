@@ -336,6 +336,22 @@ test("DGS player card: user info and recent games in two requests; an unknown na
   await assert.rejects(d.act("player_info", {}), /Which DGS player/);
 });
 
+test("DGS friends_list: our contacts (quick suite contact list, the table form), without trolls or blocked ones, kept 10 minutes", async () => {
+  const { f, quick } = quickServer((q) => q.get("obj") === "contact" ? {
+    list_object: "contact", list_header: ["contact_user.id", "contact_user.handle", "contact_user.rating", "system_flags", "user_flags"],
+    list_result: [[5, "ann", "5k (+46%)", "", "BUDDY"], [6, "bo", "", "", ""], [7, "troll", "9k", "", "TROLL"], [8, "spam", "", "REJECT_MESSAGE", ""]] }
+    : { error: "unknown" });
+  const d = new DGS(new Hub(f.platform));
+  await assert.rejects(d.act("friends_list", {}), /not connected|Sign in to DGS first/);
+  assert.equal(await d.login(), true);
+  assert.deepEqual(await d.act("friends_list", { server: "dgs" }),
+    { has_online: false, friends: [{ name: "ann", id: 5, rank: "5k" }, { name: "bo", id: 6 }] });
+  const asked = quick().filter((q) => q.get("obj") === "contact");
+  assert.deepEqual([asked.length, asked[0].get("cmd"), asked[0].get("with")], [1, "list", "user_id"]);
+  await d.act("friends_list", {});
+  assert.equal(quick().filter((q) => q.get("obj") === "contact").length, 1, "the hourly allowance: asked once in 10 minutes");
+});
+
 test("DGS game notes (view only), and finished games for the history", async () => {
   const { f, quick } = quickServer((q) => {
     if (q.get("cmd") === "get_notes") return { hidden: 0, notes: "watch the corner\nladder works" };

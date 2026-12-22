@@ -78,8 +78,6 @@ jobs:
             runner: ubuntu-22.04
           - target: linux-arm64
             runner: ubuntu-22.04-arm
-          - target: android-arm64
-            runner: ubuntu-latest
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     defaults:
@@ -106,7 +104,6 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         run: bash ts/tools/build-katago.sh "${{ matrix.target }}" "$RUNNER_TEMP/katago-out"
       - name: Play a game against it
-        if: matrix.target != 'android-arm64'
         working-directory: ts
         run: |
           npm ci
@@ -115,6 +112,26 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: katago-${{ matrix.target }}
+          path: ${{ runner.temp }}/katago-out/*
+
+  # the Android engine on its own, so the APK never waits on the other engine builds (the Mac runner can queue for long)
+  engine-android:
+    name: KataGo android-arm64
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: ${{ runner.temp }}/katago-out
+          key: katago-android-arm64-${{ hashFiles('ts/tools/build-katago.sh') }}
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash ts/tools/build-katago.sh android-arm64 "$RUNNER_TEMP/katago-out"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: katago-android-arm64
           path: ${{ runner.temp }}/katago-out/*
 
   windows:
@@ -347,10 +364,7 @@ jobs:
 
   android:
     name: Android app
-    needs: engine
-    # only the android-arm64 engine is used here, so a slow or cancelled Mac/Windows/Linux engine leg must not skip the
-    # APK; the download step below still fails if the Android engine is missing
-    if: always()
+    needs: engine-android
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -399,7 +413,7 @@ jobs:
           CODE=$((100000000 + GITHUB_RUN_NUMBER))
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then NAME="$V"; else NAME="$V-test.$GITHUB_RUN_NUMBER"; fi
           # release: what's published; debug: the same app, for the emulator check (it logs and allows run-as)
-          ./gradlew --no-daemon assembleRelease assembleDebug -PgobanaVersion="$V" -PgobanaCode="$CODE" -PgobanaVersionName="$NAME"
+          ./gradlew --no-daemon --stacktrace -Dorg.gradle.jvmargs=-Xmx4g assembleRelease assembleDebug -PgobanaVersion="$V" -PgobanaCode="$CODE" -PgobanaVersionName="$NAME"
           mkdir -p "$RUNNER_TEMP/out"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/Gobana.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/Gobana-debug.apk"

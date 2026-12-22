@@ -637,6 +637,27 @@ export class DGS implements Adapter {
     return toSnapshot(r.text, this.name, id, this.user?.username, `${DGS_BASE}game.php?gid=${id}`);
   }
 
+  private contactsAt = 0;
+  private contactsList: Json | null = null;
+  /** Our DGS contacts for the Players page (quick suite `contact list`, read only: DGS has no quick command to add or
+   *  remove one). Contacts we've marked TROLL or protected ourselves from (system flags such as REJECT_MESSAGE) aren't
+   *  friends and are left out. DGS doesn't say who's online. Kept 10 minutes: one request out of the hourly allowance. */
+  async contacts(): Promise<Json> {
+    if (!this.user) throw new Error("Sign in to DGS first");
+    if (this.contactsList && Date.now() - this.contactsAt < 10 * 60000) return this.contactsList;
+    const d = await this.q({ obj: "contact", cmd: "list", with: "user_id" });
+    const rows: Json[] = Array.isArray(d.list_result) ? d.list_result : [];
+    const friends = rows.filter((c) => isObj(c) && isObj(c.contact_user) && c.contact_user.handle
+        && !/TROLL/.test(String(c.user_flags ?? "")) && !String(c.system_flags ?? "").trim())
+      .slice(0, 500).map((c) => {
+        const u = c.contact_user, o: Json = { name: String(u.handle), id: u.id ?? null };
+        const r = rk(u.rating); if (r) o.rank = r;
+        return o;
+      });
+    this.contactsList = { friends, has_online: false }; this.contactsAt = Date.now();
+    return this.contactsList;
+  }
+
   /** A player's card: `user info`, then their last finished games. Two requests at most (the hourly allowance). */
   async playerInfo(m: Json): Promise<Json> {
     const name = String(m.name ?? "").trim(), id = playerIdArg(m) ?? undefined;
@@ -902,6 +923,7 @@ export class DGS implements Adapter {
       return { total: tot >= 0 ? tot : out.length + (d.list_has_next ? 50 : 0), games: out };
     }
     if (op === "player_info") return this.playerInfo(m);
+    if (op === "friends_list") return this.contacts();
     if (op === "game_notes") {
       // view only: notes are written on DGS's game page (the page links there)
       const d = await this.q({ obj: "game", cmd: "get_notes", gid: String(pyInt(m.game_id)) });

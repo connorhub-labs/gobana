@@ -678,6 +678,22 @@ test("KGS: friend, block and follow a player (FRIEND_ADD / FRIEND_REMOVE), and t
   await assert.rejects(k.act("player_block", { name: "chris", on: true }), /That's you/);
 });
 
+test("KGS friends_list: the buddy list from LOGIN_SUCCESS with rank and online, kept current by USER_UPDATE and FRIEND_ADD/REMOVE", async () => {
+  const { k } = await signedIn();
+  await k.onMessage({ type: "LOGIN_SUCCESS", you: { name: "chris", rank: "5k" }, rooms: [],
+                      friends: [{ friendType: "buddy", user: { name: "Ann", rank: "4k", flags: "c" } }, { friendType: "buddy", user: { name: "bo", flags: "" } },
+                                { friendType: "fan", user: { name: "cy", flags: "c" } }, { friendType: "censored", user: { name: "troll", flags: "c" } }] });
+  const list = async () => (await k.act("friends_list", {})) as any;
+  assert.deepEqual(await list(), { has_online: true, friends: [{ name: "Ann", rank: "4k", online: true }, { name: "bo", online: false }] });
+  // bo signs on and starts a game; someone who isn't a buddy changes: not listed
+  await k.onMessage({ type: "USER_UPDATE", user: { name: "bo", rank: "2d", flags: "cp" } });
+  await k.onMessage({ type: "USER_UPDATE", user: { name: "zed", flags: "c" } });
+  assert.deepEqual((await list()).friends.map((f: any) => [f.name, f.rank, f.online, f.playing ?? false]), [["Ann", "4k", true, false], ["bo", "2d", true, true]]);
+  await k.onMessage({ type: "FRIEND_REMOVE_SUCCESS", friendType: "buddy", user: { name: "Ann" } });
+  await k.onMessage({ type: "FRIEND_ADD_SUCCESS", friendType: "buddy", user: { name: "dee", rank: "1k", flags: "" } });
+  assert.deepEqual((await list()).friends.map((f: any) => f.name), ["bo", "dee"]);
+});
+
 test("KGS Watch: games of players we follow (FANS) and demonstrations/reviews are listed", async () => {
   const { k, posted } = await signedIn();
   await k.onMessage({ type: "LOGIN_SUCCESS", you: { name: "chris", rank: "5k" }, rooms: [] });

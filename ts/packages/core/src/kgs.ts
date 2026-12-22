@@ -271,6 +271,8 @@ export class KGS implements Adapter {
   fanGames = new Map<number, Json>();      // channelId -> game channel (global FANS list: games of players we follow)
   /** our KGS friend lists: lower-case name -> the lists they're on (buddy, censored, fan) */
   friends = new Map<string, Set<string>>();
+  /** the user records of the players on our buddy list (lower-case name -> KGS user: name, rank, flags) */
+  buddies = new Map<string, Json>();
   listChannels = new Map<number, string>();
   rooms = new Map<number, Json>();
   roomId: number | null = null;
@@ -423,6 +425,22 @@ export class KGS implements Adapter {
     const s = this.friends.get(name) ?? new Set<string>();
     if (on) s.add(type); else s.delete(type);
     if (s.size) this.friends.set(name, s); else this.friends.delete(name);
+    if (type === "buddy") {
+      if (on) this.buddies.set(name, isObj(user) ? { ...this.buddies.get(name), ...user } : this.buddies.get(name) ?? { name: String(user) });
+      else this.buddies.delete(name);
+    }
+  }
+
+  /** Our KGS buddy list for the Players page: name, rank, and online from the user's flags ("c": connected). KGS
+   *  sends the list with LOGIN_SUCCESS and a USER_UPDATE when a buddy's flags change, so the flags are current. */
+  buddyList(): Json {
+    const friends = [...this.buddies.values()].filter((u) => isObj(u) && u.name).map((u) => {
+      const o: Json = { name: String(u.name) };
+      if (typeof u.rank === "string" && u.rank) o.rank = u.rank;
+      if (typeof u.flags === "string") { o.online = u.flags.includes("c"); if (o.online && u.flags.includes("p")) o.playing = true; }
+      return o;
+    });
+    return { friends, has_online: true };
   }
 
   private onList(name: string, type: string): boolean { return Boolean(this.friends.get(name.toLowerCase())?.has(type)); }
@@ -867,11 +885,14 @@ export class KGS implements Adapter {
       this.joinWait.get(cid)!.resolve(cid);
       this.joinWait.delete(cid);
     }
+    // a buddy's record changed (signed on or off, started a game, new rank): the Players page's KGS list is current
+    if (ty === "USER_UPDATE" && isObj(m.user) && typeof m.user.name === "string" && this.buddies.has(m.user.name.toLowerCase()))
+      this.buddies.set(m.user.name.toLowerCase(), { ...this.buddies.get(m.user.name.toLowerCase()), ...m.user });
     if (ty === "LOGIN_SUCCESS") {
       const you = m.you || {};
       this.user = { id: you.name ?? null, username: you.name ?? null, rank: you.rank ?? null };
       this.connected = true; this.error = null;
-      this.friends.clear();
+      this.friends.clear(); this.buddies.clear();
       for (const f of m.friends || []) this.setFriend(f.user, f.friendType, true);
       // adjourned games this device knows of: on Home at once (KGS's archive can take a quarter of an hour to list one)
       await this.loadRemembered();
@@ -1872,6 +1893,9 @@ export class KGS implements Adapter {
       }
       case "player_info":
         return this.playerInfo(m);
+      case "friends_list":
+        if (!this.user) throw new Error("Sign in to KGS first");
+        return this.buddyList();
       case "player_friend":
         return this.setList(m, "buddy");
       case "player_block":
