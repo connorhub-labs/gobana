@@ -421,7 +421,7 @@ function playerServer() {
       { id: 799, ended: "2026-11-29T09:00:00Z", width: 9, height: 9, black_lost: false, white_lost: true,
         players: { black: { id: 66, username: "Cy" }, white: { id: 55, username: "Bo" } } }] });
     if (u.startsWith("/termination-api/player/55/v5-rating-history")) return { status: 200, url: r.url, headers: {}, setCookies: [], text: fx_ratingTsv() };
-    if (u === "/api/v1/ui/friends") return json(r, { friends: [{ id: 55, username: "Bo" }] });
+    if (u === "/api/v1/ui/friends") return json(r, { friends: [{ id: 55, username: "Bo", ranking: 27 }, { id: 61, username: "Pat", ranking: 38, professional: true }, { id: 62 }] });
     if (u === "/api/v1/me/blocks") return json(r, [{ blocked: 56, block_chat: true, block_games: false }]);
     if (u === "/api/v1/players/404/") return { status: 404, url: r.url, headers: {}, setCookies: [], text: JSON.stringify({ detail: "Not found." }) };
     if (u === "/api/v1/me/friends" && r.method === "POST") return json(r, {});
@@ -475,6 +475,18 @@ test("OGS player_info: rank, country, about, online, record, current and recent 
     assert.deepEqual(writes, [["POST", "/me/friends", { player_id: 55 }], ["POST", "/me/friends", { delete: true, player_id: 55 }],
                               ["PUT", "/players/55/block", { block_chat: 1, block_games: 1 }]]);
     await assert.rejects(ogs.act("player_block", { name: "chris", player_id: 7, on: true }), /That's you/);
+  } finally { await ogs.stop(); }
+});
+
+test("OGS friends_list: our OGS friends (ui/friends) with ranks; who's online is asked for with presence", async () => {
+  const f = playerServer();
+  const hub = new Hub(f.platform);
+  const ogs = new OGS(hub);
+  await ogs.start();
+  try {
+    await until(() => ogs.connected && ogs.status().signed_in);
+    assert.deepEqual(await ogs.act("friends_list", { server: "ogs" }),
+      { has_online: false, friends: [{ name: "Bo", id: 55, rank: "3k" }, { name: "Pat", id: 61, rank: "pro" }] });
   } finally { await ogs.stop(); }
 });
 

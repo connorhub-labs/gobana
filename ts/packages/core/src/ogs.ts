@@ -1314,6 +1314,20 @@ export class OGS implements Adapter {
       }
       case "player_info":
         return this.playerInfo(m);
+      case "friends_list": {
+        // our OGS friends, as the official client's friend list loads them (ui/friends); who's online comes from
+        // presence (user/monitor), asked for separately
+        if (!this.user) throw new Error("Sign in to OGS first");
+        const d = await this.rest("GET", "/api/v1/ui/friends");
+        const fl: Json[] = Array.isArray(d?.friends) ? d.friends : Array.isArray(d) ? d : [];
+        const friends = fl.filter((f) => isObj(f) && typeof f.username === "string" && f.username).slice(0, 500).map((f) => {
+          const o: Json = { name: String(f.username), id: Number(f.id) || null };
+          if (f.professional) o.rank = "pro"; else if (typeof f.ranking === "number") o.rank = rankStr(f.ranking);
+          if (o.id) this.idOf.set(o.name.toLowerCase(), o.id);
+          return o;
+        });
+        return { friends, has_online: false };
+      }
       case "player_friend":
       case "player_block": {
         // the official client: POST me/friends {player_id} (a friend request) or {delete: true, player_id};

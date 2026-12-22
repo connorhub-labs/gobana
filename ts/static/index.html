@@ -1188,7 +1188,7 @@ function meExtras(){
       <div class="ctl"><button class="sw${SND.on?" on":""}" id="msnd" role="switch" aria-checked="${SND.on}" aria-label="Game sounds"></button></div></div>
       <div class="row srow" style="margin-top:12px"><div class="grow"><b>AI analysis</b><div class="sub">Where "Analyze with AI" sends a game: ${esc(aiLabel(aiPref()))}</div></div>
       <div class="ctl"><button class="b" id="maich">Change</button></div></div>${lookCard()}${notifyRow()}</div>
-    ${profileCard()}${friendsCard()}<div class="sect">Another device</div>${copyCard()}
+    ${profileCard()}<div class="sect">Another device</div>${copyCard()}
     `+reportCard()+aboutCard();
 }
 // no-i18n: licence notices stay word for word as their authors wrote them (licenses/ in the repo has the full texts)
@@ -1413,7 +1413,7 @@ function bindProf(){ const b=$("#pref"); if(b) b.onclick=()=>loadProfiles(true);
   document.querySelectorAll("#v-profile [data-save]").forEach(b=>b.onclick=()=>saveLogin(b.dataset.save,false,b));
   document.querySelectorAll("#v-profile [data-del]").forEach(b=>b.onclick=async()=>{ if(await askConfirm(`Remove the saved ${LABEL[b.dataset.del]} login?`,"Remove")) saveLogin(b.dataset.del,true,b); });
   bindAltLogins();
-  bindLook(); bindNotify(); bindFriends(); bindProfile();
+  bindLook(); bindNotify(); bindProfile();
   const s=$("#msnd"); if(s) s.onclick=()=>{ SND.on=!SND.on; try{localStorage.setItem("cg_snd",SND.on?"1":"0")}catch(e){} sndButton(); s.classList.toggle("on",SND.on); s.setAttribute("aria-checked",SND.on); if(SND.on){ sndCtx(); play("stone"); } };
 }
 async function loadProfiles(loud){
@@ -4775,22 +4775,7 @@ const saveFriends=v=>{ try{ localStorage.setItem("cg_friends",JSON.stringify(v.s
 let isFriend=(srv,name)=>!!name&&friends().some(f=>(f.server==="any"||f.server===srv)&&f.name.toLowerCase()===String(name).toLowerCase());
 const fstar=(srv,name)=>isFriend(srv,name)?'<span title="friend" style="color:var(--warn)">★</span> ':"";
 function friendsFirst(gs,k){ return gs.map((g,i)=>[g,i]).sort((a,b)=>{ const fa=isFriend(a[0].server||k,a[0].black.name)||isFriend(a[0].server||k,a[0].white.name), fb=isFriend(b[0].server||k,b[0].black.name)||isFriend(b[0].server||k,b[0].white.name); return (fb-fa)||(a[1]-b[1]); }).map(x=>x[0]); }
-function friendsCard(){
-  const fs=friends(), srvs=CATALOG_LIST();
-  return `<div class="sect">Friends</div><div class="card"><div class="sub" style="margin-bottom:8px">Players you follow on any server. When they're playing, their games are listed first in Watch with a ★. Kept on this device.</div>
-    ${fs.length?fs.map((f,i)=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="grow"><b>${esc(f.name)}</b> <span class="sub">${esc(f.server==="any"?"any server":LABEL[f.server]||f.server)}</span></div><button class="b" data-fdel="${i}" style="min-height:34px;padding:2px 10px" aria-label="Remove ${esc(f.name)}">Remove</button></div>`).join(""):`<div class="sub">No friends added yet.</div>`}
-    <div class="grid2" style="margin-top:8px"><label class="f">Name<input id="fname" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="40"></label>
-      <label class="f">Server<select id="fsrv"><option value="any">Any server</option>${srvs.map(([k,l])=>`<option value="${esc(k)}">${esc(l)}</option>`).join("")}</select></label></div>
-    <div class="actions"><button class="b pri" id="fadd">Add friend</button></div></div>`;
-}
 function CATALOG_LIST(){ return Object.entries(LABEL).filter(([k])=>k&&k!=="all"); }
-function bindFriends(){
-  const add=$("#fadd"); if(!add) return;
-  add.onclick=()=>{ const name=($("#fname").value||"").trim(), server=$("#fsrv").value; if(!name) return toast("Type their name","wait",2000);
-    const fs=friends(); if(fs.some(f=>f.server===server&&f.name.toLowerCase()===name.toLowerCase())) return toast("Already in your friends","wait",2000);
-    fs.push({name,server}); saveFriends(fs); toast(`Added ${name} ✓`,"ok"); renderProfile(); };
-  document.querySelectorAll("[data-fdel]").forEach(b=>b.onclick=()=>{ const fs=friends(), f=fs[+b.dataset.fdel]; if(!f) return; fs.splice(+b.dataset.fdel,1); saveFriends(fs); toast(`Removed ${f.name}`,"ok"); renderProfile(); });
-}
 
 /* ---------- OGS rating history (public), drawn as a line ---------- */
 const RH={};
@@ -4900,11 +4885,9 @@ function loadMyPid(){
   if(PID_RE.test(LANS.clubs?.me||"")) return Promise.resolve();
   return pidAsk||(pidAsk=call("club_list").then(r=>{ if(r&&PID_RE.test(r.me||"")){ LANS.clubs=r; myPid(); } },()=>{}).finally(()=>{ pidAsk=null; }));
 }
-function myProfileCode(){
-  const pid=myPid();
-  const j=JSON.stringify({v:1,pid,name:PROF.name,ids:myIds(),ranks:shareRanks(),at:Date.now()});
-  return "gobana-profile:"+btoa(unescape(encodeURIComponent(j))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
-}
+/* Profile codes (gobana-profile:…) were how people were added before friends were kept per server (gobana-reports#68
+   took sharing them out). One that still arrives, shared to the app from an older Gobana, adds its usernames: they
+   show in Players under their servers. */
 function readProfileCode(t){
   const m=/gobana-profile:([A-Za-z0-9_-]{10,4000})/.exec(String(t||"")); if(!m) return null;
   try{ return cleanPerson(JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,"+").replace(/_/g,"/")))))); }catch(e){ return null; }
@@ -4914,37 +4897,27 @@ function oldProfileCode(t){
   const m=/gobana-profile:([A-Za-z0-9_-]{10,4000})/.exec(String(t||"")); if(!m) return false;
   try{ const j=JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,"+").replace(/_/g,"/"))))); return !!j&&typeof j==="object"&&!j.pid; }catch(e){ return false; }
 }
-/** Add someone from text that has their profile code in it (a pasted message, an opened file, something shared to the
- *  app). Shows Adding… then Added / Updated, or why not, in `say` (the dialog's line) and as a toast. */
-function addProfileFrom(t,say,fromFile){
-  const show=(msg,kind)=>{ if(say) say(msg,kind); toast(msg,kind,kind==="bad"?7000:kind==="wait"?0:3500); };
-  show("Adding…","wait");
+/** Text shared to the app with an older Gobana's profile code in it: its usernames become friends under their servers.
+ *  Adding… then Added, or why not, as a toast. */
+function addProfileFrom(t){
+  toast("Adding…","wait",0);
   const p=readProfileCode(t);
-  if(!p){ show(oldProfileCode(t)?"That profile came from an older Gobana and has no id. Ask them to update Gobana and share it again."
-      :fromFile?"That file doesn't contain a Gobana profile. Ask them to send it again with Me → Share my profile."
-      :"That doesn't contain a Gobana profile. Ask them to send it again with Me → Share my profile.","bad"); return false; }
+  if(!p) return toast(oldProfileCode(t)?"That profile came from an older Gobana and has no id. Add them in Players by their username instead."
+      :"Gobana can't open that. To add a friend, tap Add friend in Players and type their username.","bad",7000), false;
   let kept=""; try{ kept=localStorage.getItem("cg_pid")||""; }catch(e){}
-  if(p.pid===(LANS.st?.me?.pid||LANS.clubs?.me||kept)){ show("That's your own profile.","bad"); return false; }
-  const had=people().some(x=>x.pid===p.pid); updatePerson(p,true);
-  show(had?`Updated ${p.name} ✓`:`Added ${p.name} to your contacts ✓`,"ok");
-  if(S.tab==="profile") renderProfile(); if(S.tab==="players") renderPlayersTab();
+  if(p.pid===(LANS.st?.me?.pid||LANS.clubs?.me||kept)) return toast("That's your own profile.","bad",5000), false;
+  if(!Object.keys(p.ids).length) return toast(trT("{0} didn't share any usernames: add them in Players by their username.",p.name),"bad",7000), false;
+  updatePerson(p,true);
+  toast(trT("Added {0} as a friend on {1} ✓",p.name,srvList(Object.keys(p.ids).map(k=>LABEL[k]||k))),"ok",4000);
+  if(S.tab==="players") renderPlayersTab();
   return true;
 }
-/** Read a file someone sent (the profile message saved as .txt, or whatever a chat app renamed it to) and add them. */
-async function addProfileFile(f,say){
-  const show=(msg,kind)=>{ if(say) say(msg,kind); toast(msg,kind,kind==="bad"?7000:0); };
-  if(!f) return false;
-  if(f.size>1000000){ show("That file is too big to be a Gobana profile.","bad"); return false; }
-  show("Reading the file…","wait");
-  let t; try{ t=await f.text(); }catch(e){ show(`Couldn't read that file: ${e.message||e}`,"bad"); return false; }
-  return addProfileFrom(t,say,true);
-}
-/* Android: a profile shared to Gobana from another app (Share → Gobana) opens Players → People and is added */
+/* Android: text shared to Gobana from another app (Share → Gobana) opens Players */
 window.GobanaReceive=r=>{
   if(!r||(!r.text&&!r.error)) return;
   if(S.tab!=="players") showTab("players");
   if(r.error) return toast(`Couldn't read what was shared: ${r.error}`,"bad",7000);
-  addProfileFrom(r.text,null,!!r.file);
+  addProfileFrom(r.text);
 };
 if(window.__cgShared){ const r=window.__cgShared; window.__cgShared=null; setTimeout(()=>window.GobanaReceive(r),0); }
 /* A .sgf file opened with Gobana (gobana-reports#36): the Android app hands it over ({text, name} or {error}); on a
@@ -4971,92 +4944,27 @@ const PROFILE_URL={ogs:u=>`https://online-go.com/user/view?username=${encodeURIC
   dgs:u=>`https://www.dragongoserver.net/userinfo.php?user=${encodeURIComponent(u)}`};
 function idChips(ids){ return Object.entries(ids||{}).map(([k,u])=>{ const url=PROFILE_URL[k]?.(u);
   return `<span class="pill" style="margin:2px 4px 2px 0;display:inline-block">${esc(LABEL[k]||k)}: ${url?`<a href="${esc(url)}" target="_blank" rel="noopener" style="color:inherit">${esc(u)}</a>`:esc(u)}</span>`; }).join("")||`<span class="sub">No usernames shared</span>`; }
-// a saved person counts as a friend on every server they've shared a username for
+// a saved person counts as a friend on every server they've shared a username for (not one removed in Players), and
+// so does everyone on a server's own friends list
 const _isFriend=isFriend;
-isFriend=(srv,name)=>_isFriend(srv,name)||(!!name&&people().some(p=>p.friend!==false&&String(p.ids?.[srv]||"").toLowerCase()===String(name).toLowerCase()));
+isFriend=(srv,name)=>_isFriend(srv,name)||(!!name&&(people().some(p=>p.friend!==false&&!(p.off||{})[srv]&&String(p.ids?.[srv]||"").toLowerCase()===String(name).toLowerCase())
+  ||!!PL.lists[srv]?.friends?.some(f=>String(f.name).toLowerCase()===String(name).toLowerCase())));
 
+/* Me → Wi-Fi lobbies and clubs: the name you show there and the usernames you share with the people you meet (their
+   devices list them in Players under those servers) */
 function profileCard(){
-  const ids=myIds(), servers=Object.entries(S.saved||{}).filter(([,v])=>v&&v.username&&!String(v.username).includes("@"));
-  return `<div class="sect">Your profile</div><div class="card" id="profcard">
+  const servers=Object.entries(S.saved||{}).filter(([,v])=>v&&v.username&&!String(v.username).includes("@"));
+  return `<div class="sect">Wi-Fi lobbies and clubs</div><div class="card" id="profcard">
     <label class="f">Lobby name<input id="pfname" maxlength="24" autocomplete="nickname" value="${esc(PROF.name)}" placeholder="How you show up in Wi-Fi lobbies and clubs"></label>
-    <div class="sub" style="margin:8px 0 4px">Usernames you share (from your saved logins; emails are never shared)</div>
+    <div class="sub" style="margin:8px 0 4px">Usernames people in your lobbies and clubs see (from your saved logins; emails are never shared)</div>
     ${servers.length?servers.map(([k,v])=>`<label class="f" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" data-pfs="${esc(k)}" ${PROF.share[k]!==false?"checked":""} style="width:auto"> ${esc(LABEL[k]||k)}: <b>${esc(v.username)}</b></label>`).join(""):`<div class="sub">Save a login under Servers to share it.</div>`}
-    <div class="actions"><button class="b pri" id="pfsave">Save</button><button class="b" id="pfshare"${PROF.name?"":" disabled"}>Share my profile</button></div>
-    <div class="sub">${PROF.name?"":"Give yourself a lobby name first. "}Sharing sends someone your usernames on every server and your ranks, so they can add you to their contacts. When you meet again in a Wi-Fi lobby or club, their copy updates by itself.</div></div>
-    ${overallCard()}${peopleCard()}`;
-}
-function peopleCard(){
-  const ps=people().sort((a,b)=>a.name.localeCompare(b.name));
-  return `<div class="row" style="justify-content:space-between;align-items:center"><div class="sect">Contacts</div><button class="b" id="pfadd" style="min-height:34px;padding:2px 12px">Add contact</button></div><div class="card">${ps.length?ps.map(p=>`<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="row" style="gap:8px"><b class="grow">${esc(p.name)}</b>
-      <button class="b" data-pdel="${esc(p.pid)}" style="min-height:32px;padding:2px 10px">Remove</button></div><div style="margin-top:4px">${idChips(p.ids)}</div></div>`).join("")
-    :`<div class="sub">No contacts yet. Tap Add contact to open the profile file someone sent you, scan their code or paste their message. Members of your clubs show here too. Contacts' games come first in Watch with a ★.</div>`}</div>`;
-}
-/* share my profile: a code on screen to scan in person, or a message to send */
-async function shareProfileDialog(){
-  if(!PROF.name) return toast("Give yourself a lobby name first, then Save","bad",4000);
-  await loadMyPid();
-  const code=myProfileCode();
-  const msg=`${PROF.name} on Gobana: add me as a contact. In Gobana open Players → Add contact and paste this whole message (or save it as a file and choose Open a file).\n\n${code}`;
-  const el=sheet("pfsh","Share my profile",`<b>Share my profile</b>
-    <div class="sub" style="margin:4px 0 8px">They get your name, your usernames on ${esc(srvList(Object.keys(myIds()).map(k=>LABEL[k]||k)))||"no servers yet (save a login first)"} and your ranks.</div>
-    <div id="pfqr" class="qr"><div class="sub">Making a code to scan…</div></div>
-    <div class="actions"><button class="b pri" id="pfsend">Send it…</button><button class="b" id="pfcopy">Copy</button><button class="b" id="pfx">Close</button></div>`);
-  el.querySelector("#pfx").onclick=()=>el.remove();
-  el.querySelector("#pfcopy").onclick=async()=>{ try{ await navigator.clipboard.writeText(msg); toast("Copied: paste it into a message ✓","ok",4000); }catch(e){ showCopy("Copy this and send it:",msg); } };
-  el.querySelector("#pfsend").onclick=async()=>{
-    try{ if(window.GobanaShareText){ await window.GobanaShareText(msg,"My Gobana profile"); return; }
-      if(navigator.share){ await navigator.share({title:"My Gobana profile",text:msg}); toast("Shared ✓","ok"); return; } }
-    catch(e){ if(e&&e.name==="AbortError") return; }
-    try{ await navigator.clipboard.writeText(msg); toast("This browser can't open a share menu: copied instead, paste it into a message ✓","ok",6000); }catch(e){ showCopy("Copy this and send it:",msg); } };
-  try{ const r=await (await fetch("/api/qr",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:code})})).json();
-    if(!r.ok) throw new Error(r.error||"no code");
-    const q=el.querySelector("#pfqr"); if(q) q.innerHTML=`<div style="width:200px;height:200px;flex:none;background:#fff;border-radius:8px;overflow:hidden">${r.svg.replace("<svg",'<svg width="200" height="200"')}</div>
-      <div class="sub">In person: they open Gobana on their phone, Players → Add contact → Scan their code.</div>`; }
-  catch(e){ const q=el.querySelector("#pfqr"); if(q) q.innerHTML=`<div class="sub">Send it as a message instead (no code to scan here).</div>`; }
-}
-/* someone else's profile into Contacts: scan their code, or paste what they sent */
-/* every way to add someone: a file they sent, their code on screen, their message, a username, a Wi-Fi lobby or club */
-function addContactDialog(){
-  const app=!!window.GOBANA_APP&&!!window.GobanaScan;
-  const opt=(id,label,note,extra="")=>`<div style="padding:8px 0;border-top:1px solid var(--line)"><button class="b${id==="acfile"?" pri":""}" id="${id}" style="width:100%"${extra}>${label}</button><div class="sub" style="margin-top:4px">${note}</div></div>`;
-  const el=sheet("pfaddd","Add a contact",`<b>Add a contact</b>
-    <div class="sub" style="margin:4px 0 8px">Pick how they sent you their profile.</div>
-    <div class="sub" id="acres" role="status" aria-live="polite" style="margin-bottom:6px"></div>
-    ${opt("acfile","Open a file","The profile they sent you, saved from email or a chat (a .txt file or any file with their code in it).")}
-    <input type="file" id="acfin" accept="text/plain,*/*" hidden>
-    ${app?opt("acscan","Scan their code","The code on their screen: Me → Share my profile.")
-      :opt("acscan","Scan their code","Scanning needs the Gobana app on a phone or tablet. Here, open a file or paste their message instead."," disabled")}
-    ${opt("acpastego","Paste their message","The message with their profile code in it.")}
-    <div id="acpastebox" hidden><label class="f">Their profile<textarea id="actext" rows="3" placeholder="gobana-profile:…" spellcheck="false" autocapitalize="off"></textarea></label>
-      <div class="actions" style="margin-top:4px"><button class="b" id="acpaste">Paste</button><button class="b pri" id="acgo">Add</button></div></div>
-    ${opt("acfriend","Add a friend by username","Their name on a Go server, in Me → Friends.")}
-    ${opt("acwifi","Meet in a Wi-Fi lobby or club","People in the same lobby or club show up in Players by themselves.")}
-    <div class="actions"><button class="b" id="acx">Cancel</button></div>`);
-  const res=el.querySelector("#acres");
-  const say=(msg,kind)=>{ res.textContent=msg; res.style.color=kind==="bad"?"var(--bad)":kind==="ok"?"var(--accent)":""; };
-  const done=ok=>{ if(ok) el.remove(); };
-  el.querySelector("#acx").onclick=()=>el.remove();
-  const fin=el.querySelector("#acfin");
-  el.querySelector("#acfile").onclick=()=>{ fin.value=""; fin.click(); };
-  fin.onchange=async()=>done(await addProfileFile(fin.files&&fin.files[0],say));
-  el.querySelector("#acpastego").onclick=()=>{ const b=el.querySelector("#acpastebox"); b.hidden=false; el.querySelector("#actext").focus(); };
-  el.querySelector("#acgo").onclick=()=>done(addProfileFrom(el.querySelector("#actext").value,say));
-  el.querySelector("#acpaste").onclick=async()=>{ try{ const t=await navigator.clipboard.readText(); el.querySelector("#actext").value=t; done(addProfileFrom(t,say)); }
-    catch(e){ say("Couldn't read the clipboard here: long-press the box and choose Paste.","bad"); } };
-  const sc=el.querySelector("#acscan"); if(app) sc.onclick=async()=>{ try{ const t=await window.GobanaScan("Point at the profile code on their screen"); if(t) done(addProfileFrom(t,say)); }
-    catch(e){ say(`Couldn't scan: ${e.message||e}`,"bad"); } };
-  el.querySelector("#acfriend").onclick=()=>{ el.remove(); showTab("profile");
-    setTimeout(()=>{ const f=$("#fname"); if(f){ f.scrollIntoView({block:"center",behavior:"smooth"}); f.focus(); } },50); };
-  el.querySelector("#acwifi").onclick=()=>{ el.remove(); S.playMode="local"; try{ localStorage.setItem("cg_pm","local"); }catch(e){} showTab("local"); };
+    <div class="actions"><button class="b pri" id="pfsave">Save</button></div></div>
+    ${overallCard()}`;
 }
 function bindProfile(){
   const sv=$("#pfsave"); if(!sv) return;
   sv.onclick=()=>{ const n=($("#pfname").value||"").trim().slice(0,24); PROF.name=n;
     document.querySelectorAll("[data-pfs]").forEach(c=>PROF.share[c.dataset.pfs]=c.checked); saveProf(); toast("Profile saved ✓","ok"); renderProfile(); };
-  $("#pfshare").onclick=()=>shareProfileDialog();
-  $("#pfadd").onclick=()=>addContactDialog();
-  document.querySelectorAll("[data-pdel]").forEach(b=>b.onclick=async()=>{ const ps=people(), p=ps.find(x=>x.pid===b.dataset.pdel); if(!p||!await askConfirm(`Remove ${p.name}?`,"Remove")) return;
-    savePeople(ps.filter(x=>x!==p)); toast("Removed","ok"); renderProfile(); });
 }
 
 /* ---------- the Wi-Fi & clubs view ---------- */
@@ -5106,7 +5014,7 @@ function lobbyHtml(st,L){
     <div class="sect" style="margin-top:10px">Here now</div>
     ${mem.map(m=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="row" style="gap:8px"><b class="grow">${esc(m.name)} ${rkBadge(m.pid)}${m.pid===L.host?' <span class="sub">host</span>':""}${m.pid===me?' <span class="sub">you</span>':""}</b>
         ${m.pid!==me?`<button class="b" data-lch="${esc(m.pid)}" style="min-height:32px;padding:2px 10px">Challenge</button>`:""}
-        ${m.pid!==me?(people().some(p=>p.pid===m.pid)?`<span class="sub">saved</span>`:`<button class="b" data-lsave="${esc(m.pid)}" style="min-height:32px;padding:2px 10px">Save profile</button>`):""}</div><div style="margin-top:2px">${idChips(m.ids)}</div></div>`).join("")}</div>`;
+        ${m.pid!==me?(people().some(p=>p.pid===m.pid)?`<span class="sub">friend</span>`:`<button class="b" data-lsave="${esc(m.pid)}" style="min-height:32px;padding:2px 10px" ${Object.keys(m.ids||{}).length?"":"disabled"} title="${Object.keys(m.ids||{}).length?"":esc(tr("No server usernames shared"))}">Add as friend</button>`):""}</div><div style="margin-top:2px">${idChips(m.ids)}</div></div>`).join("")}</div>`;
 }
 function clubsHtml(){
   const cl=LANS.clubs?.clubs||[];
@@ -5160,7 +5068,7 @@ function bindLocal(){
   const send=()=>{ const i=$("#lmsg"), t=(i.value||"").trim(); if(!t) return; i.value=""; call("lan_chat",{text:t}).catch(e=>{ i.value=t; toast("Couldn't send: "+e.message,"bad",4000); }); };
   on("lsend",send); const mi=$("#lmsg"); if(mi) mi.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); send(); } };
   qa("[data-lch]",b=>{ const m=(LANS.st?.lobby?.members||[]).find(x=>x.pid===b.dataset.lch); if(m) challengeDialog("wifi",m.name,m.pid); });
-  qa("[data-lsave]",b=>{ const m=(LANS.st?.lobby?.members||[]).find(x=>x.pid===b.dataset.lsave); if(m&&updatePerson({...m,at:Date.now()},true)){ toast(`Saved ${m.name} ✓`,"ok"); renderLocal(); } });
+  qa("[data-lsave]",b=>{ const m=(LANS.st?.lobby?.members||[]).find(x=>x.pid===b.dataset.lsave); if(m&&updatePerson({...m,at:Date.now()},true)){ toast(trT("Added {0} as a friend on {1} ✓",m.name,srvList(Object.keys(m.ids||{}).map(k=>LABEL[k]||k))),"ok"); renderLocal(); } });
   // clubs
   on("cmake",()=>{ const name=($("#cname").value||"").trim(); if(!name) return toast("Give the club a name","wait",2500);
     submit("Starting the club","club_create",{name,discord:($("#cdisc").value||"").trim()},"Club started ✓ Open its lobby at your next meeting").then(c=>{LANS.clubOpen=c.id;LANS.clubTab="news";clubsReload();}).catch(()=>{}); });
@@ -5370,12 +5278,196 @@ function overallCard(){
     <div class="sub" style="margin-top:8px">Server ranks are converted level by level with the 2020 go rank survey (188 players with ranks on several servers). Ranks with few games, a "?" or a wide rating range count for less. OGS's live and correspondence ratings come from its public rating history; DGS counts as correspondence. As you save people with ranks on several servers, the gaps between servers are tuned to them.</div></div>`;
 }
 
-/* ================= Players: everyone you follow, where they're on now, challenge or message them on any server ================= */
-const PL={status:{},checked:0,busy:false,openPerson:null};
-const PRESENCE=new Set(["ogs","igs","tygem"]);          // servers that can say who's online
+/* ================= Players: your friends on each server, who's on, and Message / Challenge / Watch =================
+   gobana-reports#68: a plain list grouped by server. A server with its own friends list Gobana can read (OGS, KGS) shows
+   that list; for the others the names you add are kept on this device. Names saved earlier (Wi-Fi lobbies, clubs, profile
+   codes) show under their servers too. A server that can't say who's online says so instead of a status. */
+const PL={status:{},checked:0,busy:false,lists:{},listErr:{}};
+const PRESENCE=new Set(["ogs","igs","tygem"]);          // servers that can say who's online by name (presence)
+const FRIEND_LISTS=new Set(["ogs","kgs","dgs"]);        // servers whose own friends list Gobana reads (friends_list; DGS: its contacts)
+const FRIEND_EDIT=new Set(["ogs","kgs"]);               // ... and changes (player_friend); DGS's quick suite can't add or remove a contact
 const PM_SERVERS=new Set(["ogs","kgs","igs"]);           // servers that carry private messages
 const CHALLENGE_SERVERS=new Set(["ogs","kgs","igs","dgs","fox","playgo","playok","littlegolem","tygem"]);
 const signedIn=k=>srvState(k)[0]==="ok";
+/* a server's friends list as last read, kept so it shows while that server is signed out or offline */
+(function(){ try{ const v=JSON.parse(localStorage.getItem("cg_srvfriends")||"{}"); for(const k of FRIEND_LISTS) if(v&&v[k]&&Array.isArray(v[k].friends)) PL.lists[k]={...v[k],old:true}; }catch(e){} })();
+function saveLists(){ try{ const o={}; for(const k of FRIEND_LISTS) if(PL.lists[k]) o[k]={at:PL.lists[k].at,friends:PL.lists[k].friends.map(f=>({name:f.name,rank:f.rank}))}; localStorage.setItem("cg_srvfriends",JSON.stringify(o)); }catch(e){} }
+async function loadFriendLists(){
+  await Promise.all([...FRIEND_LISTS].filter(k=>signedIn(k)).map(async k=>{
+    try{ const r=await call("friends_list",{server:k}); PL.lists[k]={at:Date.now(),friends:(r&&Array.isArray(r.friends)?r.friends:[]).filter(f=>f&&typeof f.name==="string"&&f.name).slice(0,500),has_online:!!r?.has_online}; delete PL.listErr[k]; }
+    catch(e){ PL.listErr[k]=e.message||String(e); }
+  }));
+  saveLists();
+}
+/** Every friend, by server: [{name, rank, online, playing, src: Set of "server" (its own list) / "local" (added here) /
+ *  "saved" (a person saved from a lobby, club or profile code), person, pid}]; "any" holds names added for any server. */
+function friendRows(){
+  const by={};
+  const put=(k,name,src,extra={})=>{ if(k!=="any"&&!Object.prototype.hasOwnProperty.call(LABEL,k)||!name) return;
+    const key=String(name).toLowerCase(), g=(by[k]=by[k]||new Map()), cur=g.get(key);
+    if(cur){ cur.src.add(src); for(const [a,v] of Object.entries(extra)) if(cur[a]==null&&v!=null) cur[a]=v; }
+    else g.set(key,{name:String(name),src:new Set([src]),...extra}); };
+  for(const [k,l] of Object.entries(PL.lists)) for(const f of l.friends||[]) put(k,f.name,"server",{rank:f.rank,online:l.has_online&&!l.old?f.online:undefined,playing:l.has_online&&!l.old?f.playing:undefined});
+  for(const f of friends()) put(f.server,f.name,"local");
+  for(const p of people()) for(const [k,u] of Object.entries(p.ids||{})) if(!(p.off||{})[k]) put(k,u,"saved",{person:p.name,pid:p.pid});
+  return by;
+}
+/** What Gobana knows of a friend's status: "playing", "online", "offline", "unknown" (the server can say, but didn't),
+ *  or "none" (the server doesn't say who's online). gid: the game to watch. */
+function friendState(k,f){
+  if(k==="kgs"&&f.src.has("server")) return f.online==null?{st:"unknown"}:{st:f.online?(f.playing?"playing":"online"):"offline"};
+  if(!PRESENCE.has(k)) return {st:"none"};
+  const s=PL.status[k+"|"+f.name.toLowerCase()];
+  if(!s||s.online==null) return {st:"unknown",missing:s?.exists===false};
+  return {st:s.online?(s.playing?"playing":"online"):"offline",gid:s.online&&s.game_id!=null?s.game_id:null,rank:s.rank};
+}
+const STATE_ORDER={playing:0,online:1,unknown:2,none:2,offline:3};
+function stateHtml(x){
+  if(x.st==="playing") return `<span style="color:var(--accent)">● playing</span>`;
+  if(x.st==="online") return `<span style="color:var(--accent)">● online</span>`;
+  if(x.st==="offline") return `<span class="sub">○ offline</span>`;
+  if(x.st==="unknown") return `<span class="sub" title="Status unknown">${x.missing?"not found":"?"}</span>`;
+  return "";
+}
+/** The line under a server's name: where its list comes from, and whether it says who's online. */
+function serverNote(k){
+  const L=LABEL[k]||k, out=[];
+  if(FRIEND_LISTS.has(k)){
+    if(signedIn(k)&&PL.listErr[k]) out.push(trT("Couldn't read your {0} friends list: {1}",L,tr(PL.listErr[k])));
+    else if(signedIn(k)) out.push(trT("Your friends list on {0}.",L));
+    else out.push(trT("Sign in to {0} to see your friends list there.",L));
+  } else out.push(trT("{0} has no friends list Gobana can read: these names are kept on this device.",L));
+  if(k==="kgs"&&!signedIn(k)) out.push(trT("{0} says who's online only while you're signed in.",L));
+  else if(!PRESENCE.has(k)&&k!=="kgs") out.push(trT("{0} doesn't say who's online.",L));
+  return out.join(" ");
+}
+function friendRow(k,f){
+  const x=friendState(k,f), can=signedIn(k), url=PROFILE_URL[k]?.(f.name), rank=f.rank||x.rank||(f.pid&&personRanks({ids:{[k]:f.name},ranks:people().find(p=>p.pid===f.pid)?.ranks})[k]?.rank);
+  const why=can?"":trT("Sign in to {0} first",LABEL[k]||k), dis=can?"":"disabled";
+  return `<div class="row" style="gap:6px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><div style="flex:1 1 100%">
+      <span data-noi18n>${INFO_SERVERS.has(k)||url?`<a href="#" data-plinfo="${esc(k)}|${esc(f.name)}" style="color:inherit;font-weight:600">${esc(f.name)}</a>`:`<b>${esc(f.name)}</b>`}</span>
+      ${rank?` <span class="sub">${esc(rankShow(rank))}</span>`:""} ${stateHtml(x)}
+      ${f.person&&f.person.toLowerCase()!==f.name.toLowerCase()?`<div class="sub" data-noi18n>${esc(f.person)}</div>`:""}</div>
+    ${x.gid!=null?`<button class="b" data-plwatch="${esc(k)}|${esc(x.gid)}" style="min-height:34px;padding:2px 12px">Watch</button>`:""}
+    ${CHALLENGE_SERVERS.has(k)?`<button class="b" data-plch="${esc(k)}|${esc(f.name)}" style="min-height:34px;padding:2px 12px" ${dis} title="${esc(why)}">Challenge</button>`:""}
+    ${PM_SERVERS.has(k)?`<button class="b" data-pmopen="${esc(k)}|${esc(f.name)}" style="min-height:34px;padding:2px 12px" ${dis} title="${esc(why)}">Message</button>`:""}
+    <button class="b" data-frdel="${esc(k)}|${esc(f.name)}" style="min-height:34px;padding:2px 12px" aria-label="${esc(trT("Remove {0}",f.name))}">Remove</button></div>`;
+}
+function renderPlayersTab(){
+  const el=$("#v-players"); if(!el) return;
+  pmBadge();
+  const by=friendRows(), order=CATALOG_LIST().map(([k])=>k);
+  const rows=k=>[...(by[k]||new Map()).values()].map(f=>({f,x:friendState(k,f)})).sort((a,b)=>(STATE_ORDER[a.x.st]-STATE_ORDER[b.x.st])||a.f.name.localeCompare(b.f.name));
+  // servers with someone on first, then the usual order
+  const groups=order.filter(k=>by[k]&&by[k].size).map(k=>({k,list:rows(k)})).sort((a,b)=>(+b.list.some(r=>r.x.st==="online"||r.x.st==="playing")-+a.list.some(r=>r.x.st==="online"||r.x.st==="playing"))||order.indexOf(a.k)-order.indexOf(b.k));
+  const lob=(LANS.st?.lobby?.members||[]).filter(m=>m.pid!==LANS.st?.me?.pid);
+  // conversations, newest first
+  const convs=new Map(); for(const m of pms()){ const key=m.server+"|"+m.with.toLowerCase(); convs.set(key,m); }
+  const conv=[...convs.values()].sort((a,b)=>b.at-a.at).slice(0,8);
+  el.innerHTML=`<div class="card" style="padding:10px 12px"><b>Friends</b><div class="sub">Your friends on each server: who's online, and Message, Challenge or Watch.</div>
+      <div class="actions" style="margin-top:6px"><button class="b pri" id="pladd">Add friend</button><button class="b" id="plcheck"${PL.busy?" disabled":""}>${PL.busy?"Checking…":"Check who's on"}</button></div>
+      ${PL.checked?`<div class="sub" style="margin-top:4px">${esc(trT("Checked {0}.",new Date(PL.checked).toLocaleTimeString(uiLoc(),{hour:"numeric",minute:"2-digit"})))}</div>`:""}</div>
+    ${conv.length?`<div class="row" style="justify-content:space-between;align-items:center"><div class="sect">Messages</div><button class="b" id="pmclearall" style="min-height:34px;padding:2px 12px">Clear all</button></div><div class="card" style="padding:4px 12px">${conv.map(m=>{ const unread=pms().filter(x=>x.server===m.server&&x.with.toLowerCase()===m.with.toLowerCase()&&!x.mine&&!x.read).length;
+      return `<button class="b" data-pmopen="${esc(m.server)}|${esc(m.with)}" style="display:block;width:100%;text-align:left;margin:6px 0;${unread?"border-color:var(--accent)":""}"><b data-noi18n>${esc(m.with)}</b> <span class="sub">${esc(LABEL[m.server]||m.server)} · ${new Date(m.at).toLocaleString(uiLoc(), {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}${unread?` · ${unread} new`:""}</span><div class="sub" data-noi18n style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${m.mine?esc(tr("You:"))+" ":""}${esc(m.text)}</div></button>`; }).join("")}</div>`:""}
+    ${lob.length?`<div class="sect">Here on Wi-Fi</div><div class="card" style="padding:4px 12px">${lob.map(m=>`<div class="row" style="gap:6px;padding:6px 0"><b class="grow" data-noi18n>${esc(m.name)}</b><button class="b pri" data-plwifi="${esc(m.pid)}" style="min-height:34px;padding:2px 12px">Challenge on Wi-Fi</button></div>`).join("")}</div>`:""}
+    ${groups.map(({k,list})=>`<div class="sect">${esc(LABEL[k]||k)}</div><div class="card" style="padding:6px 12px"><div class="sub" style="margin-bottom:4px">${esc(serverNote(k))}</div>${list.map(r=>friendRow(k,r.f)).join("")}</div>`).join("")}
+    ${by.any&&by.any.size?`<div class="sect">Any server</div><div class="card" style="padding:6px 12px"><div class="sub" style="margin-bottom:4px">Added before friends were kept per server. Add them again under their server, then remove them here.</div>${[...by.any.values()].map(f=>`<div class="row" style="gap:6px;padding:6px 0;border-top:1px solid var(--line)"><b class="grow" data-noi18n>${esc(f.name)}</b><button class="b" data-frdel="any|${esc(f.name)}" style="min-height:34px;padding:2px 12px" aria-label="${esc(trT("Remove {0}",f.name))}">Remove</button></div>`).join("")}</div>`:""}
+    ${groups.length||by.any?.size?"":`<div class="card"><div class="sub">No friends yet. Tap Add friend, pick a server and type their username.</div></div>`}`;
+  bindPlayers(lob);
+  checkPresence(false);
+}
+async function checkPresence(force){
+  if(PL.busy||(!force&&Date.now()-PL.checked<45000)) return;
+  PL.busy=true; if(force&&S.tab==="players") renderPlayersTab();
+  await loadFriendLists();
+  const want={}, by=friendRows();
+  for(const k of PRESENCE) if(by[k]&&srvState(k)[0]!=="off"&&CAT.get(k)?.mode!=="hidden") want[k]=[...by[k].values()].map(f=>f.name);
+  await Promise.all(Object.entries(want).map(async([k,names])=>{
+    try{ const r=await call("presence",{server:k,names:names.slice(0,40)}); for(const [n,v] of Object.entries(r||{})) PL.status[k+"|"+n.toLowerCase()]={...v,at:Date.now()}; }
+    catch(e){ for(const n of names) PL.status[k+"|"+n.toLowerCase()]={online:null,error:e.message,at:Date.now()}; }
+  }));
+  PL.busy=false; PL.checked=Date.now(); rkSoon();
+  if(S.tab==="players") renderPlayersTab();
+}
+/* Add a friend: a server and a username. On a server with its own list it goes there (OGS: a friend request, so it's
+   also kept here until they accept); elsewhere it's kept on this device, and the dialog says which. */
+function addFriendDialog(){
+  const srvs=CATALOG_LIST().filter(([k])=>CAT.has(k)&&modeOf(k)!=="hidden");          // the Go servers in use (not KataGo or the Wi-Fi)
+  let last=""; try{ last=localStorage.getItem("cg_fradd_srv")||""; }catch(e){}
+  const pick=srvs.some(([k])=>k===last)?last:(srvs.find(([k])=>signedIn(k))||srvs[0]||[""])[0];
+  const el=sheet("fradd","Add a friend",`<b>Add a friend</b>
+    <label class="f" style="margin-top:8px">Server<select id="frsrv">${srvs.map(([k,l])=>`<option value="${esc(k)}"${k===pick?" selected":""}>${esc(l)}</option>`).join("")}</select></label>
+    <label class="f">Username<input id="frname" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    <div class="sub" id="frnote" style="margin-top:6px"></div>
+    <div class="sub" id="frres" role="status" aria-live="polite" style="margin-top:6px"></div>
+    <div class="actions"><button class="b" id="frx">Cancel</button><button class="b pri" id="frgo">Add</button></div>`);
+  const sel=el.querySelector("#frsrv"), inp=el.querySelector("#frname"), res=el.querySelector("#frres"), go=el.querySelector("#frgo");
+  const say=(msg,kind)=>{ res.textContent=tr(msg); res.style.color=kind==="bad"?"var(--bad)":kind==="ok"?"var(--accent)":""; };
+  const note=()=>{ const k=sel.value, L=LABEL[k]||k;
+    el.querySelector("#frnote").textContent=k==="ogs"&&signedIn(k)?trT("Added to your friends list on {0}: {0} sends them a friend request.",L)
+      :FRIEND_EDIT.has(k)&&signedIn(k)?trT("Added to your friends list on {0}.",L)
+      :FRIEND_EDIT.has(k)?trT("Kept on this device: sign in to {0} to add them to your friends list there.",L)
+      :trT("Kept on this device: {0} has no friends list Gobana can change.",L); };
+  sel.onchange=()=>{ note(); say(""); }; note();
+  el.querySelector("#frx").onclick=()=>el.remove();
+  const add=async()=>{
+    const k=sel.value, name=(inp.value||"").trim(); if(!name) return say("Type their username","bad");
+    try{ localStorage.setItem("cg_fradd_srv",k); }catch(e){}
+    const by=friendRows(); if(by[k]?.has(name.toLowerCase())) return say(trT("{0} is already one of your friends on {1}.",name,LABEL[k]||k),"bad");
+    go.disabled=true; say("Adding…","wait");
+    try{
+      if(FRIEND_EDIT.has(k)&&signedIn(k)){ await call("player_friend",{server:k,name,on:true}); await loadFriendLists(); }
+      if(!(k==="kgs"&&signedIn(k))){ const fs=friends(); if(!fs.some(f=>f.server===k&&f.name.toLowerCase()===name.toLowerCase())){ fs.push({name,server:k}); saveFriends(fs); } }
+      say(trT("Added {0} ✓",name),"ok"); toast(trT("Added {0} ✓",name),"ok"); setTimeout(()=>el.remove(),700);
+      renderPlayersTab(); checkPresence(true);
+    }catch(e){ say(trT("Couldn't add {0}: {1}",name,tr(e.message||String(e))),"bad"); go.disabled=false; }
+  };
+  go.onclick=add; inp.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); add(); } };
+  setTimeout(()=>inp.focus(),50);
+}
+/** Remove a friend from one server: its own list (when it's there and you're signed in), names added here, and a saved
+ *  person's username on that server (kept off, so meeting them in a lobby again doesn't bring it back). */
+async function removeFriend(k,name){
+  const f=friendRows()[k]?.get(String(name).toLowerCase()); if(!f) return;
+  const L=k==="any"?tr("any server"):LABEL[k]||k;
+  // on a list Gobana can only read (DGS contacts): that part is taken off on the server's website
+  const fixed=f.src.has("server")&&!FRIEND_EDIT.has(k), onServer=f.src.has("server")&&FRIEND_EDIT.has(k);
+  if(fixed&&f.src.size===1) return toast(trT("{0} is on your {1} contacts list: remove them there, on {1}'s website.",name,L),"wait",7000);
+  if(onServer&&!signedIn(k)) return toast(trT("Sign in to {0} to take {1} off your friends list there.",L,name),"bad",6000);
+  if(!await askConfirm(onServer?trT("Remove {0} from your friends list on {1}?",name,L):trT("Remove {0} from your friends on {1}?",name,L),"Remove")) return;
+  try{
+    if(onServer) await submit("Removing friend","player_friend",{server:k,name,on:false},trT("Removed {0} ✓",name));
+    saveFriends(friends().filter(x=>!(x.server===k&&x.name.toLowerCase()===f.name.toLowerCase())));
+    const ps=people(); let ch=false;
+    for(const p of ps) if(k!=="any"&&String(p.ids?.[k]||"").toLowerCase()===f.name.toLowerCase()){ p.off={...(p.off||{}),[k]:true}; ch=true; }
+    if(ch) savePeople(ps);
+    if(onServer){ const l=PL.lists[k]; if(l) l.friends=l.friends.filter(x=>x.name.toLowerCase()!==f.name.toLowerCase()); saveLists(); }
+    else toast(trT("Removed {0} ✓",name),"ok");
+    renderPlayersTab();
+  }catch(e){ /* submit said why */ }
+}
+function bindPlayers(lob){
+  const el=$("#v-players");
+  el.querySelector("#plcheck").onclick=()=>checkPresence(true);
+  el.querySelector("#pladd").onclick=()=>addFriendDialog();
+  el.querySelector("#pmclearall")?.addEventListener("click",()=>pmClearAll());
+  el.querySelectorAll("[data-pmopen]").forEach(b=>b.onclick=()=>{ const [k,...u]=b.dataset.pmopen.split("|"); pmDialog(k,u.join("|")); });
+  el.querySelectorAll("[data-plch]").forEach(b=>b.onclick=()=>{ const [k,...u]=b.dataset.plch.split("|"); challengeDialog(k,u.join("|")); });
+  el.querySelectorAll("[data-plwatch]").forEach(b=>b.onclick=()=>{ const [k,gid]=b.dataset.plwatch.split("|"); openGame(k,gid); });
+  el.querySelectorAll("[data-plwifi]").forEach(b=>b.onclick=()=>{ const p=lob.find(x=>x.pid===b.dataset.plwifi); challengeDialog("wifi",p?.name||"",p?.pid); });
+  el.querySelectorAll("[data-frdel]").forEach(b=>b.onclick=()=>{ const [k,...u]=b.dataset.frdel.split("|"); removeFriend(k,u.join("|")); });
+  el.querySelectorAll("[data-plinfo]").forEach(b=>b.onclick=e=>{ e.preventDefault(); const [k,...u]=b.dataset.plinfo.split("|"); playerInfo(k,u.join("|")); });
+}
+/** Everyone whose ranks tune the overall rank's server gaps: saved people, club members and who's in the Wi-Fi lobby. */
+function playerList(){
+  const out=new Map(); const add=(key,p)=>{ const cur=out.get(key); if(cur){ cur.ids={...p.ids,...cur.ids}; cur.ranks={...(p.ranks||{}),...(cur.ranks||{})}; if(p.pid&&!cur.pid) cur.pid=p.pid; } else out.set(key,{...p}); };
+  for(const p of people()) add(p.pid,{pid:p.pid,name:p.name,ids:p.ids||{},ranks:p.ranks||{}});
+  for(const c of LANS.clubs?.clubs||[]) for(const m of c.members||[]) if(m.pid!==(LANS.clubs?.me)) add(m.pid,{pid:m.pid,name:m.name,ids:m.ids||{},ranks:m.ranks||{}});
+  const lob=LANS.st?.lobby; for(const m of lob?.members||[]) if(m.pid!==LANS.st.me?.pid) add(m.pid,{pid:m.pid,name:m.name,ids:m.ids||{},ranks:m.ranks||{}});
+  return [...out.values()];
+}
+
+/* ---------- private messages: kept on this device; a conversation (or all of them) can be cleared ---------- */
 const pms=()=>{ try{ const v=JSON.parse(localStorage.getItem("cg_pms")||"[]"); return Array.isArray(v)?v:[]; }catch(e){ return []; } };
 const savePms=v=>{ try{ localStorage.setItem("cg_pms",JSON.stringify(v.slice(-400))); }catch(e){} };
 function pmUnread(){ return pms().filter(m=>!m.mine&&!m.read).length; }
@@ -5391,6 +5483,37 @@ function pmBadge(){ const b=document.querySelector('nav button[data-t="players"]
 function pmAdd(m){ const all=pms(); all.push(m); savePms(all); pmBadge(); }
 /** Change (fn) or remove (fn null) the stored message sent here with this local id. */
 function pmSet(lid,fn){ const all=pms(), i=all.findIndex(x=>x.lid===lid); if(i<0) return; if(fn) fn(all[i]); else all.splice(i,1); savePms(all); }
+/* Cleared messages stay cleared (gobana-reports#68): OGS sends recent messages again on every reconnect and loads a
+   conversation's earlier ones when it's opened, and KGS hands over its mailbox until it's told they're stored. What was
+   cleared is remembered by id (OGS and KGS mailbox messages have one) or, without an id, by sender and text up to the
+   time it was cleared, so a message that was never shown here (left in a mailbox while away) still arrives. */
+const pmCleared=()=>{ try{ const v=JSON.parse(localStorage.getItem("cg_pms_cleared")||"{}"); return v&&typeof v==="object"?{at:v.at||{},ids:Array.isArray(v.ids)?v.ids:[],sigs:Array.isArray(v.sigs)?v.sigs:[]}:{at:{},ids:[],sigs:[]}; }catch(e){ return {at:{},ids:[],sigs:[]}; } };
+const pmSig=(server,who,text,mine)=>(mine?"me|":"")+server+"|"+String(who).toLowerCase()+"|"+String(text||"").slice(0,200);
+/** Was this message (from a server, or loaded from its history) cleared here? */
+function pmWasCleared(m,who){
+  const c=pmCleared(), w=String(who||m.from||m.with||"").toLowerCase();
+  if(typeof m.id==="string"&&m.id&&c.ids.includes(m.server+"|"+m.id)) return true;
+  // (stored here without an id, back from the server with one: the same sender and text, no newer than the clearing)
+  const when=c.at[m.server+"|"+w]??c.at["*"];
+  return when!=null&&!(+m.at>when)&&c.sigs.includes(pmSig(m.server,w,m.text,m.mine));
+}
+/** Clear one conversation (server and name) or, with no server, every conversation; returns how many messages went. */
+function pmClear(server,who){
+  const all=pms(), c=pmCleared(), now=Date.now(), w=who?String(who).toLowerCase():null;
+  const gone=all.filter(m=>!server||(m.server===server&&m.with.toLowerCase()===w)), kept=all.filter(m=>!gone.includes(m));
+  if(!server){ for(const key of Object.keys(c.at)) c.at[key]=now; c.at["*"]=now; } else c.at[server+"|"+w]=now;
+  for(const m of gone){ if(typeof m.id==="string"&&m.id) c.ids.push(m.server+"|"+m.id); else c.sigs.push(pmSig(m.server,m.with,m.text,m.mine)); }
+  c.ids=[...new Set(c.ids)].slice(-3000); c.sigs=[...new Set(c.sigs)].slice(-3000);
+  try{ localStorage.setItem("cg_pms_cleared",JSON.stringify(c)); }catch(e){}
+  savePms(kept); pmBadge();
+  return gone.length;
+}
+async function pmClearAll(){
+  if(!await askConfirm("Clear all messages? They're removed from this device and won't come back here. The servers keep their own copies.","Clear all")) return;
+  toast("Clearing messages…","wait",0);
+  try{ const n=pmClear(); toast(trT("Cleared {0} messages ✓",n),"ok"); }catch(e){ toast(trT("Couldn't clear messages: {0}",e.message||e),"bad",6000); }
+  renderPlayersTab();
+}
 /* OGS sends recent messages again on every reconnect: one already here (same id, or same sender, text and time) isn't news */
 function pmKnown(m){
   const id=typeof m.id==="string"&&m.id?m.id:null, text=String(m.text||"").slice(0,1000), w=String(m.from||"").toLowerCase();
@@ -5405,86 +5528,12 @@ function pmKnown(m){
 function mailboxDone(server,ids){ ids=(ids||[]).filter(x=>typeof x==="string"&&x); if(ids.length) call("mailbox_done",{server,ids}).catch(()=>{}); }
 function onPm(m){
   if(m.mine) return;                                          // our own message coming back: already listed
-  if(pmKnown(m)) return;
+  if(pmKnown(m)||pmWasCleared(m)) return;                     // (a cleared one: still done with in the server's mailbox)
   const who=m.from;
   const open=$("#pmdlg")&&$("#pmdlg").dataset.k===m.server+"|"+who.toLowerCase();
   pmAdd({server:m.server,with:who,text:String(m.text||"").slice(0,1000),at:m.at||Date.now(),mine:false,read:!!open,...(typeof m.id==="string"&&m.id?{id:m.id}:{})});
   if(open) pmDialog(m.server,who); else toast(`${who} on ${LABEL[m.server]||m.server}: ${m.text}`.slice(0,140),"info",6000);   // news, not waiting
   if(S.tab==="players") renderPlayersTab();
-}
-
-/** Everyone to show: saved people, club members, friends added by name, and who's in the Wi-Fi lobby right now. */
-function playerList(){
-  const out=new Map(); const add=(key,p)=>{ const cur=out.get(key); if(cur){ cur.ids={...p.ids,...cur.ids}; cur.ranks={...(p.ranks||{}),...(cur.ranks||{})}; cur.tags=[...new Set([...cur.tags,...p.tags])]; if(p.pid&&!cur.pid) cur.pid=p.pid; } else out.set(key,{...p,tags:[...p.tags]}); };
-  for(const p of people()) add(p.pid,{pid:p.pid,name:p.name,ids:p.ids||{},ranks:p.ranks||{},tags:["saved"],saved:true});
-  for(const c of LANS.clubs?.clubs||[]) for(const m of c.members||[]) if(m.pid!==(LANS.clubs?.me)) add(m.pid,{pid:m.pid,name:m.name,ids:m.ids||{},ranks:m.ranks||{},tags:[c.name]});
-  const lob=LANS.st?.lobby; for(const m of lob?.members||[]) if(m.pid!==LANS.st.me?.pid) add(m.pid,{pid:m.pid,name:m.name,ids:m.ids||{},ranks:m.ranks||{},tags:["here on Wi-Fi"],here:true});
-  for(const f of friends()){
-    const hit=[...out.values()].find(p=>Object.entries(p.ids).some(([k,u])=>(f.server==="any"||f.server===k)&&String(u).toLowerCase()===f.name.toLowerCase()));
-    if(hit) continue;
-    const ids=f.server==="any"?Object.fromEntries([...CHALLENGE_SERVERS].filter(k=>CAT.get(k)).map(k=>[k,f.name])):{[f.server]:f.name};
-    add("f:"+f.server+":"+f.name.toLowerCase(),{name:f.name,ids,tags:["friend"],friend:true});
-  }
-  return [...out.values()].map(p=>({...p,here:p.here||!!lob?.members?.some(m=>m.pid===p.pid)}));
-}
-async function checkPresence(force){
-  if(PL.busy||(!force&&Date.now()-PL.checked<45000)) return;
-  PL.busy=true;
-  const want={}; for(const p of playerList()) for(const [k,u] of Object.entries(p.ids)) if(PRESENCE.has(k)&&srvState(k)[0]!=="off"&&CAT.get(k)?.mode!=="hidden") (want[k]=want[k]||new Set()).add(u);
-  await Promise.all(Object.entries(want).map(async([k,names])=>{
-    try{ const r=await call("presence",{server:k,names:[...names]}); for(const [n,v] of Object.entries(r||{})) PL.status[k+"|"+n.toLowerCase()]={...v,at:Date.now()}; }
-    catch(e){ for(const n of names) PL.status[k+"|"+n.toLowerCase()]={online:null,error:e.message,at:Date.now()}; }
-  }));
-  PL.busy=false; PL.checked=Date.now(); rkSoon();
-  if(S.tab==="players") renderPlayersTab();
-}
-function statusDot(k,u){
-  const s=PL.status[k+"|"+String(u).toLowerCase()];
-  if(!PRESENCE.has(k)) return `<span class="sub" title="${esc(LABEL[k]||k)} doesn't say who's online">·</span>`;
-  if(!s||s.online==null) return `<span class="sub" title="${s?.exists===false?"no such player":"Status unknown"}">${s?.exists===false?"not found":"?"}</span>`;
-  return s.online?`<span style="color:var(--accent)" title="online">● ${s.playing?"playing":"online"}</span>`:`<span class="sub" title="offline">○ offline</span>`;
-}
-function renderPlayersTab(){
-  const el=$("#v-players"); if(!el) return;
-  pmBadge();
-  const list=playerList().sort((a,b)=>(b.here-a.here)||a.name.localeCompare(b.name));
-  const onlineFirst=p=>Object.entries(p.ids).some(([k,u])=>PL.status[k+"|"+String(u).toLowerCase()]?.online);
-  list.sort((a,b)=>(b.here-a.here)||(onlineFirst(b)-onlineFirst(a))||a.name.localeCompare(b.name));
-  // conversations, newest first
-  const convs=new Map(); for(const m of pms()){ const key=m.server+"|"+m.with.toLowerCase(); convs.set(key,m); }
-  const conv=[...convs.values()].sort((a,b)=>b.at-a.at).slice(0,8);
-  el.innerHTML=`<div class="card" style="padding:10px 12px"><div class="row" style="gap:8px"><div class="grow"><b>Players</b><div class="sub">People you've saved, your clubs' members and friends: where they're on now, and challenge or message them on any server you both use.</div></div>
-      <button class="b" id="plcheck">${PL.busy?"Checking…":"Check who's on"}</button></div>
-      ${PL.checked?`<div class="sub" style="margin-top:4px">Checked ${new Date(PL.checked).toLocaleTimeString(I18N.lang==="en"?[]:I18N.lang, {hour:"numeric",minute:"2-digit"})}. OGS, IGS and Tygem say who's online; the others don't.</div>`:""}</div>
-    ${conv.length?`<div class="sect">Messages</div><div class="card" style="padding:4px 12px">${conv.map(m=>{ const unread=pms().filter(x=>x.server===m.server&&x.with.toLowerCase()===m.with.toLowerCase()&&!x.mine&&!x.read).length;
-      return `<button class="b" data-pmopen="${esc(m.server)}|${esc(m.with)}" style="display:block;width:100%;text-align:left;margin:6px 0;${unread?"border-color:var(--accent)":""}"><b>${esc(m.with)}</b> <span class="sub">${esc(LABEL[m.server]||m.server)} · ${new Date(m.at).toLocaleString(uiLoc(), {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}${unread?` · ${unread} new`:""}</span><div class="sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${m.mine?"You: ":""}${esc(m.text)}</div></button>`; }).join("")}</div>`:""}
-    <div class="row" style="justify-content:space-between;align-items:center"><div class="sect">People</div><button class="b" id="pladd" style="min-height:34px;padding:2px 12px">Add contact</button></div>
-    ${list.length?list.map(playerCard).join(""):`<div class="card"><div class="sub">Nobody yet. Tap Add contact to open the profile file someone sent you, scan or paste their code, or add a friend by username. People you meet in a Wi-Fi lobby or club show up here too.</div></div>`}`;
-  bindPlayers(list);
-  checkPresence(false);
-}
-function playerCard(p){
-  const rows=Object.entries(p.ids).filter(([k])=>LABEL[k]).map(([k,u])=>{
-    const can=signedIn(k), url=PROFILE_URL[k]?.(u);
-    return `<div class="row" style="gap:6px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><div class="grow" style="min-width:140px"><b>${esc(LABEL[k])}</b> ${INFO_SERVERS.has(k)||url?`<a href="#" data-plinfo="${esc(k)}|${esc(u)}" style="color:inherit">${esc(u)}</a>`:esc(u)}${(()=>{ const pr=personRanks(p), rr=pr[k], rc=pr[k+".c"]; return (rr?` <span class="sub">${esc(rankShow(rr.rank))}</span>`:"")+(rc?` <span class="sub">· ✉ ${esc(rankShow(rc.rank))}</span>`:""); })()}<span style="margin-left:6px">${statusDot(k,u)}</span></div>
-      ${(()=>{ const st=PL.status[k+"|"+String(u).toLowerCase()]; return st&&st.online&&st.game_id!=null?`<button class="b" data-plwatch="${esc(k)}|${esc(st.game_id)}" style="min-height:34px;padding:2px 12px">Watch</button>`:""; })()}
-      ${CHALLENGE_SERVERS.has(k)?`<button class="b" data-plch="${esc(k)}|${esc(u)}" style="min-height:34px;padding:2px 12px"${can?"":` disabled title="Sign in to ${esc(LABEL[k])} first"`}>Challenge</button>`:""}
-      ${PM_SERVERS.has(k)?`<button class="b" data-pmopen="${esc(k)}|${esc(u)}" style="min-height:34px;padding:2px 12px"${can?"":` disabled title="Sign in to ${esc(LABEL[k])} first"`}>Message</button>`:""}</div>`; }).join("");
-  return `<div class="card"><div class="row" style="gap:8px"><b class="grow" style="font-size:16px">${esc(p.name)} ${rkBadge(p.pid||p.name)}</b>${p.tags.filter(t=>t!=="saved").map(t=>`<span class="pill">${esc(t)}</span>`).join(" ")}
-      ${p.pid&&!p.saved?`<button class="b" data-plsave="${esc(p.pid)}" style="min-height:32px;padding:2px 10px">Save</button>`:""}</div>
-    ${p.here?`<div class="row" style="gap:6px;padding:6px 0"><div class="grow"><b>Wi-Fi</b> <span style="color:var(--accent)">● in your lobby</span></div><button class="b pri" data-plwifi="${esc(p.pid)}" style="min-height:34px;padding:2px 12px">Challenge on Wi-Fi</button></div>`:""}
-    ${rows||`<div class="sub" style="margin-top:4px">No server usernames shared.</div>`}</div>`;
-}
-function bindPlayers(list){
-  const el=$("#v-players");
-  el.querySelector("#plcheck").onclick=()=>{ checkPresence(true); renderPlayersTab(); };
-  el.querySelector("#pladd").onclick=()=>addContactDialog();
-  el.querySelectorAll("[data-pmopen]").forEach(b=>b.onclick=()=>{ const [k,...u]=b.dataset.pmopen.split("|"); pmDialog(k,u.join("|")); });
-  el.querySelectorAll("[data-plch]").forEach(b=>b.onclick=()=>{ const [k,...u]=b.dataset.plch.split("|"); challengeDialog(k,u.join("|")); });
-  el.querySelectorAll("[data-plwatch]").forEach(b=>b.onclick=()=>{ const [k,gid]=b.dataset.plwatch.split("|"); openGame(k,gid); });
-  el.querySelectorAll("[data-plwifi]").forEach(b=>b.onclick=()=>{ const p=list.find(x=>x.pid===b.dataset.plwifi); challengeDialog("wifi",p?.name||"",p?.pid); });
-  el.querySelectorAll("[data-plsave]").forEach(b=>b.onclick=()=>{ const p=list.find(x=>x.pid===b.dataset.plsave); if(p&&updatePerson({pid:p.pid,name:p.name,ids:p.ids,at:Date.now()},true)){ toast(`Saved ${p.name} ✓`,"ok"); renderPlayersTab(); } });
-  el.querySelectorAll("[data-plinfo]").forEach(b=>b.onclick=e=>{ e.preventDefault(); const [k,...u]=b.dataset.plinfo.split("|"); playerInfo(k,u.join("|")); });
 }
 
 /* ---------- one player's card from a server: viewing only; editing a profile, reports and the rest are links to the server ---------- */
@@ -5650,7 +5699,7 @@ function pmDialog(k,name){
   const all=pms(); let changed=false; for(const m of all) if(m.server===k&&m.with.toLowerCase()===name.toLowerCase()&&!m.read&&!m.mine){ m.read=true; changed=true; } if(changed){ savePms(all); pmBadge(); }
   const thread=all.filter(m=>m.server===k&&m.with.toLowerCase()===name.toLowerCase()).map((m,i)=>[m,i]).sort((a,b)=>((a[0].at||0)-(b[0].at||0))||a[1]-b[1]).map(x=>x[0]).slice(-80);
   const draft=$("#pmtext")?.value||"";
-  const el=sheet("pmdlg","Messages",`<div class="row" style="gap:8px"><b class="grow">${esc(name)} <span class="sub">on ${esc(LABEL[k]||k)}</span></b><button class="b" id="pmx">Close</button></div>
+  const el=sheet("pmdlg","Messages",`<div class="row" style="gap:8px"><b class="grow">${esc(name)} <span class="sub">on ${esc(LABEL[k]||k)}</span></b>${thread.length?`<button class="b" id="pmclear">Clear</button>`:""}<button class="b" id="pmx">Close</button></div>
     <div id="pmthread" style="max-height:50vh;overflow:auto;margin:8px 0;padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:10px">${thread.map(m=>`<div style="margin:4px 0;text-align:${m.mine?"right":"left"}"><div style="display:inline-block;max-width:85%;padding:6px 10px;border-radius:12px;background:${m.mine?"var(--accent)":"#2a3039"};color:${m.mine?"#0c1a17":"inherit"};white-space:pre-wrap;word-break:break-word;text-align:left">${esc(m.text)}</div><div class="sub" style="font-size:11px">${new Date(m.at).toLocaleString(uiLoc(), {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}${m.pending?" · "+esc(tr("Sending…")):""}</div></div>`).join("")||`<div class="sub">No messages yet. ${k==="igs"?"IGS delivers messages only while they're online.":k==="kgs"?"KGS delivers messages only while they're online.":"OGS keeps messages for them if they're away."}</div>`}</div>
     <div class="row" style="gap:6px"><input id="pmtext" maxlength="${k==="igs"?240:500}" placeholder="Message" style="flex:1" autocomplete="off"><button class="b pri" id="pmsend">Send</button></div>`);
   el.dataset.k=key;
@@ -5660,6 +5709,11 @@ function pmDialog(k,name){
   toEnd(); if(typeof requestAnimationFrame==="function") requestAnimationFrame(toEnd); setTimeout(toEnd,350);
   const inp=el.querySelector("#pmtext"); inp.value=draft;
   el.querySelector("#pmx").onclick=()=>{ el.remove(); if(S.tab==="players") renderPlayersTab(); };
+  const clr=el.querySelector("#pmclear");
+  if(clr) clr.onclick=async()=>{ if(!await askConfirm(trT("Clear your conversation with {0}? It's removed from this device and won't come back here. {1} keeps its own copy.",name,LABEL[k]||k),"Clear")) return;
+    toast("Clearing messages…","wait",0);
+    try{ pmClear(k,name); toast("Conversation cleared ✓","ok"); }catch(e){ toast(trT("Couldn't clear messages: {0}",e.message||e),"bad",6000); }
+    if($("#pmdlg")) pmDialog(k,name); if(S.tab==="players") renderPlayersTab(); };
   const send=()=>{ const text=(inp.value||"").trim(); if(!text) return; inp.disabled=true;
     toast("Sending…","wait",0);
     // in the thread at once (marked "sending…"); the server's answer can take a while (IGS's 'tell')
@@ -5682,6 +5736,8 @@ function pmHistory(k,name){
     const all=pms(); let n=0;
     for(const m of (r&&Array.isArray(r.messages)?r.messages:[])){
       const text=String(m.text||"").slice(0,1000), at=+m.at||Date.now(), id=typeof m.id==="string"&&m.id?m.id:null, mine=!!m.mine;
+      if(pmWasCleared({server:k,id,text,at:+m.at||0,mine},name)) continue;     // cleared here: OGS still has it, this device doesn't
+
       // already here: the same id, or (ours, stored without one) the same text at about the same time
       if(all.some(x=>x.server===k&&x.with.toLowerCase()===name.toLowerCase()&&(id&&x.id?x.id===id:x.text===text&&!!x.mine===mine&&Math.abs((x.at||0)-at)<600000))) continue;
       all.push({server:k,with:name,text,at,mine,read:true,...(id?{id}:{})}); n++;
