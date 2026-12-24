@@ -923,7 +923,7 @@ export class IGS implements Adapter {
       const opp = req[1];
       this.requests.set(opp, { cmd: req[0], desc: matchDesc(req[0]) || this.lastDesc });
       await this.hub.broadcast(this.seeksMsg());
-      await this.hub.broadcast({ ev: "notice", server: this.name, text: `${opp} wants to play you on IGS — see Play` });
+      await this.hub.broadcast({ ev: "notice", server: this.name, text: `${opp} wants to play you on IGS — see Play`, offer: true });   // (offer: #72)
       return;
     }
     m = /^9 Match \[(\d+)\] with (\S+) in \d+ accepted/.exec(line);

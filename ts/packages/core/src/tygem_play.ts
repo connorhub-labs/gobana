@@ -1763,7 +1763,9 @@ export class PlaySession {
     }, this.requestWaitMs);
     (r.timer as { unref?: () => void }).unref?.();
     this.requests.set(frm.nick, r);
-    await this.notice(`${frm.nick} (${tygemRank(frm.geuk)}) wants to play you (${SIZE_FOR_POS[pos]}×${SIZE_FOR_POS[pos]}) — answer in the Play tab within ${REQUEST_WAIT_S} seconds`);
+    // (offer: the page keeps it off the board while a live game is played there — gobana-reports#72)
+    await this.o.hub.broadcast({ ev: "notice", server: this.o.name, offer: true,
+                                 text: "Tygem: " + `${frm.nick} (${tygemRank(frm.geuk)}) wants to play you (${SIZE_FOR_POS[pos]}×${SIZE_FOR_POS[pos]}) — answer in the Play tab within ${REQUEST_WAIT_S} seconds` });
     // the page's invitation card (Accept / Decline with a countdown), as for other servers' invitations; the notice
     // above is its toast
     await this.o.hub.broadcast({ ev: "invite", server: this.o.name, from: frm.nick, challenge_id: "req:" + frm.nick, direct: true,

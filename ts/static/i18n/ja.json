@@ -3240,5 +3240,6 @@
 "Your friends list on {0}.": "{0} のフレンドリスト。",
 "Your friends on each server: who's online, and Message, Challenge or Watch.": "各サーバーのフレンド：誰がオンラインか確認して、メッセージ・対局申込・観戦ができます。",
 "{0} is on your {1} contacts list: remove them there, on {1}'s website.": "{0} は {1} の連絡先リストに入っています。{1} のウェブサイトで削除してください。",
-"Sign in to DGS first": "先に DGS にサインインしてください"
+"Sign in to DGS first": "先に DGS にサインインしてください",
+"Game offers came in during your game — they're on Home": "対局中に対局の申し込みが届きました — ホームにあります"
 }
