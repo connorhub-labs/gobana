@@ -3240,5 +3240,11 @@
 "Your friends list on {0}.": "你在 {0} 上的好友名單。",
 "Your friends on each server: who's online, and Message, Challenge or Watch.": "你在各伺服器上的好友：誰在線上，以及傳訊息、挑戰或觀戰。",
 "{0} is on your {1} contacts list: remove them there, on {1}'s website.": "{0} 在你的 {1} 聯絡人清單裡：請到 {1} 網站上移除。",
-"Sign in to DGS first": "請先登入 DGS"
+"Sign in to DGS first": "請先登入 DGS",
+"Game offers came in during your game — they're on Home": "對局期間收到了對局邀請——在首頁",
+"Next game ({0})": "下一盤 ({0})",
+"Next game where it's your move: vs {0} on {1}": "下一盤輪到你的對局：在 {1} 對 {0}",
+"Next game where it's your move, on {0}": "下一盤輪到你的對局（{0}）",
+"Your move is still being sent": "你的這步棋還在傳送中",
+"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "你的棋子還沒確認：確認它，或按 ◀ 撤下"
 }

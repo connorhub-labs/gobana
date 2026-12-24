@@ -478,7 +478,8 @@
    {
     "ev": "notice",
     "server": "igs",
-    "text": "bob wants to play you on IGS \u2014 see Play"
+    "text": "bob wants to play you on IGS \u2014 see Play",
+    "offer": true
    }
   ],
   [

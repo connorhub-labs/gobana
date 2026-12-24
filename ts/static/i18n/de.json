@@ -3240,5 +3240,11 @@
 "Your friends list on {0}.": "Deine Freundesliste auf {0}.",
 "Your friends on each server: who's online, and Message, Challenge or Watch.": "Deine Freunde auf jedem Server: wer online ist, dazu Nachricht, Herausfordern oder Zuschauen.",
 "{0} is on your {1} contacts list: remove them there, on {1}'s website.": "{0} steht in deiner Kontaktliste auf {1}: Entferne den Eintrag dort, auf der Website von {1}.",
-"Sign in to DGS first": "Melde dich zuerst bei DGS an"
+"Sign in to DGS first": "Melde dich zuerst bei DGS an",
+"Game offers came in during your game — they're on Home": "Während deiner Partie kamen Spielangebote — sie sind auf Start",
+"Next game ({0})": "Nächste Partie ({0})",
+"Next game where it's your move: vs {0} on {1}": "Nächste Partie, in der du am Zug bist: gegen {0} auf {1}",
+"Next game where it's your move, on {0}": "Nächste Partie, in der du am Zug bist, auf {0}",
+"Your move is still being sent": "Dein Zug wird noch gesendet",
+"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "Dein Stein ist noch nicht bestätigt: bestätige ihn oder tippe auf ◀, um ihn wegzunehmen"
 }
