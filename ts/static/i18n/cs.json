@@ -3241,5 +3241,10 @@
 "Your friends on each server: who's online, and Message, Challenge or Watch.": "Tví přátelé na každém serveru: kdo je online a Zpráva, Vyzvat nebo Sledovat.",
 "{0} is on your {1} contacts list: remove them there, on {1}'s website.": "{0} je ve tvém seznamu kontaktů na {1}: odeber ho tam, na webu {1}.",
 "Sign in to DGS first": "Nejdřív se přihlas k DGS",
-"Game offers came in during your game — they're on Home": "Během tvé partie přišly nabídky her — najdeš je v sekci Domů"
+"Game offers came in during your game — they're on Home": "Během tvé partie přišly nabídky her — najdeš je v sekci Domů",
+"Next game ({0})": "Další partie ({0})",
+"Next game where it's your move: vs {0} on {1}": "Další partie, kde jsi na tahu: s {0} na {1}",
+"Next game where it's your move, on {0}": "Další partie, kde jsi na tahu, na {0}",
+"Your move is still being sent": "Tvůj tah se ještě odesílá",
+"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "Tvůj kámen ještě není potvrzený: potvrď ho, nebo ho stiskem ◀ sundej"
 }

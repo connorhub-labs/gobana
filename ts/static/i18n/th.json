@@ -3241,5 +3241,10 @@
 "Your friends on each server: who's online, and Message, Challenge or Watch.": "เพื่อนของคุณบนแต่ละเซิร์ฟเวอร์: ใครออนไลน์ และส่งข้อความ ท้าดวล หรือดู",
 "{0} is on your {1} contacts list: remove them there, on {1}'s website.": "{0} อยู่ในรายชื่อผู้ติดต่อของคุณบน {1}: ลบได้ที่เว็บไซต์ของ {1}",
 "Sign in to DGS first": "เข้าสู่ระบบ DGS ก่อน",
-"Game offers came in during your game — they're on Home": "มีคำเชิญเล่นเข้ามาระหว่างที่คุณเล่นอยู่ — ดูได้ที่หน้าแรก"
+"Game offers came in during your game — they're on Home": "มีคำเชิญเล่นเข้ามาระหว่างที่คุณเล่นอยู่ — ดูได้ที่หน้าแรก",
+"Next game ({0})": "เกมถัดไป ({0})",
+"Next game where it's your move: vs {0} on {1}": "เกมถัดไปที่ถึงตาคุณ: กับ {0} บน {1}",
+"Next game where it's your move, on {0}": "เกมถัดไปที่ถึงตาคุณ บน {0}",
+"Your move is still being sent": "กำลังส่งตาเดินของคุณอยู่",
+"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "หมากของคุณยังไม่ได้ยืนยัน: ยืนยัน หรือกด ◀ เพื่อเอาออก"
 }

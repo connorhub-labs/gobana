@@ -3241,5 +3241,10 @@
 "Your friends on each server: who's online, and Message, Challenge or Watch.": "Твои друзья на каждом сервере: кто в сети, а также «Сообщение», «Вызвать» и «Смотреть».",
 "{0} is on your {1} contacts list: remove them there, on {1}'s website.": "{0} есть в твоём списке контактов на {1}: удали его там, на сайте {1}.",
 "Sign in to DGS first": "Сначала войди в DGS",
-"Game offers came in during your game — they're on Home": "Во время твоей партии пришли предложения сыграть — они на вкладке «Главная»"
+"Game offers came in during your game — they're on Home": "Во время твоей партии пришли предложения сыграть — они на вкладке «Главная»",
+"Next game ({0})": "Следующая партия ({0})",
+"Next game where it's your move: vs {0} on {1}": "Следующая партия, где твой ход: против {0} на {1}",
+"Next game where it's your move, on {0}": "Следующая партия, где твой ход, на {0}",
+"Your move is still being sent": "Твой ход ещё отправляется",
+"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "Твой камень ещё не подтверждён: подтверди его или нажми ◀, чтобы убрать"
 }

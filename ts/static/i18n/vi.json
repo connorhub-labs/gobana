@@ -3241,5 +3241,10 @@
 "Your friends on each server: who's online, and Message, Challenge or Watch.": "Bạn bè của bạn trên từng máy chủ: ai đang online, và Tin nhắn, Thách đấu hoặc Xem.",
 "{0} is on your {1} contacts list: remove them there, on {1}'s website.": "{0} có trong danh sách liên hệ của bạn trên {1}: hãy xóa trên trang web của {1}.",
 "Sign in to DGS first": "Hãy đăng nhập DGS trước",
-"Game offers came in during your game — they're on Home": "Có lời mời chơi đến trong lúc bạn đang chơi — xem ở Trang chủ"
+"Game offers came in during your game — they're on Home": "Có lời mời chơi đến trong lúc bạn đang chơi — xem ở Trang chủ",
+"Next game ({0})": "Ván tiếp theo ({0})",
+"Next game where it's your move: vs {0} on {1}": "Ván tiếp theo đến lượt bạn: với {0} trên {1}",
+"Next game where it's your move, on {0}": "Ván tiếp theo đến lượt bạn, trên {0}",
+"Your move is still being sent": "Nước đi của bạn vẫn đang được gửi",
+"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "Quân của bạn chưa được xác nhận: hãy xác nhận, hoặc bấm ◀ để gỡ ra"
 }

@@ -94,6 +94,9 @@ svg{display:block;width:100%;height:100%}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .actions button{flex:1}
 #gstatus{text-align:center;margin:8px 0;min-height:22px}
+/* (gobana-reports#70) the move line with Next game beside it */
+.gnav .mvrow{flex:1 0 100%;display:flex;align-items:center;gap:8px;min-height:22px}.gnav .mvrow .mv{flex:1 1 auto;min-width:0}
+.gnav #gnext{flex:none;min-width:0;white-space:nowrap;padding:6px 12px;min-height:36px}#gnextwhy{text-align:right;margin:4px 0 0}
 #gpass{margin-top:8px;padding:7px 12px;border-radius:10px;text-align:center;font-weight:600;font-size:14px;background:var(--panel);border:1px solid var(--accent);color:var(--text)}
 #gpass[hidden]{display:none}
 .gnav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
@@ -219,7 +222,7 @@ body.ingame #idlebar{display:none}
 @media (orientation:landscape) and (max-height:560px){
   body.ingame header{display:none}
   body.ingame main{max-width:none;padding:8px calc(8px + env(safe-area-inset-right)) 8px calc(8px + env(safe-area-inset-left))}
-  body.ingame #game:not([hidden]){display:grid!important;grid-template-columns:min(calc(100vh - 16px),58vw) minmax(0,1fr);grid-template-rows:repeat(16,min-content) 1fr;column-gap:12px;align-items:start}
+  body.ingame #game:not([hidden]){display:grid!important;grid-template-columns:min(calc(100vh - 16px),58vw) minmax(0,1fr);grid-template-rows:repeat(17,min-content) 1fr;column-gap:12px;align-items:start}
   /* the board spans into the last, flexible row, so its height doesn't spread gaps between the items beside it */
   body.ingame #game>*{grid-column:2;min-width:0}
   body.ingame #boardwrap{grid-column:1;grid-row:1/-1;max-width:none;width:100%;position:sticky;top:8px}
@@ -268,7 +271,10 @@ body.ingame #idlebar{display:none}
     <div id="boardwrap"></div>
     <div class="pl" id="pbtm"><div class="n"></div><div class="c" data-noi18n></div></div>
     <div id="gpass" role="status" hidden></div>
+    <!-- (gobana-reports#70) Next game sits on the move line in #gnav (renderNav), on screen right after a move is
+         sent; why it's off, just under it -->
     <div class="gnav" id="gnav"></div>
+    <div id="gnextwhy" class="sub" role="status" hidden></div>
     <div id="gstatus" class="sub"></div>
     <div class="actions" id="gactions"></div>
     <div id="gundo"></div>
@@ -929,7 +935,10 @@ function renderStatus(){
   renderSrvBar();
   if(S.tab==="games"&&!S.game) renderGames();
 }
-function updateTitle(){ const n=[...S.games.values()].flat().filter(g=>g.my_turn).length; document.title=(n?`(${n}) `:"")+"Gobana"; try{ turnWatch(); }catch(e){} }
+/** your games where it's your move, on every server: Home's "your move" list, the title's count and Next game (#70) */
+const isYourTurn=g=>!!(g&&g.my_turn);
+function yourTurnGames(){ return [...S.games.values()].flat().filter(isYourTurn); }
+function updateTitle(){ const n=yourTurnGames().length; document.title=(n?`(${n}) `:"")+"Gobana"; try{ turnWatch(); }catch(e){} try{ renderNext(); }catch(e){} }
 
 /* ---------- server picker ---------- */
 function renderSrvBar(){
@@ -1480,7 +1489,7 @@ function renderGames(){
       <div class="grow"><div><b>vs ${esc(g.opponent)}</b> <span class="sub">${esc(rankShow(g.opponent_rank))}</span></div>
       <div class="sub">${esc(LABEL[g.server])}${g.size?" · "+esc(g.size):""} · <span>Adjourned</span>${g.moves!=null?` · ${esc(trT("move {0}",g.moves))}`:""}${g.started&&!isNaN(Date.parse(g.started))?` · ${esc(new Date(g.started).toLocaleString(I18N.lang==="en"?[]:I18N.lang,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))}`:""}</div></div>
       <button class="b pri" data-adj="${esc(g.timestamp)}" data-s="${g.server}">Resume</button></div>`;
-  const mine=gs.filter(g=>g.my_turn), theirs=gs.filter(g=>!g.my_turn&&!g.adjourned);
+  const mine=gs.filter(isYourTurn), theirs=gs.filter(g=>!isYourTurn(g)&&!g.adjourned);
   // game offers to you (invitations, rematch offers, IGS / Tygem requests): answered right here (gobana-reports#24/#25)
   const offers=homeOffersHTML();
   if(offers) h+=`<div class="sect">${esc(tr("Offers to you"))} · ${S.homeOffers.length}</div>`+offers;
@@ -1995,6 +2004,7 @@ function redrawHome(){ if(S.tab==="games"&&!S.game&&S.gtab!=="done") renderGames
 /* the countdown on time-limited invitation cards; an invitation whose time is up goes (the server answers it) */
 setInterval(()=>{
   releaseHeld();                     // (a live game just ended or was left: offers held back meanwhile are on Home — #72)
+  if(S.game) renderNext();           // (Next game follows a move being sent and confirmed, and turns changing — #70)
   // an invitation that has stayed its time (a live one a few minutes, a correspondence one days) goes (#54)
   if((S.invites||[]).some(i=>i._exp&&i._exp<=Date.now())){ S.invites=S.invites.filter(i=>!(i._exp&&i._exp<=Date.now())); renderInvites(); redrawHome(); renderOffer(); }
   const timed=(S.invites||[]).filter(i=>i._until); if(!timed.length) return;
@@ -2613,6 +2623,7 @@ $("#snd").onclick=()=>{ SND.on=!SND.on; try{localStorage.setItem("cg_snd",SND.on
 sndButton();
 async function openGame(srv,id){
   id=(srv==="playgo"||srv==="fox")?String(id):(isNaN(+id)?id:+id);
+  chatDraftSave(); chatDraftLoad(srv,id);   // (a message typed in the last game's chat stays with that game — #70)
   { const c=$("#turnchip"); if(c&&!c.hidden&&c.dataset.key===srv+":"+id) c.hidden=true; }   // (its "Your move" chip)
   S.sel=null; S.view=null; $("#gnav").innerHTML="";
   document.querySelectorAll("main>section").forEach(s=>s.hidden=true);
@@ -2652,8 +2663,47 @@ async function openArchived(srv,id,log){
     if(S.game===req) $("#boardwrap").innerHTML=`<div class="empty">Couldn't load this game record: ${esc(e.message)}<br><br><button class="b" id="gretry">Try again</button></div>`;
     const b=$("#gretry"); if(b) b.onclick=()=>openArchived(srv,id,log); }
 }
+/* ---------- Next game (gobana-reports#70) ----------
+   On a game's screen, Next game opens the next of your games, on any server, where it's your move: Home's list
+   (yourTurnGames) less adjourned or finished games and the one on screen — games waiting on the opponent and games
+   you only watch aren't in it. A fixed order (server, then game id) that wraps around, so pressing it again and again
+   visits each one rather than bouncing between two. Hidden when no other game waits on you, and while you play a live
+   game on screen (its clock is running: leaving it shouldn't be one tap away). A stone placed but not confirmed, or a
+   move still being sent, keeps you here (the button is off and says why); a message typed in the chat stays with its
+   game (chatDraftSave / chatDraftLoad). */
+const gameKey=(s,id)=>s+":"+String(id);
+function nextTurnGame(){
+  const cur=S.game?gameKey(S.game.server,S.game.id):"";
+  const list=yourTurnGames().filter(g=>!g.adjourned&&g.phase!=="finished"&&gameKey(g.server,g.id)!==cur)
+    .sort((a,b)=>gameKey(a.server,a.id)<gameKey(b.server,b.id)?-1:1);
+  if(!list.length) return {game:null,count:0};
+  return {game:list.find(g=>gameKey(g.server,g.id)>cur)||list[0],count:list.length};
+}
+function renderNext(){
+  const b=$("#gnext"), why=$("#gnextwhy"); if(!b){ if(why) why.hidden=true; return; }   // (no move line yet)
+  const g=S.game, n=g&&!g.loading&&!g.failed&&!liveGameOnScreen()?nextTurnGame():{game:null,count:0};
+  if(!n.game){ b.hidden=true; if(why) why.hidden=true; return; }
+  const hold=S.pending?tr("Your move is still being sent"):S.sel&&g.me?tr("Your stone isn't confirmed yet: confirm it, or press ◀ to take it off"):"";
+  const opp=typeof n.game.opponent==="string"?n.game.opponent:(n.game.opponent&&n.game.opponent.name)||"";
+  const text=trT("Next game ({0})",n.count)+" ▶";
+  const label=opp?trT("Next game where it's your move: vs {0} on {1}",opp,LABEL[n.game.server]||n.game.server):trT("Next game where it's your move, on {0}",LABEL[n.game.server]||n.game.server);
+  // (only what changed: this runs every second too)
+  if(b.hidden) b.hidden=false;
+  if(b.disabled!==!!hold) b.disabled=!!hold;
+  if(b.textContent!==text) b.textContent=text;
+  if(b.getAttribute("aria-label")!==label){ b.setAttribute("aria-label",label); b.title=label; }
+  if(why&&(why.hidden!==!hold||why.textContent!==hold)){ why.hidden=!hold; why.textContent=hold; }
+}
+function nextClick(){
+  const n=nextTurnGame();
+  if(S.pending||(S.sel&&S.game&&S.game.me)||!n.game||liveGameOnScreen()) return renderNext();
+  closeGame(true); openGame(n.game.server,n.game.id); window.scrollTo(0,0);
+}
+/** a message typed in a game's chat stays with that game while you look at another */
+function chatDraftSave(){ const inp=$("#gchatin"); if(inp&&S.game&&!S.game.archived) (S.drafts=S.drafts||{})[gameKey(S.game.server,S.game.id)]=inp.value; }
+function chatDraftLoad(srv,id){ const inp=$("#gchatin"); if(inp) inp.value=(S.drafts||{})[gameKey(srv,id)]||""; }
 function closeGame(silent,keep){
-  if(!S.game) return; const {server,id,archived}=S.game, was=S.game;
+  if(!S.game) return; chatDraftSave(); const {server,id,archived}=S.game, was=S.game;
   // leaving an adjourned KGS game: KGS drops it once neither player is connected — said once per game (round 46)
   if(server==="kgs"&&!archived&&S.game.clock&&S.game.clock.adjourned){ S.dropWarned=S.dropWarned||{};
     if(!S.dropWarned[id]){ S.dropWarned[id]=1; toast(tr("If you both leave KGS, it may drop this adjourned game — keep Gobana connected to resume it"),"wait",8000); } }
@@ -3107,7 +3157,8 @@ function renderNav(){
       <button class="b" id="nprev" aria-label="Back one move">◀</button>
       <input type="range" id="nr" min="0" aria-label="Move">
       <button class="b" id="nn" aria-label="Forward one move">▶</button>
-      <button class="b" id="nl" aria-label="Latest move">▶|</button><span class="mv" id="nmv"></span>`;
+      <button class="b" id="nl" aria-label="Latest move">▶|</button><div class="mvrow"><span class="mv" id="nmv"></span><button class="b" id="gnext" type="button" hidden></button></div>`;
+    $("#gnext").onclick=nextClick;   // (Next game — #70)
     const c=()=>S.view==null?S.game.moves.length:S.view;
     $("#n0").onclick=()=>goMove(0); $("#nprev").onclick=()=>goMove(c()-1);
     $("#nn").onclick=()=>goMove(c()+1); $("#nl").onclick=()=>goMove(S.game.moves.length);
@@ -3119,6 +3170,7 @@ function renderNav(){
   const ps=g._st&&g._st.passed?passText(g._st.lastBy):"", pe=$("#gpass");
   pe.hidden=!ps; pe.textContent=ps?`${ps} · ${trT("move {0}",cur)}`:"";
   const mv=$("#nmv"); mv.textContent=(S.view==null?`Move ${n}`+" · "+"Latest":`Move ${cur} / ${n}`)+(ps?" · "+ps:""); mv.classList.toggle("live",S.view==null);
+  renderNext();
 }
 function goMove(i){
   const g=S.game; if(!ready(g)) return; const n=g.moves.length;
@@ -3181,6 +3233,7 @@ async function playMove(x,y){
 function renderActions(){
   const g=S.game, a=$("#gactions"), stt=$("#gstatus");
   let h="";
+  renderNext();                      // (Next game: on or off as the stone, the move being sent and whose game it is change — #70)
   // a finished game says so over the board, which colour and player won (gobana-reports#16)
   const gr=$("#gresult"), res=g.phase==="finished"?gameResult(g.winner,{black:g.black?.name,white:g.white?.name},g.outcome,g.me):null;
   if(gr){ gr.hidden=!res; gr.innerHTML=res?resultBanner(res):""; }

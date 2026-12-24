@@ -17,7 +17,7 @@ function load(game: any) {
   const ctx: any = {
     S: { game, view: null }, $: (s: string) => el(s.slice(1)), tr: (s: string) => s,
     trT: (k: string, ...v: unknown[]) => k.replace(/\{(\d+)\}/g, (_, i) => String(v[+i] ?? "")),
-    ready: (g: any) => !!g, console,
+    ready: (g: any) => !!g, console, renderNext() {},
   };
   vm.createContext(ctx);
   vm.runInContext(cut("function boardState(g,upto){", "/* the game's server isn't connected") + cut("function renderNav(){", "function goMove("), ctx);

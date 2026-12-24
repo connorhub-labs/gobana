@@ -3241,5 +3241,10 @@
 "Your friends on each server: who's online, and Message, Challenge or Watch.": "Твої друзі на кожному сервері: хто онлайн, а також «Повідомлення», «Викликати» чи «Дивитися».",
 "{0} is on your {1} contacts list: remove them there, on {1}'s website.": "{0} є у твоєму списку контактів на {1}: видали його там, на сайті {1}.",
 "Sign in to DGS first": "Спершу увійди в DGS",
-"Game offers came in during your game — they're on Home": "Під час твоєї партії надійшли пропозиції зіграти — вони на вкладці «Головна»"
+"Game offers came in during your game — they're on Home": "Під час твоєї партії надійшли пропозиції зіграти — вони на вкладці «Головна»",
+"Next game ({0})": "Наступна партія ({0})",
+"Next game where it's your move: vs {0} on {1}": "Наступна партія, де твій хід: проти {0} на {1}",
+"Next game where it's your move, on {0}": "Наступна партія, де твій хід, на {0}",
+"Your move is still being sent": "Твій хід ще надсилається",
+"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "Твій камінь ще не підтверджено: підтверди його або натисни ◀, щоб прибрати"
 }

@@ -3241,5 +3241,10 @@
 "Your friends on each server: who's online, and Message, Challenge or Watch.": "各サーバーのフレンド：誰がオンラインか確認して、メッセージ・対局申込・観戦ができます。",
 "{0} is on your {1} contacts list: remove them there, on {1}'s website.": "{0} は {1} の連絡先リストに入っています。{1} のウェブサイトで削除してください。",
 "Sign in to DGS first": "先に DGS にサインインしてください",
-"Game offers came in during your game — they're on Home": "対局中に対局の申し込みが届きました — ホームにあります"
+"Game offers came in during your game — they're on Home": "対局中に対局の申し込みが届きました — ホームにあります",
+"Next game ({0})": "次の対局 ({0})",
+"Next game where it's your move: vs {0} on {1}": "あなたの番の次の対局：{1} の {0} 戦",
+"Next game where it's your move, on {0}": "あなたの番の次の対局（{0}）",
+"Your move is still being sent": "着手をまだ送信中です",
+"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "石がまだ確定していません：確定するか、◀ を押して取り消してください"
 }
