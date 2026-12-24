@@ -20,6 +20,44 @@ const GAMEHDR =/^15 Game (\d+) I: (\S+) \((-?\d+) (-?\d+) (-?\d+)\) vs (\S+) \((
 const MOVELINE = /^15\s+(\d+)\((B|W)\): (.+)$/;
 const MATCHDESC = /Match\[(\d+)x\d+\] in (\d+) minutes requested with (\S+) as (White|Black)/;
 const RESULT = /^9 \{Game (\d+): (\S+) vs (\S+) : (.+)\}/;
+/** what a game of ours shows when it's gone from IGS and no result line reached us (the page translates it) */
+// i18n
+export const IGS_UNKNOWN_RESULT = "ended on IGS (Gobana didn't get the result)";
+/** the command asked once when a game ends without its result (gobana-reports#71). UNCONFIRMED: no IGS document
+ *  found says what it answers, so its reply is logged as it came and only IGS's own result line is taken from it. */
+export const IGS_RESULT_LOOKUP = "results";
+
+/** IGS's result text ("W+Resign", "Black resigns.", "White forfeits on time.", "W 72.5 B 65.0") as Gobana's
+ *  "W+…"/"B+…", or null when it doesn't plainly say who won. Never guesses. */
+export function igsResultText(text: string): string | null {
+  const t = text.trim();
+  let m = /^([BW])\+(\S+)/.exec(t);
+  if (m) return `${m[1]}+${m[2]}`;
+  m = /^(Black|White) resigns\b/i.exec(t);
+  if (m) return `${m[1].toLowerCase() === "black" ? "W" : "B"}+Resign`;
+  m = /^(Black|White) forfeits on time\b/i.exec(t);
+  if (m) return `${m[1].toLowerCase() === "black" ? "W" : "B"}+Time`;
+  m = /^W\s+(-?[\d.]+)\s+B\s+(-?[\d.]+)$/.exec(t);
+  if (m) {
+    const d = Math.round((parseFloat(m[1]) - parseFloat(m[2])) * 10) / 10;
+    if (Number.isNaN(d)) return null;
+    return d > 0 ? `W+${d}` : d < 0 ? `B+${-d}` : "Jigo";
+  }
+  return null;
+}
+
+/** From the reply to the result lookup: the result of exactly this game (its number and both players, white then
+ *  black as IGS writes them), only from IGS's own "{Game N: white vs black : result}" line, else null. */
+export function resultFromLookup(lines: string[], gid: number, white: string, black: string): string | null {
+  for (const line of lines) {
+    const m = /^(?:\d+ )?\{Game (\d+): (\S+) vs (\S+) : ([^}]+)\}/.exec(line.trim());
+    if (!m || parseInt(m[1], 10) !== gid || m[2] !== white || m[3] !== black) continue;
+    if (/adjourn/i.test(m[4])) continue;
+    const r = igsResultText(m[4]);
+    if (r) return r;
+  }
+  return null;
+}
 /** after our own drop, IGS holds a game for us 5 minutes (and the opponent may 'load' it): a little more than that */
 const RECONNECT_HOLD_MS = 6 * 60_000;
 /** IGS's information lines (code 5, like its errors) around a match request that aren't failures */
@@ -301,6 +339,8 @@ export class IGS implements Adapter {
   dropBefore = false;
   /** games we've already tried to 'load' ourselves after coming back */
   private autoLoaded = new Set<number>();
+  /** games whose result was looked up once already (gobana-reports#71) */
+  private lookedUp = new Set<number>();
   private drops: number[] = [];
 
   constructor(private hub: Hub) {}
@@ -701,7 +741,7 @@ export class IGS implements Adapter {
       const who = m[1], how = m[2].includes("resign") ? "Resign" : "Time";
       const cands = [...this.mine].filter((gid) => {
         const g = this.games.get(gid);
-        return g && g.phase !== "finished" && (who === g.black || who === g.white);
+        return g && this.resultOpen(gid) && (who === g.black || who === g.white);
       });
       const cur = this.current;
       if (cands.length === 1 || (cur !== null && cands.includes(cur))) await this.finish(cands.length === 1 ? cands[0] : cur!, who, how);
@@ -717,9 +757,10 @@ export class IGS implements Adapter {
     }
     if (m) {
       const g = this.games.get(parseInt(m[1], 10));
-      if (g) {
+      // (the same two players: IGS reuses a finished game's number)
+      if (g && (!g.white || (g.white === m[2] && g.black === m[3]))) {
         g.phase = "finished";
-        g.result = m[4];
+        g.result = igsResultText(m[4]) ?? m[4];
         this.freezeClock(parseInt(m[1], 10));
         await this.pushGame(parseInt(m[1], 10));
         this.refreshOverview();
@@ -730,7 +771,7 @@ export class IGS implements Adapter {
     m = /^20 (\S+) \(W:O\):\s*(-?[\d.]+) to (\S+) \(B:#\):\s*(-?[\d.]+)/.exec(line);
     if (m) {
       const [wn, ws, bn, bs] = [m[1], parseFloat(m[2]), m[3], parseFloat(m[4])];
-      const gid = [...this.mine].find((id) => { const g = this.games.get(id); return g && g.white === wn && g.black === bn && g.phase !== "finished"; });
+      const gid = [...this.mine].find((id) => { const g = this.games.get(id); return g && g.white === wn && g.black === bn && this.resultOpen(id); });
       if (gid !== undefined) {
         const g = this.games.get(gid)!;
         const d = Math.round((ws - bs) * 10) / 10;
@@ -1127,14 +1168,13 @@ export class IGS implements Adapter {
       // gone, and not adjourned: over. IGS sends the result only to players who are online at the time.
       g.phase = "finished";
       g.adjourned = false;
-      // i18n
-      const unknown = "ended on IGS (Gobana didn't get the result)";
-      if (!g.result) g.result = unknown;
+      if (!g.result) g.result = IGS_UNKNOWN_RESULT;
       await this.pushGame(gid);
       this.refreshOverview();
       await this.hub.broadcast({ ev: "notice", server: this.name, text: afterDrop
         ? `Your IGS game with ${opp ?? "your opponent"} is over — IGS ended it while you were offline`
         : `Your IGS game with ${opp ?? "your opponent"} is over — IGS ended it without sending the result` });
+      if (g.result === IGS_UNKNOWN_RESULT) void this.lookUpResult(gid).catch(() => {});
     } finally {
       this.checking.delete(gid);
     }
@@ -1207,8 +1247,38 @@ export class IGS implements Adapter {
       try {
         still = (await this.cmd(`games ${gid}`)).some((l) => this.parseGameline(l)?.id === gid);
       } catch { continue; }
-      if (!still && this.games.get(gid)?.phase !== "finished") await this.finish(gid, who, how);
+      if (!still && this.resultOpen(gid)) await this.finish(gid, who, how);
     }
+  }
+
+  /** A game of ours whose result can still come: in play, or over without the result reaching us (a resign, time
+   *  or count line that comes after Gobana found the game gone still says who won — gobana-reports#71). */
+  private resultOpen(gid: number): boolean {
+    const g = this.games.get(gid);
+    return !!g && (g.phase !== "finished" || g.result === IGS_UNKNOWN_RESULT);
+  }
+
+  /** A game of ours ended without its result reaching us (the app was asleep or the connection was down when it
+   *  ended: IGS tells only the players online at that moment). Ask IGS once, log the reply as it came, and take a
+   *  result only from IGS's own result line for this game (its number and both players). Nothing found: the game
+   *  keeps saying the result isn't known. */
+  async lookUpResult(gid: number) {
+    const g = this.games.get(gid);
+    if (!g || g.result !== IGS_UNKNOWN_RESULT || !g.white || !g.black || this.lookedUp.has(gid) || !this.connected) return;
+    this.lookedUp.add(gid);
+    const opp = g.black === this.user?.username ? g.white : g.black;
+    let out: string[];
+    try { out = await this.cmd(`${IGS_RESULT_LOOKUP} ${opp}`, 15000, gid); } catch (e) {
+      this.hub.platform.log.info(`IGS result lookup: no answer (${errText(e)})`);
+      return;
+    }
+    // the reply's format isn't documented: kept in the log, so a report shows what IGS really sends
+    this.hub.platform.log.info(`IGS result lookup "${IGS_RESULT_LOOKUP}" answered: ${JSON.stringify(out.slice(0, 40)).slice(0, 4000)}`);
+    const r = resultFromLookup(out, gid, g.white, g.black);
+    if (!r || g.result !== IGS_UNKNOWN_RESULT) return;
+    g.result = r;
+    await this.pushGame(gid);
+    this.refreshOverview();
   }
 
   async fetchInfo(gid: number) {
