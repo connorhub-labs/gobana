@@ -3246,5 +3246,10 @@
 "Next game where it's your move: vs {0} on {1}": "Ván tiếp theo đến lượt bạn: với {0} trên {1}",
 "Next game where it's your move, on {0}": "Ván tiếp theo đến lượt bạn, trên {0}",
 "Your move is still being sent": "Nước đi của bạn vẫn đang được gửi",
-"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "Quân của bạn chưa được xác nhận: hãy xác nhận, hoặc bấm ◀ để gỡ ra"
+"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "Quân của bạn chưa được xác nhận: hãy xác nhận, hoặc bấm ◀ để gỡ ra",
+"Check score": "Kiểm tra điểm",
+"Next game, where the score waits for you, on {0}": "Ván tiếp theo đang chờ bạn xác nhận điểm, trên {0}",
+"Next game, where the score waits for you: vs {0} on {1}": "Ván tiếp theo đang chờ bạn xác nhận điểm: với {0} trên {1}",
+"The score waits for you on {0}": "Điểm đang chờ bạn xác nhận trên {0}",
+"The score waits for you on {0} vs {1}": "Điểm đang chờ bạn xác nhận trên {0} với {1}"
 }

@@ -3246,5 +3246,10 @@
 "Next game where it's your move: vs {0} on {1}": "Следующая партия, где твой ход: против {0} на {1}",
 "Next game where it's your move, on {0}": "Следующая партия, где твой ход, на {0}",
 "Your move is still being sent": "Твой ход ещё отправляется",
-"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "Твой камень ещё не подтверждён: подтверди его или нажми ◀, чтобы убрать"
+"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "Твой камень ещё не подтверждён: подтверди его или нажми ◀, чтобы убрать",
+"Check score": "Проверить счёт",
+"Next game, where the score waits for you, on {0}": "Следующая партия, где тебя ждёт подсчёт, на {0}",
+"Next game, where the score waits for you: vs {0} on {1}": "Следующая партия, где тебя ждёт подсчёт: против {0} на {1}",
+"The score waits for you on {0}": "На {0} тебя ждёт подсчёт",
+"The score waits for you on {0} vs {1}": "На {0} тебя ждёт подсчёт против {1}"
 }

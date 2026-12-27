@@ -901,10 +901,11 @@
     "opponent": "ann",
     "opponent_rank": "",
     "color": "white",
-    "my_turn": false,
+    "my_turn": true,
     "phase": "stone removal",
     "speed": "correspondence",
-    "moves": 0
+    "moves": 0,
+    "score_turn": true
    }
   ]
  ],

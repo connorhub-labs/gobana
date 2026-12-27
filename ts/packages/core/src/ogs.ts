@@ -4,7 +4,7 @@ import { Liveness } from "./live";
 import type { WebSocketConn } from "./platform";
 import { checkHeaders, HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
-import { challengeBody, decList, enc, errText, isObj, playerIdArg, pyInt, rankStr, sleep, tcStr, withTimeout, type Json } from "./util";
+import { challengeBody, decList, enc, errText, isObj, playerIdArg, pyInt, rankStr, same, sleep, tcStr, withTimeout, type Json } from "./util";
 
 export const OGS_OAUTH = "https://online-go.com/oauth2/";
 
@@ -709,6 +709,7 @@ export class OGS implements Adapter {
         this.games.set(gid, data);
         if (isObj(data) && ["play", "stone removal", "finished"].includes(data.phase)) this.challengeGameStarted(gid, `game started (gamedata, phase ${data.phase})`);
         await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
+        await this.homeAgain(gid);
         void this.askRanks([(data?.players?.black || {}).id, (data?.players?.white || {}).id]);
       } else if (kind === "reset-chats") {
         this.ex(gid).chat = [];
@@ -774,6 +775,14 @@ export class OGS implements Adapter {
         delete this.ex(gid).acceptedMarks;            // (a new scoring round needs a new accept)
         if (data === "play") this.challengeGameStarted(gid, "game started (phase play)");
         await this.hub.broadcast({ ev: "phase", server: this.name, game_id: gid, phase: data });
+        await this.homeAgain(gid);
+      } else if (kind === "removed_stones_accepted") {
+        // a player accepted the marks (player_id 0: both, as goban reads it): kept per colour, as gamedata has it
+        const pid = isObj(data) ? data.player_id : undefined, pl = (g.players ??= {});
+        if (isObj(data) && typeof data.stones === "string") {
+          for (const c of ["black", "white"]) if (pid === 0 || (pl[c] || {}).id === pid) pl[c] = { ...(pl[c] || {}), accepted_stones: data.stones };
+          await this.homeAgain(gid);
+        }
       } else if (kind === "removed_stones") {
         // every update counts, our own echo included, so Accept always sends the marks OGS has now
         if (isObj(data) && "strict_seki_mode" in data) g.strict_seki_mode = Boolean(data.strict_seki_mode);
@@ -792,6 +801,7 @@ export class OGS implements Adapter {
           g.removed = [...cur].join("");
           await this.hub.broadcast({ ev: "removed", server: this.name, game_id: gid, removed: decList(g.removed) });
         }
+        await this.homeAgain(gid);          // (changed marks: an accept of the old ones no longer counts)
       } else if (kind === "error") {
         await this.hub.broadcast({ ev: "gameerror", server: this.name, game_id: gid,
                                    error: typeof data === "string" ? data : JSON.stringify(data) });
@@ -900,7 +910,7 @@ export class OGS implements Adapter {
       ...(teams ? { rengo: { black: team("black"), white: team("white"), casual: Boolean(g.rengo_casual_mode) }, me_id: myId } : {}),
       caps: OGS_CAPS, chat: this.ex(gid).chat.slice(-100), undo: this.ex(gid).undo,
       can_cancel: this.canCancel(g),
-      ...(g.phase === "stone removal" && this.ex(gid).acceptedMarks !== undefined && this.ex(gid).acceptedMarks === (g.removed || "") ? { accepted: true } : {}),
+      ...(g.phase === "stone removal" && me && this.scoreAccepted(gid, { ...g, removed: g.removed || "" }, me) ? { accepted: true } : {}),
       ...(g.phase === "finished" && ogsScore(g.score) ? { score: ogsScore(g.score) } : {}),
     };
   }
@@ -1220,9 +1230,21 @@ export class OGS implements Adapter {
     await this.hub.broadcast({ ev: "games", server: this.name, games });
   }
 
+  /** A game of ours on Home changed phase or scoring state (marks, an accept): Home, the title count and the "your
+   *  move" alerts follow at once (gobana-reports#73), only when its card actually changes. */
+  private async homeAgain(gid: number): Promise<void> {
+    const e = this.ovRaw.find((x) => Number(x?.id) === gid);
+    if (!e || !isObj(e.json) || !Object.keys(e.json).length) return;
+    const was = this.overview.find((x) => Number(x.id) === gid);
+    if (was && same(was, this.summary(e.id, e, e.json))) return;
+    await this.showOverview();
+  }
+
   summary(gid: Json, e: Json, j: Json): Json {
     const players = j.players || {};
-    const clock = j.clock || {};
+    // gobana-reports#73: the game's state as the open game has it (fresher than the overview row): phase, marks, clock
+    const live = this.games.get(Number(gid));
+    const clock = (isObj(live) && isObj(live.clock) ? live.clock : j.clock) || {};
     let meColor: string | null = null;
     if (this.user) {
       if ((players.black || {}).id === this.user.id) meColor = "black";
@@ -1231,13 +1253,30 @@ export class OGS implements Adapter {
     // rengo (gobana-reports#44): your team's colour; it's your turn only when OGS names you, not a team mate
     const teams = OGS.rengoIds(j);
     if (teams && this.user) { const me = Number(this.user.id); meColor = teams.black.includes(me) ? "black" : teams.white.includes(me) ? "white" : meColor; }
-    const myTurn = Boolean(this.user && clock.current_player === this.user.id && j.phase === "play");
+    const phase = (isObj(live) && live.phase) || j.phase;
+    const scoreTurn = phase === "stone removal" && Boolean(meColor) && !this.scoreAccepted(Number(gid), isObj(live) && live.phase === phase ? live : j, meColor!);
+    const myTurn = scoreTurn || Boolean(this.user && clock.current_player === this.user.id && phase === "play");
     const opp = players[meColor === "black" ? "white" : "black"] || {};
     const other = teams ? (((j.rengo_teams || {})[meColor === "black" ? "white" : "black"]) || []).map((p: Json) => isObj(p) ? p.username : null).filter(Boolean) : [];
     return { server: this.name, id: gid, name: e.name || j.game_name || null,
              size: `${j.width}x${j.height}`, opponent: other.length ? other.join(", ") : (opp.username ?? null),
-             opponent_rank: other.length > 1 ? "" : this.rankOf(opp), color: meColor, my_turn: myTurn, phase: j.phase ?? null,
-             speed: (j.time_control || {}).speed ?? null, moves: (j.moves || []).length, ...(teams ? { rengo: true } : {}) };
+             opponent_rank: other.length > 1 ? "" : this.rankOf(opp), color: meColor, my_turn: myTurn, phase: phase ?? null,
+             speed: (j.time_control || {}).speed ?? null, moves: (j.moves || []).length, ...(teams ? { rengo: true } : {}),
+             ...(scoreTurn ? { score_turn: true } : {}) };
+  }
+
+  /** gobana-reports#73: have we accepted the dead stones as they're marked now? OGS's gamedata keeps each colour's
+   *  accepted_stones (or our own Accept from this device): it counts while it matches the marks, so a change to them
+   *  makes it the player's answer again. With no marks to compare against, an acceptance on record counts. */
+  scoreAccepted(gid: number, g: Json, me: string): boolean {
+    const set = (s: unknown) => { const t = String(s ?? ""), out: string[] = []; for (let i = 0; i + 1 < t.length; i += 2) out.push(t.slice(i, i + 2)); return out.sort().join(""); };
+    const removed = g.removed;
+    const theirs = ((g.players || {})[me] || {}).accepted_stones;
+    for (const acc of [this.extra.get(gid)?.acceptedMarks, theirs]) {
+      if (typeof acc !== "string") continue;
+      if (typeof removed !== "string" || set(acc) === set(removed)) return true;
+    }
+    return false;
   }
 
   /** Games other people are playing right now (OGS gamelist, strongest first). */
@@ -1488,6 +1527,7 @@ export class OGS implements Adapter {
         // accepted these marks: the scoring panel says so until they change (OGS then wants another accept)
         this.ex(pyInt(gidRaw)).acceptedMarks = g.removed || "";
         if (this.games.has(pyInt(gidRaw))) await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(pyInt(gidRaw)) });
+        await this.homeAgain(pyInt(gidRaw));   // (accepted: back to their move on Home until the marks change)
         return null;
       }
       case "reject_score":

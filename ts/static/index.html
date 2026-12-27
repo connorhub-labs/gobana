@@ -935,7 +935,8 @@ function renderStatus(){
   renderSrvBar();
   if(S.tab==="games"&&!S.game) renderGames();
 }
-/** your games where it's your move, on every server: Home's "your move" list, the title's count and Next game (#70) */
+/** your games where it's your move, on every server: Home's "your move" list, the title's count and Next game (#70).
+    A game whose score waits for your answer counts too (#73: the adapters say so in my_turn, scoreTurn tells which). */
 const isYourTurn=g=>!!(g&&g.my_turn);
 function yourTurnGames(){ return [...S.games.values()].flat().filter(isYourTurn); }
 function updateTitle(){ const n=yourTurnGames().length; document.title=(n?`(${n}) `:"")+"Gobana"; try{ turnWatch(); }catch(e){} try{ renderNext(); }catch(e){} }
@@ -1482,7 +1483,7 @@ function renderGames(){
   const card=g=>`<div class="card gc${g.my_turn?" mine":""}" data-g="${esc(g.id)}" data-s="${g.server}"><span class="dot ${g.color==="white"?"w":"k"}" style="width:16px;height:16px"></span>
       <div class="grow"><div><b>vs ${esc(g.opponent)}</b> <span class="sub">${esc(rankShow(g.opponent_rank))}</span></div>
       <div class="sub">${esc(LABEL[g.server])} · ${esc(g.size)}${g.speed?" · "+esc(SPEED_WORD[g.speed]||g.speed):""}${g.moves!=null?` · move ${g.moves}`:""}</div></div>
-      ${g.my_turn?`<button class="b pri">Play</button>`:`<span class="sub">${esc(g.phase==="stone removal"?"Scoring":"Waiting")}</span>`}</div>`;
+      ${scoreTurn(g)?`<button class="b pri">Check score</button>`:g.my_turn?`<button class="b pri">Play</button>`:`<span class="sub">${esc(g.phase==="stone removal"?"Scoring":"Waiting")}</span>`}</div>`;
   // adjourned (KGS put the game away when a player left): Resume loads it again
   const adj=gs.filter(g=>g.adjourned);
   const adjCard=g=>`<div class="card gc"><span class="dot ${g.color==="white"?"w":"k"}" style="width:16px;height:16px"></span>
@@ -2664,8 +2665,8 @@ async function openArchived(srv,id,log){
     const b=$("#gretry"); if(b) b.onclick=()=>openArchived(srv,id,log); }
 }
 /* ---------- Next game (gobana-reports#70) ----------
-   On a game's screen, Next game opens the next of your games, on any server, where it's your move: Home's list
-   (yourTurnGames) less adjourned or finished games and the one on screen — games waiting on the opponent and games
+   On a game's screen, Next game opens the next of your games, on any server, where it's your move (or its score waits
+   for your answer, #73): Home's list (yourTurnGames) less adjourned or finished games and the one on screen — games waiting on the opponent and games
    you only watch aren't in it. A fixed order (server, then game id) that wraps around, so pressing it again and again
    visits each one rather than bouncing between two. Hidden when no other game waits on you, and while you play a live
    game on screen (its clock is running: leaving it shouldn't be one tap away). A stone placed but not confirmed, or a
@@ -2686,7 +2687,9 @@ function renderNext(){
   const hold=S.pending?tr("Your move is still being sent"):S.sel&&g.me?tr("Your stone isn't confirmed yet: confirm it, or press ◀ to take it off"):"";
   const opp=typeof n.game.opponent==="string"?n.game.opponent:(n.game.opponent&&n.game.opponent.name)||"";
   const text=trT("Next game ({0})",n.count)+" ▶";
-  const label=opp?trT("Next game where it's your move: vs {0} on {1}",opp,LABEL[n.game.server]||n.game.server):trT("Next game where it's your move, on {0}",LABEL[n.game.server]||n.game.server);
+  // (a game whose score waits for your answer says so, gobana-reports#73)
+  const sc=scoreTurn(n.game), on=LABEL[n.game.server]||n.game.server;
+  const label=opp?trT(sc?"Next game, where the score waits for you: vs {0} on {1}":"Next game where it's your move: vs {0} on {1}",opp,on):trT(sc?"Next game, where the score waits for you, on {0}":"Next game where it's your move, on {0}",on);
   // (only what changed: this runs every second too)
   if(b.hidden) b.hidden=false;
   if(b.disabled!==!!hold) b.disabled=!!hold;
@@ -4717,12 +4720,15 @@ function renderStudy(){
 }
 
 /* ---------- "your move" notifications (when Gobana isn't on screen, or another game is open) ---------- */
-const TURN={seen:new Set(),ready:new Set()};
+const TURN={seen:new Map(),ready:new Set()};
+/** gobana-reports#73: a game of yours whose score waits for your answer (accept it, or change the marks), not a stone */
+function scoreTurn(g){ return !!(g&&g.my_turn&&(g.score_turn||g.phase==="stone removal")); }
 function turnWatch(){
-  const now=new Set();
+  // each game waiting for you, and for what: a move, or the score (a game going from one to the other is told again)
+  const now=new Map();
   for(const [k,gs] of S.games){ if(!S.gamesLoaded?.has(k)) continue;
-    for(const g of gs||[]) if(g.my_turn) now.add(k+":"+g.id); }
-  for(const key of now){ if(TURN.seen.has(key)) continue;
+    for(const g of gs||[]) if(g.my_turn) now.set(k+":"+g.id,scoreTurn(g)?"score":"move"); }
+  for(const [key,kind] of now){ if(TURN.seen.get(key)===kind) continue;
     const [k,id]=[key.slice(0,key.indexOf(":")),key.slice(key.indexOf(":")+1)], g=(S.games.get(k)||[]).find(x=>String(x.id)===id);
     const viewing=!document.hidden&&S.game&&S.game.server===k&&String(S.game.id)===id;
     if(!TURN.ready.has(k)||viewing) continue;
@@ -4742,13 +4748,13 @@ function turnWatch(){
    and Little Golem): it gets the setting, the wording in this language and the games already waiting (no alert again). */
 function turnBackground(){
   if(!window.GobanaTurnsBackground) return;
-  try{ window.GobanaTurnsBackground({on:LOOK.notify!==false,title:trT("Your move on {0}","{0}"),against:trT("against {0}","{0}"),known:[...TURN.seen]}); }catch(e){}
+  try{ window.GobanaTurnsBackground({on:LOOK.notify!==false,title:trT("Your move on {0}","{0}"),against:trT("against {0}","{0}"),known:[...TURN.seen.keys()]}); }catch(e){}
 }
 /* one alert per game (the same id each time), so it can be taken back */
 TURN.shown=new Map();
 function turnId(key){ let h=0; for(const ch of key) h=(h*31+ch.charCodeAt(0))|0; return 1000+Math.abs(h)%8000; }
 function turnNotify(k,g,chip){
-  const opp=g?.opponent?.name||g?.opponent||"", title=trT("Your move on {0}",LABEL[k]||k), text=opp?trT("against {0}",typeof opp==="string"?opp:""):(g?.name||"");
+  const opp=g?.opponent?.name||g?.opponent||"", title=trT(scoreTurn(g)?"The score waits for you on {0}":"Your move on {0}",LABEL[k]||k), text=opp?trT("against {0}",typeof opp==="string"?opp:""):(g?.name||"");
   const key=k+":"+(g?.id??""), id=turnId(key);
   try{
     // the app: Android's notification; a tap opens this game (GobanaOpenGame). Turned off in Android: say so once.
@@ -4786,7 +4792,8 @@ function turnChip(k,g){
   const c=$("#turnchip"); if(!c) return;
   const opp=typeof g.opponent==="string"?g.opponent:(g.opponent&&g.opponent.name)||"";
   const corr=g.speed==="correspondence";
-  c.innerHTML=`${esc(opp?trT("Your move on {0} vs {1}",LABEL[k]||k,opp):trT("Your move on {0}",LABEL[k]||k))} · <b>${esc(tr("Open"))}</b>`;
+  const sc=scoreTurn(g);
+  c.innerHTML=`${esc(opp?trT(sc?"The score waits for you on {0} vs {1}":"Your move on {0} vs {1}",LABEL[k]||k,opp):trT(sc?"The score waits for you on {0}":"Your move on {0}",LABEL[k]||k))} · <b>${esc(tr("Open"))}</b>`;
   c.className=corr?"quiet":""; c.dataset.key=key; c.hidden=false;
   c.onclick=()=>{ c.hidden=true; openGame(k,g.id); };
   clearTimeout(TURN.chipT); TURN.chipT=setTimeout(()=>{ if(c.dataset.key===key) c.hidden=true; }, corr?8000:15000);

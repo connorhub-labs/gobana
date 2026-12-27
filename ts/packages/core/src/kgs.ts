@@ -1508,10 +1508,12 @@ export class KGS implements Adapter {
       if (g.state.adjourned) continue;                   // (adjourned: KGS put it away — its Resume row below)
       const opp = players[me === "black" ? "white" : "black"] || {};
       const sz = this.rules(cid).size ?? 19;
+      // gobana-reports#73: counting waits for our Done until we've sent it (KGS clears it when the marks change)
+      const scoreTurn = ph === "stone removal" && !g.state[`${me}DoneSent`];
       games.push({ server: this.name, id: cid, name: g.summary.name ?? null, size: `${sz}x${sz}`,
                    opponent: opp.name ?? null, opponent_rank: opp.rank ?? "", color: me,
-                   my_turn: ph === "play" && this.toMove(g) === me, phase: ph,
-                   speed: g.summary.gameType ?? null, moves: this.moves(cid).length });
+                   my_turn: scoreTurn || (ph === "play" && this.toMove(g) === me), phase: ph,
+                   speed: g.summary.gameType ?? null, moves: this.moves(cid).length, ...(scoreTurn ? { score_turn: true } : {}) });
     }
     // adjourned games KGS has put away: on Home with Resume (resuming loads them again)
     const meName = String(this.user?.username ?? "").toLowerCase();

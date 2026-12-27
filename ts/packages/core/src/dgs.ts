@@ -181,14 +181,16 @@ export function pickStats(d: Json, out: Json): Json {
   return out;
 }
 
-/** A row of DGS's game list as a Home card. A game in PASS (the opponent passed) is also ours to answer. */
+/** A row of DGS's game list as a Home card. A game in PASS (the opponent passed) is also ours to answer, and so is a
+ *  score (SCORE / SCORE2) DGS has passed to us: we accept it or change the marks, which passes it back (#73). */
 export function overviewRow(g: Json, server = "dgs"): Json {
   const me = (g.black_user || {}).id === g.my_id ? "black" : "white";
   const opp = g[me === "black" ? "white_user" : "black_user"] || {};
+  const scoring = g.status === "SCORE" || g.status === "SCORE2", ours = g.move_uid === g.my_id;
   return { server, id: g.id, size: `${g.size}x${g.size}`, opponent: opp.handle ?? null, opponent_rank: rk(opp.rating),
-           color: me, my_turn: g.move_uid === g.my_id && (g.status === "PLAY" || g.status === "PASS"),
-           phase: g.status === "SCORE" || g.status === "SCORE2" ? "stone removal" : "play",
-           speed: "correspondence", moves: g.move_count ?? 0 };
+           color: me, my_turn: ours && (g.status === "PLAY" || g.status === "PASS" || scoring),
+           phase: scoring ? "stone removal" : "play",
+           speed: "correspondence", moves: g.move_count ?? 0, ...(ours && scoring ? { score_turn: true } : {}) };
 }
 
 /** A finished game's DGS score ("B+12.5", "W+R", 0 for jigo, "VOID") for the player of this colour. */

@@ -3246,5 +3246,10 @@
 "Next game where it's your move: vs {0} on {1}": "เกมถัดไปที่ถึงตาคุณ: กับ {0} บน {1}",
 "Next game where it's your move, on {0}": "เกมถัดไปที่ถึงตาคุณ บน {0}",
 "Your move is still being sent": "กำลังส่งตาเดินของคุณอยู่",
-"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "หมากของคุณยังไม่ได้ยืนยัน: ยืนยัน หรือกด ◀ เพื่อเอาออก"
+"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "หมากของคุณยังไม่ได้ยืนยัน: ยืนยัน หรือกด ◀ เพื่อเอาออก",
+"Check score": "ตรวจคะแนน",
+"Next game, where the score waits for you, on {0}": "เกมถัดไปที่คะแนนรอคุณอยู่ บน {0}",
+"Next game, where the score waits for you: vs {0} on {1}": "เกมถัดไปที่คะแนนรอคุณอยู่: กับ {0} บน {1}",
+"The score waits for you on {0}": "คะแนนรอคุณอยู่บน {0}",
+"The score waits for you on {0} vs {1}": "คะแนนรอคุณอยู่บน {0} กับ {1}"
 }

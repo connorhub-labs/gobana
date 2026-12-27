@@ -3246,5 +3246,10 @@
 "Next game where it's your move: vs {0} on {1}": "Nächste Partie, in der du am Zug bist: gegen {0} auf {1}",
 "Next game where it's your move, on {0}": "Nächste Partie, in der du am Zug bist, auf {0}",
 "Your move is still being sent": "Dein Zug wird noch gesendet",
-"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "Dein Stein ist noch nicht bestätigt: bestätige ihn oder tippe auf ◀, um ihn wegzunehmen"
+"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "Dein Stein ist noch nicht bestätigt: bestätige ihn oder tippe auf ◀, um ihn wegzunehmen",
+"Check score": "Ergebnis prüfen",
+"Next game, where the score waits for you, on {0}": "Nächste Partie, in der das Ergebnis auf dich wartet, auf {0}",
+"Next game, where the score waits for you: vs {0} on {1}": "Nächste Partie, in der das Ergebnis auf dich wartet: gegen {0} auf {1}",
+"The score waits for you on {0}": "Auf {0} wartet das Ergebnis auf dich",
+"The score waits for you on {0} vs {1}": "Auf {0} wartet das Ergebnis gegen {1} auf dich"
 }

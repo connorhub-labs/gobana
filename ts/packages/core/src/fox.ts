@@ -906,7 +906,8 @@ export class Fox implements Adapter {
     const x = this.ex(gid);
     const undo = (u: Json, extra: Json = {}) => { x.undo = u; return this.hub.broadcast({ ev: "undo", server: this.name, game_id: gid, undo: u, ...extra }); };
     const draw = (v: Json, extra: Json = {}) => { x.draw = v; return this.hub.broadcast({ ev: "draw", server: this.name, game_id: gid, draw: v, ...extra }); };
-    const count = (v: Json, extra: Json = {}) => { x.count = v; return this.hub.broadcast({ ev: "count", server: this.name, game_id: gid, count: v, ...extra }); };
+    // (Home follows a count waiting for our answer, gobana-reports#73)
+    const count = async (v: Json, extra: Json = {}) => { x.count = v; await this.hub.broadcast({ ev: "count", server: this.name, game_id: gid, count: v, ...extra }); await this.pushOverview(); };
     const mine = this.games.get(gid)?.uids.get(this.uid) ?? null;
     if (msgId === 207) {                       // the answer to our undo request: refused outright?
       if (pn(d, 1) !== 0) {
@@ -1269,8 +1270,12 @@ export class Fox implements Adapter {
       const n = this.norm(gid);
       const me = n.me || "black";
       const opp = n[me === "black" ? "white" : "black"];
+      // gobana-reports#73: Fox's count waiting for our yes is ours to answer, whoever is to move (once we've said yes,
+      // only the opponent's answer is missing)
+      const c = this.extra.get(gid)?.count, scoreTurn = Boolean(n.me && c && c.state === "result" && !c.accepted);
       out.push({ server: this.name, id: gid, size: `${n.width}x${n.width}`, opponent: opp.name, opponent_rank: opp.rank,
-                 color: me, my_turn: n.clock.to_move === me, phase: "play", speed: "live", moves: n.moves.length });
+                 color: me, my_turn: scoreTurn || n.clock.to_move === me, phase: "play", speed: "live", moves: n.moves.length,
+                 ...(scoreTurn ? { score_turn: true } : {}) });
     }
     return out;
   }
@@ -1413,6 +1418,7 @@ export class Fox implements Adapter {
         await this.send(304, svr[0], cat(fInt(1, yes ? 1 : 0), fInt(2, type), fBytes(3, key)), svr[1]);
         x.count = yes ? (type === 2 ? { ...c, accepted: true } : { state: "counting" }) : null;
         await this.hub.broadcast({ ev: "count", server: this.name, game_id: gid, count: x.count });
+        await this.pushOverview();
       }
       return null;
     }

@@ -483,6 +483,21 @@ test("KGS: after Accept score the view says we accepted; KGS clearing it (marks 
   assert.equal(page.got.find((e: any) => e.ev === "game").game.accepted, false);
 });
 
+test("gobana-reports#73 KGS: counting is our turn on Home until we've pressed Done; KGS clearing it makes it ours again", async () => {
+  const { k } = await signedIn();
+  const join = structuredClone(fx.in.find((m: any) => m.type === "GAME_JOIN"));
+  await k.onMessage(join);
+  const me = k.norm(join.channelId).me as string;
+  const card = () => k.overview.find((g: any) => g.id === join.channelId);
+  const scoring = { type: "GAME_STATE", channelId: join.channelId, doneId: 7, actions: [{ action: "SCORE", user: { name: "x" } }] };
+  await k.onMessage(scoring);
+  assert.deepEqual([card().phase, card().my_turn, card().score_turn], ["stone removal", true, true]);
+  await k.onMessage({ ...scoring, [`${me}DoneSent`]: true });
+  assert.deepEqual([card().my_turn, card().score_turn], [false, undefined], "we accepted: the opponent's answer is missing");
+  await k.onMessage({ ...scoring, doneId: 8 });
+  assert.deepEqual([card().my_turn, card().score_turn], [true, true], "re-marked: ours again");
+});
+
 test("KGS: an adjourned game from the archive is on Home with Resume, and resuming loads it again", async () => {
   const { k, posted } = await signedIn();
   k.roomId = 5;
