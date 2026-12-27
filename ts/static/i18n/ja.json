@@ -3246,5 +3246,10 @@
 "Next game where it's your move: vs {0} on {1}": "あなたの番の次の対局：{1} の {0} 戦",
 "Next game where it's your move, on {0}": "あなたの番の次の対局（{0}）",
 "Your move is still being sent": "着手をまだ送信中です",
-"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "石がまだ確定していません：確定するか、◀ を押して取り消してください"
+"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "石がまだ確定していません：確定するか、◀ を押して取り消してください",
+"Check score": "スコアを確認",
+"Next game, where the score waits for you, on {0}": "次の対局（スコアの確認待ち）：{0}",
+"Next game, where the score waits for you: vs {0} on {1}": "次の対局（スコアの確認待ち）：{1} の {0} 戦",
+"The score waits for you on {0}": "{0}：スコアの確認待ち",
+"The score waits for you on {0} vs {1}": "{0}：{1} 戦のスコアの確認待ち"
 }

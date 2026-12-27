@@ -3246,5 +3246,10 @@
 "Next game where it's your move: vs {0} on {1}": "下一盘轮到你的对局：在 {1} 对 {0}",
 "Next game where it's your move, on {0}": "下一盘轮到你的对局（{0}）",
 "Your move is still being sent": "你的这步棋还在发送中",
-"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "你的棋子还没确认：确认它，或按 ◀ 撤下"
+"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "你的棋子还没确认：确认它，或按 ◀ 撤下",
+"Check score": "查看计分",
+"Next game, where the score waits for you, on {0}": "下一盘等你确认计分的对局：{0}",
+"Next game, where the score waits for you: vs {0} on {1}": "下一盘等你确认计分的对局：在 {1} 对 {0}",
+"The score waits for you on {0}": "{0} 上的计分在等你确认",
+"The score waits for you on {0} vs {1}": "{0} 上对 {1} 的计分在等你确认"
 }

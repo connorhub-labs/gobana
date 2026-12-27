@@ -721,6 +721,7 @@ export class IGS implements Adapter {
         if (xy) { const k = xy.join(","); if (g.removed.has(k)) g.removed.delete(k); else g.removed.set(k, xy); }
         g.accepted = false;                // a stone changed: IGS wants 'done' again
         await this.hub.broadcast({ ev: "removed", server: this.name, game_id: gid, removed: [...g.removed.values()].map((p) => [...p]) });   // (the page: a changed set undoes "accepted")
+        if (this.mine.has(gid)) this.refreshOverview();   // (Home: the score is ours to answer again)
       }
       return;
     }
@@ -733,6 +734,7 @@ export class IGS implements Adapter {
         this.games.get(gid)!.phase = "stone removal";
         await this.pushGame(gid);
       }
+      if (target.length) this.refreshOverview();
       return;
     }
     // with 'toggle quiet' on, IGS doesn't announce results ({Game N: ...}); the players still get these lines
@@ -1428,9 +1430,12 @@ export class IGS implements Adapter {
       if (!me) continue;
       const opp = n[me === "black" ? "white" : "black"];
       if (opp.name) opps.add(opp.name);
+      // gobana-reports#73: the score waits for our 'done' until we've sent it (a changed stone undoes it). IGS doesn't
+      // say whether the opponent sent theirs, so only ours counts.
+      const scoreTurn = g.phase === "stone removal" && !g.adjourned && !g.accepted;
       const e: Json = { server: this.name, id: gid, size: `${n.width}x${n.width}`, opponent: opp.name, opponent_rank: opp.rank,
-                        color: me, my_turn: g.phase === "play" && !g.adjourned && this.toMove(gid) === me, phase: g.phase,
-                        speed: "live", moves: n.moves.length };
+                        color: me, my_turn: scoreTurn || (g.phase === "play" && !g.adjourned && this.toMove(gid) === me), phase: g.phase,
+                        speed: "live", moves: n.moves.length, ...(scoreTurn ? { score_turn: true } : {}) };
       // Resume on Home: 'load' with the opponent (the page sends it back as the "timestamp", as for KGS)
       if (g.adjourned) { e.adjourned = true; e.timestamp = opp.name; }
       games.push(e);
@@ -1584,7 +1589,7 @@ export class IGS implements Adapter {
         this.gameFail(gid, await this.cmd(this.mine.size > 1 ? `${word} ${gid}` : word, 12000, gid));
         // accepted: the scoring panel says so until the result comes or a stone changes (round 34: it looked the same)
         const g = this.games.get(gid);
-        if (op === "accept_score" && g && g.phase === "stone removal") { g.accepted = true; await this.pushGame(gid); }
+        if (op === "accept_score" && g && g.phase === "stone removal") { g.accepted = true; await this.pushGame(gid); this.refreshOverview(); }
         return null;
       }
       case "resume": {

@@ -848,10 +848,11 @@
       "opponent": "opp",
       "opponent_rank": "3k?",
       "color": "black",
-      "my_turn": false,
+      "my_turn": true,
       "phase": "stone removal",
       "speed": "ranked",
-      "moves": 5
+      "moves": 5,
+      "score_turn": true
      }
     ]
    }

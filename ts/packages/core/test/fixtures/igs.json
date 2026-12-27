@@ -355,6 +355,25 @@
      "url": "",
      "can_mark": true
     }
+   },
+   {
+    "ev": "games",
+    "server": "igs",
+    "games": [
+     {
+      "server": "igs",
+      "id": 12,
+      "size": "19x19",
+      "opponent": "opp",
+      "opponent_rank": "3k*",
+      "color": "black",
+      "my_turn": true,
+      "phase": "stone removal",
+      "speed": "live",
+      "moves": 3,
+      "score_turn": true
+     }
+    ]
    }
   ],
   [

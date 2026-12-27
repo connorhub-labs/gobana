@@ -856,8 +856,11 @@ export class PlayOK implements Adapter {
     if (m && (m.z & 1) && m.seat >= 0) {
       const n = this.normMine();
       const opp = n[n.me === "black" ? "white" : "black"];
+      // (counting: PlayOK passes the turn to whoever marks or agrees next, so it's our turn only when the count waits for us)
+      const mine = n.clock.to_move === n.me;
       games = [{ server: this.name, id: pokId(m), size: `${n.width}x${n.width}`, opponent: opp.name, opponent_rank: opp.rank,
-                 color: n.me, my_turn: n.clock.to_move === n.me, phase: n.phase, speed: "live", moves: n.moves.length }];
+                 color: n.me, my_turn: mine, phase: n.phase, speed: "live", moves: n.moves.length,
+                 ...(mine && n.phase === "stone removal" ? { score_turn: true } : {}) }];
     }
     if (JSON.stringify(games) !== JSON.stringify(this.overview)) {
       this.overview = games;

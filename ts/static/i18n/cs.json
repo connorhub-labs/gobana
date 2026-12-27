@@ -3246,5 +3246,10 @@
 "Next game where it's your move: vs {0} on {1}": "Další partie, kde jsi na tahu: s {0} na {1}",
 "Next game where it's your move, on {0}": "Další partie, kde jsi na tahu, na {0}",
 "Your move is still being sent": "Tvůj tah se ještě odesílá",
-"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "Tvůj kámen ještě není potvrzený: potvrď ho, nebo ho stiskem ◀ sundej"
+"Your stone isn't confirmed yet: confirm it, or press ◀ to take it off": "Tvůj kámen ještě není potvrzený: potvrď ho, nebo ho stiskem ◀ sundej",
+"Check score": "Zkontrolovat skóre",
+"Next game, where the score waits for you, on {0}": "Další partie, kde na tebe čeká skóre, na {0}",
+"Next game, where the score waits for you: vs {0} on {1}": "Další partie, kde na tebe čeká skóre: s {0} na {1}",
+"The score waits for you on {0}": "Na {0} na tebe čeká skóre",
+"The score waits for you on {0} vs {1}": "Na {0} na tebe čeká skóre, s {1}"
 }

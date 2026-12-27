@@ -39,7 +39,7 @@ function page() {
   };
   ctx.els = els;
   vm.createContext(ctx);
-  vm.runInContext(["isYourTurn", "yourTurnGames", "gameKey", "isLiveSpeed", "liveGameOnScreen", "nextTurnGame", "renderNext",
+  vm.runInContext(["isYourTurn", "scoreTurn", "yourTurnGames", "gameKey", "isLiveSpeed", "liveGameOnScreen", "nextTurnGame", "renderNext",
                    "chatDraftSave", "chatDraftLoad", "nextClick"].map(pagePiece).join("\n")
                   + "\nthis.els[\"#gnext\"].onclick=nextClick;\nthis.api={nextTurnGame,renderNext,chatDraftSave,chatDraftLoad,yourTurnGames};", ctx);
   return { ctx, els, opened, closed, api: ctx.api };
@@ -94,6 +94,22 @@ test("#70: hidden while you play a live game on screen (its clock runs); shown w
   assert.equal(els["#gnext"].hidden, false);
   ctx.S.game = { server: "kgs", id: 123, phase: "play", me: null, speed: "live" }; api.renderNext();
   assert.equal(els["#gnext"].hidden, false, "a game you watch");
+});
+
+test("#73: a game whose score waits for you is one of them, and the button says so; once accepted it isn't", () => {
+  const { ctx, els, api } = page();
+  ctx.S.games.set("ogs", [G("ogs", 10, true), G("ogs", 20, true, { phase: "stone removal", score_turn: true })]);
+  ctx.S.game = { server: "ogs", id: 10, phase: "play", me: "black", speed: "correspondence" };
+  api.renderNext();
+  assert.equal(els["#gnext"].hidden, false);
+  assert.match(els["#gnext"].attrs["aria-label"], /Next game, where the score waits for you: vs opp20 on OGS/);
+  ctx.S.games.set("ogs", [G("ogs", 10, true), G("ogs", 20, false, { phase: "stone removal" })]);   // we accepted
+  api.renderNext();
+  assert.equal(els["#gnext"].hidden, true);
+  // counting a live game on screen still hides it (#70's rule)
+  ctx.S.games.set("kgs", [G("kgs", 5, true, { phase: "stone removal", speed: "live", score_turn: true })]);
+  ctx.S.game = { server: "kgs", id: 99, phase: "stone removal", me: "white", speed: "live" }; api.renderNext();
+  assert.equal(els["#gnext"].hidden, true);
 });
 
 test("#70: an unconfirmed stone or a move being sent keeps you on the game, and says why", () => {

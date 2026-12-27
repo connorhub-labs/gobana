@@ -20,7 +20,7 @@ test("the page: 'Your move on PlayOK vs X · Open' for a game other than the one
   assert.ok(p.includes("const chip=!document.hidden&&S.game&&!S.game.archived;\n    if(chip) turnChip(k,g);") ||
     p.includes("const chip=!document.hidden&&S.game&&!S.game.archived;\r\n    if(chip) turnChip(k,g);"), "only with another game on screen");
   assert.ok(p.includes("if(!TURN.ready.has(k)||viewing) continue;"), "not for the game on screen");
-  assert.ok(p.includes('trT("Your move on {0} vs {1}",LABEL[k]||k,opp)'));
+  assert.ok(p.includes('trT(sc?"The score waits for you on {0} vs {1}":"Your move on {0} vs {1}",LABEL[k]||k,opp)'));
   assert.ok(p.includes("if(t-(TURN.chipAt.get(key)||0)<60000) return;"), "rate-limited per game");
   assert.ok(p.includes("c.onclick=()=>{ c.hidden=true; openGame(k,g.id); };"));
   assert.ok(p.includes('c.className=corr?"quiet":"";'), "quieter for correspondence games");
