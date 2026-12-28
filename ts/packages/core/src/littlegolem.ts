@@ -522,15 +522,20 @@ export class LittleGolem implements Adapter {
     for (const [gid, sig] of entries) {
       const old = this.games.get(gid);
       const before = this.seen.get(gid);
-      this.seen.set(gid, sig);
       const finishedBefore = old && old.status !== 0;
       const skip = finishedBefore || (old && before === sig) || (!old && sig.startsWith('["recent"'));
       if (skip) {
+        this.seen.set(gid, sig);
         if (this.opened.has(gid) && old) await this.chatCheck(gid, old);   // the chat can move on its own
         continue;
       }
-      const g = await this.call("GET", `/games/gamedetail/${gid}`);
+      // (the entry counts as seen only once its detail is here: a fetch that failed — "too many requests", say — is
+      // tried again next time, or the game kept its old turn on Home until it changed again, gobana-reports#74)
+      let g: Json;
+      try { g = await this.call("GET", `/games/gamedetail/${gid}`); }
+      catch (e) { this.refreshOverview(); throw e; }       // (Home still follows the lists we have; no more requests now)
       if (!isObj(g)) continue;
+      this.seen.set(gid, sig);
       this.games.set(gid, g);
       const mineEntry = (g.players || []).find((e: Json) => e?.player?.plid === this.user?.id);
       if (this.user && mineEntry?.rating_available && mineEntry.rating) this.user.rank = String(Math.round(mineEntry.rating));

@@ -59,6 +59,7 @@ test("#73 OGS: an open game's accept, OGS's removed_stones_accepted and new mark
   const gd = ogsGame();
   const { ogs, page, card } = ogsHome(gd);
   card();
+  await ogs.act("open", { game_id: 9 });           // (its own copy counts while it's open, #74)
   await ogs.onMessage(["game/9/gamedata", structuredClone(gd)]);
   const homes = () => page.got.filter((e: any) => e.ev === "games").map((e: any) => e.games[0]);
   page.got.length = 0;
