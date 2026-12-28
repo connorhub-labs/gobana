@@ -177,6 +177,11 @@ const CORRESPONDENCE_ONLY = new Set(["dgs", "littlegolem"]);
 /** Servers whose game ids stay that game's own, so the server can say what became of one. The others reuse them
  *  (PlayOK tables, Tygem rooms, IGS game numbers, KGS channels): asking would find another game. */
 const STABLE_IDS = new Set(["ogs", "dgs", "littlegolem", "fox", "playgo"]);
+/** Servers whose game ids are the server's own and never go to another game, so in Completed a logged game and a
+ *  server row with the same id are one game even when the names differ (an opponent who renamed their account:
+ *  gobana-reports#75). Fox isn't here: a rematch's id ("room-2") is numbered by Gobana and can come round again after a
+ *  restart. IGS, KGS, PlayOK and Tygem reuse numbers or list a game under another id: those go by name and time. */
+const UNIQUE_IDS = new Set(["ogs", "dgs", "littlegolem", "playgo"]);
 // i18n: the result of a game of the person's that ended while Gobana wasn't running (or had lost the connection)
 export const ENDED_AWAY = "Ended while Gobana was closed";
 /** a live game on a server with lasting ids that the server can't tell us about is closed after this long (s) */
@@ -627,12 +632,20 @@ export class Hub {
       // the server's own list is only its most recent games: keep logged games older than all of them
       const rows = serverRows[srv] || [];
       const ids = new Set(rows.map((r) => String(r.id)));
-      const oldest = rows.map((r) => r.ended || "").sort()[0] ?? "";
+      // (server rows are mostly in UTC and logged ones in this device's time: compare instants, not the strings)
+      const times = rows.map((r) => rowMs(r.ended, Boolean(r.utc))).filter((t): t is number => t !== null);
+      const oldest = times.length ? Math.min(...times) : null, ended = rowMs(g.ended, false);
+      if (UNIQUE_IDS.has(srv)) {
+        // ids are never reused: the server lists this game itself if it has its id, whatever the names say (the
+        // opponent may have renamed their account since: gobana-reports#75); if it doesn't, it hasn't filed it yet
+        if (!ids.has(String(g.id))) { g.source = "log"; out.push(g); }
+        continue;
+      }
       // the server lists this game itself — unless the id is all they share (a reused game number): then both stay
       if (ids.has(String(g.id)) && rows.some((r) => String(r.id) === String(g.id) && sameGame(r, g))) continue;
       // older than the whole server list, or newer but not in it (yet): a server can take a while to file a game it
       // has just finished (KGS), and KGS lists it under another id than the live game, so look for the same game
-      if (!rows.length || (g.ended || "") < oldest.slice(0, 19).replace("T", " ") || !rows.some((r) => sameGame(r, g))) {
+      if (!rows.length || (ended !== null && oldest !== null && ended < oldest) || !rows.some((r) => sameGame(r, g))) {
         g.source = "log"; out.push(g);
       }
     }
