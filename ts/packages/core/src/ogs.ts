@@ -203,6 +203,14 @@ export class OGS implements Adapter {
   error: string | null = null;
   games = new Map<number, Json>();   // game id -> gamedata (OGS shape)
   watching = new Set<number>();
+  /** gobana-reports#74: games whose copy in `games` is current: open (connected to it) and sent afresh by OGS since the
+   *  last (re)connect. Only these count over the overview row on Home; a closed game's copy gets no more updates. */
+  private fresh = new Set<number>();
+  /** a game closed while its copy was current -> the overview request count then: its copy still beats overview rows
+   *  fetched before the close (older than it), so closing doesn't flash an old turn onto Home */
+  private closedAt = new Map<number, number>();
+  private ovAsked = 0;                // overview requests started
+  private ovHave = 0;                 // which of them ovRaw came from
   seeks = new Map<Json, Json>();      // challenge id -> seek
   bots: Json = {};
   overview: Json[] = [];
@@ -393,6 +401,7 @@ export class OGS implements Adapter {
       }
       this.connected = false;
       this.ws = null;
+      this.lostConnection();
       for (const p of this.pending.values()) p.reject(new Error("OGS connection closed"));
       this.pending.clear();
       if (restartNow) continue;
@@ -411,6 +420,18 @@ export class OGS implements Adapter {
       await this.nap(backoff * 1000);
       backoff = Math.min(backoff * 2, this.hub.liveGameOn?.(this.name) ? 8 : 60);
     }
+  }
+
+  /** The socket is gone: what happens in the games now never reaches us, so no copy is current until OGS sends it again
+   *  after game/connect (gobana-reports#74). Like a closed game's, each still beats overview rows asked for before now. */
+  private lostConnection(): void {
+    for (const gid of this.fresh) this.closedAt.set(gid, this.ovAsked);
+    this.fresh.clear();
+  }
+
+  /** still connected to this game for a live challenge of ours waiting to be accepted */
+  private keptAlive(gid: number): boolean {
+    return [...this.keepalive.values()].some(([g]) => pyInt(g) === gid);
   }
 
   private async keepaliveTick(): Promise<void> {
@@ -707,6 +728,7 @@ export class OGS implements Adapter {
         const old = this.games.get(gid);
         if (old?.clock && !data.clock) data.clock = old.clock;
         this.games.set(gid, data);
+        this.fresh.add(gid);
         if (isObj(data) && ["play", "stone removal", "finished"].includes(data.phase)) this.challengeGameStarted(gid, `game started (gamedata, phase ${data.phase})`);
         await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
         await this.homeAgain(gid);
@@ -770,6 +792,7 @@ export class OGS implements Adapter {
       } else if (kind === "clock") {
         g.clock = data;
         await this.hub.broadcast({ ev: "clock", server: this.name, game_id: gid, clock: this.normClock(data, OGS.rengoIds(g)) });
+        await this.homeAgain(gid);          // (a move in an open game: whose turn on Home follows at once, #74)
       } else if (kind === "phase") {
         g.phase = data;
         delete this.ex(gid).acceptedMarks;            // (a new scoring round needs a new accept)
@@ -1203,6 +1226,7 @@ export class OGS implements Adapter {
   async refreshOverview(delayMs = 0): Promise<void> {
     if (delayMs) await sleep(delayMs);
     if (!this.user) return;
+    const asked = ++this.ovAsked;
     let ov: Json;
     try {
       ov = await this.rest("GET", "/api/v1/ui/overview");
@@ -1210,6 +1234,9 @@ export class OGS implements Adapter {
       this.hub.platform.log.warn(`overview: ${errText(e)}`);
       return;
     }
+    if (asked < this.ovHave) return;      // a newer overview came back first
+    this.ovHave = asked;
+    for (const [gid, at] of [...this.closedAt]) if (asked > at) this.closedAt.delete(gid);
     this.ovRaw = ov.active_games || [];
     await this.showOverview();
     const ids: Json[] = [];
@@ -1242,8 +1269,9 @@ export class OGS implements Adapter {
 
   summary(gid: Json, e: Json, j: Json): Json {
     const players = j.players || {};
-    // gobana-reports#73: the game's state as the open game has it (fresher than the overview row): phase, marks, clock
-    const live = this.games.get(Number(gid));
+    // gobana-reports#73: the game's state as the open game has it (fresher than the overview row): phase, marks, clock;
+    // only while that copy is current (#74: a game opened once and closed kept its old turn on Home)
+    const live = this.liveCopy(Number(gid));
     const clock = (isObj(live) && isObj(live.clock) ? live.clock : j.clock) || {};
     let meColor: string | null = null;
     if (this.user) {
@@ -1261,8 +1289,16 @@ export class OGS implements Adapter {
     return { server: this.name, id: gid, name: e.name || j.game_name || null,
              size: `${j.width}x${j.height}`, opponent: other.length ? other.join(", ") : (opp.username ?? null),
              opponent_rank: other.length > 1 ? "" : this.rankOf(opp), color: meColor, my_turn: myTurn, phase: phase ?? null,
-             speed: (j.time_control || {}).speed ?? null, moves: (j.moves || []).length, ...(teams ? { rengo: true } : {}),
-             ...(scoreTurn ? { score_turn: true } : {}) };
+             speed: (j.time_control || {}).speed ?? null, moves: ((isObj(live) && Array.isArray(live.moves) ? live.moves : j.moves) || []).length,
+             ...(teams ? { rengo: true } : {}), ...(scoreTurn ? { score_turn: true } : {}) };
+  }
+
+  /** The game's own copy when it's newer than the overview row: open and sent afresh since the last (re)connect, or
+   *  closed after that and no overview fetched since (gobana-reports#74). Otherwise undefined: the row counts. */
+  private liveCopy(gid: number): Json | undefined {
+    const at = this.closedAt.get(gid);
+    const current = (this.watching.has(gid) && this.fresh.has(gid)) || (at !== undefined && this.ovHave <= at);
+    return current ? this.games.get(gid) : undefined;
   }
 
   /** gobana-reports#73: have we accepted the dead stones as they're marked now? OGS's gamedata keeps each colour's
@@ -1308,6 +1344,8 @@ export class OGS implements Adapter {
     switch (op) {
       case "open": {
         const gid = pyInt(gidRaw);
+        // (a copy kept from an earlier visit missed what happened since: it counts again once OGS sends the game, #74)
+        if (!this.watching.has(gid) && !this.keptAlive(gid)) { this.fresh.delete(gid); this.closedAt.delete(gid); }
         this.watching.add(gid);
         await this.send("game/connect", { game_id: gid, chat: true });
         return this.games.has(gid) ? this.norm(gid) : null;
@@ -1316,8 +1354,12 @@ export class OGS implements Adapter {
         const gid = pyInt(gidRaw);
         this.watching.delete(gid);
         // still waiting for someone to accept our challenge for this game: OGS needs us connected to it
-        if ([...this.keepalive.values()].some(([g]) => pyInt(g) === gid)) return null;
+        if (this.keptAlive(gid)) return null;
+        // gobana-reports#74: its copy gets no more updates now. It stays on Home only until an overview fetched from now
+        // on replaces it (asked for here), so Home neither keeps an old turn nor flashes back to an older row.
+        if (this.fresh.delete(gid)) this.closedAt.set(gid, this.ovAsked);
         await this.send("game/disconnect", { game_id: gid });
+        if (this.ovRaw.some((e) => Number(e?.id) === gid)) void this.refreshOverview();
         return null;
       }
       case "move":
