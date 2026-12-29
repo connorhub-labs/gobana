@@ -164,7 +164,8 @@ export async function stopRunning(): Promise<boolean> {
   let r: any = null;
   try { r = await (await fetch(PROBE + "/api/stop", { method: "POST", headers: { Origin: PROBE }, signal: AbortSignal.timeout(5000) })).json(); }
   catch { /* an older copy doesn't know it */ }
-  if (!r?.ok || (r.managed && !managedStop())) return !(await running());
+  if (!r?.ok) return !(await running());
+  if (r.managed) managedStop();            // (its login item may be gone already, with the manager still ending it: wait all the same)
   for (let i = 0; i < 20; i++) {
     if (!(await running())) return true;
     await new Promise((s) => setTimeout(s, 250));

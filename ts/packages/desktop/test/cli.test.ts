@@ -184,6 +184,15 @@ test("Linux where systemctl doesn't work, and a Mac with a copy no login item st
   })));
 });
 
+test("`gobana stop` waits for a copy its service manager is still ending", async () => {
+  const port = await freePort(), home = newHome(), id = copyId(home, true)!;
+  const s = createServer((q, r) => { r.setHeader("X-Gobana-Copy", id); r.setHeader("Connection", "close");
+    if (q.url === "/api/stop") { r.end(JSON.stringify({ ok: true, managed: true })); setTimeout(() => s.close(), 900); } else r.end(JSON.stringify({ experimental: [] })); });
+  await new Promise<void>((r) => s.listen(port, "127.0.0.1", r));
+  const a = start(port, ["stop"], { GOBANA_HOME: home, HOME: home, USERPROFILE: home });
+  await a.ended; assert.match(a.o.out, /Gobana is stopped/); assert.equal(a.o.code, 0);
+});
+
 test("an unknown command isn't started as the server: it says so and shows the help, exit 2", async () => {
   for (const cmd of ["halt", "--foo"]) {
     const a = start(await freePort(), [cmd]);
