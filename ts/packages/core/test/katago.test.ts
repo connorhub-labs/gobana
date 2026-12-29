@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { Hub } from "../src/hub";
 import type { Engine, EngineFile, EngineProcess } from "../src/platform";
 import { CGame, Computer, KATAGO_VERSION, LEVELS, NETWORKS, countBoard, engineConfig, engineTarget, gtpAnswer, handicapPoints,
-         levelOf, needs, parseRawNn, parseVertices, programUrls, sumFor } from "../src/katago";
+         levelOf, needs, parseRawNn, parseVertices, programUrls, sumFor, NO_ENGINE_RELEASE } from "../src/katago";
 import { fakeClient, fakePlatform, until } from "./fake";
 
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "katago.json"), "utf8"));
@@ -210,12 +210,70 @@ test("a computer's engine program comes from this Gobana version's release, chec
   f.platform.engine = e.engine;
   const c = new Computer(new Hub(f.platform));
   const p = await c.programDownload();
-  assert.deepEqual(f.requests.map((r) => r.url.replace(/^.*releases\//, "")),
-                   ["download/v9.9.9-test/katago-SHA256SUMS", "latest/download/katago-SHA256SUMS"]);
+  // GitHub's release list couldn't be read here (404): the fixed addresses, this version's release first
+  assert.deepEqual(f.requests.map((r) => r.url.replace(/^.*releases\//, "").replace(/^.*releases\?.*$/, "(list)")),
+                   ["(list)", "download/v9.9.9-test/katago-SHA256SUMS", "latest/download/katago-SHA256SUMS"]);
   assert.equal(p.url, `https://github.com/connorhub-labs/gobana/releases/latest/download/katago-${KATAGO_VERSION}-linux-x64.tar.gz`);
   assert.equal(p.sha256, "c".repeat(64));
   assert.equal(p.program, true);
   assert.deepEqual((await c.missing("strong")).map((x) => x.name), [`katago-${KATAGO_VERSION}-linux-x64.tar.gz`]);
+});
+
+// a beta: its tag (v1.0.0-beta.3) isn't v<version>; the newest release may have only the Android app
+const NAME = `katago-${KATAGO_VERSION}-linux-x64.tar.gz`;
+const DL = "https://github.com/example/gobana/releases/download/";
+function engineReleases(rels: { tag: string; at: string; katago?: boolean; sums?: string | null; build?: number }[]) {
+  const list = rels.map((r) => ({ tag_name: r.tag, draft: false, prerelease: false, published_at: r.at,
+    assets: [...(r.katago !== false ? [NAME, ...(r.sums !== null ? ["katago-SHA256SUMS"] : [])] : ["Gobana.apk"]), ...(r.build ? ["gobana-app.json"] : [])]
+      .map((n) => ({ name: n, browser_download_url: DL + r.tag + "/" + n })) }));
+  return fakePlatform([
+    (q) => (q.url.includes("api.github.com") && q.url.includes("/releases?") ? { text: JSON.stringify(list) } : undefined),
+    (q) => { for (const r of rels) {
+      if (q.url === DL + r.tag + "/katago-SHA256SUMS") return { text: r.sums ?? `${"d".repeat(64)}  ${NAME}\n` };
+      if (q.url === DL + r.tag + "/gobana-app.json") return { text: JSON.stringify({ version: "x", build: r.build, sha256: "e".repeat(64) }) };
+    } return undefined; },
+  ]);
+}
+
+test("a beta's engine comes from the release it came from (found by its build), else the newest release that has it", async () => {
+  const e = fakeEngine({ files: ALL });
+  (e.engine as { target: string }).target = "linux-x64";
+  let f = engineReleases([
+    { tag: "v1.0.0-beta.4", at: "2026-12-30T10:00:00Z", katago: false },                                  // Android only
+    { tag: "v1.0.0-beta.3", at: "2026-12-20T10:00:00Z", build: 100000512, sums: `${"1".repeat(64)}  ${NAME}\n` },
+    { tag: "v1.0.0-beta.2", at: "2026-12-10T10:00:00Z", build: 100000400 },
+  ]);
+  f.platform.engine = e.engine; f.platform.version = "1.0.0"; f.platform.build = { name: "1.0.0-test.512", code: 100000512 };
+  let p = await new Computer(new Hub(f.platform)).programDownload();
+  assert.equal(p.url, DL + "v1.0.0-beta.3/" + NAME);
+  assert.equal(p.sha256, "1".repeat(64));                              // that release's own checksum
+  // another build (its release has no engine files, or isn't found): the newest release that has them
+  f = engineReleases([
+    { tag: "v1.0.0-beta.4", at: "2026-12-30T10:00:00Z", katago: false, build: 100000600 },
+    { tag: "v1.0.0-beta.2", at: "2026-12-10T10:00:00Z", build: 100000400 },
+    { tag: "v1.0.0-beta.1", at: "2026-12-01T10:00:00Z", build: 100000300, sums: `${"2".repeat(64)}  ${NAME}\n` },
+  ]);
+  f.platform.engine = e.engine; f.platform.version = "1.0.0"; f.platform.build = { name: "1.0.0-test.600", code: 100000600 };
+  p = await new Computer(new Hub(f.platform)).programDownload();
+  assert.equal(p.url, DL + "v1.0.0-beta.2/" + NAME);
+  assert.equal(p.sha256, "d".repeat(64));
+  // a release copy (no build): its own tag first
+  f = engineReleases([{ tag: "v1.0.1", at: "2027-01-10T10:00:00Z" }, { tag: "v1.0.0", at: "2027-01-01T10:00:00Z", sums: `${"3".repeat(64)}  ${NAME}\n` }]);
+  f.platform.engine = e.engine; f.platform.version = "1.0.0";
+  p = await new Computer(new Hub(f.platform)).programDownload();
+  assert.equal(p.url, DL + "v1.0.0/" + NAME);
+});
+
+test("no release with this computer's engine: a clear message; a release without its checksum file is passed over", async () => {
+  const e = fakeEngine({ files: ALL });
+  (e.engine as { target: string }).target = "linux-x64";
+  let f = engineReleases([{ tag: "v1.0.0-beta.1", at: "2026-12-20T10:00:00Z", katago: false }]);
+  f.platform.engine = e.engine;
+  await assert.rejects(new Computer(new Hub(f.platform)).programDownload(), (err: Error) => err.message === NO_ENGINE_RELEASE);
+  f = engineReleases([{ tag: "v1.0.0-beta.2", at: "2026-12-20T10:00:00Z", sums: null }, { tag: "v1.0.0-beta.1", at: "2026-12-01T10:00:00Z", sums: "nothing" }]);
+  f.platform.engine = e.engine;
+  await assert.rejects(new Computer(new Hub(f.platform)).programDownload(),
+                       /couldn't find the engine for this computer \(v1\.0\.0-beta\.2: no katago-SHA256SUMS; v1\.0\.0-beta\.1: no katago-1\.18\.1-linux-x64\.tar\.gz listed\)/);
 });
 
 test("a failed download says why", async () => {

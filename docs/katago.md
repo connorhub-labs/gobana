@@ -27,7 +27,9 @@ under Me → About). Gobana uses no GNU Go or other GPL engine code.
 ## Per platform
 
 - **Windows, macOS, Linux** (`desktop/src/engine-node.ts`): KataGo runs as a child process at a lower priority. Its
-  program comes from Gobana's own release (`v<version>`, else `latest`), checked against the release's
+  program comes from the Gobana release this copy came from (`v<version>`, or for a beta the release whose
+  `gobana-app.json` names this build), else the newest published release that has it (a release with only the
+  Android app has none; when no release has it the page says so), checked against that same release's
   `katago-SHA256SUMS`, the same trust as Gobana's self-update; files live in `~/.gobana/katago`. Targets:
   `windows-x64` (also used on Windows on Arm, which runs x64 programs), `macos-universal` (Apple silicon and Intel),
   `linux-x64`, `linux-arm64`. `GOBANA_KATAGO=<program>` uses your own KataGo build instead;
