@@ -156,6 +156,8 @@ export function makeServer(o: ServerOptions): Server {
       return json(res, 200, { ok: true, ...o.stop() }, true);
     }
     if (path === "/api/report/status" && method === "GET") return reply(await report.reportStatus(hub));
+    if (path === "/api/report/names" && method === "GET")       // `gobana doctor` leaves the person's own names out
+      return fromThisComputer(req) ? json(res, 200, { names: await report.ownNames(hub) }, true) : json(res, 403, { ok: false, error: "only from this computer" });
     if (path === "/api/report/preview" && post) return reply(await report.reportPreview(hub, await body()));
     if (path === "/api/report/send" && post) {
       const b = await body();

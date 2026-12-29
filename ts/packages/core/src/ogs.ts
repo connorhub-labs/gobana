@@ -329,6 +329,10 @@ export class OGS implements Adapter {
         this.invites.clear(); this.keepalive.clear(); this.direct.clear(); this.sentTo.clear(); this.lostSearch = null;
       }
       this.lastUid = u.id;
+      if (tok && !cred) {                    // kept with the sign-in, so a problem report leaves the name out (report.ts)
+        const o = await this.hub.store.readOauth();
+        if (o?.access_token && o.username !== u.username) await this.hub.store.writeOauth({ ...o, username: u.username }).catch(() => {});
+      }
       this.learnRank(u.id, u.ranking);
       if (tok && !this.jwt) this.error = "signed in with OGS OAuth, but OGS sent no live-game token — playing may not work";
     } else if (tok) {

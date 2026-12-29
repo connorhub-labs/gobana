@@ -295,6 +295,8 @@ export class Hub {
   lastPlayAt = 0;
   /** The Android app's own updater (appupdate.ts), when this is the app. */
   appUpdater: AppUpdater | null = null;
+  /** The person's own usernames, as the servers write them (a problem report leaves them out: report.ts). */
+  readonly ownNames = new Set<string>();
   /** Why closing Gobana now would cut a game short (a live or Wi-Fi game, a search, a move just played), or null. */
   gameBusy(now = Date.now()): string | null {
     const names = [...this.adapters.keys()];
@@ -423,6 +425,7 @@ export class Hub {
     for (const [k, a] of this.adapters) {
       const st = a.status();
       if (k in EXPERIMENTAL) st.experimental = true;
+      if (typeof st.user?.username === "string" && st.user.username) this.ownNames.add(st.user.username);
       // Signed out is a choice, not a missing login: say so instead of asking for one
       if (this.modes[k] === "watch" && !st.signed_in && !st.elsewhere && (st.connected || !CATALOG[k]?.guest)) {
         st.note = st.connected ? "watching as a guest" : "signed out";
