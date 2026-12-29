@@ -10,7 +10,7 @@ import type { Adapter, Hub } from "./hub";
 import type { WebSocketConn } from "./platform";
 import { HttpSession, parseJson } from "./session";
 import { resultCode } from "./sgf";
-import { Deferred, errText, floorDiv, isObj, pyInt, pyRound, pyStr, same, Signal, sleep, withTimeout, type Json } from "./util";
+import { Deferred, errText, floorDiv, isObj, netFailure, pyInt, pyRound, pyStr, same, Signal, sleep, withTimeout, type Json } from "./util";
 
 export const PLAYGO_API = "https://api2.playgo.gg/api/v2";
 export const PLAYGO_WS = "wss://ws.playgo.gg/ws";
@@ -71,6 +71,8 @@ export function jwtClaims(tok: string): Json {
 }
 
 const now = () => Date.now() / 1000;
+/** A failure that passes by itself (no network, the sign-in service busy), not a refused login. */
+const temporary = (err: string) => Boolean(netFailure(err)) || /timed? ?out|\b(429|5\d\d)\b|TooManyRequests|InternalError|ServiceUnavailable/i.test(err);
 
 export class PlayGo implements Adapter {
   readonly name = "playgo";
@@ -150,6 +152,7 @@ export class PlayGo implements Adapter {
       this.error = `PlayGo login failed: ${msg}`.slice(0, 200);
       this.user = null; this.idToken = null;
       this.hub.platform.log.warn(this.error);
+      if (temporary(msg)) { this.tokens = null; throw e; }      // not refused: the connection loop tries again
       return;
     }
     this.tokens = tokens;
@@ -257,6 +260,12 @@ export class PlayGo implements Adapter {
       this.tokenExp = jwtClaims(this.idToken).exp ?? now() + 3000;
     } catch (e) {
       this.hub.platform.log.warn(`PlayGo token refresh failed: ${errText(e)}`);
+      if (temporary(errText(e))) {
+        // only the network, or Cognito busy: the token we have is good for minutes yet, and the next try is soon
+        if (this.idToken && now() < this.tokenExp) return;
+        this.ws?.close();                                  // run out: connect again, which signs in when it can
+        throw e;
+      }
       await this.login();
     }
   }
@@ -297,6 +306,7 @@ export class PlayGo implements Adapter {
         if (gen !== this.loginGen) continue;     // the login changed while signing in: sign in again with the new one
         const url = this.idToken ? `${PLAYGO_WS}?idToken=${this.idToken}` : `${PLAYGO_WS}?guestId=${this.guest}`;
         const ws = await this.hub.platform.ws.connect(url, { ...HEADERS });
+        if (this.stopped) { ws.close(); break; }               // hidden while it was connecting
         this.ws = ws;
         let queue: Promise<void> = Promise.resolve();
         const closed = new Promise<string>((resolve) => ws.onClose(resolve));
@@ -315,7 +325,7 @@ export class PlayGo implements Adapter {
         if (this.user) void this.refreshOverview(0, true).catch(() => {});
         const pinger = setInterval(() => {
           this.send({ action: "ping" }).catch(() => {});
-          if (this.user && now() > this.tokenExp - 300) void this.refreshToken();
+          if (this.user && now() > this.tokenExp - 300) void this.refreshToken().catch(() => {});
         }, 30000);
         try { await closed; } finally { clearInterval(pinger); }
         await queue;
