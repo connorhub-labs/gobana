@@ -3344,5 +3344,11 @@
 "On this Wi-Fi": "Na této Wi-Fi",
 "They aren't in the lobby any more": "Už není v lobby",
 "This move was deleted in another window: the note can't be saved": "Tento tah byl smazán v jiném okně: poznámku nelze uložit",
-"Your opponent left the game": "Soupeř opustil partii"
+"Your opponent left the game": "Soupeř opustil partii",
+"Gobana can't change its own files: another program may have them open, or your account isn't allowed to": "Gobana nemůže měnit své vlastní soubory: možná je má otevřené jiný program, nebo to tvůj účet nesmí",
+"Nothing was copied:": "Nic se nezkopírovalo:",
+"Nothing was copied: {0}. Make a new code and try again": "Nic se nezkopírovalo: {0}. Vytvoř nový kód a zkus to znovu",
+"The copy stopped half way:": "Kopírování se zastavilo v půlce:",
+"The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "Kopírování se zastavilo v půlce: {0}. Zkontroluj své účty, pak vytvoř nový kód a zkus to znovu",
+"This game isn't saved: {0}": "Tato partie není uložená: {0}"
 }

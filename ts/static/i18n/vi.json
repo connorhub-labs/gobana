@@ -3344,5 +3344,11 @@
 "On this Wi-Fi": "Trên Wi-Fi này",
 "They aren't in the lobby any more": "Người đó không còn trong sảnh",
 "This move was deleted in another window: the note can't be saved": "Nước này đã bị xóa ở cửa sổ khác: không lưu được ghi chú",
-"Your opponent left the game": "Đối thủ đã rời ván"
+"Your opponent left the game": "Đối thủ đã rời ván",
+"Gobana can't change its own files: another program may have them open, or your account isn't allowed to": "Gobana không thể thay đổi tệp của chính mình: có thể chương trình khác đang mở chúng, hoặc tài khoản của bạn không có quyền",
+"Nothing was copied:": "Chưa sao chép gì:",
+"Nothing was copied: {0}. Make a new code and try again": "Chưa sao chép gì: {0}. Hãy tạo mã mới rồi thử lại",
+"The copy stopped half way:": "Việc sao chép dừng giữa chừng:",
+"The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "Việc sao chép dừng giữa chừng: {0}. Hãy kiểm tra các tài khoản, rồi tạo mã mới và thử lại",
+"This game isn't saved: {0}": "Ván này chưa được lưu: {0}"
 }

@@ -3344,5 +3344,11 @@
 "On this Wi-Fi": "此 Wi-Fi 上",
 "They aren't in the lobby any more": "對方已不在大廳",
 "This move was deleted in another window: the note can't be saved": "這一手已在另一個視窗中刪除：無法儲存筆記",
-"Your opponent left the game": "對手已離開對局"
+"Your opponent left the game": "對手已離開對局",
+"Gobana can't change its own files: another program may have them open, or your account isn't allowed to": "Gobana 無法變更自己的檔案：可能有其他程式正在使用，或你的帳戶沒有權限",
+"Nothing was copied:": "沒有複製任何內容：",
+"Nothing was copied: {0}. Make a new code and try again": "沒有複製任何內容：{0}。請產生新的代碼再試一次",
+"The copy stopped half way:": "複製中途停止：",
+"The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "複製中途停止：{0}。請檢查你的帳號，然後產生新的代碼再試一次",
+"This game isn't saved: {0}": "本局尚未儲存：{0}"
 }

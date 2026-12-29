@@ -19,7 +19,7 @@ import { findStatic, makeHome, underLoginItem, updateLoop } from "../src/main";
 import { nodeEngine } from "../src/engine-node";
 import { migrateHome } from "../src/paths";
 import { detached } from "../src/appwindow";
-import { finishSwap, swapIn, underSystemd } from "../src/updater";
+import { finishSwap, swapIn, underSystemd, updateFailure } from "../src/updater";
 import { ownProcesses, repairStartup, startupDir } from "../src/autostart";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "cg-"));
@@ -262,6 +262,35 @@ test("the new files may be on another drive than the program", () => {
   (fs as any).renameSync = (a: string, b: string) => { if (String(a).startsWith(x.n)) throw Object.assign(new Error("EXDEV: cross-device link not permitted"), { code: "EXDEV" }); real(a, b); };
   try { swapIn(x.n, x.a); } finally { (fs as any).renameSync = real; }
   assert.deepEqual(x.read(), ["new", "new", "new", "runtime"]);
+});
+
+test("an update that fails while it's put in place: the old files are back, now or at the next start", () => {
+  const fs = require("node:fs") as typeof import("node:fs"), real = fs.renameSync;
+  for (const stuck of [2, 1e9]) {                                       // a program holds the old page: for a moment, or for good
+    const x = app(); let n = stuck;
+    (fs as any).renameSync = (a: string, b: string) => {
+      const to = String(b), from = String(a);
+      if (from.endsWith(join(".new", "static"))) throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM", syscall: "rename", path: from, dest: to });
+      if (from.endsWith(join(".old", "static")) && n-- > 0) throw Object.assign(new Error("EBUSY: resource busy or locked, rename"), { code: "EBUSY" });
+      real(a, b);
+    };
+    try { assert.throws(() => swapIn(x.n, x.a), /EPERM/); } finally { (fs as any).renameSync = real; }
+    if (stuck > 2) { assert.ok(!existsSync(join(x.a, "static"))); assert.equal(finishSwap(x.a), "back"); }
+    assert.deepEqual(x.read(), ["old", "old", "old", "runtime"]);
+    assert.equal(finishSwap(x.a), null);
+  }
+});
+
+test("why an update failed is said without the names of folders", () => {
+  const err = (code: string, path?: string, dest?: string) => Object.assign(new Error(`${code}: something, rename '${path}'`), { code, syscall: "rename", ...(path ? { path } : {}), ...(dest ? { dest } : {}) });
+  const dir = join("C:", "made", "app");
+  assert.equal(updateFailure(err("ENOSPC", join("C:", "made", "x")), dir), "there isn't enough free space on this computer");
+  assert.match(updateFailure(err("EBUSY", join(dir, "static")), dir), /can't change its own files/);
+  assert.match(updateFailure(err("EPERM", join("C:", "else"), join(dir, ".new")), dir), /can't change its own files/);
+  assert.match(updateFailure(err("EACCES", join("C:", "else")), dir), /can't write to its data folder/);
+  assert.equal(updateFailure(err("EIO", join("C:", "else")), dir), "EIO: rename");
+  assert.equal(updateFailure(new Error("fetch failed"), dir), "You're offline — try again once you're connected");
+  assert.equal(updateFailure(new Error("the download didn't match its checksum"), dir), "the download didn't match its checksum");
 });
 
 test("started by systemd itself, or only from a desktop or terminal that systemd runs", () => {

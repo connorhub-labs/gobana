@@ -3344,5 +3344,11 @@
 "On this Wi-Fi": "En esta red Wi-Fi",
 "They aren't in the lobby any more": "Ya no está en la sala",
 "This move was deleted in another window: the note can't be saved": "Esta jugada se borró en otra ventana: la nota no se puede guardar",
-"Your opponent left the game": "Tu rival abandonó la partida"
+"Your opponent left the game": "Tu rival abandonó la partida",
+"Gobana can't change its own files: another program may have them open, or your account isn't allowed to": "Gobana no puede cambiar sus propios archivos: quizá otro programa los tenga abiertos o tu cuenta no tenga permiso",
+"Nothing was copied:": "No se copió nada:",
+"Nothing was copied: {0}. Make a new code and try again": "No se copió nada: {0}. Crea un código nuevo e inténtalo de nuevo",
+"The copy stopped half way:": "La copia se detuvo a medias:",
+"The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "La copia se detuvo a medias: {0}. Revisa tus cuentas, luego crea un código nuevo e inténtalo de nuevo",
+"This game isn't saved: {0}": "Esta partida no está guardada: {0}"
 }

@@ -3344,5 +3344,11 @@
 "On this Wi-Fi": "У цій мережі Wi-Fi",
 "They aren't in the lobby any more": "Цього гравця вже немає в лобі",
 "This move was deleted in another window: the note can't be saved": "Цей хід видалено в іншому вікні: нотатку не зберегти",
-"Your opponent left the game": "Суперник покинув партію"
+"Your opponent left the game": "Суперник покинув партію",
+"Gobana can't change its own files: another program may have them open, or your account isn't allowed to": "Gobana не може змінити власні файли: можливо, їх відкрила інша програма або твій обліковий запис не має прав",
+"Nothing was copied:": "Нічого не скопійовано:",
+"Nothing was copied: {0}. Make a new code and try again": "Нічого не скопійовано: {0}. Створи новий код і спробуй ще раз",
+"The copy stopped half way:": "Копіювання зупинилося на півдорозі:",
+"The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "Копіювання зупинилося на півдорозі: {0}. Перевір свої облікові записи, потім створи новий код і спробуй ще раз",
+"This game isn't saved: {0}": "Ця партія не збережена: {0}"
 }

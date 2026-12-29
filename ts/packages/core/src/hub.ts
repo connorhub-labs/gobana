@@ -10,7 +10,7 @@ import { Clubs } from "./clubs";
 import { learnBias, overall, type ServerRank } from "./ranks";
 import type { Platform } from "./platform";
 import { Store } from "./store";
-import { errText, MARKS_CHANGED, NET_UNSURE, netFailure, plainNetError, rankStr, READ_OPS, sleep, withTimeout, type Json } from "./util";
+import { diskError, errText, MARKS_CHANGED, NET_UNSURE, netFailure, plainNetError, rankStr, READ_OPS, sleep, withTimeout, type Json } from "./util";
 import { CATALOG, SERVER_ORDER, type Mode } from "./servers";
 import { gameBusy, type AppUpdater } from "./appupdate";
 import { steady, useUptime } from "./clock";
@@ -600,7 +600,7 @@ export class Hub {
       // "connection: UnknownHostException: Unable to resolve host…" -> "You're offline — the move wasn't sent"
       const label = this.adapters.get(req?.server ?? "ogs")?.label ?? String(req?.server ?? "the server");
       lost = !READ_OPS.has(String(op)) && NET_UNSURE.test(err);                  // (it may have worked: the page doesn't call it failed)
-      err = plainNetError(err, String(op), label) ?? err;
+      err = diskError(e, this.platform.kind === "mobile") ?? plainNetError(err, String(op), label) ?? err;
     }
     const out = err === null ? { re: rid, ok: true, data: res ?? null } : { re: rid, ok: false, error: err, ...(lost ? { lost } : {}) };
     if (!["status", "clientlog", "history", "history_game", "connection_log", "profiles", "take_back", "visible", "player_info", "friends_list", "ownership"].includes(op) && !/^(lan|club)_/.test(String(op)) && op !== "pm" && op !== "presence") {

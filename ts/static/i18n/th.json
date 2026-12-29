@@ -3344,5 +3344,11 @@
 "On this Wi-Fi": "บน Wi-Fi นี้",
 "They aren't in the lobby any more": "เขาไม่ได้อยู่ในล็อบบี้แล้ว",
 "This move was deleted in another window: the note can't be saved": "ตานี้ถูกลบในหน้าต่างอื่นแล้ว: บันทึกโน้ตไม่ได้",
-"Your opponent left the game": "คู่ต่อสู้ออกจากเกมแล้ว"
+"Your opponent left the game": "คู่ต่อสู้ออกจากเกมแล้ว",
+"Gobana can't change its own files: another program may have them open, or your account isn't allowed to": "Gobana แก้ไขไฟล์ของตัวเองไม่ได้: อาจมีโปรแกรมอื่นเปิดไฟล์อยู่ หรือบัญชีของคุณไม่มีสิทธิ์",
+"Nothing was copied:": "ไม่ได้คัดลอกอะไรเลย:",
+"Nothing was copied: {0}. Make a new code and try again": "ไม่ได้คัดลอกอะไรเลย: {0} สร้างโค้ดใหม่แล้วลองอีกครั้ง",
+"The copy stopped half way:": "การคัดลอกหยุดกลางคัน:",
+"The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "การคัดลอกหยุดกลางคัน: {0} ตรวจสอบบัญชีของคุณ แล้วสร้างโค้ดใหม่และลองอีกครั้ง",
+"This game isn't saved: {0}": "เกมนี้ยังไม่ได้บันทึก: {0}"
 }

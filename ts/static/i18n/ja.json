@@ -3344,5 +3344,11 @@
 "On this Wi-Fi": "このWi-Fi",
 "They aren't in the lobby any more": "相手はもうロビーにいません",
 "This move was deleted in another window: the note can't be saved": "この手は別のウィンドウで削除されたため、メモを保存できません",
-"Your opponent left the game": "相手が対局を離れました"
+"Your opponent left the game": "相手が対局を離れました",
+"Gobana can't change its own files: another program may have them open, or your account isn't allowed to": "Gobanaが自分のファイルを変更できません: 別のプログラムが開いているか、お使いのアカウントに権限がない可能性があります",
+"Nothing was copied:": "何もコピーされませんでした:",
+"Nothing was copied: {0}. Make a new code and try again": "何もコピーされませんでした: {0}。新しいコードを作成してもう一度お試しください",
+"The copy stopped half way:": "コピーが途中で止まりました:",
+"The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "コピーが途中で止まりました: {0}。アカウントを確認してから、新しいコードを作成してもう一度お試しください",
+"This game isn't saved: {0}": "この対局は保存されていません: {0}"
 }

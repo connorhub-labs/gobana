@@ -9,9 +9,32 @@ import { challengeBody, decList, enc, errText, isObj, playerIdArg, pyInt, rankSt
 
 export const OGS_OAUTH = "https://online-go.com/oauth2/";
 
+/** A refreshed token that couldn't be saved: the refresh token it replaces (still the one on the disk), and the new values. */
+const unsaved = new WeakMap<Hub, { was: string; now: Json; timer?: any }>();
+/** Save it, unless the person disconnected or connected again meanwhile; tried again every few minutes until it works. */
+async function saveToken(hub: Hub, was: string, now: Json, again = 300_000): Promise<void> {
+  const cur = await hub.store.readOauth();
+  clearTimeout(unsaved.get(hub)?.timer);
+  if (cur?.refresh_token !== was) { unsaved.delete(hub); return; }
+  try { await hub.store.writeOauth({ ...cur, ...now }); unsaved.delete(hub); }
+  catch (e) {
+    hub.platform.log.warn(`OGS token not saved: ${errText(e)}`);
+    const timer: any = setTimeout(() => { if (unsaved.get(hub)?.now === now) void saveToken(hub, was, now, again).catch(() => {}); }, again);
+    timer.unref?.();
+    unsaved.set(hub, { was, now, timer });
+  }
+}
+
 /** The saved OGS OAuth access token, refreshed when within a few days of expiring (tokens last 30 days). */
 export async function ogsToken(hub: Hub, session?: HttpSession): Promise<string | null> {
   const d = await hub.store.readOauth();
+  const kept = unsaved.get(hub);
+  let was = d?.refresh_token;                       // (the one on the disk)
+  if (d && kept && kept.was === was) {
+    Object.assign(d, kept.now);
+    await saveToken(hub, kept.was, kept.now);
+    if (!unsaved.has(hub)) was = d.refresh_token;
+  }
   if (!d || !d.access_token) return null;
   if (d.refresh_token && Date.now() / 1000 > (d.expires_at || 0) - 3 * 86400) {
     const s = session ?? new HttpSession(hub.platform.http);
@@ -20,13 +43,13 @@ export async function ogsToken(hub: Hub, session?: HttpSession): Promise<string 
         form: { grant_type: "refresh_token", refresh_token: d.refresh_token, client_id: d.client_id } });
       if (r.status === 200) {
         const t = parseJson(r.text) as Json;
-        const oldRefresh = d.refresh_token;
-        Object.assign(d, { access_token: t.access_token, refresh_token: t.refresh_token ?? oldRefresh,
-                           expires_at: Date.now() / 1000 + Number(t.expires_in ?? 2592000) });
+        const now = { access_token: t.access_token, refresh_token: t.refresh_token ?? d.refresh_token,
+                      expires_at: Date.now() / 1000 + Number(t.expires_in ?? 2592000) };
+        Object.assign(d, now);
         // only if still connected: a "Disconnect" that happened during the refresh must stay disconnected
         const cur = await hub.store.readOauth();
-        if (cur && cur.refresh_token === oldRefresh) await hub.store.writeOauth(d);
-        else return null;
+        if (cur?.refresh_token !== was) return null;
+        await saveToken(hub, was, now);
       } else {
         hub.platform.log.warn(`OGS token refresh failed: ${r.status} ${r.text.slice(0, 200)}`);
       }

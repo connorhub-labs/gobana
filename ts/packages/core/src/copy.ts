@@ -14,7 +14,7 @@
  */
 import type { Hub } from "./hub";
 import { applyModes } from "./experimental";
-import { errText, isObj, type Json } from "./util";
+import { diskError, errText, isObj, type Json } from "./util";
 
 export const TTL_MS = 300_000;
 const AAD = new TextEncoder().encode("connorgo-copy-1");   // from before the rename to Gobana: copies between old and new versions still open
@@ -210,6 +210,7 @@ export async function receive(hub: Hub, code: unknown, passphrase?: unknown) {
   return save(hub, data);
 }
 
+const ROOM = "copy-room.txt";
 /** Save what a copy brought (logins for the same servers are replaced) and sign in again with it. */
 async function save(hub: Hub, data: Json) {
   if (!data || data.v !== 1 || typeof data.files !== "object") return { status: 200, body: { ok: false, error: "that copy is from a newer Gobana: update this one" } };
@@ -219,11 +220,27 @@ async function save(hub: Hub, data: Json) {
   if (!theirs) delete files["settings.json"];
   const account = async (s: string) => (await hub.store.readCred(s))?.[0].toLowerCase() ?? null, was: Record<string, string | null> = {};
   for (const s of hub.adapters.keys()) { was[s] = await account(s); await hub.store.addName((await hub.store.readCred(s))?.[0]); }
-  for (const [k, v] of Object.entries(files)) if (k !== "settings.json") await hub.platform.storage.set(k, v);
-  if (theirs) await hub.store.changeSettings((mine) => {
-    for (const k of Object.keys(mine)) if (!OWN_SETTING.test(k)) delete mine[k];
-    for (const [k, v] of Object.entries(theirs)) if (!OWN_SETTING.test(k)) mine[k] = v;
-  });
+  const disk = hub.platform.storage, names = Object.keys(files).filter((k) => k !== "settings.json"), old = new Map<string, string | null>();
+  try {
+    // is there room for all of it? (seen before anything is replaced)
+    await disk.set(ROOM, " ".repeat(Object.values(files).reduce((n, v) => n + v.length * 2 + 8192, 0)));
+    await disk.remove(ROOM);
+    for (const k of names) { const was = await disk.get(k); old.set(k, was); await disk.set(k, files[k]); }
+    if (theirs) await hub.store.changeSettings((mine) => {
+      for (const k of Object.keys(mine)) if (!OWN_SETTING.test(k)) delete mine[k];
+      for (const [k, v] of Object.entries(theirs)) if (!OWN_SETTING.test(k)) mine[k] = v;
+    });
+  } catch (e) {
+    hub.platform.log.warn(`copy not saved: ${errText(e)}`);
+    await disk.remove(ROOM).catch(() => {});
+    let whole = true;
+    for (const [k, v] of [...old].reverse()) {
+      try { if ((await disk.get(k)) !== v) await (v === null ? disk.remove(k) : disk.set(k, v)); } catch { whole = false; }
+    }
+    const why = diskError(e, hub.platform.kind === "mobile") ?? errText(e).slice(0, 80);
+    return { status: 200, body: { ok: false, error: whole ? `Nothing was copied: ${why}. Make a new code and try again`
+      : `The copy stopped half way: ${why}. Check your accounts, then make a new code and try again` } };
+  }
   const d = describe(files);
   hub.platform.log.info(`copy received: ${d.servers.length} logins${d.ogs_oauth ? " + OGS sign-in" : ""}${d.settings ? " + settings" : ""}`);
   const started = new Set<string>();

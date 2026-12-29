@@ -3344,5 +3344,11 @@
 "On this Wi-Fi": "이 Wi-Fi",
 "They aren't in the lobby any more": "상대가 더 이상 로비에 없습니다",
 "This move was deleted in another window: the note can't be saved": "이 수는 다른 창에서 삭제되어 메모를 저장할 수 없습니다",
-"Your opponent left the game": "상대가 대국을 떠났습니다"
+"Your opponent left the game": "상대가 대국을 떠났습니다",
+"Gobana can't change its own files: another program may have them open, or your account isn't allowed to": "Gobana가 자체 파일을 변경할 수 없습니다: 다른 프로그램이 열어 두었거나 계정에 권한이 없을 수 있습니다",
+"Nothing was copied:": "아무것도 복사되지 않았습니다:",
+"Nothing was copied: {0}. Make a new code and try again": "아무것도 복사되지 않았습니다: {0}. 새 코드를 만들어 다시 시도하세요",
+"The copy stopped half way:": "복사가 중간에 멈췄습니다:",
+"The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "복사가 중간에 멈췄습니다: {0}. 계정을 확인한 다음 새 코드를 만들어 다시 시도하세요",
+"This game isn't saved: {0}": "이 대국은 저장되지 않았습니다: {0}"
 }

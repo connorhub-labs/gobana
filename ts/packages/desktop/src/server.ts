@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import qrcode from "qrcode-generator";
-import { CANT_WRITE, DISK_FULL, api, copy, report, update as upd, type Hub, type Client } from "@gobana/core";
+import { api, copy, diskError, report, update as upd, type Hub, type Client } from "@gobana/core";
 import { lanBase, serveCopy } from "./copylan";
 import { CHECK, howInstalled, runUpdate } from "./updater";
 import { forwardedIps, guard, sameOrigin } from "./guard";
@@ -146,7 +146,7 @@ export function makeServer(o: ServerOptions): Server {
     }
     if (path === "/api/update/channel" && post) {     // Me → Updates → Channel: saved, then checked at once
       try { await upd.setDesktopChannel(hub, ((await body()) as any)?.channel); }
-      catch (e) { return json(res, 200, { ok: false, error: (e as Error).message }); }
+      catch (e) { return json(res, 200, { ok: false, error: diskError(e) ?? (e as Error).message }); }
       await upd.checkUpdate(hub, CHECK);
       return json(res, 200, { ...hub.update, ok: true });
     }
@@ -182,8 +182,7 @@ export function makeServer(o: ServerOptions): Server {
     route(req, res).catch((e) => {
       hub.platform.log.error(`${req.method} ${req.url}`, e);
       if (res.headersSent) return;
-      const code = (e as NodeJS.ErrnoException)?.code ?? "";
-      const why = ["EPERM", "EACCES", "EROFS"].includes(code) ? CANT_WRITE : code === "ENOSPC" ? DISK_FULL : null;
+      const why = diskError(e);
       if (why) json(res, 500, { ok: false, error: why }, true); else send(res, 500, "error");
     });
   });

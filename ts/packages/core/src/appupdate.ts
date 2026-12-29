@@ -19,7 +19,7 @@ import { REPO } from "./update";
 import { cleanNotes, codeFromVersion, defaultChannel, isCode, isHttps, isSha, releaseNotes, releasesWith, shaFromSums, type Release } from "./releases";
 // (shared with the computers' updater and the engine download: releases.ts)
 export { codeFromVersion, defaultChannel, releaseNotes, shaFromSums } from "./releases";
-import { errText, type Json } from "./util";
+import { diskError, errText, type Json } from "./util";
 
 export type Channel = "stable" | "beta" | "testing";
 export const CHANNELS: readonly Channel[] = ["stable", "beta", "testing"];
@@ -437,7 +437,7 @@ export class AppUpdater {
         await this.maybeInstall();
       } catch (e) {
         if (this.offered(offer)) this.retry = true;
-        if (this.offered(offer)) this.set({ status: "failed", progress: null, error: `the download didn't finish (${errText(e).slice(0, 80)})` });
+        if (this.offered(offer)) this.set({ status: "failed", progress: null, error: `the download didn't finish (${diskError(e, true) ?? errText(e).slice(0, 80)})` });
       }
     })().finally(() => { this.downloading = null; });
     return this.downloading;
