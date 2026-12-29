@@ -5,12 +5,13 @@
  * Gobana the way it was started. The Node runtime itself only changes with a new installer.
  */
 import { createHash } from "node:crypto";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { accessSync, appendFileSync, constants, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { errText, netFailure, update as upd, type Hub } from "@gobana/core";
+import { DISK_FULL, errText, netFailure, update as upd, type Hub } from "@gobana/core";
 import { APP_DIR, ENTRY, HOME, INSTALLED, NODE } from "./paths";
 import { repairStartup, winVbs } from "./autostart";
+import { unpack } from "./engine-node";
 
 export const ASSET = upd.APP_ASSET;
 // GOBANA_RELEASE_API / GOBANA_UPDATE_RAW / GOBANA_RELEASES_LIST: the install tests point these at a local copy of a
@@ -85,11 +86,11 @@ export async function fetchRelease(version: string, o: { tag?: string | null; bu
   if (!wants.length || wants.some((w) => w !== got)) throw new Error("the download didn't match its checksum");
   const dir = join(HOME, "update");
   rmSync(dir, { recursive: true, force: true });
-  mkdirSync(join(dir, "new"), { recursive: true });
-  writeFileSync(join(dir, ASSET), data);
-  const t = spawnSync("tar", ["-xzf", join(dir, ASSET), "-C", join(dir, "new")], { encoding: "utf8", windowsHide: true });
-  if (t.status !== 0) throw new Error("couldn't unpack it: " + (t.stderr || "").trim().slice(0, 200));
   const neu = join(dir, "new");
+  mkdirSync(neu, { recursive: true });
+  // (unpacked here, not by the computer's tar: which one that is, and the folder names it can read, differ)
+  try { await unpack(data, neu); }
+  catch (e) { throw new Error("couldn't unpack it: " + ((e as NodeJS.ErrnoException).code === "ENOSPC" ? DISK_FULL : errText(e)).slice(0, 200)); }
   if (!existsSync(join(neu, "gobana.js")) || !existsSync(join(neu, ".gobana-app"))) throw new Error("the download isn't a Gobana app");
   return neu;
 }

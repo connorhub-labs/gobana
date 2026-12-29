@@ -56,12 +56,12 @@ test("the engine program and a network are downloaded, checked and kept", async 
 });
 
 test("an archive with a path out of its folder is refused", () => {
-  const block = (name: string, body: string) => {
+  const block = (name: string, body: string, type = 48) => {
     const h = new Uint8Array(512);
     h.set(new TextEncoder().encode(name), 0);
     h.set(new TextEncoder().encode("0000644\0"), 100);
     h.set(new TextEncoder().encode(body.length.toString(8).padStart(11, "0") + "\0"), 124);
-    h[156] = 48;
+    h[156] = type;
     const b = new Uint8Array(Math.ceil(body.length / 512) * 512);
     b.set(new TextEncoder().encode(body));
     return [h, b];
@@ -69,5 +69,8 @@ test("an archive with a path out of its folder is refused", () => {
   const tar = (...parts: Uint8Array[]) => { const n = parts.reduce((s, p) => s + p.length, 0) + 1024; const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
   assert.deepEqual(untar(tar(...block("./a/katago", "x"))).map(([n, , b]) => [n, b.length]), [["a/katago", 1]]);
   assert.throws(() => untar(tar(...block("../katago", "x"))), /unsafe path/);
+  assert.deepEqual(untar(tar(...block("pax", "16 mtime=123.45\n25 path=static/long.html\n", 120), ...block("static/lon", "x"), ...block("b", "y"))).map(([n]) => n), ["static/long.html", "b"]);
+  assert.throws(() => untar(tar(...block("pax", "15 path=../out\n", 120), ...block("out", "x"))), /unsafe path/);
+  assert.throws(() => untar(tar(...block("a", "x".repeat(3000))).subarray(0, 1024)), /damaged/);
   assert.throws(() => untar(tar(...block("/etc/katago", "x"))), /unsafe path/);
 });

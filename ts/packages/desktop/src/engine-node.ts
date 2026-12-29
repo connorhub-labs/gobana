@@ -17,10 +17,11 @@ import { DISK_FULL, katago, type Engine, type EngineFile, type EngineProcess } f
 const SAFE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const safeName = (n: string) => { if (!SAFE.test(n) || n.includes("..")) throw new Error(`bad file name ${n}`); return n; };
 
-/** The regular files in a tar archive (ustar / GNU long names / pax headers skipped), as [path, mode, bytes]. */
+/** The regular files in a tar archive (ustar, GNU long names, pax paths), as [path, mode, bytes]. */
 export function untar(data: Uint8Array): [string, number, Uint8Array][] {
   const out: [string, number, Uint8Array][] = [];
-  const str = (a: number, n: number) => { let s = ""; for (let i = a; i < a + n && data[i]; i++) s += String.fromCharCode(data[i]); return s; };
+  const text = (d: Uint8Array) => new TextDecoder().decode(d);
+  const str = (a: number, n: number) => { let e = a; while (e < a + n && data[e]) e++; return text(data.subarray(a, e)); };
   let off = 0, longName: string | null = null;
   while (off + 512 <= data.length) {
     if (data.subarray(off, off + 512).every((b) => b === 0)) break;
@@ -30,15 +31,37 @@ export function untar(data: Uint8Array): [string, number, Uint8Array][] {
     let name = longName ?? (prefix ? `${prefix}/${str(off, 100)}` : str(off, 100));
     longName = null;
     const mode = parseInt(str(off + 100, 8).trim() || "644", 8);
+    if (!(size >= 0) || off + 512 + size > data.length) throw new Error("the archive is damaged");
     const body = data.subarray(off + 512, off + 512 + size);
     off += 512 + Math.ceil(size / 512) * 512;
-    if (type === "L") { longName = new TextDecoder().decode(body).replace(/\0+$/, ""); continue; }
-    if (type !== "0" && type !== "\0" && type !== "7") continue;          // folders, links, pax headers: not needed
+    if (type === "L") { longName = text(body).replace(/\0+$/, ""); continue; }
+    if (type === "x") {                                                   // pax records: "<length> path=<name>\n"
+      for (let i = 0; i < body.length;) {
+        const n = parseInt(text(body.subarray(i, i + 12)), 10);
+        if (!(n > 0)) break;
+        const m = /^\d+ path=([^]*)\n$/.exec(text(body.subarray(i, i + n)));
+        if (m) longName = m[1];
+        i += n;
+      }
+      continue;
+    }
+    if (type !== "0" && type !== "\0" && type !== "7") continue;          // folders, links: not needed
     name = name.replace(/^\.\//, "");
     if (!name || name.startsWith("/") || name.includes("\\") || name.split("/").includes("..")) throw new Error(`unsafe path in the archive: ${name}`);
     out.push([name, mode, body]);
   }
   return out;
+}
+
+/** Unpack a .tar.gz into a folder; a path that leads out of it is refused. */
+export async function unpack(tgz: Uint8Array, folder: string): Promise<void> {
+  const root = resolve(folder);
+  for (const [p, mode, body] of untar(gunzipSync(tgz))) {
+    const dest = resolve(root, p);
+    if (!dest.startsWith(root + sep)) throw new Error(`unsafe path in the archive: ${p}`);
+    await fsp.mkdir(resolve(dest, ".."), { recursive: true });
+    await fsp.writeFile(dest, body, { mode: mode & 0o777 || 0o644 });
+  }
 }
 
 export function nodeEngine(home: string): Engine | undefined {
@@ -95,12 +118,7 @@ export function nodeEngine(home: string): Engine | undefined {
         if (f.program) {
           const folder = folderOf(name), tmp = folder + ".new";
           await fsp.rm(tmp, { recursive: true, force: true });
-          for (const [p, mode, body] of untar(gunzipSync(await fsp.readFile(part)))) {
-            const dest = resolve(tmp, p);
-            if (!dest.startsWith(resolve(tmp) + sep)) throw new Error(`unsafe path in the archive: ${p}`);
-            await fsp.mkdir(resolve(dest, ".."), { recursive: true });
-            await fsp.writeFile(dest, body, { mode: mode & 0o777 || 0o644 });
-          }
+          await unpack(await fsp.readFile(part), tmp);
           if (!(await findExe(tmp))) throw new Error(`the download has no ${exeName}`);
           await fsp.writeFile(join(tmp, ".ok"), f.sha256);
           await fsp.rm(folder, { recursive: true, force: true });
