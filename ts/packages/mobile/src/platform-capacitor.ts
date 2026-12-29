@@ -104,6 +104,14 @@ export function appStorage(): Storage {
   };
 }
 
+/** Once, at the first start of a version that reads a save that was cut off (get above): what older versions left. */
+export async function clearLeftovers(storage: Storage): Promise<void> {
+  const done = "leftovers-1";
+  if (await storage.stat(done)) return;
+  for (const k of await storage.list("logins/")) if (k.endsWith(".tmp")) await storage.remove(k);
+  await storage.set(done, "1");
+}
+
 /** A log kept in memory (the last 400 lines) for problem reports and Me → App log, on the console, and passed to
  *  `sink` (the app: logcat with tag Gobana, and the log file gobana/gobana.log). */
 export function memoryLogger(sink?: (lvl: string, line: string) => void): Logger & { lines: string[] } {
