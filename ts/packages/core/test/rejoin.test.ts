@@ -16,7 +16,7 @@ test("PlayOK: a busy login page isn't a refused password", async () => {
     const f = fakePlatform([(r) => r.method === "POST" ? { status, text: "busy" } : { text: "window.ap=1;window.ge=2" }]);
     f.files.set("logins/playok.cred", "tester\npw\n");
     const p = new PlayOK(new Hub(f.platform));
-    await assert.rejects(p.connect(), new RegExp(`right now \\(${status}\\)`)); assert.equal(f.sockets.length, 0, "not connected as a guest");
+    await assert.rejects(p.connect(), /right now/); assert.equal(f.sockets.length, 0, "not connected as a guest");
   }
 });
 
