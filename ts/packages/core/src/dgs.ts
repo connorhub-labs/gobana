@@ -555,6 +555,7 @@ export class DGS implements Adapter {
 
   async run() {
     while (!this.stopped) {
+      this.kick.clear();               // (before looking, not after: a login saved meanwhile isn't slept over)
       try {
         if (!this.connected) {
           const ok = await this.login();
@@ -562,7 +563,6 @@ export class DGS implements Adapter {
           await this.hub.broadcast(this.hub.status());
           if (!ok) {
             for (let i = 0; i < (this.refused ? 10 : 1) && !this.stopped; i++) {        // (refused: look again after 20 minutes)
-              this.kick.clear();
               if (await this.kick.wait(120000) || (this.refused && !same(await this.hub.loginFor(this.name), this.refused))) break;
             }
             continue;
@@ -576,12 +576,10 @@ export class DGS implements Adapter {
         this.connected = false;
         await this.hub.broadcast(this.hub.status());
         if (this.stopped) break;
-        this.kick.clear();
         await this.kick.wait(15000);          // a network error (a phone waking up, say): try again soon
         continue;
       }
       if (this.stopped) break;
-      this.kick.clear();
       await this.kick.wait(this.quotaLow() ? this.overviewLowMs : this.overviewMs);
     }
   }
@@ -608,7 +606,8 @@ export class DGS implements Adapter {
   }
 
   async refreshOverview() {
-    const rows = await this.listAll({ obj: "game", cmd: "list", view: "running", uid: "mine", with: "user_id" });
+    const gen = this.loginGen, rows = await this.listAll({ obj: "game", cmd: "list", view: "running", uid: "mine", with: "user_id" });
+    if (gen !== this.loginGen) return;          // (the last account's)
     const games = rows.map((g) => overviewRow(g, this.name));
     if (!same(games, this.overview)) {
       this.overview = games;
@@ -622,7 +621,8 @@ export class DGS implements Adapter {
    * All received folders (0), not just NEW/REPLY: an invitation opened on the website has moved to MAIN.
    */
   async checkInvites() {
-    const d = await this.q({ obj: "message", cmd: "list", filter_folders: "0", with: "user_id", limit: "30" });
+    const gen = this.loginGen, d = await this.q({ obj: "message", cmd: "list", filter_folders: "0", with: "user_id", limit: "30" });
+    if (gen !== this.loginGen) return;
     for (const msg of d.list_result || []) {
       if (msg.type !== "INVITATION") continue;
       // one we offered that isn't open any more (withdrawn, declined or answered on the website): it goes from Home
@@ -644,7 +644,8 @@ export class DGS implements Adapter {
   async history(): Promise<Json[]> {
     if (!this.connected || !this.user) return [];
     if (this.history_ && steady() - this.history_[0] < 60000) return this.history_[1];
-    const d = await this.q({ obj: "game", cmd: "list", view: "finished", uid: "mine", with: "user_id", limit: "50" });
+    const gen = this.loginGen, d = await this.q({ obj: "game", cmd: "list", view: "finished", uid: "mine", with: "user_id", limit: "50" });
+    if (gen !== this.loginGen) return [];
     const rows: Json[] = d.list_result || [];
     const myId = rows.length ? rows[0].my_id : null;
     const out = finishedRows(rows, myId, this.name);
@@ -667,7 +668,8 @@ export class DGS implements Adapter {
   async contacts(): Promise<Json> {
     if (!this.user) throw new Error("Sign in to DGS first");
     if (this.contactsList && steady() - this.contactsAt < 10 * 60000) return this.contactsList;
-    const d = await this.q({ obj: "contact", cmd: "list", with: "user_id" });
+    const gen = this.loginGen, d = await this.q({ obj: "contact", cmd: "list", with: "user_id" });
+    if (gen !== this.loginGen) throw new Error("Sign in to DGS first");
     const rows: Json[] = Array.isArray(d.list_result) ? d.list_result : [];
     const friends = rows.filter((c) => isObj(c) && isObj(c.contact_user) && c.contact_user.handle
         && !/TROLL/.test(String(c.user_flags ?? "")) && !String(c.system_flags ?? "").trim())
@@ -751,6 +753,9 @@ export class DGS implements Adapter {
         await this.hub.broadcast({ ev: "clock", server: this.name, game_id: gid, clock: this.clock(gid) });
       } else if (!same(moves, old.moves) || info.status !== old.info.status || !same(g.score ?? null, old.score ?? null)) {
         await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
+      } else if (info.move_color !== old.info.move_color || info.move_id !== old.info.move_id) {
+        // (a move that came between DGS's two answers last time: its record was there already, whose turn it is only now)
+        await this.hub.broadcast({ ev: "clock", server: this.name, game_id: gid, clock: this.clock(gid) });
       }
     }
     return g;
