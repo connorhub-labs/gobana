@@ -134,6 +134,8 @@ export const SEARCH_LOST = "The connection dropped, so your search for a game en
 export const COPY_PORT_TAKEN = "Another program is using the connection Gobana needs for copying — close that program and try again";
 // i18n: the page shows this
 export const DISK_FULL = "there isn't enough free space on this computer";
+// i18n: the page shows it when saving fails because the data folder is read-only
+export const CANT_WRITE = "Gobana can't write to its data folder: check that your account may change it";
 
 /** Ids of our own for things a server doesn't number (requests to play): never the same twice, also after a restart. */
 let lastStamp = 0;

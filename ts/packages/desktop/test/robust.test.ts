@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { connect, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -12,9 +12,9 @@ import { join } from "node:path";
 import WebSocket from "ws";
 import { Hub, api } from "@gobana/core";
 import { pickLan, routeAddress } from "../src/lanip";
-import { nodePlatform, fileLogger } from "../src/platform-node";
+import { cleanTemps, nodePlatform, fileLogger } from "../src/platform-node";
 import { makeServer } from "../src/server";
-import { findStatic } from "../src/main";
+import { findStatic, underLoginItem } from "../src/main";
 import { nodeEngine } from "../src/engine-node";
 import { migrateHome } from "../src/paths";
 import { detached } from "../src/appwindow";
@@ -50,10 +50,47 @@ test("the home network's address: the one with the internet connection, never a 
   assert.equal(pickLan([vbox, ten], null), "10.0.0.20");
   assert.equal(pickLan([["Ethernet 3", "192.168.56.1"], ten], "10.0.0.20"), "10.0.0.20");
   assert.equal(pickLan([["utun4", "10.8.0.2"], wifi], "10.8.0.2"), "192.168.1.20", "a VPN isn't the home network");
+  for (const n of ["NordLynx", "CloudflareWARP", "Mullvad", "Ethernet 3", "ProtonVPN", "wg0-mullvad"]) {
+    assert.equal(pickLan([[n, "10.5.0.2"], wifi], "10.5.0.2"), "192.168.1.20", n);
+    assert.equal(pickLan([[n, "10.5.0.2"], ten], "10.5.0.2"), "10.0.0.20", n);
+  }
+  assert.equal(pickLan([["Local Area Connection", "10.2.0.2", true], ["Ethernet 2", "172.16.4.9"]], "10.2.0.2"), "172.16.4.9", "a tunnel by its address");
+  assert.equal(pickLan([["vEthernet (External)", "10.0.0.7"], ["vEthernet (Default Switch)", "172.28.0.1"], ["Ethernet 3", "192.168.56.1"]], "10.0.0.7"), "10.0.0.7");
+  assert.equal(pickLan([["Ethernet 4", "10.0.0.8"], ["Ethernet 3", "192.168.56.1"]], "10.0.0.8"), "10.0.0.8");
   assert.equal(pickLan([vbox], null), "192.168.56.1");
   assert.equal(pickLan([], null), null);
   const a = await routeAddress();
   assert.ok(a === null || /^\d+\.\d+\.\d+\.\d+$/.test(a));
+});
+
+test("files an interrupted save left are cleared at the start; new ones and others stay", async () => {
+  const home = tmp(), old = new Date(Date.now() - 3600_000);
+  mkdirSync(join(home, "logins")); mkdirSync(join(home, "katago"));
+  for (const f of ["settings.json", "settings.json.12-1.tmp", "logins/x.12-3.tmp", "katago/y.1-1.tmp", "notes.tmp", "new.json.9-9.tmp"]) {
+    writeFileSync(join(home, f), "x"); if (!f.startsWith("new")) utimesSync(join(home, f), old, old);
+  }
+  await cleanTemps(home);
+  assert.deepEqual(readdirSync(home).sort(), ["katago", "logins", "new.json.9-9.tmp", "notes.tmp", "settings.json"]);
+  assert.deepEqual([readdirSync(join(home, "logins")), readdirSync(join(home, "katago"))], [[], ["y.1-1.tmp"]]);
+});
+
+test("Mac: the login item's output file doesn't grow", () => {
+  const home = tmp(), f = join(home, "gobana-stdout.log");
+  writeFileSync(f, "x".repeat(1_000_001));
+  assert.equal(underLoginItem(home, false, "darwin"), false); assert.equal(underLoginItem(home, true, "linux"), false); assert.equal(statSync(f).size, 1_000_001);
+  assert.equal(underLoginItem(home, true, "darwin"), true); assert.equal(statSync(f).size, 0);
+});
+
+test("server: a data folder that can't be written to is said in words", async () => {
+  const home = tmp(), hub = new Hub(nodePlatform(home, "9.9.9-test", fileLogger(home, true)));
+  hub.platform.storage.set = async () => { throw Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" }); };
+  const server = makeServer({ hub, staticDir: findStatic(), port: 0, env: {}, home });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const port = (server.address() as AddressInfo).port;
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/api/settings`, { method: "POST", headers: { "Content-Type": "application/json", Origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ update_check: false }) });
+    assert.equal(r.status, 500); assert.match((await r.json() as any).error, /can't write to its data folder/);
+  } finally { server.close(); server.closeAllConnections(); }
 });
 
 /** One raw request; the first line of the answer. */
