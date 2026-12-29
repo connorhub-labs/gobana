@@ -130,7 +130,7 @@ test("one login signing in while another fails: still signing in", () => {
 
 test("the page wiring: Play's card follows status and the logins, the button opens Me → Servers", () => {
   assert.match(PAGE, /appUpdNotices\(\); refreshActiveCard\(\);/);
-  assert.match(PAGE, /S\.savedErr="Couldn't read the saved logins"; \}\s+if\(S\.tab==="profile"&&!S\.game\) renderProfile\(\);\s+refreshActiveCard\(\);/);
+  assert.match(PAGE, /S\.savedErr="Couldn't read the saved logins"; \}\s+if\(S\.tab==="profile"&&!S\.game\) meDraw\(\);\s+refreshActiveCard\(\);/);
   assert.match(PAGE, /closest\("\[data-golog\]"\)\) openLogins\(\)/);
   assert.match(fn("openLogins"), /\$\("#mesrv"\)/);
   assert.match(PAGE, /<div class="sect" id="mesrv">Servers<\/div>/);

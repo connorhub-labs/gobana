@@ -1533,11 +1533,12 @@ function bindServers(){
     const l=c.label;
     if(c.experimental && c.mode==="hidden" && md==="play" && !await askConfirm(`Turn on ${l}? Gobana connects to ${l} the unofficial way. It can break without notice, and ${l} may suspend accounts that sign in this way.`+(k==="fox"||k==="tygem"?` ${l}'s connection also isn't encrypted, so use a password you don't use anywhere else.`:""))) return;
     const btns=document.querySelectorAll(`[data-smode="${k}"]`); btns.forEach(x=>x.disabled=true);
-    S.srvBusy=true; toast(`${l}: ${md==="hidden"?"hiding":md==="watch"?"signing out":"signing in"}…`,"wait",0);
+    const on=c.mode==="hidden"&&md==="watch";                      // (nobody was signed in: it's only turned on)
+    S.srvBusy=true; toast(`${l}: ${md==="hidden"?"hiding":on?"turning on":md==="watch"?"signing out":"signing in"}…`,"wait",0);
     try{ const r=await (await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({server_modes:{[k]:md}})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
       c.mode=md;
-      toast(md==="hidden"?((r.restart_needed||[]).includes(k)?`${l} is hidden ✓ Restart Gobana to disconnect it`:`${l} is hidden and disconnected ✓`):md==="watch"?`${l}: signed out ✓`:`${l}: signing in ✓`,"ok",5000); }
+      toast(md==="hidden"?((r.restart_needed||[]).includes(k)?`${l} is hidden ✓ Restart Gobana to disconnect it`:`${l} is hidden and disconnected ✓`):on?`${l}: turned on ✓`:md==="watch"?`${l}: signed out ✓`:`${l}: signing in ✓`,"ok",5000); }
     catch(x){ toast(`${l} not changed: `+x.message,"bad",8000); }
     S.srvBusy=false; if(S.tab==="profile"&&!S.game) meDraw();
   });
@@ -1772,7 +1773,7 @@ function formVals(prefix){
   const km=decIn($("#"+prefix+"komi")), mn=decIn($("#"+prefix+"main"));
   if(!Number.isNaN(km)) v.komi=km;
   if($("#"+prefix+"rules")) v.rules=val("rules");
-  if(val("main")!==""||val("byo")!==""){ if(val("main")!=="") v.main_time=Math.round(+val("main")*60); v.byo_time=+(val("byo")||0); v.byo_periods=+(val("per")||5); }
+  if(!Number.isNaN(mn)||val("byo")!==""){ if(!Number.isNaN(mn)) v.main_time=Math.round(mn*60); v.byo_time=+(val("byo")||0); v.byo_periods=+(val("per")||5); }
   if(val("opp")) v.opponent=val("opp");
   if($("#"+prefix+"private")) v.private=chk("private");
   if($("#"+prefix+"choose")) v.auto_accept=!chk("choose");
@@ -2569,7 +2570,7 @@ function renderSrvBots(){
       catch(e){} b.disabled=false; b.textContent="Play"; };
     return;
   }
-  if(k==="igs"||k==="dgs"){ el.innerHTML=`<div class="card"><b>No bot list on ${LABEL[k]}.</b><div class="sub">OGS and KGS both have bots ready to play — pick one of those above.</div></div>`; return; }
+  if(["igs","dgs","littlegolem","playok"].includes(k)){ el.innerHTML=`<div class="card"><b>No bot list on ${LABEL[k]}.</b><div class="sub">OGS and KGS both have bots ready to play — pick one of those above.</div></div>`; return; }
   if(k==="playgo"||k==="fox"){
     const prev=$("#pbot")?.value||(k==="fox"?"10":"10k");
     el.innerHTML=srvNote(k,true)+`<div class="card"><b>Play ${k==="fox"?"Fox's":"PlayGo's"} AI</b><div class="sub" style="margin-bottom:8px">${k==="fox"?"Pick a strength from 18k to 9d (9×9 goes up to 1d, 13×13 up to 3d). Fox gives free accounts about 2 AI games a day.":"Pick a strength from 30k to 9d."} The game starts right away.</div>
@@ -5753,7 +5754,7 @@ function netState(m){
   if(gone&&!L.over){ hit=true; L.resigned=gone; localEnd(rv,gone); if(L.resigned!==L.me) toast(L.result,"ok",5000); }
   if(L.left&&!L.over){ L.over=true; L.result=localResultText(rv); toast(L.result,"wait",8000); }
   if(!hit) return;
-  rvSave(); netShown();
+  rvSave(); netShown(); redrawHome();
   if(theirs) try{ if(SND.on) play(want[want.length-1][0]<0?"pass":"stone"); }catch(e){}
 }
 /** The Wi-Fi game on screen, drawn again (its connection or its position changed) */

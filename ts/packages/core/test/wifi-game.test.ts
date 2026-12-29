@@ -105,6 +105,20 @@ test("Wi-Fi game: a resignation reaches a closed page and a dropped connection; 
   } finally { await g.stop(); }
 });
 
+test("Wi-Fi game: an older Gobana whose resignation got lost: the game ends here too, and says why", async () => {
+  const net = new FakeNet(), g = await start(net, 7);
+  try {
+    await g.offer(); await until(() => !!g.a.rv() && !!g.b.rv() && g.a.linked() && g.b.linked());
+    g.a.play(0, 0); await agree([g.b], [[0, 0]]); const gid = g.a.rv().local.gid, B = g.B.hub.lan!;
+    B.games.get(gid)!.line!.send({ t: "end" });                         // (nothing about who resigned)
+    await until(() => g.a.rv().local.over === true, 5000); assert.equal(g.a.rv().local.left, true); assert.equal(g.a.rv().local.resigned, undefined);
+    await until(() => !g.A.hub.lan!.games.has(gid));
+    const again = windowOf(g.A, new Map()); await again.open(); assert.equal(again.rv(), undefined, "a page without it isn't shown a game that's over");
+    // a challenge to somebody who has left the lobby
+    await assert.rejects(g.A.call("lan_challenge", { to: "nobody", size: 9 }), /aren't in the lobby/);
+  } finally { await g.stop(); }
+});
+
 test("Wi-Fi game: an older Gobana on the other side: its page answers the question for its position, and gets ours", async () => {
   const net = new FakeNet(), g = await start(net, 5);
   try {

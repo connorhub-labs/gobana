@@ -98,5 +98,5 @@ test("the page: Home's offers leave out the ones whose time is up, and the once-
   ctx.S.invites = [{ server: "kgs", challenge_id: 1, from: "ann", _exp: now - 1 }, { server: "kgs", challenge_id: 2, from: "bob", _exp: now + MIN },
                    { server: "dgs", challenge_id: 3, from: "cy", speed: "correspondence", _exp: now + DAY }];
   assert.deepEqual([...ctx.offersToMe().map((o: any) => o.id)], [2, 3]);
-  assert.match(PAGE, /if\(\(S\.invites\|\|\[\]\)\.some\(i=>i\._exp&&i\._exp<=Date\.now\(\)\)\)\{ S\.invites=S\.invites\.filter\(i=>!\(i\._exp&&i\._exp<=Date\.now\(\)\)\); renderInvites\(\); redrawHome\(\); renderOffer\(\); \}/);
+  assert.match(PAGE, /if\(\(S\.invites\|\|\[\]\)\.some\(i=>i\._exp&&i\._exp<=mono\(\)\)\)\{ S\.invites=S\.invites\.filter\(i=>!\(i\._exp&&i\._exp<=mono\(\)\)\); renderInvites\(\); redrawHome\(\); renderOffer\(\); \}/);
 });
