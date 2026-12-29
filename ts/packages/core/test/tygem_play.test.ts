@@ -80,11 +80,11 @@ async function twoSessions() {
     else if (cmd === 113) { await sides.alice.onPacket(113, pkt(113, body)); await sides.bob.onPacket(113, pkt(113, body)); }
     else await sides[other].onPacket(cmd, pkt(cmd, body));
   };
-  const settle = async (ms = 300) => {
+  const settle = async (ms = 300, done?: () => boolean) => {
     const end = Date.now() + ms;
     for (;;) {
       while (queue.length) await route(...queue.shift()!);
-      if (Date.now() > end) return;
+      if (Date.now() > end || done?.()) return;
       await new Promise((r) => setTimeout(r, 20));
     }
   };
@@ -188,8 +188,8 @@ async function gameWith(position: string[], dead: [number, number][] | null, tc?
   t.server.dead = dead;
   for (const s of [t.A, t.B]) { s.countWaitMs = 150; s.agreeWaitMs = 400; }
   await t.A.challenge("bob", { size: 9, time: "live_fast", color: "black", ranked: false });
-  await t.settle();
-  await t.B.answer("alice", true); await t.settle(1500);
+  await t.settle(300, () => t.B.seeks().length > 0);
+  await t.B.answer("alice", true); await t.settle(1500, () => t.B.offers.has("alice"));
   await t.B.answerOffer("alice", true); await t.settle();
   const ga = t.A.games.get(77) as HumanGame, gb = t.B.games.get(77) as HumanGame;
   for (const g of [ga, gb]) {
