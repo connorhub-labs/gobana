@@ -5480,8 +5480,13 @@ function bindEvents(){}
 document.addEventListener("click",e=>{ if(!e.target.closest("#evtog")) return; EV.open=!EV.open; const c=$("#evcard"); if(c) c.outerHTML=eventsCard(); if(EV.open&&(!EV.t||EV.err)) loadEvents(); });
 
 /* ================= Wi-Fi & clubs: lobbies on the home network, clubs that meet there, shared profiles ================= */
-const PROF=(()=>{ try{ return Object.assign({name:"",share:{}},JSON.parse(localStorage.getItem("cg_profile")||"{}")); }catch(e){ return {name:"",share:{}}; } })();
-function saveProf(){ try{ localStorage.setItem("cg_profile",JSON.stringify(PROF)); }catch(e){} lanProfile(); }
+const PROF={name:"",share:{}};
+/** The profile as kept on this device (another window may have saved it since) */
+function profRead(){ try{ const v=JSON.parse(localStorage.getItem("cg_profile")||"null"); if(v&&typeof v==="object"){ PROF.name=String(v.name||""); PROF.share={...v.share}; } }catch(e){} }
+profRead();
+/** Save what was changed here, and only that */
+function saveProf(ch){ profRead(); if("name" in ch) PROF.name=ch.name; Object.assign(PROF.share,ch.share); try{ localStorage.setItem("cg_profile",JSON.stringify(PROF)); }catch(e){} lanProfile(); }
+window.addEventListener("storage",e=>{ if(e.key==="cg_profile"){ profRead(); if(S.tab==="profile") meDraw(); else if(S.tab==="local") renderLocal(); } });
 /** The usernames this person shares: saved logins (never emails), minus servers they unticked. */
 function myIds(){ const out={}; for(const [k,v] of Object.entries(S.saved||{})) if(v&&v.username&&!String(v.username).includes("@")&&PROF.share[k]!==false) out[k]=String(v.username).slice(0,40); return out; }
 const LANS={st:null,err:null,started:false,clubs:null,clubOpen:null,clubTab:"news",lastNotice:""};
@@ -5610,8 +5615,8 @@ function profileCard(){
 }
 function bindProfile(){
   const sv=$("#pfsave"); if(!sv) return;
-  sv.onclick=()=>{ const n=($("#pfname").value||"").trim().slice(0,24); PROF.name=n;
-    document.querySelectorAll("[data-pfs]").forEach(c=>PROF.share[c.dataset.pfs]=c.checked); saveProf(); toast("Profile saved ✓","ok"); formDone("pfname"); meDraw(); };
+  sv.onclick=()=>{ const n=$("#pfname"), ch={share:{}}; if(n.value!==n.defaultValue) ch.name=n.value.trim().slice(0,24);
+    document.querySelectorAll("[data-pfs]").forEach(c=>{ if(c.checked!==c.defaultChecked) ch.share[c.dataset.pfs]=c.checked; }); saveProf(ch); toast("Profile saved ✓","ok"); formDone("pfname"); meDraw(); };
 }
 
 /* ---------- the Wi-Fi & clubs view ---------- */
@@ -5650,7 +5655,7 @@ function renderLocalNow(){
     <div class="actions"><button class="b" id="lretry">Try again</button></div></div>`; $("#lretry").onclick=()=>{ LANS.err=null; LANS.started=false; renderLocal(); }; return; }
   if(!PROF.name){ el.innerHTML=head+`<div class="card"><b>Choose your lobby name</b><div class="sub" style="margin:4px 0 8px">It's how you show up in Wi-Fi lobbies and clubs.</div>
     <label class="f">Lobby name<input id="lname" maxlength="24" autocomplete="nickname"></label><div class="actions"><button class="b pri" id="lnamego">Save</button></div></div>`;
-    $("#lnamego").onclick=()=>{ const n=($("#lname").value||"").trim(); if(!n) return toast("Type a name","wait",2000); PROF.name=n.slice(0,24); saveProf(); toast("Saved ✓","ok"); renderLocal(); }; return; }
+    $("#lnamego").onclick=()=>{ const n=($("#lname").value||"").trim(); if(!n) return toast("Type a name","wait",2000); saveProf({name:n.slice(0,24)}); toast("Saved ✓","ok"); renderLocal(); }; return; }
   el.innerHTML=head+(L?lobbyHtml(st,L):lobbiesHtml(st))+clubsHtml();
   bindLocal();
   const ch=$("#lchat"); if(ch) ch.scrollTop=ch.scrollHeight;

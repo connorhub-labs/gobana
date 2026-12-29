@@ -41,6 +41,20 @@ test("a line for the lobby says it's on its way, and isn't lost when it fails", 
   came("a b", "me", "0123456789ab"); assert.equal(c.LOUT.length, 1, "another window's"); came("a b"); assert.equal(c.LOUT.length, 0);
 });
 
+test("the lobby profile: a window saves what was changed in it, on top of what another one saved", () => {
+  const store = new Map([["cg_profile", JSON.stringify({ name: "Ann", share: { dgs: false } })]]), sent: any[] = [];
+  const win = () => { const box: any = { "#pfsave": {}, "#pfname": { value: "", defaultValue: "" } }, ticks: any[] = [], on: any[] = [];
+    const c = run(["PROF", "profRead", "saveProf", "myIds", "bindProfile"], { S: { tab: "games", saved: { ogs: { username: "ann1" }, kgs: { username: "ann2" }, dgs: { username: "ann3" } } }, addEventListener: (_t: string, f: any) => on.push(f), formDone() {}, meDraw() {}, renderLocal() {},
+      localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } }, document: { querySelectorAll: () => ticks }, $: (s: string) => box[s] ?? null, lanProfile() { sent.push([c.PROF.name, Object.keys(c.myIds())]); } }, "profRead();");
+    const draw = () => { box["#pfname"] = { value: c.PROF.name, defaultValue: c.PROF.name }; ticks.splice(0, 9, ...["ogs", "kgs", "dgs"].map((k) => ({ dataset: { pfs: k }, checked: c.PROF.share[k] !== false, defaultChecked: c.PROF.share[k] !== false }))); c.bindProfile(); };
+    draw(); return { c, box, ticks, draw, save: () => box["#pfsave"].onclick() }; };
+  const a = win(), b = win();
+  a.ticks[0].checked = false; a.save(); assert.deepEqual(plain(sent.at(-1)), ["Ann", ["kgs"]]);
+  b.box["#pfname"].value = "Anna"; b.save(); assert.deepEqual(plain(sent.at(-1)), ["Anna", ["kgs"]]);
+  assert.deepEqual(JSON.parse(store.get("cg_profile")!), { name: "Anna", share: { dgs: false, ogs: false } });
+  a.draw(); a.ticks[2].checked = true; a.ticks[1].checked = false; a.save(); assert.deepEqual(plain(sent.at(-1)), ["Anna", ["dgs"]]);
+});
+
 test("the report on Me goes on when Me is drawn again: its preview, its Send button and what was typed", async () => {
   let el: any = {}, answer: any; const asked: any[] = [];
   const draw = (what = "") => { el = Object.fromEntries(["#rpreview", "#rsend", "#rwhat", "#rprev", "#rbody", "#rres"].map((k) => [k, { value: k === "#rwhat" ? what : "" }])); c.bindReport(); };
