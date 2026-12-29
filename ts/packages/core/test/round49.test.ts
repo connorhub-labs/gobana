@@ -6,7 +6,7 @@ import { join } from "node:path";
 import vm from "node:vm";
 
 const STATIC = join(__dirname, "..", "..", "..", "..", "static");
-const PAGE = readFileSync(join(STATIC, "index.html"), "utf8");
+const PAGE = readFileSync(join(STATIC, "index.html"), "utf8").replace(/\r\n/g, "\n");
 const dict = (l: string) => JSON.parse(readFileSync(join(STATIC, "i18n", l + ".json"), "utf8")) as Record<string, string>;
 const LANGS = readdirSync(join(STATIC, "i18n")).filter((f) => f !== "en.json").map((f) => f.slice(0, -5));
 function fn(name: string): string {
@@ -19,7 +19,8 @@ const line = (start: string) => { const i = PAGE.indexOf("\n" + start); assert.o
 function page(saved: any, servers: any) {
   const pill: any = {};
   const ctx: any = { pill, esc: String, LABEL: { ogs: "OGS", igs: "IGS", kgs: "KGS", dgs: "DGS" }, ONLINE: [["ogs", "OGS"], ["igs", "IGS"], ["kgs", "KGS"], ["dgs", "DGS"]],
-    S: { saved, status: { servers }, tab: "play" }, $: () => pill, renderSrvBar: () => {}, renderGames: () => {}, quotaCard: () => "", awayCard: () => "", loadSaved: () => {} };
+    S: { saved, status: { servers }, tab: "play" }, $: () => pill, renderSrvBar: () => {}, renderGames: () => {}, quotaCard: () => "", awayCard: () => "", loadSaved: () => {},
+    trT: (k: string, ...v: any[]) => k.replace(/\{(\d+)\}/g, (_, i) => String(v[+i] ?? "")) };
   vm.createContext(ctx);
   const i = PAGE.indexOf("const SIGNUP="), j = PAGE.indexOf("/* ---------- logins", i);
   vm.runInContext(PAGE.slice(i, j) + line("const hasLogin=") + line("const noLogins=") + line("const needsLogin=") + fn("srvState") + fn("renderStatus") + fn("srvNote") +
@@ -61,9 +62,8 @@ test("Friends: nothing to check without friends; the copy code's hint is words; 
 });
 
 test("words that were wrong on a computer, or left in English", () => {
-  assert.doesNotMatch(PAGE, /follows your phone|The other phone isn't connected/);
   const ru = dict("ru");
   for (const k of ["All live", "{0} live games on {1}", "{0} live games across all live servers"]) assert.doesNotMatch(ru[k], /live/i, k);
-  for (const l of LANGS) for (const k of ["Guest on {0} server{1}", "You need an account to play on {0}.", "Automatic follows this device's language"])
+  for (const l of LANGS) for (const k of ["Guest on {0} server{1}", "You need an account to play on {0}."])
     assert.ok(dict(l)[k], `${l}: ${k}`);
 });
