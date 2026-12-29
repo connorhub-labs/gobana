@@ -1,7 +1,7 @@
 /** Where things are: the data folder, the port, and the installed app folder. */
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { existsSync, readdirSync, renameSync, rmdirSync, cpSync, writeFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, renameSync, rmSync, rmdirSync, cpSync, writeFileSync, statSync } from "node:fs";
 
 /** Settings made under the old name (CONNORGO_PORT, CONNORGO_HOSTS, ... in an older login item) still apply. */
 export function legacyEnv(env: NodeJS.ProcessEnv = process.env): void {
@@ -21,14 +21,21 @@ export function migrateHome(home = HOME, old = OLD_HOME, env: NodeJS.ProcessEnv 
   if (home === HOME && env.GOBANA_HOME) return null;
   try { if (!statSync(old).isDirectory() || existsSync(join(old, MOVED_NOTE))) return null; } catch { return null; }
   if (existsSync(home) && (!statSync(home).isDirectory() || readdirSync(home).length)) return null;   // never mix the two
+  // a copy goes to a folder beside it, renamed once it's whole: one that stopped half way is made again, never used
+  const part = home + ".copying";
+  rmSync(part, { recursive: true, force: true });
   if (existsSync(home)) rmdirSync(home);
   // right after an update the old copy may still be closing its log file (Windows won't rename a folder with an open
   // file): wait a little for it before copying instead
+  const wait = () => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500); };
   for (let i = 0; i < tries; i++) {
     try { renameSync(old, home); return "moved"; }
-    catch { if (i < tries - 1) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500); }
+    catch { if (i < tries - 1) wait(); }
   }
-  cpSync(old, home, { recursive: true });
+  try {
+    cpSync(old, part, { recursive: true });
+    for (let i = 0; ; i++) { try { renameSync(part, home); break; } catch (e) { if (i >= 9) throw e; wait(); } }
+  } catch (e) { try { rmSync(part, { recursive: true, force: true }); } catch { /* removed at the next start */ } throw e; }
   writeFileSync(join(old, MOVED_NOTE), `Gobana (formerly ConnorGo) copied this folder to ${home} on ${new Date().toISOString().slice(0, 16).replace("T", " ")} ` +
     "and uses that one now. This old copy holds your logins too: delete this folder when you no longer need it.\n");
   return "copied";
