@@ -20,6 +20,7 @@
  *            characters or 40% of the text)
  *   outside  text running out of its button, pill, tab, card or field
  *   select   a drop-down's chosen text wider than the drop-down
+ *   placeholder an empty field's hint wider than the field
  *   overlap  text drawn over other text
  *   hscroll  the page scrolls sideways
  *   offscreen a tap target (button, link, field) partly off the side of the screen
@@ -27,6 +28,8 @@
  *   split    a word broken in the middle at a line end (Latin, Cyrillic, Vietnamese; Thai, Chinese, Japanese and
  *            Korean wrap between letters by design)
  *   glyph    a character the browser has no glyph for (drawn as an empty box)
+ *   frozen   the page stopped answering on that screen (the check goes on in a new tab)
+ *   error    the screen couldn't be opened
  * Each fault is compared with English on the same screen and size: one English has too is listed once, under English.
  * Faults in ALLOW (below) were looked at and accepted; they are listed but don't fail the check.
  *
@@ -59,8 +62,9 @@ const SHOTS = arg("shots", "main");
 const OUT = path.resolve(arg("out", fs.mkdtempSync(path.join(os.tmpdir(), "gobana-fit-"))));
 const ONLY = arg("screens") ? arg("screens").split(",") : null;
 
-/* Accepted after a look at the screenshots: [kind, screen (regex), element path (regex), why]. */
+/* Accepted after a look at the screenshots: [kind, screen (regex), element path (regex), why, language (regex; all if left out)]. */
 const ALLOW = [
+  ["select", "^play", "#(s_time|b_time)$", "7px short at 360 wide: it shows リアルタイム 約10, still clear, and the open list shows it whole", "^ja$"],
 ];
 
 /* ---------------------------------------------------------------- made-up state ---------------------------------- */
@@ -209,6 +213,7 @@ const SCREENS = [
   { name: "study-problems", go: `${tab("review")} RV.mode="problems"; PZ.puz=null; renderStudy();` },
   { name: "study-problem", go: `${tab("review")} RV.mode="problems"; await pzOpen(7001); renderStudy();` },
   { name: "study-reviews", go: `${tab("review")} PZ.puz=null; RV.mode="reviews"; renderStudy();` },
+  { name: "study-review", main: true, go: `${tab("review")} PZ.puz=null; RV.mode="reviews"; if(!RV.list.some(r=>r.title==="Fit check")) rvAdd(newReview({W:19,H:19,title:"Fit check",black:{name:"BlueHeron",rank:"2k"},white:{name:"Kestrel_Moon",rank:"3k"}})); RV.cur=RV.list.find(r=>r.title==="Fit check").id; renderStudy();` },
   { name: "me", main: true, at: ["#upd", "#msnd", "#lklang", "#report"], go: `${tab("profile")} S.meOpen=null; renderProfile();` },
   { name: "me-ogs", go: `${tab("profile")} S.meOpen="ogs"; renderProfile();` },
   { name: "me-login", go: `${tab("profile")} S.meOpen=(CAT.get("kgs")?"kgs":"dgs"); renderProfile();` },
@@ -251,7 +256,15 @@ function measure() {
     if (!rects.length) continue;
     const box = rects.reduce((a, b) => ({ left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) }),
       { left: 1e9, top: 1e9, right: -1e9, bottom: -1e9 });
-    texts.push({ n, el, rects, box, text: n.nodeValue });
+    // what of it can be seen: inside every box above it that clips (for the overlap test)
+    let cl = { left: -1e9, top: -1e9, right: 1e9, bottom: 1e9 };
+    for (let a = el; a && a !== document.documentElement; a = a.parentElement) {
+      const cs = getComputedStyle(a); if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
+      const ar = a.getBoundingClientRect(); cl = { left: Math.max(cl.left, ar.left), top: Math.max(cl.top, ar.top), right: Math.min(cl.right, ar.right), bottom: Math.min(cl.bottom, ar.bottom) };
+    }
+    const seen_ = rects.map((x) => ({ left: Math.max(x.left, cl.left), top: Math.max(x.top, cl.top), right: Math.min(x.right, cl.right), bottom: Math.min(x.bottom, cl.bottom) }))
+      .filter((x) => x.right - x.left > 0.5 && x.bottom - x.top > 0.5).map((x) => ({ ...x, width: x.right - x.left, height: x.bottom - x.top }));
+    texts.push({ n, el, rects, seen: seen_, box, text: n.nodeValue });
   }
   const BOX = "button,.b,.pill,[role=tab],.seg>*,select,input,label.f,.card,.sheet,#tabs>*,.quick>*,.gi-top>*";
   const seen = new Set();
@@ -294,6 +307,12 @@ function measure() {
       if (tops.size > 1) add("tabwrap", el, text, `${tops.size} lines`);
       else if (box.left < brr.left - 1 || box.right > brr.right + 1) add("tabwrap", el, text, "cut at the sides");
     }
+    // a label in Chinese, Japanese, Korean or Thai wrapped with one character left alone on its last line
+    if (t.rects.length > 1 && CJK.test(text) && el.closest("button,[role=tab],.pill,.seg>*,#tabs")) {
+      const lines = new Map(); for (const x of t.rects) { const k = Math.round(x.top / 4); lines.set(k, (lines.get(k) || 0) + x.width); }
+      const ws = [...lines.entries()].sort((a, b) => a[0] - b[0]).map((x) => x[1]), fs = parseFloat(getComputedStyle(el).fontSize) || 14;
+      if (ws.length > 1 && ws[ws.length - 1] < fs * 1.6) add("split", el, text, "one character alone on the last line");
+    }
     // a word broken mid-word at a line end
     if (t.rects.length > 1 && text.length < 400 && !CJK.test(text)) {
       const r = document.createRange(); let prevTop = null;
@@ -306,7 +325,7 @@ function measure() {
     }
   }
   // text over other text
-  const flat = []; texts.forEach((t, i) => t.rects.forEach((r) => flat.push({ i, r, t })));
+  const flat = []; texts.forEach((t, i) => t.seen.forEach((r) => flat.push({ i, r, t })));
   flat.sort((a, b) => a.r.top - b.r.top);
   const over = new Set();
   for (let a = 0; a < flat.length; a++) for (let b = a + 1; b < flat.length; b++) {
@@ -326,6 +345,16 @@ function measure() {
     const need = cv.measureText(o.text).width, room = s.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - 18;
     if (need > room + 1) add("select", s, o.text, `text ${Math.round(need)}px, room ${Math.round(room)}px`);
   }
+  // an empty field's hint (placeholder) wider than the field
+  for (const s of root.querySelectorAll("input[placeholder]:placeholder-shown,textarea[placeholder]:placeholder-shown")) {
+    if (!shown(s) || s.tagName === "TEXTAREA") continue; const cs = getComputedStyle(s); cv.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const need = cv.measureText(s.placeholder).width, room = s.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    if (need <= room + 1) continue;
+    const left = Math.floor(s.placeholder.length * room / need);
+    // (ending in "…" is meant: only when little is left)
+    if (cs.textOverflow === "ellipsis" && left >= 5 && room / need >= 0.4) continue;
+    add("placeholder", s, s.placeholder, `hint ${Math.round(need)}px, room ${Math.round(room)}px${cs.textOverflow === "ellipsis" ? `, ${left} characters before the …` : ""}`);
+  }
   // the page scrolls sideways
   const sw = document.scrollingElement.scrollWidth;
   if (sw > W + 1) {
@@ -343,7 +372,12 @@ function measure() {
   }
   // the characters on screen, for the glyph check
   const chars = new Set(); for (const t of texts) for (const ch of t.text) if (ch.codePointAt(0) > 0x7e && !/\s/.test(ch)) chars.add(ch);
-  return { issues: out, chars: [...chars].join(""), height: document.scrollingElement.scrollHeight };
+  // what each piece of text says, for the list of English left on screen (not what the code leaves alone on purpose)
+  const said = [];
+  for (const t of texts) { if (t.el.closest("[data-noi18n]")) continue; const x = t.text.replace(/\s+/g, " ").trim(); if (/[A-Za-z]{3}/.test(x)) said.push([pathOf(t.el), x.slice(0, 160)]); }
+  for (const e of root.querySelectorAll("[placeholder],[title],[aria-label]")) { if (!shown(e) || e.closest("[data-noi18n]")) continue;
+    for (const a of ["placeholder", "title", "aria-label"]) { const x = e.getAttribute(a); if (x && /[A-Za-z]{3}/.test(x)) said.push([pathOf(e) + "@" + a, x.slice(0, 160)]); } }
+  return { issues: out, chars: [...chars].join(""), height: document.scrollingElement.scrollHeight, said };
 }
 /* characters drawn as the "no glyph" box: compared, pixel for pixel, with a character no font has */
 function glyphCheck(chars) {
@@ -461,8 +495,8 @@ class CDP {
       if (m.id && this.wait.has(m.id)) { const w = this.wait.get(m.id); this.wait.delete(m.id); m.error ? w.rej(new Error(m.error.message)) : w.res(m.result); }
       else if (m.method) for (const h of this.handlers) h(m); }); }
   open() { return new Promise((res, rej) => { this.ws.once("open", res); this.ws.once("error", rej); }); }
-  send(method, params = {}, sessionId) { const id = ++this.id; this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-    return new Promise((res, rej) => { const t = setTimeout(() => { this.wait.delete(id); rej(new Error("timeout: " + method)); }, 60000);
+  send(method, params = {}, sessionId, ms = 60000) { const id = ++this.id; this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    return new Promise((res, rej) => { const t = setTimeout(() => { this.wait.delete(id); rej(new Error("timeout: " + method)); }, ms);
       this.wait.set(id, { res: (v) => { clearTimeout(t); res(v); }, rej: (e) => { clearTimeout(t); rej(e); } }); }); }
 }
 
@@ -473,67 +507,85 @@ async function main() {
   const { server: proxy, port } = await startProxy(core);
   const base = `http://127.0.0.1:${port}/`;
   const cdp = new CDP(await startChrome()); await cdp.open();
-  const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
-  const { sessionId: s } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
-  const ev = (expr) => cdp.send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }, s).then((r) => {
+  let s = null, size = null;
+  const ev = (expr, ms = 30000) => cdp.send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }, s, ms).then((r) => {
     if (r.exceptionDetails) throw new Error((r.exceptionDetails.exception && r.exceptionDetails.exception.description) || r.exceptionDetails.text);
-    return r.result.value; }).catch(async (e) => {
-    if (process.env.FIT_DEBUG && /timeout/.test(e.message)) {   // where the page is stuck
-      const got = new Promise((r) => cdp.handlers.push((m) => { if (m.method === "Debugger.paused") r(m.params); }));
-      await cdp.send("Debugger.pause", {}, s); const p = await got;
-      console.log("\nstuck at:\n" + p.callFrames.slice(0, 25).map((f) => `  ${f.functionName || "(anon)"} line ${f.location.lineNumber + 1}`).join("\n"));
-      process.exit(3);
-    }
-    throw e; });
-  await cdp.send("Page.enable", {}, s); await cdp.send("Runtime.enable", {}, s);
-  if (process.env.FIT_DEBUG) await cdp.send("Debugger.enable", {}, s);
-  await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `try{ const s=${JSON.stringify(SEED)}; for(const k in s) if(localStorage.getItem(k)==null) localStorage.setItem(k,s[k]); }catch(e){}
-    window.sleep=ms=>new Promise(r=>setTimeout(r,ms));` }, s);
+    return r.result.value; });
+  // FIT_DEBUG: where the page's script is stuck
+  const stuckAt = async () => {
+    const got = new Promise((r) => cdp.handlers.push((m) => { if (m.method === "Debugger.paused" && m.sessionId === s) r(m.params); }));
+    await cdp.send("Debugger.pause", {}, s, 5000); const p = await got;
+    return p.callFrames.slice(0, 12).map((f) => `${f.functionName || "(anon)"}:${f.location.lineNumber + 1}`).join(" < ");
+  };
+  const setSize = async (w, h, kind) => {
+    size = [w, h, kind];
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: kind === "phone" ? 2 : 1, mobile: kind !== "desktop" }, s);
+    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: kind !== "desktop" }, s);
+  };
+  // a tab with the made-up storage, at the current size (a page that stopped answering is left for a new one)
+  const newTab = async () => {
+    const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
+    ({ sessionId: s } = await cdp.send("Target.attachToTarget", { targetId, flatten: true }));
+    await cdp.send("Page.enable", {}, s); await cdp.send("Runtime.enable", {}, s);
+    if (process.env.FIT_DEBUG) await cdp.send("Debugger.enable", {}, s);
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `try{ const s=${JSON.stringify(SEED)}; for(const k in s) if(localStorage.getItem(k)==null) localStorage.setItem(k,s[k]); }catch(e){}
+      window.sleep=ms=>new Promise(r=>setTimeout(r,ms));` }, s);
+    if (size) await setSize(...size);
+  };
+  const load = async (lang) => {
+    await cdp.send("Page.navigate", { url: base + "?lang=" + lang }, s);
+    // wait for the page, its language and the made-up games
+    for (let i = 0; i < 100; i++) { await sleep(150);
+      try { if (await ev(`typeof I18N!=="undefined"&&I18N.lang===${JSON.stringify(lang)}&&!!S.status&&S.gamesLoaded&&S.gamesLoaded.has("ogs")&&document.fonts.status==="loaded"`, 3000)) return true; } catch { /* loading */ } }
+    return false;
+  };
+  await newTab();
   const results = [];   // {lang, size, screen, issues, shot}
   const glyphs = {};
   const screens = SCREENS.filter((x) => !ONLY || ONLY.includes(x.name));
+  const shoot = async (sc, lang, sz) => {
+    // what the screen shows, from the top, then scrolled to each part named in `at`
+    let first = null;
+    for (const [i, at] of [null, ...(sc.at || [])].entries()) {
+      if (at) { const ok = await ev(`(()=>{ const e=document.querySelector(${JSON.stringify(at)}); if(!e) return false; e.scrollIntoView({block:"start"}); window.scrollBy(0,-60); return true; })()`, 10000); if (!ok) continue; await sleep(150); }
+      const img = await cdp.send("Page.captureScreenshot", { format: "png" }, s, 20000);
+      const f = path.join(OUT, "shots", sz, `${lang}-${sc.name}${i ? "-" + i : ""}.png`);
+      fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(img.data, "base64"));
+      first = first || f;
+    }
+    await ev("window.scrollTo(0,0)", 10000);
+    return first;
+  };
   for (const [w, h, kind] of SIZES) {
-    await cdp.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: kind === "phone" ? 2 : 1, mobile: kind !== "desktop" }, s);
-    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: kind !== "desktop" }, s);
+    await setSize(w, h, kind);
     for (const lang of LANGS) {
-      await cdp.send("Page.navigate", { url: base + "?lang=" + lang }, s);
-      // wait for the page, its language and the made-up games
-      for (let i = 0; i < 100; i++) { await sleep(150);
-        try { if (await ev(`typeof I18N!=="undefined"&&I18N.lang===${JSON.stringify(lang)}&&!!S.status&&S.gamesLoaded&&S.gamesLoaded.has("ogs")&&document.fonts.status==="loaded"`)) break; } catch { /* loading */ } }
-      const chars = new Set();
+      const chars = new Set(), sz = `${w}x${h}`;
+      // (not ready in 15 s, twice: say so rather than measure a half-loaded page)
+      if (!(await load(lang)) && !(await newTab().then(() => load(lang)))) {
+        results.push({ lang, size: sz, screen: "(start)", issues: [{ kind: "error", path: "", text: "the page didn't finish loading in this language", detail: "not measured" }] });
+        continue;
+      }
       for (const sc of screens) {
         if (process.env.FIT_DEBUG) process.stdout.write(`[${sc.name}] `);
-        const fail = (e, what) => results.push({ lang, size: `${w}x${h}`, screen: sc.name, issues: [{ kind: "error", path: "", text: e.message.slice(0, 200), detail: what }] });
-        try { await ev(`Promise.race([(async()=>{ try{ if(S.game) closeGame(false); }catch(e){} window.scrollTo(0,0); ${sc.go} })(), sleep(8000).then(()=>{ throw new Error("still opening after 8 s"); })])`); }
-        catch (e) {
-          if (process.env.FIT_DEBUG) {   // where the page is stuck
-            const got = new Promise((r) => cdp.handlers.push((m) => { if (m.method === "Debugger.paused") r(m.params); }));
-            await cdp.send("Debugger.pause", {}, s); const p = await got;
-            console.log("\nstuck at:\n" + p.callFrames.slice(0, 25).map((f) => `  ${f.functionName || "(anon)"} line ${f.location.lineNumber + 1}`).join("\n"));
-            process.exit(3);
-          }
-          fail(e, "couldn't open the screen"); continue; }
-        await sleep(sc.name.startsWith("game") ? 700 : 450);
-        await ev(`window.__fitRoot=${JSON.stringify(sc.root || null)}; window.scrollTo(0,0); { const t=document.getElementById("toast"); if(t) t.style.display="none"; }`);
-        let m; const t0 = Date.now();
-        try { m = await ev(`(${measure.toString()})()`); } catch (e) { fail(e, "couldn't measure the screen"); continue; }
-        if (Date.now() - t0 > 10000) process.stdout.write(`(${lang} ${sc.name}: measuring took ${Math.round((Date.now() - t0) / 1000)} s) `);
-        for (const ch of m.chars) chars.add(ch);
-        let shot = null;
-        if (SHOTS === "all" || (SHOTS === "main" && sc.main && kind === "phone" && w === 384) || (SHOTS === "main" && sc.main && kind !== "phone" && (lang === "en" || lang === "de"))) {
-          // what the screen shows, from the top, then scrolled to each part named in `at`
-          for (const [i, at] of [null, ...(sc.at || [])].entries()) {
-            if (at) { const ok = await ev(`(()=>{ const e=document.querySelector(${JSON.stringify(at)}); if(!e) return false; e.scrollIntoView({block:"start"}); window.scrollBy(0,-60); return true; })()`); if (!ok) continue; await sleep(150); }
-            const img = await cdp.send("Page.captureScreenshot", { format: "png" }, s);
-            const f = path.join(OUT, "shots", `${w}x${h}`, `${lang}-${sc.name}${i ? "-" + i : ""}.png`);
-            fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(img.data, "base64"));
-            shot = shot || f;
-          }
-          await ev("window.scrollTo(0,0)");
+        const fail = (msg, what) => results.push({ lang, size: sz, screen: sc.name, issues: [{ kind: "error", path: "", text: String(msg).slice(0, 300), detail: what }] });
+        try {
+          try { await ev(`Promise.race([(async()=>{ try{ if(S.game) closeGame(false); }catch(e){} window.scrollTo(0,0); ${sc.go} })(), sleep(8000).then(()=>{ throw new Error("still opening after 8 s"); })])`, 15000); }
+          catch (e) { if (/^timeout/.test(e.message)) throw e; fail(e.message, "couldn't open the screen"); continue; }
+          await sleep(sc.name.startsWith("game") ? 700 : 450);
+          await ev(`window.__fitRoot=${JSON.stringify(sc.root || null)}; window.scrollTo(0,0); { const t=document.getElementById("toast"); if(t) t.style.display="none"; }`, 10000);
+          const m = await ev(`(${measure.toString()})()`, 60000);
+          for (const ch of m.chars) chars.add(ch);
+          const want = SHOTS === "all" || (SHOTS === "main" && sc.main && (kind === "phone" ? w === 384 : lang === "en" || lang === "de"));
+          results.push({ lang, size: sz, screen: sc.name, issues: m.issues, said: m.said, shot: want ? await shoot(sc, lang, sz) : null });
+        } catch (e) {
+          // the page stopped answering (its script is busy for good): a fault in itself; go on in a new tab
+          let where = ""; if (process.env.FIT_DEBUG) where = await Promise.race([stuckAt(), sleep(6000).then(() => "?")]).catch(() => "?");
+          results.push({ lang, size: sz, screen: sc.name, issues: [{ kind: "frozen", path: "", text: e.message.slice(0, 200) + (where ? " at " + where : ""), detail: "the page stopped answering" }] });
+          process.stdout.write(`(${lang} ${sc.name}: the page froze) `);
+          await newTab(); if (!(await load(lang))) { fail("the page didn't load again after freezing", "rest of this language not measured"); break; }
         }
-        results.push({ lang, size: `${w}x${h}`, screen: sc.name, issues: m.issues, shot });
       }
-      if (!glyphs[lang]) { const bad = await ev(`(${glyphCheck.toString()})(${JSON.stringify([...chars].join(""))})`); glyphs[lang] = bad; }
+      if (!glyphs[lang]) { try { glyphs[lang] = await ev(`(${glyphCheck.toString()})(${JSON.stringify([...chars].join(""))})`, 60000); } catch { glyphs[lang] = ""; } }
       process.stdout.write(`${w}x${h} ${lang} ✓  `);
     }
     process.stdout.write("\n");
@@ -546,7 +598,7 @@ async function main() {
 function report(results, glyphs) {
   const key = (r, i) => `${r.size}|${r.screen}|${i.kind}|${i.path}`;
   const en = new Set(); for (const r of results) if (r.lang === "en") for (const i of r.issues) en.add(key(r, i));
-  const allowed = (r, i) => ALLOW.find(([k, sc, p]) => k === i.kind && new RegExp(sc).test(r.screen) && new RegExp(p).test(i.path));
+  const allowed = (r, i) => ALLOW.find(([k, sc, p, , l]) => k === i.kind && new RegExp(sc).test(r.screen) && new RegExp(p).test(i.path) && (!l || new RegExp(l).test(r.lang)));
   const rows = []; let fail = 0, accepted = 0;
   for (const r of results) for (const i of r.issues) {
     if (r.lang !== "en" && en.has(key(r, i))) continue;              // the same as in English: listed once there
@@ -561,10 +613,39 @@ function report(results, glyphs) {
     "| lang | size | screen | kind | element | text | detail |", "| --- | --- | --- | --- | --- | --- | --- |",
     ...rows.map((x) => `| ${x.lang} | ${x.size} | ${x.screen} | ${x.kind}${x.allowed ? " (accepted: " + x.allowed + ")" : ""} | \`${x.path.replace(/\|/g, "\\|")}\` | ${String(x.text).replace(/\|/g, "\\|")} | ${String(x.detail || "").replace(/\|/g, "\\|")} |`)];
   fs.writeFileSync(path.join(OUT, "report.md"), md.join("\n") + "\n");
+  english(results);
   const by = {}; for (const x of rows) if (!x.allowed) by[x.lang] = (by[x.lang] || 0) + 1;
   console.log(`\n${fail ? fail + " fault(s)" : "Everything fits"}${accepted ? ` (${accepted} accepted)` : ""}. ${Object.entries(by).map(([l, n]) => `${l}: ${n}`).join(", ")}`);
   console.log(`Report: ${path.join(OUT, "report.md")}`);
   return fail ? 1 : 0;
+}
+
+/* English still on screen in another language: the same text at the same place as in English (english.md; for a
+   person to sort out: names and words a language keeps, like Joseki, stay). Not a fault of the check. */
+function english(results) {
+  const NAMES = new Set(["OGS", "Gobana", "KGS", "IGS", "DGS", "Fox", "Tygem", "PlayGo", "PlayOK", "Yike", "KataGo", "SGF", "Wi-Fi", "Discord", "Google", "Android",
+    ME.username, ...Object.values(GAMES).flatMap((g) => [g.name, g.black.name, g.white.name]), ...HISTORY.games.flatMap((g) => [g.opponent, g.name]),
+    ...SEEKS.flatMap((x) => [x.user, x.name]), ...BOTS.map((b) => b.name), ...WATCH.games.flatMap((g) => [g.name, g.black.name, g.white.name]),
+    ...PUZ_COLLS.results.map((c) => c.name), PUZZLE.name, PUZZLE.puzzle.puzzle_description, "BlueHeron", "Mira_K"]);
+  const wordsLeft = (x) => { let y = x; for (const n of NAMES) y = y.split(n).join(" "); return /[A-Za-z]{3,}/.test(y.replace(/\b(https?:\/\/\S+|[0-9a-z]+\.(com|org|net)\S*)/gi, " ")); };
+  const enAt = new Map();
+  for (const r of results) if (r.lang === "en" && r.said) for (const [p, x] of r.said) enAt.set(`${r.screen}|${p}|${x}`, true);
+  const found = new Map();   // text -> {langs:Set, screens:Set}
+  const dicts = {};
+  for (const r of results) {
+    if (r.lang === "en" || !r.said) continue;
+    const d = dicts[r.lang] || (dicts[r.lang] = JSON.parse(fs.readFileSync(path.join(TS, "static", "i18n", r.lang + ".json"), "utf8")));
+    for (const [p, x] of r.said) {
+      if (!enAt.has(`${r.screen}|${p}|${x}`) || !wordsLeft(x) || d[x] === x) continue;   // (a language may keep a word: "Updates")
+      const f = found.get(x) || { langs: new Set(), screens: new Set(), where: p, key: x in d ? "has a translation" : "no key" };
+      f.langs.add(r.lang); f.screens.add(r.screen); found.set(x, f);
+    }
+  }
+  const rows = [...found.entries()].sort((a, b) => b[1].langs.size - a[1].langs.size);
+  fs.writeFileSync(path.join(OUT, "english.md"), ["# English text left on screen in another language", "",
+    "The same text at the same place as in English. Names, server messages and words a language keeps show up here too.", "",
+    "| text | languages | screens | element | in the translations |", "| --- | --- | --- | --- | --- |",
+    ...rows.map(([x, f]) => `| ${x.replace(/\|/g, "\\|")} | ${f.langs.size === LANGS.length - 1 ? "all" : [...f.langs].join(" ")} | ${[...f.screens].join(" ")} | \`${f.where.replace(/\|/g, "\\|")}\` | ${f.key} |`)].join("\n") + "\n");
 }
 
 if (require.main === module) {

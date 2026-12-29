@@ -48,6 +48,8 @@ Me and the game screen (playing, scoring, finished) in each language. It reports
 button or card, lies over other text, a page that scrolls sideways, buttons off the screen, tab labels that wrap,
 words broken mid-word and characters without a glyph; faults English has too are listed once, under English. It writes
 `report.md`, `report.json` and screenshots of the main screens to `--out`, and exits with 1 when something doesn't fit.
+`english.md` there lists text that stayed English in another language (for a person to sort out: names and words a
+language keeps show up too). `--static DIR` checks another copy of `ts/static`, e.g. an older page for before/after.
 Faults looked at and accepted go in its `ALLOW` list, with the reason. Check the screenshots too: measurements don't
 see everything.
 
