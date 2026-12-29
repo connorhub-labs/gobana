@@ -34,15 +34,16 @@ async function apiRoute(hub: Hub, path: string, method: string, body: unknown): 
     const b = (body ?? {}) as Record<string, unknown>;
     try {
       const what = path.slice("/api/app-update/".length);
+      let metered = false;
       if (what === "check") await u.check(true);
-      else if (what === "install") await u.installNow();
+      else if (what === "install") ({ metered } = await u.installNow(b.metered_ok === true));
       else if (what === "allow") await u.allowInstalls();
       else if (what === "seen") u.seen(b.what);
       else if (what === "settings") {
         if ("channel" in b) await u.setChannel(b.channel);
         if ("auto" in b) await u.setAuto(Boolean(b.auto));
       } else return jsonResponse({ ok: false, error: "not available in the app" }, 404);
-      return jsonResponse({ ok: true, app: u.state });
+      return jsonResponse({ ok: true, app: u.state, ...(metered ? { metered } : {}) });
     } catch (e) { return jsonResponse({ ok: false, error: (e as Error).message || String(e) }); }
   }
   if (path === "/api/report/status")return reply(await report.reportStatus(hub));

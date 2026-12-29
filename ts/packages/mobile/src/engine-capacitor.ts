@@ -18,6 +18,9 @@ interface KataGoPluginApi {
 
 const KataGo = registerPlugin<KataGoPluginApi>("KataGo");
 
+/** Mobile data (or a metered Wi-Fi)? Can't tell: no. */
+export const onMeteredNet = () => KataGo.metered().then((r) => !!r.metered, () => false);
+
 /** The engine, or undefined when this build has none (a build made without the NDK step). */
 export async function androidEngine(): Promise<Engine | undefined> {
   const info = await KataGo.info();
@@ -34,8 +37,7 @@ export async function androidEngine(): Promise<Engine | undefined> {
     target: "bundled",
     threads: info.threads,
     have: (names) => KataGo.have({ names }),
-    // mobile data (or a metered Wi-Fi)? can't tell: don't ask
-    metered: () => KataGo.metered().then((r) => !!r.metered, () => false),
+    metered: onMeteredNet,
     async download(f, fn) {
       progress = (e) => { if (e.name === f.name) fn(e.done, e.total > 0 ? e.total : f.size ?? 0); };
       try { await KataGo.download({ name: f.name, url: f.url, sha256: f.sha256 }); }
