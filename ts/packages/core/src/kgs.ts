@@ -377,7 +377,7 @@ export class KGS implements Adapter {
 
   async relogin() {
     this.loginGen++;
-    this.belongTo((await this.hub.loginFor(this.name))?.[0]);
+    if (((await this.hub.loginFor(this.name))?.[0].toLowerCase() ?? null) !== this.account) this.dropGames();
     this.loginChanged = true;          // reconnect straight away when this session ends, without the usual 5 s wait
     this.kick.set();
     if (this.connected && this.session) {
@@ -789,11 +789,8 @@ export class KGS implements Adapter {
   /** the login name the games here belong to, in lower case */
   private account: string | null = null;
   /** Another account, or none: the last one's games leave Home. */
-  private belongTo(login: string | undefined): void {
-    const name = login?.toLowerCase() ?? null, was = this.account;
-    if (was === name) return;
-    this.account = name;
-    for (const [cid, g] of this.games) if (Object.values<Json>(g.summary.players || {}).some((p) => String(p?.name ?? "").toLowerCase() === was)) this.watching.delete(cid);
+  private dropGames(): void {
+    for (const [cid, g] of this.games) if (Object.values<Json>(g.summary.players || {}).some((p) => String(p?.name ?? "").toLowerCase() === this.account)) this.watching.delete(cid);
     this.games.clear(); this.adjourned.clear(); this.adjournedAt = 0; this.mailbox = [];
     this.refreshOverview();
   }
@@ -804,7 +801,8 @@ export class KGS implements Adapter {
       const gen = this.loginGen, old = () => !this.connected && (this.stopped || gen !== this.loginGen);
       const cred = await this.hub.loginFor(this.name);
       if (old()) continue;
-      this.belongTo(cred?.[0]);
+      const name = cred?.[0].toLowerCase() ?? null;
+      if (name !== this.account) { this.dropGames(); this.account = name; }
       if (!cred) {
         this.error = "no KGS login saved yet";
         this.connected = false;
@@ -922,6 +920,7 @@ export class KGS implements Adapter {
   async onMessage(m: Json): Promise<string | void> {
     const ty: string = m.type || "";
     const cid = m.channelId ?? null;
+    if (this.loginChanged && this.connected && ty !== "LOGOUT" && ty !== "RECONNECT") return;      // signing out: what still comes was for the last login
     if (cid !== null && this.hub.gamelog.isMine(this.name, cid)) this.hub.gamelog.raw(this.name, cid, "in", { msg: m });
     const ws = this.waiters.get(ty);
     if (ws) { this.waiters.delete(ty); for (const f of ws) f.resolve(m); }
@@ -1914,7 +1913,7 @@ export class KGS implements Adapter {
       }
       case "undo_accept": {
         const gid = pyInt(gidRaw), g = this.games.get(gid);
-        if (!g?.undo || g.undo.by === this.user?.username) throw new Error("No undo request to answer");
+        if (!g?.undo || g.undo.by === this.user?.username || !this.meRole(g.summary.players)) throw new Error("No undo request to answer");
         // mark it first: KGS can deliver the take-back before post() returns, and that clears the request
         const was = g.undo;
         g.undo = { ...g.undo, state: "accepted" };
@@ -1926,6 +1925,7 @@ export class KGS implements Adapter {
         // KGS has no "no": not accepting is declining. Tell the opponent in the chat so they aren't left waiting.
         const gid = pyInt(gidRaw), g = this.games.get(gid);
         if (!g?.undo) return null;
+        if (!this.meRole(g.summary.players)) throw new Error("No undo request to answer");
         g.undo = null;
         await this.post({ type: "CHAT", channelId: gid, text: "(declined the undo request)" });
         await this.hub.broadcast({ ev: "undo", server: this.name, game_id: gid, undo: null });

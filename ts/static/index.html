@@ -6685,6 +6685,8 @@ function renderUndo(){
   const u=g&&!g.loading&&g.phase==="play"?g.undo:null;
   if(u&&u.state==="unsure"){ el.innerHTML=`<div class="undo-ask sub">An undo has been asked for, but the server doesn't say by whom. Playing on declines it.</div>`; return; }   // (seen after a reconnect)
   if(!u||u.state!=="asked"){ el.innerHTML=""; return; }
+  // somebody else's game: who asked, and nothing to answer
+  if(!g.me){ el.innerHTML=u.by?`<div class="undo-ask sub">${esc(u.by)} asks to undo their last move.</div>`:""; return; }
   if(u.role===g.me){ el.innerHTML=`<div class="undo-ask sub">You asked to undo your last move — waiting for your opponent.${(g.caps||{}).undo_cancel?` <button class="b" id="u-cancel">Withdraw</button>`:""}</div>`;
     if($("#u-cancel")) $("#u-cancel").onclick=()=>{ $("#u-cancel").disabled=true; gsubmit("Withdrawing the undo request","undo_cancel",{},"Undo request withdrawn ✓").catch(()=>renderUndo()); };
     return; }

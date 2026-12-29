@@ -201,6 +201,15 @@ test("OGS: undo, chat, pause and challenges in a game", async () => {
   await ogs.onMessage(["game/9/undo_requested", { move_number: 2, requested_by: 42, undo_move_count: 1 }]);
   await ogs.act("undo_decline", { game_id: 9 });
   assert.equal(sent.at(-1)[1].body, "(declined the undo request)"); assert.equal(ogs.norm(9).undo, null);
+  // somebody else's game: its players' undo isn't ours to answer. Rengo: whose team asked
+  const n = sent.length, theirs = { game_id: 77, width: 9, height: 9, phase: "play", moves: [[1, 1]], players: { black: { id: 50, username: "a" }, white: { id: 51, username: "b" } }, clock: { current_player: 51 } };
+  await ogs.onMessage(["game/77/gamedata", theirs]); await ogs.onMessage(["game/77/undo_requested", { move_number: 1, requested_by: 50 }]);
+  assert.equal(ogs.norm(77).undo.by, "a");
+  for (const op of ["undo_accept", "undo_decline", "undo_cancel"]) await assert.rejects(ogs.act(op, { game_id: 77 }), /No undo request to answer/);
+  assert.equal(sent.length, n);
+  await ogs.onMessage(["game/78/gamedata", { ...theirs, game_id: 78, rengo: true, rengo_teams: { black: [{ id: 50 }, { id: 7 }], white: [{ id: 51 }, { id: 60 }] } }]);
+  await ogs.onMessage(["game/78/undo_requested", { move_number: 1, requested_by: 60 }]); assert.equal(ogs.norm(78).undo.role, "white");
+  await ogs.onMessage(["game/78/undo_requested", { move_number: 1, requested_by: 50 }]); await assert.rejects(ogs.act("undo_accept", { game_id: 78 }), /No undo/);
   // pause: OGS keeps paused_since after a resume, so pause.paused decides
   await ogs.onMessage(["game/9/clock", { current_player: 7, black_player_id: 7, white_player_id: 42, paused_since: 5,
     pause: { paused: true, paused_since: 5, pause_control: { paused: { pausing_player_id: 7, pauses_left: 4 } } } }]);

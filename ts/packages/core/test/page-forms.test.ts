@@ -40,6 +40,14 @@ test("chat lines on their way stay when the game comes again", () => {
   assert.deepEqual(keep([mine("yo", { pending: true, queued: true })], [], [3, 3]), ["yo?"]);
 });
 
+test("somebody else's game: who asks for an undo, and nothing to answer", () => {
+  const el: any = {}, b: any = {}, S: any = { game: { phase: "play", me: null, undo: { by: "xena", role: "white", state: "asked" } } };
+  const c = run(["renderUndo"], { S, esc: (s: string) => s, $: (s: string) => (s === "#gundo" ? el : (b[s] ??= {})) });
+  c.renderUndo(); assert.match(el.innerHTML, /xena asks to undo/); assert.doesNotMatch(el.innerHTML, /button/);
+  S.game.undo = { by: null, role: null, state: "asked" }; c.renderUndo(); assert.equal(el.innerHTML, "");
+  S.game.me = "black"; c.renderUndo(); assert.match(el.innerHTML, /Allow undo/); S.game.undo = { by: "me", role: "black", state: "asked" }; S.game.caps = { undo_cancel: true }; c.renderUndo(); assert.match(el.innerHTML, /You asked[^]*Withdraw/);
+});
+
 test("the page's own time: setting the clock doesn't move it back, sleep counts, and a jump asks for the game again", () => {
   let p = 1000, w = 5e11, asked = 0;
   const c = run(["MONO", "mono"], { performance: { now: () => p }, Date: { now: () => w } }); c.MONO.jumped = () => asked++;

@@ -1761,13 +1761,14 @@ export class IGS implements Adapter {
       }
       case "undo_accept": {
         const gid = pyInt(m.game_id), g = this.games.get(gid);
-        if (!g?.undo || g.undo.by === this.user?.username) throw new Error("No undo request to answer");
+        if (!g?.undo || g.undo.by === this.user?.username || !this.mine.has(gid)) throw new Error("No undo request to answer");
         fail(await this.cmd("undo", 12000, gid));
         return null;
       }
       case "undo_decline": {
         const gid = pyInt(m.game_id), g = this.games.get(gid);
         if (!g?.undo) return null;
+        if (!this.mine.has(gid)) throw new Error("No undo request to answer");
         fail(await this.cmd("noundo", 12000, gid));
         // answered: the request is over here (else the Allow / Decline card stays, and Ask for undo never comes back)
         g.undo = null;

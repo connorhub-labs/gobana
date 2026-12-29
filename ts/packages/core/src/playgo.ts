@@ -981,7 +981,7 @@ export class PlayGo implements Adapter {
       case "undo_accept": case "undo_decline": {
         const gid = String(m.game_id);
         const ug = this.games.get(gid) || {};
-        if (!ug.pendingUndo) throw new Error("No undo request to answer");
+        if (!ug.pendingUndo || !this.myColor(ug)) throw new Error("No undo request to answer");
         await this.send({ action: "respondUndo", gameId: gid, accept: op === "undo_accept" });
         // answered: over here at once (PlayGo's gameResumed / gameReverted follow and agree)
         ug.pendingUndo = null;

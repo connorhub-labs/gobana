@@ -815,9 +815,7 @@ export class OGS implements Adapter {
       } else if (g === undefined) {
         return;
       } else if (kind === "undo_requested") {
-        const by = (data || {}).requested_by;
-        const pl = g.players || {};
-        const role = (pl.black || {}).id === by ? "black" : (pl.white || {}).id === by ? "white" : null;
+        const pl = g.players || {}, role = OGS.sideOf(g, (data || {}).requested_by);
         this.ex(gid).undo = { by: role ? (pl[role] || {}).username ?? null : null, role, state: "asked",
                               move_number: (data || {}).move_number ?? null };
         await this.hub.broadcast({ ev: "undo", server: this.name, game_id: gid, undo: this.ex(gid).undo });
@@ -1036,9 +1034,17 @@ export class OGS implements Adapter {
     const x = this.ex(gid), at = Number(data.undo_requested);
     if (!data.undo_requested || data.phase !== "play" || at !== (data.moves || []).length) { x.undo = null; return; }
     const p = data.players || {}, by = data.undo_requested_by;
-    const role = by === undefined || by === null ? null : by === p.black?.id ? "black" : by === p.white?.id ? "white" : null;
+    const role = OGS.sideOf(data, by);
     if (!role && x.undo && x.undo.move_number === at) return;
     x.undo = role ? { by: p[role]?.username ?? null, role, state: "asked", move_number: at } : { by: null, role: null, state: "unsure", move_number: at };
+  }
+
+  /** Whose side a player is on (rengo: their team's), or null */
+  static sideOf(g: Json, id: Json): "black" | "white" | null {
+    if (id === undefined || id === null) return null;
+    const p = g?.players || {}, teams = OGS.rengoIds(g), n = Number(id);
+    if (teams && (teams.black.includes(n) || teams.white.includes(n))) return teams.black.includes(n) ? "black" : "white";
+    return p.black?.id === id ? "black" : p.white?.id === id ? "white" : null;
   }
 
   meIn(gid: number): "black" | "white" | null {
@@ -1573,8 +1579,8 @@ export class OGS implements Adapter {
         return null;
       }
       case "undo_accept": {
-        const gid = pyInt(gidRaw), u = this.ex(gid).undo;
-        if (!u || u.role === this.meIn(gid)) throw new Error("No undo request to answer");
+        const gid = pyInt(gidRaw), u = this.ex(gid).undo, me = this.meIn(gid);
+        if (!u || !me || u.role === me) throw new Error("No undo request to answer");
         await this.send("game/undo/accept", { game_id: gid, move_number: u.move_number ?? (this.games.get(gid)?.moves || []).length });
         return null;
       }
@@ -1582,6 +1588,7 @@ export class OGS implements Adapter {
         // OGS has no "no": the request lapses when play goes on. Tell the opponent so they aren't left waiting.
         const gid = pyInt(gidRaw), u = this.ex(gid).undo;
         if (!u) return null;
+        if (!this.meIn(gid)) throw new Error("No undo request to answer");
         this.ex(gid).undo = null;
         await this.send("game/chat", { game_id: gid, body: "(declined the undo request)", type: "main",
                                        move_number: (this.games.get(gid)?.moves || []).length });
@@ -1591,6 +1598,7 @@ export class OGS implements Adapter {
       case "undo_cancel": {
         const gid = pyInt(gidRaw), u = this.ex(gid).undo;
         if (!u) return null;
+        if (!this.meIn(gid)) throw new Error("No undo request to answer");
         await this.send("game/undo/cancel", { game_id: gid, move_number: u.move_number });
         return null;
       }
