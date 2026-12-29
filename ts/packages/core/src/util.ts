@@ -94,7 +94,7 @@ export function challengeBody(m: Json) {
   if (isObj(m.time_control) && m.time_control.system) {
     tcp = { ...m.time_control };                                    // a rematch keeps the game's clock
   } else if (m.main_time !== undefined || m.byo_time !== undefined) {
-    const main = Math.max(0, Math.min(86400 * 7, pyInt(m.main_time, 600)));
+    const main = Math.max(0, Math.min(86400 * 7, pyInt(m.main_time, base.main_time ?? base.initial_time ?? 600)));   // (not given: as the chosen time)
     const byo = Math.max(0, Math.min(86400, pyInt(m.byo_time, 30)));
     const periods = Math.max(1, Math.min(25, pyInt(m.byo_periods, 5)));
     const spd = byo >= 3600 || main >= 86400 ? "correspondence" : main + byo * periods < 300 ? "blitz" : main < 1200 ? "rapid" : "live";

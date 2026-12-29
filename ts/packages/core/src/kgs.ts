@@ -147,7 +147,7 @@ export function kgsProposal(me: string, m: Json): Json {
   const rulesName = KGS_RULES.includes(m.rules) ? m.rules : "japanese";
   let time = KGS_TIMES[m.time ?? "live"] || KGS_TIMES.live;
   if (m.main_time !== undefined || m.byo_time !== undefined) {
-    const main = Math.max(0, Math.min(2147483, pyInt(m.main_time, 600)));
+    const main = Math.max(0, Math.min(2147483, pyInt(m.main_time, time.mainTime ?? 600)));   // (not given: as the chosen time)
     const byo = Math.max(0, Math.min(2147483, pyInt(m.byo_time, 30)));
     const periods = Math.max(1, Math.min(255, pyInt(m.byo_periods, 5)));
     time = byo > 0 ? { timeSystem: "byo_yomi", mainTime: main, byoYomiTime: byo, byoYomiPeriods: periods }

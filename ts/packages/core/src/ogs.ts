@@ -928,6 +928,8 @@ export class OGS implements Adapter {
              pauses_left: this.pausesLeft(c),
              // seconds the player to move has used since their clock was last set
              elapsed: Math.max(0, (upTo - (c.last_move || now)) / 1000),
+             // paused: what had been used by then (the page takes it off without counting on)
+             ...(paused && Number(c.paused_since) > 0 ? { used: Math.max(0, (upTo - (c.last_move || now)) / 1000) } : {}),
              // rengo: your team's turn isn't yet yours; only the player OGS names moves
              ...(teams ? { current_player: cur ?? null, rengo_turn: Boolean(this.user && cur != null && Number(cur) === Number(this.user.id)) } : {}) };
   }
