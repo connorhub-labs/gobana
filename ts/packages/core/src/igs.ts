@@ -59,6 +59,7 @@ export function resultFromLookup(lines: string[], gid: number, white: string, bl
   return null;
 }
 /** after our own drop, IGS holds a game for us 5 minutes (and the opponent may 'load' it): a little more than that */
+const LATE = "timed out";      // (what NET_UNSURE knows)
 const RECONNECT_HOLD_MS = 6 * 60_000;
 /** IGS's information lines (code 5, like its errors) around a match request that aren't failures */
 export const IGS_MATCH_INFO = /^(setting you open for matches|requesting match|match \[\d+x\d+\] in \d+ minutes requested)/i;
@@ -596,7 +597,7 @@ export class IGS implements Adapter {
       }
       const out = this.collect;
       this.collect = null;
-      if (!answered) throw new Error("timed out");
+      if (!answered) throw new Error(LATE);
       return out;
     });
   }

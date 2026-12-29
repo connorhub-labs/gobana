@@ -3304,5 +3304,19 @@
 "The new version is a big download. On mobile data that uses your data allowance and can cost money.": "Nová verze je velká ke stažení. Přes mobilní data to spotřebuje tvůj datový limit a může to něco stát.",
 "You're on mobile data: it downloads when you're on Wi-Fi, or tap Download and install": "Jsi na mobilních datech: stáhne se, až budeš na Wi-Fi, nebo klepni na Stáhnout a nainstalovat",
 "Another program is using the connection Gobana needs for copying — close that program and try again": "Spojení, které Gobana potřebuje ke kopírování, používá jiný program — zavři ho a zkus to znovu",
-"there isn't enough free space on this computer": "na tomto počítači není dost volného místa"
+"there isn't enough free space on this computer": "na tomto počítači není dost volného místa",
+"{0}, black stone": "{0}, černý kámen",
+"{0}, white stone": "{0}, bílý kámen",
+"{0}, empty": "{0}, prázdné",
+"{0}, last move": "{0}, poslední tah",
+"{0}, marked dead": "{0}, označeno jako mrtvé",
+"{0}: press Enter again to play it": "{0}: dalším stisknutím Enter zahrajete",
+"Download": "Stáhnout",
+"Go board: the arrow keys move, Enter plays": "Deska go: šipky posouvají, Enter hraje",
+"Gobana can't write to its data folder: check that your account may change it": "Gobana nemůže zapisovat do své složky s daty: zkontrolujte, že ji váš účet smí měnit",
+"No answer from {0} — check whether it went through": "{0} neodpovídá — zkontrolujte, jestli to prošlo",
+"PlayOK can't sign you in right now — trying again": "PlayOK vás teď nemůže přihlásit — zkouší se znovu",
+"Starting the computer again": "Počítač se spouští znovu",
+"Wait for the download to finish first": "Nejdřív počkejte na dokončení stahování",
+"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "Váš poslední tah nedorazil na Tygem před výpadkem spojení — zahrajte ho znovu, až bude partie pokračovat"
 }

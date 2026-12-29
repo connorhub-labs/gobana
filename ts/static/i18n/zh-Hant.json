@@ -3304,5 +3304,19 @@
 "The new version is a big download. On mobile data that uses your data allowance and can cost money.": "新版本的下載檔案較大。使用行動數據會消耗流量，並可能產生費用。",
 "You're on mobile data: it downloads when you're on Wi-Fi, or tap Download and install": "正在使用行動數據：連上 Wi-Fi 後會自動下載，也可以點「下載並安裝」",
 "Another program is using the connection Gobana needs for copying — close that program and try again": "另一個程式正在占用 Gobana 複製所需的連線 — 請關閉該程式後重試",
-"there isn't enough free space on this computer": "這台電腦的可用空間不足"
+"there isn't enough free space on this computer": "這台電腦的可用空間不足",
+"{0}, black stone": "{0}，黑子",
+"{0}, white stone": "{0}，白子",
+"{0}, empty": "{0}，空",
+"{0}, last move": "{0}，最後一手",
+"{0}, marked dead": "{0}，已標為死子",
+"{0}: press Enter again to play it": "{0}：再按一次 Enter 落子",
+"Download": "下載",
+"Go board: the arrow keys move, Enter plays": "棋盤：方向鍵移動，Enter 落子",
+"Gobana can't write to its data folder: check that your account may change it": "Gobana 無法寫入資料夾：請檢查你的帳戶是否有權修改它",
+"No answer from {0} — check whether it went through": "{0} 沒有回應 — 請確認是否已送達",
+"PlayOK can't sign you in right now — trying again": "PlayOK 目前無法登入 — 正在重試",
+"Starting the computer again": "正在重新啟動電腦棋手",
+"Wait for the download to finish first": "請先等下載完成",
+"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "連線中斷前，你的最後一手沒有送到 Tygem — 對局繼續後請再下一次"
 }

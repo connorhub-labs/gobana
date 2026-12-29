@@ -3304,5 +3304,19 @@
 "The new version is a big download. On mobile data that uses your data allowance and can cost money.": "La nouvelle version est un gros téléchargement. En données mobiles, cela consomme ton forfait et peut coûter de l'argent.",
 "You're on mobile data: it downloads when you're on Wi-Fi, or tap Download and install": "Tu es en données mobiles : elle se télécharge en Wi-Fi, ou touche Télécharger et installer",
 "Another program is using the connection Gobana needs for copying — close that program and try again": "Un autre programme utilise la connexion dont Gobana a besoin pour copier — ferme-le et réessaie",
-"there isn't enough free space on this computer": "il n'y a pas assez d'espace libre sur cet ordinateur"
+"there isn't enough free space on this computer": "il n'y a pas assez d'espace libre sur cet ordinateur",
+"{0}, black stone": "{0}, pierre noire",
+"{0}, white stone": "{0}, pierre blanche",
+"{0}, empty": "{0}, vide",
+"{0}, last move": "{0}, dernier coup",
+"{0}, marked dead": "{0}, marquée morte",
+"{0}: press Enter again to play it": "{0} : appuyez encore sur Entrée pour jouer",
+"Download": "Télécharger",
+"Go board: the arrow keys move, Enter plays": "Goban : les flèches déplacent, Entrée joue",
+"Gobana can't write to its data folder: check that your account may change it": "Gobana ne peut pas écrire dans son dossier de données : vérifiez que votre compte peut le modifier",
+"No answer from {0} — check whether it went through": "Pas de réponse de {0} — vérifiez si c'est passé",
+"PlayOK can't sign you in right now — trying again": "PlayOK ne peut pas vous connecter pour l'instant — nouvel essai",
+"Starting the computer again": "Redémarrage de l'ordinateur",
+"Wait for the download to finish first": "Attendez d'abord la fin du téléchargement",
+"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "Votre dernier coup n'est pas arrivé à Tygem avant la coupure — rejouez-le quand la partie reprendra"
 }

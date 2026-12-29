@@ -429,7 +429,7 @@ export class PlayOK implements Adapter {
       const lr = await s.request("POST", LOGIN, { form: { username: cred[0], pw: cred[1] },
         headers: { Referer: "https://www.playok.com/en/login.phtml", Origin: "https://www.playok.com" } });
       // PlayOK busy or broken for a moment isn't a refused password: try again shortly instead of staying a guest
-      if (lr.status === 429 || lr.status >= 500) throw new Error(`PlayOK can't sign you in right now (${lr.status}) — trying again`);
+      if (lr.status === 429 || lr.status >= 500) throw new Error("PlayOK can't sign you in right now — trying again");
       let ks: Json = null;
       try { ks = JSON.parse(lr.text).ksession; } catch { /* not JSON: the login page again */ }
       if (typeof ks === "string" && ks) { session = ks; s.jar.take([`ksession=${ks}`]); this.hasLogin = true; }
