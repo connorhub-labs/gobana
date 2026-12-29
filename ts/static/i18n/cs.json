@@ -3367,8 +3367,8 @@
 "PlayGo isn't answering properly (": "PlayGo neodpovídá správně (",
 "Gobana is starting…": "Gobana se spouští…",
 "Gobana stopped before it was ready. Open it again.": "Gobana skončila dřív, než byla připravená. Otevři ji znovu.",
-"Another account on this computer is using Gobana.": "Gobanu používá jiný účet na tomto počítači.",
-"That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "Proto se tvoje nespustila. Chceš-li používat svou, zastav tu druhou nebo ten účet odhlas a pak Gobanu otevři znovu.",
+"Another account on this computer is using Gobana.": "Aplikaci Gobana používá jiný účet na tomto počítači.",
+"That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "Proto se tvoje nespustila. Chceš-li používat svou, zastav tu druhou nebo ten účet odhlas a pak aplikaci Gobana otevři znovu.",
 "To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Chceš-li používat obě najednou, dej svému účtu jiný port: nastav GOBANA_PORT třeba na 8111. Jak na to, je v README.",
 "Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobana nemůže zapisovat do své složky s daty: jiný program tam má otevřený soubor, nebo ji tvůj účet nesmí měnit",
 "the saved login can't be read just now: another program may have the file open": "uložené přihlášení teď nejde přečíst: soubor má možná otevřený jiný program",
@@ -3376,7 +3376,7 @@
 "Your challenge to {0} is off: the lobby has a new host": "Tvoje výzva pro {0} už neplatí: lobby má nového hostitele",
 "Your challenge to": "Tvoje výzva pro",
 "is off: the lobby has a new host": "už neplatí: lobby má nového hostitele",
-"Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "Úložiště Gobany na tomto zařízení je plné: nové zprávy zůstanou jen do zavření této stránky. Smaž staré zprávy, ať se uvolní místo.",
+"Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "Úložiště aplikace Gobana na tomto zařízení je plné: nové zprávy zůstanou jen do zavření této stránky. Smaž staré zprávy, ať se uvolní místo.",
 "1 bot online now.": "1 bot je právě online.",
 "IGS's connection isn't encrypted: use a password you don't use anywhere else.": "Připojení k IGS není šifrované: použij heslo, které nemáš nikde jinde."
 }
