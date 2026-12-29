@@ -137,7 +137,7 @@ svg{display:block;width:100%;height:100%}
 #ginfo .gi-who{color:var(--text);font-weight:600}
 #ginfo .gi-name{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 8em}
 #ginfo .gi-row{display:flex;gap:8px;color:var(--text)}
-#ginfo .gi-k{flex:none;width:3.4em;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding-top:2px}
+#ginfo .gi-k{flex:none;min-width:3.4em;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding-top:2px}
 #ginfo .gi-links{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}
 #ginfo .gi-links a{color:var(--accent)}   /* 🐞 Bug stays on one line; the server line beside it wraps instead */
 /* ---- 2026-11 redesign: four bottom tabs (Home, Play, Watch, Me) ---- */
@@ -167,8 +167,9 @@ header h1{font-size:19px;font-weight:700;letter-spacing:-.01em;display:flex;alig
 #hhome:focus-visible{outline:2px solid #7fd0bd;outline-offset:2px}
 #srv{font-size:12px;padding:6px 11px;border:1px solid var(--line);background:var(--panel);color:#c3cad3}
 #srv.ok{background:var(--panel);color:#c3cad3}
-nav#tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(6,1fr);background:#1a1e24;border-top:1px solid #2a3039;border-bottom:0;padding:4px 6px calc(6px + env(safe-area-inset-bottom))}
-nav#tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:500;padding:6px 0;border:0;min-height:52px;color:var(--dim)}
+nav#tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:#1a1e24;border-top:1px solid #2a3039;border-bottom:0;padding:4px 6px calc(6px + env(safe-area-inset-bottom))}
+/* (round 20) a label stays on one line: one too long for its sixth of the screen gets a smaller font (fitLabels) */
+nav#tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:500;padding:6px 0;border:0;min-height:52px;color:var(--dim);min-width:0;white-space:nowrap}
 nav#tabs button.on{color:#7fd0bd;font-weight:600;border:0}
 nav#tabs svg{width:22px;height:22px;pointer-events:none}
 main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
@@ -176,9 +177,17 @@ main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 .card{border-radius:16px}
 button.b{border-radius:12px;min-height:44px}
 .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
-.seg button{background:none;border:0;color:var(--dim);border-radius:9px;padding:8px;font:inherit;font-weight:500;min-height:40px}
+.seg button{background:none;border:0;color:var(--dim);border-radius:9px;padding:8px;font:inherit;font-weight:500;min-height:40px;word-break:keep-all}
 .seg button:disabled{opacity:.35}
 .seg button.on{background:#2f3945;color:var(--text);font-weight:600}
+/* (round 20) a segment bar whose words don't fit its equal columns (de Profipartien, ru Наблюдение): each button as
+   wide as its word needs, the rest shared, and a second row when the row is full (fitLabels) */
+/* (round 20) Chinese, Japanese, Korean and Thai have no spaces to wrap at: a button's lines are balanced, so no
+   character is left alone on the last line ("Wi-Fi とクラ / ブ"); an empty field's hint that doesn't fit ends in "…" */
+html:lang(ja) button,html:lang(zh) button,html:lang(ko) button,html:lang(th) button{text-wrap:balance}
+input:placeholder-shown{text-overflow:ellipsis}
+.seg.fit{display:flex;flex-wrap:wrap}
+.seg.fit>*{flex:1 1 0;min-width:max-content}
 #playseg{max-width:760px;margin:0 auto;padding:4px 12px 0}
 .sect{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin:16px 2px 8px}
 /* the header is sticky: a card or section scrolled to stops below it, not under it */
@@ -495,6 +504,27 @@ async function i18nStart(){
 { const oc=window.confirm.bind(window), op=window.prompt.bind(window), oa=window.alert.bind(window);
   window.confirm=m=>oc(trMsg(m)); window.prompt=(m,d)=>op(trMsg(m),d); window.alert=m=>oa(trMsg(m)); }
 function setLang(v){ try{ localStorage.setItem("cg_lang",v); }catch(e){} location.reload(); }
+/* (round 20) labels that have to fit, in every language: the tab bar's (one line; a label too long for its sixth of the
+   screen gets a smaller font, down to 9px) and segment bars' (a word wider than its equal column: the bar becomes .fit,
+   each button as wide as its word, wrapping to a second row). Nothing changes where the words fit, as in English. */
+function fitLabels(again){
+  for(const b of document.querySelectorAll("#tabs button")){
+    const t=[...b.childNodes].find(n=>n.nodeType===3&&n.nodeValue.trim()); if(!t||!b.clientWidth) continue;
+    const r=document.createRange(); r.selectNodeContents(t);
+    const px=parseFloat(getComputedStyle(b).fontSize)||12, full=r.getBoundingClientRect().width*12/px, room=b.clientWidth-4;
+    const want=full<=room?"":Math.max(9,Math.floor(room/full*24)/2)+"px";      // (text width grows with the font size)
+    if(b.style.fontSize!==want) b.style.fontSize=want;
+  }
+  for(const s of document.querySelectorAll(".seg")){
+    if(!s.getClientRects().length) continue;                                     // not on screen
+    const over=()=>[...s.children].some(c=>c.scrollWidth>c.clientWidth+1);
+    if(s.classList.contains("fit")){ if(again){ s.classList.remove("fit"); if(over()) s.classList.add("fit"); } }
+    else if(over()) s.classList.add("fit");
+  }
+}
+{ let q=0, all=false; const soon=a=>{ all=all||a; if(!q) q=requestAnimationFrame(()=>{ q=0; const x=all; all=false; try{ fitLabels(x); }catch(e){} }); };
+  new MutationObserver(()=>soon(false)).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["hidden","class"]});
+  window.addEventListener("resize",()=>soon(true)); if(document.fonts) document.fonts.ready.then(()=>soon(true)); }
 /* ---------- sounds (made with Web Audio, no files): stone, pass, game start, game end ---------- */
 const SND={on:(()=>{try{return localStorage.getItem("cg_snd")!=="0"}catch(e){return true}})(),ctx:null,last:0};
 function sndCtx(){ if(!SND.ctx){ const C=window.AudioContext||window.webkitAudioContext; if(!C) return null; SND.ctx=new C(); }
@@ -1012,7 +1042,7 @@ function renderProfileNow(){
   el.innerHTML=head+activeCard()+`<div class="sect" id="mesrv">Servers</div>`+main.map(serverCard).join("")+
     (exp.length?`<div class="sect">Experimental</div><div class="sub" style="margin:-4px 2px 8px">Gobana connects to these the way their own apps do. They can break when the apps update, and may suspend accounts that sign in this way. Fox and Tygem aren't encrypted: use a password you don't use anywhere else.</div>`+exp.map(serverCard).join(""):"")+
     proCard(cat)+
-    (hid.length?`<button class="b" id="mehid" style="width:100%;justify-content:space-between;display:flex;border-style:dashed;margin-bottom:10px"><span>Hidden: ${esc(srvList(hid.map(c=>c.label)))}</span><span class="sub">${S.meHidden?"Close":"Show"}</span></button>`+(S.meHidden?hid.map(serverCard).join(""):""):"")+
+    (hid.length?`<button class="b" id="mehid" style="width:100%;justify-content:space-between;display:flex;border-style:dashed;margin-bottom:10px"><span>Hidden: ${esc(srvList(hid.map(c=>c.label)))}</span><span class="sub" style="flex:none;white-space:nowrap;margin-left:8px">${S.meHidden?"Close":"Show"}</span></button>`+(S.meHidden?hid.map(serverCard).join(""):""):"")+
     meExtras();
   bindProf();
 }
