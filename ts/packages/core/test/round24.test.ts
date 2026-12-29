@@ -28,7 +28,7 @@ async function signedIn() {
     : r.url.includes("login.phtml?js=1") ? { text: '{ "ksession": "s3ss" }' } : undefined]);
   const hub = new Hub(f.platform);
   await hub.store.saveCred("playok", "acorn1", "secret");
-  const a = new PlayOK(hub);
+  const a = new PlayOK(hub); a.moveWaitMs = 0;
   a.openWaitMs = 200;
   hub.adapters.set("playok", a);
   await a.start();

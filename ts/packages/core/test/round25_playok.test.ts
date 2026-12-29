@@ -18,7 +18,7 @@ async function atTable(opp = "guest_x") {
     : r.url.includes("login.phtml?js=1") ? { text: '{ "ksession": "s3ss" }' } : undefined]);
   const hub = new Hub(f.platform);
   await hub.store.saveCred("playok", "acorn1", "secret");
-  const a = new PlayOK(hub);
+  const a = new PlayOK(hub); a.moveWaitMs = 0;
   made.push(a);
   a.openWaitMs = 300; a.startGapMs = 0;
   hub.adapters.set("playok", a);

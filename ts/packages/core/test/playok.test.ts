@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Hub } from "../src/hub";
 import { PlayOK, parse90, pokResult } from "../src/playok";
-import { fakePlatform, until } from "./fake";
+import { fakePlatform, plainIds, until } from "./fake";
 
 // frames recorded from PlayOK on 2026-12-01 (two test accounts, table 164)
 test("PlayOK [90]: whose move, the counting phase, dead stones, colours and seat times", () => {
@@ -26,7 +26,7 @@ test("PlayOK play: sign in, open a table and invite, start, moves, undo, countin
     : r.url.includes("login.phtml?js=1") ? { text: r.body?.includes("pw=secret") ? '{ "ksession": "s3ss" }' : "<html>" } : undefined]);
   const hub = new Hub(f.platform);
   await hub.store.saveCred("playok", "acorn1", "secret");
-  const a = new PlayOK(hub);
+  const a = new PlayOK(hub); a.moveWaitMs = 0;
   hub.adapters.set("playok", a);
   const page = { got: [] as any[], closed: false, send(t: string) { this.got.push(JSON.parse(t)); }, close() {} };
   hub.clients.add(page as any);
@@ -120,7 +120,7 @@ test("PlayOK play: an invitation, sitting at someone's table, and the tables wai
     : r.url.includes("login.phtml?js=1") ? { text: '{ "ksession": "s3ss" }' } : undefined]);
   const hub = new Hub(f.platform);
   await hub.store.saveCred("playok", "xylophone", "pw");
-  const a = new PlayOK(hub);
+  const a = new PlayOK(hub); a.moveWaitMs = 0;
   hub.adapters.set("playok", a);
   const page = { got: [] as any[], closed: false, send(t: string) { this.got.push(JSON.parse(t)); }, close() {} };
   hub.clients.add(page as any);
@@ -136,7 +136,7 @@ test("PlayOK play: an invitation, sitting at someone's table, and the tables wai
                    [["168", "tiki4tiki", false, "19x19"], ["101", "dpb268g", true, "19x19"]]);
   ws.push({ i: [75, 164], s: ["acorn1 [1200] invites you to table #164 (5+1m, 9, x); accept?", "acorn1"] });
   await until(() => page.got.some((e) => e.ev === "invite"));
-  assert.deepEqual(page.got.find((e) => e.ev === "invite"),
+  assert.deepEqual(plainIds(page.got.find((e) => e.ev === "invite")),
                    { ev: "invite", server: "playok", from: "acorn1", challenge_id: "164", text: "acorn1 [1200] invites you to table #164 (5+1m, 9, x)" });
   const joining = a.act("accept_seek", { challenge_id: "164" });
   await until(() => ws.sent.some((m: any) => m.i[0] === 72 && m.i[1] === 164));
@@ -158,7 +158,7 @@ test("PlayOK: 'ignore invitations' follows whether the person is taking games, o
     : r.url.includes("login.phtml?js=1") ? { text: '{ "ksession": "s3ss" }' } : undefined]);
   const hub = new Hub(f.platform);
   await hub.store.saveCred("playok", "acorn1", "secret");
-  const a = new PlayOK(hub);
+  const a = new PlayOK(hub); a.moveWaitMs = 0;
   hub.adapters.set("playok", a);
   await a.start();
   await until(() => f.sockets.length === 1 && a.connected);
