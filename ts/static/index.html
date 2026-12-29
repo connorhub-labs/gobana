@@ -958,7 +958,7 @@ function onEvent(m){
         renderGame(); }
       else { const k=gameKey(m.server,m.game_id), p=S.pending.get(k); if(p&&p.x===m.x&&p.y===m.y) moveForget(k); } break;   // (your move in a game you've left meanwhile)
     case "clock": if(isCur(m,m.game_id)){ S.game.clock=m.clock; S.clockT=Date.now(); renderPlayers(); renderActions(); } break;
-    case "phase": rvOnPhase(m); if(m.phase==="finished"){ markHistStale(); turnClear(m.server,m.game_id); } if(isCur(m,m.game_id)){ if(m.phase==="finished"&&S.game.phase!=="finished"){ play("end"); endedNow(S.game); } S.game.phase=m.phase; renderGame(); askAgain(); } break;
+    case "phase": rvOnPhase(m); if(m.phase==="finished"){ markHistStale(); turnClear(m.server,m.game_id); } if(isCur(m,m.game_id)){ if(m.phase==="finished"&&S.game.phase!=="finished"){ play("end"); endedNow(S.game); } S.game.phase=m.phase; S.game.accepted=false; renderGame(); askAgain(); } break;   // (counting ended or began: an accept was for the last one)
     case "removed": if(isCur(m,m.game_id)){
         // a changed set of dead stones undoes an accept (IGS, OGS and KGS want it again)
         if(typeof m.accepted==="boolean") S.game.accepted=m.accepted;

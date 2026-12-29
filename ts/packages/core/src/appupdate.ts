@@ -339,7 +339,7 @@ export class AppUpdater {
       if (!busyWith) { this.retry = false; this.set({ status: "checking", error: null }); }
       // (the channel changed, or Install now was tapped meanwhile: what this check found no longer counts)
       const gone = () => this.state.channel !== channel, mine = () => !gone() && !busyWith && this.state.status === "checking";
-      const hold = () => { this.set({ status: was, error: wasError }); void this.maybeInstall(); };
+      const hold = () => { this.wanted = false; this.set({ status: was, error: wasError }); void this.maybeInstall(); };
       try {
         const offer = await this.latest(channel);
         if (gone()) return;
@@ -359,6 +359,7 @@ export class AppUpdater {
         const none = [APP_TEXT.noRelease, APP_TEXT.noBeta].includes(errText(e));
         if (held && this.state.offer && !none) { hold(); return; }
         this.retry = !none;
+        if (none) this.wanted = false;            // (answered: a build that comes later wasn't asked for)
         this.set(none ? { status: "nothing", offer: null, error: errText(e), waiting: null, banner: false }
                       : { status: "failed", error: errText(e) });
       }

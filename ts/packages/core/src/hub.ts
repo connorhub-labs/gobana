@@ -626,6 +626,22 @@ export class Hub {
     throw new Error(MARKS_CHANGED);
   }
 
+  /** A server's login was saved, replaced or removed: sign in again with what's there now. The one step for every server.
+   *  `changed`: it's another account's now, or there's none: the last one's games, offers and invitations leave the page
+   *  (each adapter lets go of its own copy in relogin). */
+  async signInAgain(server: string, changed: boolean): Promise<void> {
+    const a = this.adapters.get(server);
+    if (!a) return;
+    await a.relogin();
+    if (changed) await this.nothingOf(server, a);
+  }
+  /** What the page still shows of a server goes (its list as the adapter has it now, empty when it's gone). */
+  async nothingOf(server: string, a?: Adapter): Promise<void> {
+    await this.forgetInvites(server);
+    await this.broadcast({ ev: "games", server, games: a?.overview ?? [] });
+    if (a?.seeksMsg) await this.broadcast(a.seeksMsg());
+  }
+
   /** The login for a server was replaced by another account's, or removed: what was meant for the last one goes. */
   async forgetInvites(server: string): Promise<void> {
     for (const v of [...this.invites.values()]) if (v.msg.server === server)

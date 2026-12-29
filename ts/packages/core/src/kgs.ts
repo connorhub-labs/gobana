@@ -779,10 +779,21 @@ export class KGS implements Adapter {
     }
   }
 
+  /** the login name the games here belong to, in lower case */
+  private account: string | null = null;
+
   async run() {
     let backoff = 5;
     while (!this.stopped) {
       const cred = await this.hub.loginFor(this.name);
+      const name = cred?.[0].toLowerCase() ?? null;
+      if (this.account !== name) {
+        // another account, or none: the last one's games leave Home
+        const was = this.account; this.account = name;
+        for (const [cid, g] of this.games) if (Object.values<Json>(g.summary.players || {}).some((p) => String(p?.name ?? "").toLowerCase() === was)) this.watching.delete(cid);
+        this.games.clear(); this.adjourned.clear(); this.adjournedAt = 0; this.mailbox = [];
+        this.refreshOverview();
+      }
       if (!cred) {
         this.error = "no KGS login saved yet";
         this.connected = false;

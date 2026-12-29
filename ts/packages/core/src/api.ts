@@ -52,14 +52,7 @@ export async function login(hub: Hub, body: Json): Promise<ApiResult> {
     hub.platform.log.info(`login for ${srv} saved`);
     if (await switchToPlay(hub, srv)) return ok({ ok: true, mode: "play" });
   }
-  const a = hub.adapters.get(srv);
-  await a?.relogin();
-  if (a && was && (body.remove || was[0].toLowerCase() !== String(body.username ?? "").trim().toLowerCase())) {
-    // another account (or none): the last one's invitations and games go from the page too
-    await hub.forgetInvites(srv);
-    await hub.broadcast({ ev: "games", server: srv, games: a.overview });
-    if (a.seeksMsg) await hub.broadcast(a.seeksMsg());
-  }
+  await hub.signInAgain(srv, Boolean(was && (body.remove || was[0].toLowerCase() !== String(body.username ?? "").trim().toLowerCase())));
   return ok({ ok: true });
 }
 
@@ -154,15 +147,16 @@ export async function ogsOauthCallback(hub: Hub, query: Record<string, string>):
     hub.platform.log.warn(`OGS token exchange failed: ${r.status} ${r.text.slice(0, 300)}`);
     return go("failed");
   }
+  const had = (await hub.store.readOauth())?.access_token;
   await hub.store.writeOauth({ client_id: p.client_id, access_token: t.access_token, refresh_token: t.refresh_token ?? null,
                                expires_at: Date.now() / 1000 + Number(t.expires_in ?? 2592000) });
   if (await switchToPlay(hub, "ogs")) return go("ok");
-  await hub.adapters.get("ogs")?.relogin();
+  await hub.signInAgain("ogs", Boolean(had));
   return go("ok");
 }
 
 export async function ogsOauthRemove(hub: Hub): Promise<ApiResult> {
   await hub.store.removeOauth();
-  await hub.adapters.get("ogs")?.relogin();
+  await hub.signInAgain("ogs", true);
   return ok({ ok: true });
 }

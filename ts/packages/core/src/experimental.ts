@@ -61,12 +61,12 @@ export async function applyModes(hub: Hub): Promise<{ started: string[]; stopped
   hub.accept = acceptOf(st);
   const started: string[] = [], stopped: string[] = [], switched: string[] = [];
   for (const k of SERVER_ORDER) {
-    if (modeOf(st, k) === "hidden") { if (await stopServer(hub, k)) stopped.push(k); }
+    if (modeOf(st, k) === "hidden") { if (await stopServer(hub, k)) { stopped.push(k); await hub.nothingOf(k); } }
     else if (await startServer(hub, k).catch((e) => { hub.platform.log.error(`starting ${k}`, e); return false; })) started.push(k);
     else if (before[k] && before[k] !== hub.modes[k] && hub.adapters.has(k)) {
       // play <-> watch: sign in with the saved login, or go back to being a guest
       switched.push(k);
-      await hub.adapters.get(k)!.relogin().catch((e) => hub.platform.log.error(`switching ${k}`, e));
+      await hub.signInAgain(k, true).catch((e) => hub.platform.log.error(`switching ${k}`, e));
     }
   }
   // taking games: servers whose Active state changed (a server just signed in or out tells its adapter on its own)
