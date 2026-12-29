@@ -81,7 +81,7 @@ test("problems: a tap before the reply waits for it", () => {
 });
 
 test("a note written just before the page closes is kept", () => {
-  const c = run(["rvStored", "rvJson", "rvKnown", "rvMerge", "rvCut", "rvSaveT", "rvSave", "rvSaveNow", "rvSaveLast"], { setTimeout: () => 1 });
+  const c = run(["rvStored", "rvJson", "rvKnown", "rvNode", "rvKey", "rvMoves", "rvFind", "rvMerge", "rvCut", "rvSaveT", "rvSave", "rvSaveNow", "rvSaveLast"], { setTimeout: () => 1 });
   c.rvSaveLast(); assert.equal(c.store.size, 0, "nothing to save");
   c.RV.list.push({ id: "a", W: 9, H: 9, path: [], root: { cm: "note", ch: [] } }); c.rvSave();
   assert.equal(c.store.size, 0); c.rvSaveLast();

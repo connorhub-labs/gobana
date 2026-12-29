@@ -3350,5 +3350,7 @@
 "Nothing was copied: {0}. Make a new code and try again": "没有复制任何内容：{0}。请生成新的代码再试一次",
 "The copy stopped half way:": "复制中途停止：",
 "The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "复制中途停止：{0}。请检查你的账号，然后生成新的代码再试一次",
-"This game isn't saved: {0}": "本局尚未保存：{0}"
+"This game isn't saved: {0}": "本局尚未保存：{0}",
+"{0} didn't answer your challenge": "{0} 没有回应你的挑战",
+"didn't answer your challenge": "没有回应你的挑战"
 }

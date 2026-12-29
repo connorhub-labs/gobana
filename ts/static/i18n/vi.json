@@ -3350,5 +3350,7 @@
 "Nothing was copied: {0}. Make a new code and try again": "Chưa sao chép gì: {0}. Hãy tạo mã mới rồi thử lại",
 "The copy stopped half way:": "Việc sao chép dừng giữa chừng:",
 "The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "Việc sao chép dừng giữa chừng: {0}. Hãy kiểm tra các tài khoản, rồi tạo mã mới và thử lại",
-"This game isn't saved: {0}": "Ván này chưa được lưu: {0}"
+"This game isn't saved: {0}": "Ván này chưa được lưu: {0}",
+"{0} didn't answer your challenge": "{0} không trả lời lời thách đấu của bạn",
+"didn't answer your challenge": "không trả lời lời thách đấu của bạn"
 }

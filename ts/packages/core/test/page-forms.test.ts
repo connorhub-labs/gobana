@@ -46,6 +46,8 @@ test("the page's own time: setting the clock doesn't move it back, sleep counts,
   const t0 = c.mono(); p += 1000; w += 1000; assert.equal(c.mono() - t0, 1000);
   w -= 3600e3; p += 1000; assert.equal(c.mono() - t0, 2000); assert.equal(asked, 0);
   w += 60e3; p += 10; assert.ok(Math.abs(c.mono() - t0 - 62e3) < 20, "asleep"); assert.equal(asked, 1);
+  const t1 = c.mono(); w += 3600e3; p += 1000; assert.ok(Math.abs(c.mono() - t1 - 1000) < 5, "the clock is only put right again");
+  w += 3600e3; p += 10; assert.ok(Math.abs(c.mono() - t1 - 3601e3) < 20, "asleep");
   p = 5; const d = run(["MONO", "mono"], { performance: { now: () => p }, Date: { now: () => w } });
   assert.ok(d.mono() - 0 > 3600e3, "a page just opened: something that never happened isn't lately");
 });

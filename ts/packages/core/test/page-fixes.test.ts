@@ -40,8 +40,20 @@ test("a review follows the game after moves are taken back, and keeps what was w
   assert.equal(rv.src.moved_on, true); assert.equal(c.rvMain(rv).length, 5);
 });
 
+test("two windows: a place in a review is its moves, also after the other window deleted a variation beside it", () => {
+  const names = ["rvStored", "rvJson", "rvKnown", "rvNode", "rvKey", "rvMoves", "rvFind", "rvMerge", "rvCut", "rvSaveT", "rvSave", "rvSaveNow", "rvGo"];
+  const a = run(names, { renderReview() {} }), b = run(names, { localStorage: a.localStorage, renderReview() {} });
+  const mv = (x: number, ch: any[] = []) => ({ m: [x, x], c: 1, ch, mk: {}, cm: "" });
+  a.RV.list.push({ id: "r", created: 1, W: 9, H: 9, path: [], root: { ch: [mv(2), mv(3, [mv(6)]), mv(5)], mk: {}, cm: "" } }); a.rvSave(); b.rvMerge();
+  const r = b.RV.list[0]; r.path = [1, 0]; const ms = b.rvMoves(r, r.path);
+  a.RV.list[0].root.ch.splice(0, 1); a.rvSave(); b.rvMerge();
+  assert.deepEqual(plain(r.path), [0, 0]); assert.deepEqual(plain(b.rvFind(r, [1, 0], ms)), [0, 0]);
+  a.RV.list[0].root.ch.splice(0, 1); a.rvSave(); b.rvMerge(); assert.equal(b.rvFind(r, [1, 0], ms), null, "deleted itself");
+  b.rvGo(r, [0, 4]); assert.deepEqual(plain(r.path), [0], "a place that's gone: the nearest one before it");
+});
+
 test("two windows: each keeps the reviews, notes and closings of the other", () => {
-  const names = ["rvStored", "rvJson", "rvKnown", "rvNode", "rvMerge", "rvCut", "rvSaveT", "rvSave", "rvSaveNow"];
+  const names = ["rvStored", "rvJson", "rvKnown", "rvNode", "rvKey", "rvMoves", "rvFind", "rvMerge", "rvCut", "rvSaveT", "rvSave", "rvSaveNow"];
   const a = run(names), b = run(names, { localStorage: a.localStorage });
   const rv = (id: string, created: number) => ({ id, created, W: 9, H: 9, path: [], root: { ch: [], mk: {}, cm: "" } });
   const ids = (x: any) => x.RV.list.map((r: any) => r.id), saved = () => JSON.parse(a.store.get("cg_reviews")!).list.map((r: any) => r.id);

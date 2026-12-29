@@ -3350,5 +3350,7 @@
 "Nothing was copied: {0}. Make a new code and try again": "ไม่ได้คัดลอกอะไรเลย: {0} สร้างโค้ดใหม่แล้วลองอีกครั้ง",
 "The copy stopped half way:": "การคัดลอกหยุดกลางคัน:",
 "The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "การคัดลอกหยุดกลางคัน: {0} ตรวจสอบบัญชีของคุณ แล้วสร้างโค้ดใหม่และลองอีกครั้ง",
-"This game isn't saved: {0}": "เกมนี้ยังไม่ได้บันทึก: {0}"
+"This game isn't saved: {0}": "เกมนี้ยังไม่ได้บันทึก: {0}",
+"{0} didn't answer your challenge": "{0} ไม่ได้ตอบคำท้าของคุณ",
+"didn't answer your challenge": "ไม่ได้ตอบคำท้าของคุณ"
 }

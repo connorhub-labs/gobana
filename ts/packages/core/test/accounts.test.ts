@@ -16,6 +16,12 @@ function page(store: Record<string, unknown> = {}) {
   return { c, st, closed, texts: () => plain(c.pms().map((m: any) => m.text)) };
 }
 
+test("another account: its friends are looked up at once, and a challenge being made to somebody there is put away", () => {
+  const p = page(); let shut = 0; p.c.PL.at = 5; p.c.PL.busy = true; p.c.$ = (s: string) => (s === "#chdlg" ? { dataset: { k: "kgs" }, remove() { shut++; } } : null);
+  p.c.acctNews({ kgs: "ann" }); assert.equal(p.c.PL.at, 0); assert.equal(p.c.PL.again, true); assert.equal(shut, 0);
+  p.c.acctNews({ ogs: "x" }); p.c.acctNews({ ogs: null }); assert.equal(shut, 0, "another server's"); p.c.acctNews({ kgs: null }); assert.equal(shut, 1);
+});
+
 test("messages are shown to their account, and come back with it", () => {
   const p = page(); p.c.acctNews({ kgs: "Ann", ogs: null });
   p.c.onPm({ server: "kgs", from: "cy", text: "one", at: 1, me: "Ann" }); assert.deepEqual(p.texts(), ["one"]);

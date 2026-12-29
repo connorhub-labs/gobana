@@ -3350,5 +3350,7 @@
 "Nothing was copied: {0}. Make a new code and try again": "Nic se nezkopírovalo: {0}. Vytvoř nový kód a zkus to znovu",
 "The copy stopped half way:": "Kopírování se zastavilo v půlce:",
 "The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "Kopírování se zastavilo v půlce: {0}. Zkontroluj své účty, pak vytvoř nový kód a zkus to znovu",
-"This game isn't saved: {0}": "Tato partie není uložená: {0}"
+"This game isn't saved: {0}": "Tato partie není uložená: {0}",
+"{0} didn't answer your challenge": "{0}: tvoje výzva zůstala bez odpovědi",
+"didn't answer your challenge": "– tvoje výzva zůstala bez odpovědi"
 }

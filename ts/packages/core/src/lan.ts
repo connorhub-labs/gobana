@@ -131,7 +131,9 @@ export class LanLobby {
   private joinedAt = 0;
   private lastChat = new Map<string, number[]>();
   /** host: direct challenges between members, waiting for an answer */
-  private challenges = new Map<string, { from: string; to: string; size: number; color: "black" | "white" | "auto"; at: number }>();
+  private challenges = new Map<string, { from: string; to: string; name: string; size: number; color: "black" | "white" | "auto"; at: number }>();
+  /** ...and how long: then the challenger hears there was no answer */
+  challengeMs = 120_000;
   /** host: devices of this lobby we lost sight of (they may be hosting it too), asked now and then for a while */
   private apart = new Map<string, { ip: string; port: number; until: number; next: number }>();
   private yielding = false;
@@ -195,6 +197,9 @@ export class LanLobby {
       const msg = JSON.stringify({ cg: 2, lobby: this.lobby.id, title: this.lobby.title, host: this.me.pid, name: this.me.name,
                                    port: this.port, n: this.lobby.members.length, club: this.lobby.club, joined: this.joinedAt });
       for (const to of this.broadcastAddrs()) { try { this.udp.send(msg, to, LAN_PORT); } catch { /* next */ } }
+    }
+    if (this.role === "host") for (const [id, c] of this.challenges) if (now - c.at > this.challengeMs) {
+      this.challenges.delete(id); this.notice(c.from, `${c.name} didn't answer your challenge`);
     }
     if (this.role === "host") for (const [pid, a] of this.apart) {
       if (now > a.until || this.members.has(pid)) this.apart.delete(pid);
@@ -392,6 +397,11 @@ export class LanLobby {
     this.sendState();
   }
 
+  /** Host: a line for one member (or this device) */
+  private notice(pid: string, text: string): void {
+    if (pid === this.me.pid) this.emit({ ev: "lan_notice", text }); else this.members.get(pid)?.send({ t: "notice", text });
+  }
+
   /** Host: one message from a member (or from this device, when the host acts). */
   private fromMember(pid: string, x: Json): void {
     const L = this.lobby; if (!L || this.role !== "host") return;
@@ -448,15 +458,12 @@ export class LanLobby {
       case "challenge": {
         const size = sizeOk(x.size), to = String(x.to ?? "");
         if (!size || to === pid) return;
-        if (!L.members.some((mm) => mm.pid === to)) {
-          const gone = { ev: "lan_notice", text: "They aren't in the lobby any more" };
-          if (pid === this.me.pid) this.emit(gone); else this.members.get(pid)?.send({ t: "notice", text: gone.text });
-          return;
-        }
+        const them = L.members.find((mm) => mm.pid === to);
+        if (!them) return this.notice(pid, "They aren't in the lobby any more");
         const color = x.color === "black" || x.color === "white" ? x.color : "auto";
         const id = rid(8);
-        this.challenges.set(id, { from: pid, to, size, color, at: steady() });
-        for (const [k, c] of this.challenges) if (steady() - c.at > 120000) this.challenges.delete(k);
+        for (const [k, c] of this.challenges) if (c.from === pid && c.to === to) this.challenges.delete(k);      // (their new one is instead of the last)
+        this.challenges.set(id, { from: pid, to, name: them.name, size, color, at: steady() });
         const msg = { id, from: pid, name: mem.name, size, color };
         if (to === this.me.pid) this.emit({ ev: "lan_challenge", challenge: msg });
         else this.members.get(to)?.send({ t: "challenged", challenge: msg });
@@ -466,11 +473,7 @@ export class LanLobby {
         const c = this.challenges.get(String(x.id));
         if (!c || c.to !== pid) return;
         this.challenges.delete(String(x.id));
-        if (!x.yes) {
-          const no = { ev: "lan_notice", text: `${mem.name} said no to your game` };
-          if (c.from === this.me.pid) this.emit(no); else this.members.get(c.from)?.send({ t: "notice", text: no.text });
-          return;
-        }
+        if (!x.yes) return this.notice(c.from, `${mem.name} said no to your game`);
         const fromBlack = c.color === "black" || (c.color === "auto" && Math.random() < 0.5);
         L.seeks = L.seeks.filter((k) => k.pid !== c.from && k.pid !== c.to);
         L.queue = L.queue.filter((q) => q.pid !== c.from && q.pid !== c.to);

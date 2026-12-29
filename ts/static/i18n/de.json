@@ -3350,5 +3350,7 @@
 "Nothing was copied: {0}. Make a new code and try again": "Es wurde nichts kopiert: {0}. Erstelle einen neuen Code und versuche es noch einmal",
 "The copy stopped half way:": "Das Kopieren ist auf halbem Weg stehen geblieben:",
 "The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "Das Kopieren ist auf halbem Weg stehen geblieben: {0}. Prüfe deine Konten, erstelle dann einen neuen Code und versuche es noch einmal",
-"This game isn't saved: {0}": "Diese Partie ist nicht gespeichert: {0}"
+"This game isn't saved: {0}": "Diese Partie ist nicht gespeichert: {0}",
+"{0} didn't answer your challenge": "{0} hat nicht auf deine Herausforderung geantwortet",
+"didn't answer your challenge": "hat nicht auf deine Herausforderung geantwortet"
 }

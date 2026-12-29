@@ -394,6 +394,7 @@ function trExact(core){
   return undefined;
 }
 function trPattern(core){
+  if(core.length>1000) return undefined;            // (none of ours is near as long, and trying them all on such a line takes seconds)
   const words=new Set(core.toLowerCase().match(/[a-z’']{2,}/g)||[]);
   let best=null, bestN=-1;
   for(const w of words) for(const p of I18N.pats.get(w)||[]) if(p.n>bestN&&p.re.test(core)){ best=p; bestN=p.n; }
@@ -1090,7 +1091,7 @@ function showTab(t){
 function renderProfile(){
   const draft=$("#rwhat")?$("#rwhat").value:"";
   renderProfileNow();
-  if(draft && $("#rwhat") && !$("#rwhat").value) $("#rwhat").value=draft;
+  if(draft && $("#rwhat") && !$("#rwhat").value){ $("#rwhat").value=draft; reportShow(); }
 }
 function renderProfileNow(){
   const el=$("#v-profile");
@@ -1430,25 +1431,31 @@ function reportCard(){
     <div class="actions"><button class="b" id="rpreview">Preview</button><button class="b pri" id="rsend" hidden>Send report</button></div>
     <div class="sub" id="rres" style="margin-top:6px"></div></div>`;
 }
+/** The report being made (for which description), and what became of it: kept outside its card, which is drawn again with Me */
+const RPT={rep:null,what:"",busy:"",res:""};
+function reportShow(){
+  const pv=$("#rpreview"), sd=$("#rsend"), r=RPT.rep&&$("#rwhat")?.value===RPT.what?RPT.rep:null; if(!pv) return;
+  $("#rprev").hidden=!r; if(r) $("#rbody").textContent="# "+r.title+"\n\n"+r.body;
+  pv.disabled=!!RPT.busy; sd.hidden=!r?.configured; sd.disabled=!!RPT.busy; sd.textContent=RPT.busy==="send"?"Sending…":"Send report";
+  $("#rres").innerHTML=r&&!r.configured?"This copy of Gobana has no report address set up. Copy the text above into an email or issue instead.":RPT.res;
+}
 function bindReport(){
-  const pv=$("#rpreview"), sd=$("#rsend"); if(!pv) return; let rep=null;
-  $("#rwhat").oninput=()=>{ rep=null; $("#rprev").hidden=true; sd.hidden=true; };
-  pv.onclick=async()=>{ pv.disabled=true; toast("Building the report…","wait",0); const asked=$("#rwhat").value;
+  const pv=$("#rpreview"), sd=$("#rsend"); if(!pv) return;
+  $("#rwhat").oninput=reportShow; reportShow();
+  pv.onclick=async()=>{ if(RPT.busy) return; const asked=$("#rwhat").value; Object.assign(RPT,{rep:null,busy:"preview",res:""}); reportShow(); toast("Building the report…","wait",0);
     try{ const r=await (await fetch("/api/report/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({what:asked})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
-      if(!$("#rwhat") || $("#rwhat").value!==asked){ pv.disabled=false; toast("The description changed — tap Preview again","wait",4000); return; }
-      rep=r; $("#rbody").textContent="# "+r.title+"\n\n"+r.body; $("#rprev").hidden=false;
-      sd.hidden=!r.configured; $("#rres").textContent=r.configured?"":"This copy of Gobana has no report address set up. Copy the text above into an email or issue instead.";
-      toast("Check the report, then tap Send ✓","ok"); }
+      if($("#rwhat")&&$("#rwhat").value!==asked) toast("The description changed — tap Preview again","wait",4000);
+      else { RPT.rep=r; RPT.what=asked; toast("Check the report, then tap Send ✓","ok"); } }
     catch(x){ toast("Couldn't build the report: "+x.message,"bad",7000); }
-    pv.disabled=false; };
-  sd.onclick=async()=>{ if(!rep) return; sd.disabled=true; sd.textContent="Sending…"; toast("Sending the report…","wait",0);
+    RPT.busy=""; reportShow(); };
+  sd.onclick=async()=>{ const rep=RPT.rep, asked=RPT.what; if(!rep||RPT.busy||$("#rwhat").value!==asked) return; RPT.busy="send"; reportShow(); toast("Sending the report…","wait",0);
     try{ const r=await (await fetch("/api/report/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:rep.title,body:rep.body})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
-      toast("Report sent ✓ Thank you","ok",5000); $("#rwhat").value=""; $("#rprev").hidden=true; sd.hidden=true; rep=null;
-      $("#rres").innerHTML="Sent. "+(r.url?`Reference: <a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(r.url.split("/").pop())}</a> (only the developers can open it)`:""); }
-    catch(x){ toast("Report not sent: "+x.message,"bad",9000); $("#rres").textContent="Not sent: "+x.message; }
-    sd.disabled=false; sd.textContent="Send report"; };
+      toast("Report sent ✓ Thank you","ok",5000); RPT.rep=null; if($("#rwhat")?.value===asked) $("#rwhat").value="";
+      RPT.res="Sent. "+(r.url?`Reference: <a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(r.url.split("/").pop())}</a> (only the developers can open it)`:""); }
+    catch(x){ toast("Report not sent: "+x.message,"bad",9000); RPT.res=esc("Not sent: "+x.message); }
+    RPT.busy=""; reportShow(); };
 }
 const KIND_LABEL={live:"Live",correspondence:"Correspondence"};
 const MODE_LABEL={play:"Signed in",watch:"Signed out",hidden:"Hidden"};
@@ -3259,11 +3266,13 @@ function moveColor(g,i){
 /** A pass: every server reports it as a move with a negative point */
 const isPassMove=m=>!!m&&(m[0]<0||m[1]<0);
 /* Time that goes on evenly (ms), for clocks and waits: setting the device's clock doesn't move it. A browser's own counter
-   may stand still while the device sleeps, so a jump ahead of the clock counts as sleep; "jumped" then asks for the game
-   on screen again, as it may also have been set. */
-const MONO={at:null,wall:0,slept:0,jumped:()=>{ const g=S.game; if(ready(g)&&!g.archived&&g.clock&&ws&&ws.readyState===1) reopened(g); }};
+   may stand still while the device sleeps, so a jump ahead of the clock counts as sleep (not one that only undoes a jump
+   back: clock.ts has the same); "jumped" then asks for the game on screen again, as it may also have been set. */
+const MONO={at:null,wall:0,slept:0,back:0,jumped:()=>{ const g=S.game; if(ready(g)&&!g.archived&&g.clock&&ws&&ws.readyState===1) reopened(g); }};
 function mono(){ const p=performance.now(), w=Date.now();
-  if(MONO.at!=null){ const ahead=(w-MONO.wall)-(p-MONO.at); if(ahead>2000){ MONO.slept+=ahead; if(MONO.jumped) setTimeout(MONO.jumped,0); } }
+  if(MONO.at!=null){ const ahead=(w-MONO.wall)-(p-MONO.at), b=MONO.back;
+    if(ahead<-2000) MONO.back-=ahead;
+    else if(ahead>2000){ if(b>0&&Math.abs(ahead-b)<Math.min(120000,b/4)) MONO.back=0; else MONO.slept+=ahead; if(MONO.jumped) setTimeout(MONO.jumped,0); } }
   MONO.at=p; MONO.wall=w; return 1e9+p+MONO.slept; }      // (1e9: "never", which is 0, is long ago for a page just opened too)
 /** "Black passed" / "White passed", for the one who played the move (1 black, 2 white) */
 const passText=by=>by===2?tr("White passed"):tr("Black passed");
@@ -4157,7 +4166,7 @@ function rvMerge(){
     const t=theirs.get(r.id);
     if(!t){ if(r.id!==RV.cur){ RV.list.splice(RV.list.indexOf(r),1); rvKnown.delete(r.id); changed=true; } continue; }
     const tj=rvJson(t); if(tj===k) continue;
-    const path=r.path; for(const p of Object.keys(r)) delete r[p]; Object.assign(r,t); r.path=path; if(r.local||!rvNode(r,path)) r.path=t.path;   // (a game played here: its place is its moves)
+    const path=r.path, ms=rvMoves(r,path); for(const p of Object.keys(r)) delete r[p]; Object.assign(r,t); r.path=(!r.local&&rvFind(r,path,ms))||t.path;   // (a game played here: its place is its moves)
     rvKnown.set(r.id,tj); changed=true; }
   for(const [id,t] of theirs) if(!rvKnown.has(id)&&!RV.list.some(r=>r.id===id)){ RV.list.push(t); rvKnown.set(id,rvJson(t)); changed=true; }
   if(changed) RV.list.sort((a,b)=>(a.created||0)-(b.created||0));
@@ -4176,6 +4185,13 @@ window.addEventListener("pagehide",rvSaveLast);
 document.addEventListener("visibilitychange",()=>{ if(document.hidden) rvSaveLast(); });
 const rvNow=()=>RV.list.find(r=>r.id===RV.cur)||null;
 function rvNode(rv,path){ let n=rv.root; for(const i of path||rv.path){ n=n.ch[i]; if(!n) return null; } return n; }
+/* A place in a review by its moves: another window may have deleted a variation beside it, and then the numbers in its
+   path are others. rvFind: that place's path now, or null when the move itself is gone. */
+const rvKey=n=>n.c+":"+n.m;
+const rvMoves=(rv,path)=>{ const out=[]; let n=rv.root; for(const i of path){ n=n.ch[i]; if(!n) break; out.push(rvKey(n)); } return out; };
+function rvFind(rv,path,ms){ const out=[]; let n=rv.root;
+  for(let k=0;k<path.length;k++){ const is=c=>!!c&&rvKey(c)===ms[k], i=is(n.ch[path[k]])?path[k]:n.ch.findIndex(is); if(i<0) return null; out.push(i); n=n.ch[i]; }
+  return out; }
 function rvPos(rv,path){
   const W=rv.W,H=rv.H,b=Array.from({length:H},()=>Array(W).fill(0)),caps={1:0,2:0},on=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<W&&y<H;
   for(const [x,y] of rv.initial.black||[]) if(on(x,y)) b[+y|0][+x|0]=1;
@@ -5588,9 +5604,25 @@ function bindProfile(){
 /* ---------- the Wi-Fi & clubs view ---------- */
 function renderLocal(){
   keepForm("#v-local",renderLocalNow);
-  const c=IME.late&&$("#lchat"); if(c){ c.innerHTML=lobbyChat(LANS.st?.lobby); c.scrollTop=c.scrollHeight; }      // (a word being typed: the lines still come in)
+  if(IME.late) lchatShow();      // (a word being typed: the lines still come in)
 }
-const lobbyChat=L=>(L?.chat||[]).map(c=>`<div><b>${esc(c.name)}</b> <span class="sub">${new Date(c.at).toLocaleTimeString(uiLoc(), {hour:"numeric",minute:"2-digit"})}</span><div style="white-space:pre-wrap;word-break:break-word">${esc(c.text)}</div></div>`).join("")||`<div class="sub">${esc(tr("No messages yet."))}</div>`;
+function lchatShow(){ const c=$("#lchat"); if(c){ c.innerHTML=lobbyChat(LANS.st?.lobby); c.scrollTop=c.scrollHeight; } }
+/* Our own lines on their way to the lobby: under the others until they come back among them. {text, lobby, n: how many of
+   ours said the same before it, st: "" / "lost" (nobody knows) / "failed"} */
+const LOUT=[], lsaid=(L,t)=>(L?.chat||[]).filter(c=>c.pid===LANS.st?.me?.pid&&c.text===t).length;
+function lsend(text){
+  const L=LANS.st?.lobby, same=LOUT.filter(o=>o.text===text&&o.lobby===L?.id&&o.st!=="failed").length, o={text,lobby:L?.id,n:lsaid(L,text)+same,st:""}; LOUT.push(o); lchatShow(); toast("Sending message…","wait",0);
+  setTimeout(()=>{ if(!o.st){ o.st="lost"; lchatShow(); } },15000);
+  return call("lan_chat",{text}).then(()=>{ if(!LOUT.includes(o)) return; lgot(LANS.st?.lobby); lchatShow(); },e=>{
+    const i=$("#lmsg"); if(e.lost){ o.st="lost"; toast(tr(e.message),"wait",9000); }
+    else { toast("Message not sent: "+e.message,"bad",7000); if(i&&!i.value){ i.value=text; if(LOUT.includes(o)) LOUT.splice(LOUT.indexOf(o),1); } else o.st="failed"; }      // (the next one is being written there, or the page is elsewhere: it stays below the others)
+    lchatShow(); });
+}
+/** The lobby's lines came: ours among them aren't on their way any more; those of another lobby go */
+function lgot(L){ for(const o of LOUT.slice()) if(L&&(o.lobby!==L.id||(o.st!=="failed"&&lsaid(L,o.text)>o.n))){ LOUT.splice(LOUT.indexOf(o),1); if(o.lobby===L.id&&S.tab==="local") toast("Message sent ✓","ok"); } }
+const lout=L=>LOUT.map((o,i)=>o.lobby!==L?.id?"":`<div><div style="white-space:pre-wrap;word-break:break-word">${esc(o.text)}</div><span class="sub">${esc(tr(o.st==="failed"?"failed — not sent":o.st?"not confirmed":"sending…"))}</span>${o.st==="failed"?` <button class="b" data-lre="${i}" style="min-height:30px;padding:1px 8px">${esc(tr("Try again"))}</button>`:""}</div>`).join("");
+const lobbyChat=L=>lchatLines(L)+lout(L)||`<div class="sub">${esc(tr("No messages yet."))}</div>`;
+const lchatLines=L=>(L?.chat||[]).map(c=>`<div><b>${esc(c.name)}</b> <span class="sub">${new Date(c.at).toLocaleTimeString(uiLoc(), {hour:"numeric",minute:"2-digit"})}</span><div style="white-space:pre-wrap;word-break:break-word">${esc(c.text)}</div></div>`).join("");
 function renderLocalNow(){
   const el=$("#v-local"); if(!el) return;
   if(!LANS.started&&!LANS.err){ el.innerHTML=`<div class="empty">Starting Wi-Fi play…</div>`; lanStart(); return; }
@@ -5688,8 +5720,9 @@ function bindLocal(){
   on("lunseek",()=>submit("Withdrawing","lan_unseek",{},"Offer withdrawn").catch(()=>{}));
   qa("[data-lacc]",b=>submit("Accepting","lan_accept",{seek:b.dataset.lacc},"Accepted ✓ Starting the game").catch(()=>{}));
   qa("[data-lopen]",b=>{ const rv=RV.list.find(r=>r.local?.gid===b.dataset.lopen); if(rv){ RV.cur=rv.id; RV.mode="reviews"; showTab("review"); } });
-  const send=()=>{ const i=$("#lmsg"), t=(i.value||"").trim(); if(!t) return; i.value=""; call("lan_chat",{text:t}).catch(e=>{ i.value=t; toast("Couldn't send: "+e.message,"bad",4000); }); };
-  on("lsend",send); const mi=$("#lmsg"); if(mi) mi.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); send(); } };
+  const send=()=>{ const i=$("#lmsg"), t=(i.value||"").trim(); if(!t) return; i.value=""; lsend(t); };
+  on("lsend",send); const mi=$("#lmsg"); if(mi) mi.onkeydown=e=>{ if(isEnter(e)){ e.preventDefault(); send(); } };
+  const lc=$("#lchat"); if(lc) lc.onclick=e=>{ const b=e.target.closest("[data-lre]"), o=b&&LOUT[+b.dataset.lre]; if(!o) return; LOUT.splice(LOUT.indexOf(o),1); lsend(o.text); };
   qa("[data-lch]",b=>{ const m=(LANS.st?.lobby?.members||[]).find(x=>x.pid===b.dataset.lch); if(m) challengeDialog("wifi",m.name,m.pid); });
   qa("[data-lsave]",b=>{ const m=(LANS.st?.lobby?.members||[]).find(x=>x.pid===b.dataset.lsave); if(m&&updatePerson({...m,at:Date.now()},true)){ toast(trT("Added {0} as a friend on {1} ✓",m.name,srvList(Object.keys(m.ids||{}).map(k=>LABEL[k]||k))),"ok"); renderLocal(); } });
   // clubs
@@ -5720,7 +5753,7 @@ function clubSheet(){ if(!LANS.clubOpen) return; toast("Reading the club sheet�
 
 /* ---------- events from the core ---------- */
 function lanEv(m){
-  if(m.ev==="lan"){ const before=JSON.stringify((LANS.st?.lobby?.members||[]).map(x=>[x.pid,x.ranks])); LANS.st=m.state; const L=m.state?.lobby;
+  if(m.ev==="lan"){ const before=JSON.stringify((LANS.st?.lobby?.members||[]).map(x=>[x.pid,x.ranks])); LANS.st=m.state; const L=m.state?.lobby; lgot(L); if(WCH.length) wifiAsk();
     if(JSON.stringify((L?.members||[]).map(x=>[x.pid,x.ranks]))!==before) rkSoon();
     for(const mem of L?.members||[]) updatePerson({...mem,at:Date.now()},false);       // saved people met here: their latest usernames
     if(S.tab==="local") renderLocal(); redrawHome();                                   // (Home lists the Wi-Fi games)
@@ -5732,7 +5765,7 @@ function lanEv(m){
   if(m.ev==="club"){ const cl=LANS.clubs?.clubs; if(cl){ const i=cl.findIndex(c=>c.id===m.club.id); if(i>=0) cl[i]=m.club; else cl.push(m.club); }
     for(const mem of m.club.members||[]) updatePerson(mem,false);
     if(S.tab==="local") renderLocal(); return; }
-  if(m.ev==="lan_match"){ const g=m.game;
+  if(m.ev==="lan_match"){ const g=m.game; wifiMatched();
     if(netRv(g.gid)) return;
     const on=myGameOn(), rv=netReview(g), show=()=>netOpen(g.gid);
     rvAdd(rv,on); if(on) goChip("wifi:"+g.gid,tr("Your Wi-Fi game has started"),show,60000,{start:true,still:()=>!netRv(g.gid)?.local.over}); else show();
@@ -6017,7 +6050,7 @@ function renderPlayersTab(){
     ${lob.length?`<div class="sect">Here on Wi-Fi</div><div class="card" style="padding:4px 12px">${lob.map(m=>`<div class="row" style="gap:6px;padding:6px 0"><b class="grow" data-noi18n>${esc(m.name)}</b><button class="b pri" data-plwifi="${esc(m.pid)}" style="min-height:34px;padding:2px 12px">Challenge on Wi-Fi</button></div>`).join("")}</div>`:""}
     ${groups.map(({k,list})=>`<div class="sect">${esc(LABEL[k]||k)}</div><div class="card" style="padding:6px 12px"><div class="sub" style="margin-bottom:4px">${esc(serverNote(k))}</div>${list.map(r=>friendRow(k,r.f)).join("")}</div>`).join("")}
     ${by.any&&by.any.size?`<div class="sect">Any server</div><div class="card" style="padding:6px 12px"><div class="sub" style="margin-bottom:4px">Added before friends were kept per server. Add them again under their server, then remove them here.</div>${[...by.any.values()].map(f=>`<div class="row" style="gap:6px;padding:6px 0;border-top:1px solid var(--line)"><b class="grow" data-noi18n>${esc(f.name)}</b><button class="b" data-frdel="any|${esc(f.name)}" style="min-height:34px;padding:2px 12px" aria-label="${esc(trT("Remove {0}",f.name))}">Remove</button></div>`).join("")}</div>`:""}
-    ${groups.length||by.any?.size?"":`<div class="card"><div class="sub">No friends yet. Tap Add friend, pick a server and type their username.</div></div>`}`;
+    ${groups.length||by.any?.size?"":`<div class="card"><div class="sub">${PL.at?"No friends yet. Tap Add friend, pick a server and type their username.":"Loading…"}</div></div>`}`;
   bindPlayers(lob);
   checkPresence(false);
 }
@@ -6031,7 +6064,7 @@ async function checkPresence(force){
     try{ const r=await call("presence",{server:k,names:names.slice(0,40)}); for(const [n,v] of Object.entries(r||{})) PL.status[k+"|"+n.toLowerCase()]={...v,at:Date.now()}; }
     catch(e){ for(const n of names) PL.status[k+"|"+n.toLowerCase()]={online:null,error:e.message,at:Date.now()}; }
   }));
-  PL.busy=false; PL.checked=Date.now(); PL.at=mono(); rkSoon();
+  PL.busy=false; PL.checked=Date.now(); PL.at=PL.again?0:mono(); PL.again=false; rkSoon();       // (0: somebody else signed in meanwhile: looked at again)
   if(S.tab==="players") renderPlayersTab();
 }
 /* Add a friend: a server and a username. On a server with its own list it goes there (OGS: a friend request, so it's
@@ -6127,6 +6160,7 @@ function acctNews(now){
     ch=true; if(name) ACCT[k]=name; else delete ACCT[k]; if(was) gone.push(k); }
   if(!ch) return;
   try{ localStorage.setItem("cg_accts",JSON.stringify(ACCT)); localStorage.setItem("cg_accts_from",JSON.stringify(first)); }catch(e){}
+  PL.at=0; PL.again=PL.busy;                  // (their friends: looked up now, not at the next minute)
   gone.forEach(acctGone); pmBadge(); if(S.tab==="players"&&!S.game) renderPlayersTab();
 }
 /** What was kept before it said whose: it goes to whoever is signed in there now, or to nobody */
@@ -6140,6 +6174,7 @@ function acctGone(k){
   if(S.chal&&S.chal.server===k){ S.chal=null; const c=$("#chalst"); if(c) c.innerHTML=""; }
   for(const c of CHIPS.filter(c=>c.key.startsWith(k+":"))) chipOff(c.key);
   if($("#pmdlg")?.dataset.k?.startsWith(k+"|")) $("#pmdlg").remove();
+  if($("#chdlg")?.dataset.k===k) $("#chdlg").remove();
   if(S.game&&S.game.server===k&&(S.game.me||S.game.mine)) closeGame(false);
   S.hist=null; S.histStale=true; if(S.tab==="games"&&S.gtab==="done"&&!S.game) renderGames();
 }
@@ -6354,13 +6389,16 @@ function challengeDialog(k,name,pid){
       <label class="f">Komi<input id="chkomi" inputmode="decimal" data-dec data-min="-100" data-max="100" autocomplete="off" value="6.5"></label>`:""}</div>`}
     ${k==="littlegolem"?`<label class="f">Message (optional)<input id="chmsg" maxlength="200"></label>`:""}
     <div class="actions"><button class="b pri" id="chgo">Send challenge</button><button class="b" id="chx">Cancel</button></div>`);
+  el.dataset.k=k; const acct=acctNow(k);
+  // it didn't go out, and a message was typed for it: the box comes back as it was
+  const back=e=>{ if(!e.lost&&[...el.querySelectorAll("#chmsg,#chd_msg")].some(i=>i.value.trim())&&!$("#chdlg")&&acctNow(k)===acct&&!myGameOn()) document.body.appendChild(el); };
   el.querySelector("#chx").onclick=()=>el.remove();
   if(k==="dgs") dgsFormWire("chd_");
   // KGS: a handicap game usually has komi 0.5 (KGS's own client suggests it); the person can still change it
   if($("#chhc")) $("#chhc").onchange=e=>{ const ki=$("#chkomi"); if(+e.target.value>0&&ki.value==="6.5") ki.value="0.5"; else if(+e.target.value===0&&ki.value==="0.5") ki.value="6.5"; };
   el.querySelector("#chgo").onclick=()=>{
     if(k==="dgs"){ const v=dgsFormVals("chd_"); if(!v) return; el.remove();
-      submit(`Inviting ${name}`,"create_seek",{server:k,...v,opponent:name},`Invitation sent ✓ — the game appears on Home once ${name} accepts`).catch(()=>{}); return; }
+      submit(`Inviting ${name}`,"create_seek",{server:k,...v,opponent:name},`Invitation sent ✓ — the game appears on Home once ${name} accepts`).catch(back); return; }
     const size=+$("#chsize").value, color=$("#chcolor").value, time=$("#chtime")?.value||"live";
     let op="create_seek", args={opponent:name,size}, ok=`Challenge sent ✓ The game opens in Home if ${name} accepts`;
     if(k==="wifi"){ op="lan_challenge"; args={to:pid,size,color:color==="automatic"?"auto":color}; ok=`Challenge sent to ${name} ✓`; }
@@ -6373,15 +6411,35 @@ function challengeDialog(k,name,pid){
     else if(k==="igs"){ op="accept_seek"; args={challenge_id:"player:"+name,size,time,color}; }
     else if(k==="tygem"){ op="accept_seek"; args={challenge_id:name,size,time,color,ranked:false}; }
     el.remove();
-    submit(`Challenging ${name}`,op,k==="wifi"?args:{server:k,...args},ok).catch(()=>{});
+    submit(`Challenging ${name}`,op,k==="wifi"?args:{server:k,...args},ok).catch(back);
   };
 }
-/** A challenge from someone in the Wi-Fi lobby. */
+/* Challenges from people in the Wi-Fi lobby: one is asked about at a time, the others wait their turn. Each is good for two
+   minutes (lan.ts, which then tells the challenger), so it's asked about a little less long. */
+const WCH=[]; let wchYes=-1e9;                    // (when the last one was accepted: its game may be starting)
 function wifiChallenged(c){
-  const el=sheet("chin","Challenge",`<b>${esc(c.name)} challenges you</b><div class="sub" style="margin:4px 0 8px">${c.size}×${c.size} on this Wi-Fi · ${c.color==="auto"?"either colour":`they play ${c.color}`}</div>
+  const n={...c,till:mono()+115000}, i=WCH.findIndex(x=>x.from&&x.from===c.from);
+  if(i<0) WCH.push(n); else WCH[i]=n;             // (their new one is instead of their last)
+  setTimeout(wifiAsk,115100); wifiAsk();
+}
+function wifiAsk(){
+  const now=mono(), here=LANS.st?.lobby?.members;
+  for(const c of WCH.slice()) if(now>c.till||(c.from&&LANS.st&&!here?.some(m=>m.pid===c.from))) WCH.splice(WCH.indexOf(c),1);
+  const old=$("#chin"), c=WCH[0]; if(old){ if(old.dataset.id===c?.id) return; old._fin(null); }
+  if(c&&now-wchYes>=3000) wifiShow(c);
+}
+/** A Wi-Fi game started. Just after accepting one: the other challengers hear no */
+function wifiMatched(){ if(mono()-wchYes>10000) return; for(const c of WCH.splice(0)) call("lan_answer",{challenge:c.id,yes:false}).catch(()=>{}); wifiAsk(); }
+function wifiShow(c){
+  const asked=askBox("chin","Challenge",`<b>${esc(c.name)} challenges you</b><div class="sub" style="margin:4px 0 8px">${c.size}×${c.size} on this Wi-Fi · ${c.color==="auto"?"either colour":`they play ${c.color}`}</div>
     <div class="actions"><button class="b pri" id="chyes">Play</button><button class="b" id="chno">No thanks</button></div>`);
-  el.querySelector("#chyes").onclick=()=>{ el.remove(); submit("Accepting","lan_answer",{challenge:c.id,yes:true},"Accepted ✓ Starting the game").catch(()=>{}); };
-  el.querySelector("#chno").onclick=()=>{ el.remove(); call("lan_answer",{challenge:c.id,yes:false}).catch(()=>{}); };
+  const el=$("#chin"); el.dataset.id=c.id;
+  el.querySelector("#chyes").onclick=()=>el._fin(true); el.querySelector("#chno").onclick=()=>el._fin(false);
+  asked.then(yes=>{                                // (null: closed without an answer)
+    if(WCH.includes(c)) WCH.splice(WCH.indexOf(c),1);
+    if(yes){ wchYes=mono(); setTimeout(wifiAsk,3100); submit("Accepting","lan_answer",{challenge:c.id,yes:true},"Accepted ✓ Starting the game").catch(()=>{}); }
+    else if(yes===false) call("lan_answer",{challenge:c.id,yes:false}).catch(()=>{});
+    wifiAsk(); });
 }
 
 setInterval(()=>{ if(S.tab==="players"&&!document.hidden) checkPresence(false); },60000);
@@ -6506,7 +6564,8 @@ function renderReviewInner(head){
   $("#rvpic").onclick=()=>saveBoardPicture($("#rsvg"),`${(rv.title||`${rv.black.name} ${rv.white.name}`).replace(/[^A-Za-z0-9]+/g,"-")}-move${pos.n}.png`,"save");
   const cur=$("#rtree [stroke-width='3']"), box=$("#rvtree"); if(cur&&box){ const cx=+cur.getAttribute("cx"); if(cx<box.scrollLeft+20||cx>box.scrollLeft+box.clientWidth-20) box.scrollLeft=Math.max(0,cx-box.clientWidth/2); }
 }
-function rvGo(rv,path){ rv.path=path; rvSave(); renderReview(); }
+function rvGo(rv,path){ while(!rvNode(rv,path)) path=path.slice(0,-1);         // (a move another window deleted meanwhile)
+  rv.path=path; rvSave(); renderReview(); }
 function rvBind(rv,pos){
   document.querySelectorAll("[data-rv]").forEach(b=>b.onclick=()=>{ RV.cur=b.dataset.rv; RV.est=false; rvSave(); renderReview(); });
   document.querySelectorAll("[data-rvx]").forEach(b=>b.onclick=async()=>{ const r=RV.list.find(x=>x.id===b.dataset.rvx); if(!r) return;
@@ -6550,9 +6609,9 @@ function rvBind(rv,pos){
   $("#rvest").onclick=()=>{ RV.est=!RV.est; renderReview(); };
   $("#rvdel").onclick=async()=>{ if(!rv.path.length){ toast("Nothing to delete at the start","wait"); return; }
     if((node.main||node.ch.length)&&!await askConfirm(node.main?"Delete this move of the actual game and everything after it, here in the review?":"Delete this move and everything after it?")) return;
-    const par=rvNode(rv,rv.path.slice(0,-1)); par.ch.splice(rv.path[rv.path.length-1],1); rvGo(rv,rv.path.slice(0,-1)); toast("Deleted ✓","ok"); };
-  // (by its place, not by the object: another window's change to this review puts new ones there)
-  const at=rv.path.slice(), here=()=>{ const n=rvNode(rv,at); return n&&(n===node||String(n.m)===String(node.m))?n:null; }; let told=false;
+    const p=rvFind(rv,at,ms); if(p){ rvNode(rv,p.slice(0,-1)).ch.splice(p[p.length-1],1); rvGo(rv,p.slice(0,-1)); } else renderReview(); toast("Deleted ✓","ok"); };
+  // (by its moves, not by the object: another window's change to this review puts new ones there)
+  const at=rv.path.slice(), ms=rvMoves(rv,at), here=()=>{ const p=rvFind(rv,at,ms); return p&&rvNode(rv,p); }; let told=false;
   $("#rvcm").oninput=e=>{ const n=here(); if(n){ n.cm=e.target.value.slice(0,5000); rvSave(); }
     else if(!told){ told=true; toast("This move was deleted in another window: the note can't be saved","bad",7000); } };
   $("#rvcm").onblur=()=>setTimeout(()=>{ if(RV.late) rvNews(); },300);   // (after the click that took the focus)

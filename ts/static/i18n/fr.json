@@ -3350,5 +3350,7 @@
 "Nothing was copied: {0}. Make a new code and try again": "Rien n'a été copié : {0}. Crée un nouveau code et réessaie",
 "The copy stopped half way:": "La copie s'est arrêtée en cours de route :",
 "The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "La copie s'est arrêtée en cours de route : {0}. Vérifie tes comptes, puis crée un nouveau code et réessaie",
-"This game isn't saved: {0}": "Cette partie n'est pas enregistrée : {0}"
+"This game isn't saved: {0}": "Cette partie n'est pas enregistrée : {0}",
+"{0} didn't answer your challenge": "{0} n'a pas répondu à ton défi",
+"didn't answer your challenge": "n'a pas répondu à ton défi"
 }

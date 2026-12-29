@@ -3350,5 +3350,7 @@
 "Nothing was copied: {0}. Make a new code and try again": "Нічого не скопійовано: {0}. Створи новий код і спробуй ще раз",
 "The copy stopped half way:": "Копіювання зупинилося на півдорозі:",
 "The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "Копіювання зупинилося на півдорозі: {0}. Перевір свої облікові записи, потім створи новий код і спробуй ще раз",
-"This game isn't saved: {0}": "Ця партія не збережена: {0}"
+"This game isn't saved: {0}": "Ця партія не збережена: {0}",
+"{0} didn't answer your challenge": "{0} не відповідає на твій виклик",
+"didn't answer your challenge": "не відповідає на твій виклик"
 }

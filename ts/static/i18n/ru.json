@@ -3350,5 +3350,7 @@
 "Nothing was copied: {0}. Make a new code and try again": "Ничего не скопировано: {0}. Создай новый код и попробуй ещё раз",
 "The copy stopped half way:": "Копирование остановилось на полпути:",
 "The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "Копирование остановилось на полпути: {0}. Проверь свои аккаунты, затем создай новый код и попробуй ещё раз",
-"This game isn't saved: {0}": "Эта партия не сохранена: {0}"
+"This game isn't saved: {0}": "Эта партия не сохранена: {0}",
+"{0} didn't answer your challenge": "{0} не отвечает на твой вызов",
+"didn't answer your challenge": "не отвечает на твой вызов"
 }
