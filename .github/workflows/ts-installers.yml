@@ -137,7 +137,6 @@ jobs:
   windows:
     name: Windows installer
     needs: app
-    if: github.event_name != 'pull_request'
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -226,7 +225,6 @@ jobs:
   mac:
     name: Mac installer
     needs: app
-    if: github.event_name != 'pull_request'
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
@@ -291,7 +289,6 @@ jobs:
   linux:
     name: Linux ${{ matrix.arch }}
     needs: app
-    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
