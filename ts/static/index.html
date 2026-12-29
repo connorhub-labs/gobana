@@ -2716,6 +2716,8 @@ function scoreBreakdownHTML(g){
     <div class="sub">${r.by==="server"?esc(trT("{0}'s own count",LABEL[g.server]||g.server)):"Counted by Gobana from the final position"}</div></div>`;
 }
 function outcomeWord(o){ o=String(o||"").trim();
+  if(/^(draw|jigo)$/i.test(o)) return "Draw";
+  if(/^no result$/i.test(o)) return "No result";
   // SGF-style result codes (IGS): "B+Resign", "W+T", "B+12.5", "B+Forfeit"
   let m=/^[BW]\+(.+)$/i.exec(o);
   if(m) o=/^[\d.]+$/.test(m[1])?m[1]+" points":({r:"resignation",t:"time",f:"forfeit"})[m[1].toLowerCase()]||m[1];

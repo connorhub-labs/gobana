@@ -1506,7 +1506,9 @@ export class KGS implements Adapter {
     let winner: string | null = null, outcome: string | null = null;
     if (typeof score === "number") {
       winner = score > 0 ? "black" : score < 0 ? "white" : null;
-      outcome = `${Math.abs(score)} points`;
+      outcome = score ? `${Math.abs(score)} points` : "draw";
+    } else if (typeof score === "string" && /^(NO_RESULT|UNFINISHED|NO_RES|UNF|VOID)$/i.test(score)) {
+      outcome = "no result";
     } else if (typeof score === "string" && score.includes("+")) {
       winner = score.startsWith("B") ? "black" : "white";
       // the same words as the archive and the other servers ("Resignation"), not KGS's code ("resign")
