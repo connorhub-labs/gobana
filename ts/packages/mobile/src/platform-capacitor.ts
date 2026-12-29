@@ -105,18 +105,29 @@ export function appStorage(): Storage {
 }
 
 /** Once, at the first start of a version that reads a save that was cut off (get above): what older versions left. The
- *  mark is saved first: without room for it nothing is cleared, and it's never done twice. A login that's only there as
+ *  list of it is saved first: without room for that nothing is cleared, and when the app is ended meanwhile the next start
+ *  goes on with that list, but never clears a save made since (its time differs). A login that's only there as
  *  a save that was cut off stays when a version that reads those made it: they're the ones that keep past-names.json. */
 export async function clearLeftovers(storage: Storage): Promise<void> {
-  const done = "leftovers-1";
-  if (await storage.stat(done)) return;
-  await storage.set(done, "1");
-  const since = (await storage.stat("past-names.json"))?.mtime ?? Infinity;
-  for (const k of await storage.list("logins/")) {
-    if (!k.endsWith(".tmp")) continue;
-    const alone = !(await storage.stat(k.slice(0, -4))), at = (await storage.stat(k))?.mtime ?? 0;
-    if (!(alone && at >= since)) await storage.remove(k);
+  const mark = "leftovers-1", done = "1";
+  let list: [string, number][] | null = null;
+  if (await storage.stat(mark)) {
+    const text = await storage.get(mark);
+    if (text === done) return;
+    try { const v = JSON.parse(text ?? ""); if (Array.isArray(v)) list = v; } catch { /* cut off: nothing was cleared yet */ }
   }
+  if (!list) {
+    list = [];
+    const since = (await storage.stat("past-names.json"))?.mtime ?? Infinity;
+    for (const k of await storage.list("logins/")) {
+      if (!k.endsWith(".tmp")) continue;
+      const alone = !(await storage.stat(k.slice(0, -4))), at = (await storage.stat(k))?.mtime ?? 0;
+      if (!(alone && at >= since)) list.push([k, at]);
+    }
+    if (list.length) await storage.set(mark, JSON.stringify(list));
+  }
+  for (const [k, at] of list) if ((await storage.stat(k))?.mtime === at) await storage.remove(k);
+  await storage.set(mark, done);
 }
 
 /** A log kept in memory (the last 400 lines) for problem reports and Me → App log, on the console, and passed to
