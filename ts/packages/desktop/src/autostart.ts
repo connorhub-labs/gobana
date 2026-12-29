@@ -5,8 +5,8 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
-import { ENTRY, HOME, LABEL, NODE, TRAY_LABEL, URL_, findTray, running } from "./paths";
+import { join, sep } from "node:path";
+import { APP_DIR, ENTRY, HOME, INSTALLED, LABEL, NODE, TRAY_LABEL, URL_, findTray, running } from "./paths";
 
 const envVars = () => Object.entries(process.env).filter(([k]) => k.startsWith("GOBANA_")) as [string, string][];
 
@@ -45,6 +45,27 @@ function plist(d: Record<string, unknown>): string {
 
 /** A VBScript line that runs a command hidden: every argument quoted the VBScript way. */
 const vbsRun = (args: string[]) => `sh.Run "${args.map((a) => `""${a.replace(/"/g, "")}""`).join(" ")}", 0, False\r\n`;
+/** A Startup item is saved as UTF-16 with a byte order mark: without one, Windows reads it in its old code page and a
+ *  folder name with an accent or in another script is broken. */
+const writeVbs = (file: string, text: string) => writeFileSync(file, "\ufeff" + text, "utf16le");
+
+/** Startup items that an earlier version saved as UTF-8: saved again the right way. Only this copy's own items. */
+export function repairStartup(dir = APP_DIR): string[] {
+  const fixed: string[] = [];
+  if (process.platform !== "win32" || !process.env.APPDATA) return fixed;
+  for (const f of [newVbs(), winTrayVbs(), LEGACY.vbs(), LEGACY.trayVbs()]) {
+    try {
+      if (!existsSync(f)) continue;
+      const b = readFileSync(f);
+      if (b[0] === 0xff && b[1] === 0xfe) continue;
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(b);
+      if (!text.toLowerCase().includes((dir + sep).toLowerCase())) continue;
+      writeVbs(f, text);
+      fixed.push(f);
+    } catch { /* not readable or not ours: left as it is */ }
+  }
+  return fixed;
+}
 const vbsEnv = () => envVars().map(([k, v]) => `sh.Environment("Process")("${k}") = "${v.replace(/"/g, '""')}"\r\n`).join("");
 
 export function trayCommand(): string[] | null {
@@ -92,14 +113,23 @@ function mac(action: string, say: (m: string) => void): number {
   return 0;
 }
 
-/** Stop running copies of this app (server and tray) on Windows, except this process. */
-export function windowsStopAll(alsoTray = true) {
-  const me = process.pid;
+/** The PowerShell condition for a process of this copy (server, and the tray too): started from its own folder, not
+ *  another copy of Gobana that happens to run on this computer. */
+export function ownProcesses(alsoTray = true, dir = APP_DIR, installed = INSTALLED): string {
+  const has = (s: string) => `("$($_.CommandLine)".IndexOf('${s.replace(/['\u2018\u2019]/g, "$&$&")}', [StringComparison]::OrdinalIgnoreCase) -ge 0)`;
   // (connorgo.js: the stub that a copy installed before the rename still starts)
-  const filter = alsoTray ? "$_.CommandLine -like '*gobana.js*' -or $_.CommandLine -like '*connorgo.js*' -or $_.CommandLine -like '*tray-windows.ps1*'"
-    : "$_.CommandLine -like '*gobana.js*serve*' -or $_.CommandLine -like '*connorgo.js*serve*'";
+  const own = [has(join(dir, "gobana.js")), has(join(dir, "connorgo.js"))];
+  if (ENTRY.startsWith(dir + sep)) own.push(has(ENTRY));
+  // the `gobana` command writes the path another way (…\\bin\\..\\app\\gobana.js): then its own node.exe tells
+  if (installed) own.push(`("$($_.ExecutablePath)" -eq '${join(dir, "node.exe").replace(/['\u2018\u2019]/g, "$&$&")}' -and $_.CommandLine -match '(gobana|connorgo)\\.js')`);
+  if (alsoTray) own.push(has(join(findTray() ?? join(dir, "tray"), "tray-windows.ps1")));
+  return `(${own.join(" -or ")}) -and $_.CommandLine -notlike '*Get-CimInstance*'`;
+}
+
+/** Stop this copy of the app (server and tray) on Windows, except this process. */
+export function windowsStopAll() {
   spawnSync("powershell", ["-NoProfile", "-Command",
-    `Get-CimInstance Win32_Process | Where-Object { (${filter}) -and $_.ProcessId -ne ${me} -and $_.CommandLine -notlike '*Get-CimInstance*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`],
+    `Get-CimInstance Win32_Process | Where-Object { ${ownProcesses()} -and $_.ProcessId -ne ${process.pid} } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`],
     { windowsHide: true });
 }
 
@@ -126,13 +156,13 @@ async function windows(action: string, say: (m: string) => void): Promise<number
   }
   mkdirSync(startupDir(), { recursive: true });
   const head = 'Set sh = CreateObject("WScript.Shell")\r\n' + vbsEnv();
-  writeFileSync(vbs, head + vbsRun([NODE, ENTRY, "serve"]), "utf8");
+  writeVbs(vbs, head + vbsRun([NODE, ENTRY, "serve"]));
   if (!(await running())) spawnSync("wscript", [vbs], { windowsHide: true });
   const tray = trayCommand();
   if (tray) {
-    writeFileSync(tvbs, head + vbsRun(tray), "utf8");
+    writeVbs(tvbs, head + vbsRun(tray));
     const n = spawnSync("powershell", ["-NoProfile", "-Command",
-      "@(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*tray-windows.ps1*' -and $_.CommandLine -notlike '*Get-CimInstance*' }).Count"],
+      `@(Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'powershell*' -and ${ownProcesses()} }).Count`],
       { encoding: "utf8", windowsHide: true }).stdout?.trim();
     if (!n || n === "0") spawnSync("wscript", [tvbs], { windowsHide: true });
   }

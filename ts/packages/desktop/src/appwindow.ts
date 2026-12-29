@@ -12,7 +12,12 @@ function which(bin: string): string | null {
   return null;
 }
 
-const detached = (cmd: string, args: string[]) => spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: false }).unref();
+/** Start a program on its own. One that can't be started (no xdg-open, say) never ends Gobana: `failed` runs instead. */
+export function detached(cmd: string, args: string[], failed: () => void = () => {}): void {
+  const p = spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: false });
+  p.on("error", failed);
+  p.unref();
+}
 
 export function openApp(url: string): "app" | "tab" {
   try {
@@ -31,6 +36,6 @@ export function openApp(url: string): "app" | "tab" {
     }
   } catch { /* fall through to a tab */ }
   if (process.platform === "win32") spawnSync("rundll32", ["url.dll,FileProtocolHandler", url], { windowsHide: true });
-  else detached(process.platform === "darwin" ? "open" : "xdg-open", [url]);
+  else detached(process.platform === "darwin" ? "open" : "xdg-open", [url], () => console.log(`Couldn't open a window here: open ${url} in a browser`));
   return "tab";
 }

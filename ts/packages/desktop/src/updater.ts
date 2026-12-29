@@ -6,11 +6,11 @@
  */
 import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
-import { accessSync, appendFileSync, constants, existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, appendFileSync, constants, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { update as upd, type Hub } from "@gobana/core";
+import { errText, netFailure, update as upd, type Hub } from "@gobana/core";
 import { APP_DIR, ENTRY, HOME, INSTALLED, NODE } from "./paths";
-import { winVbs } from "./autostart";
+import { repairStartup, winVbs } from "./autostart";
 
 export const ASSET = upd.APP_ASSET;
 // GOBANA_RELEASE_API / GOBANA_UPDATE_RAW / GOBANA_RELEASES_LIST: the install tests point these at a local copy of a
@@ -33,9 +33,21 @@ export function howInstalled(): [boolean, string] {
   return [true, ""];
 }
 
+/** Did systemd start this process itself? INVOCATION_ID alone doesn't say: a program started from a terminal or a desktop
+ *  that systemd runs inherits it, and nothing would start Gobana again. SYSTEMD_EXEC_PID (systemd 248 and newer) is the
+ *  process systemd started; with an older one, the service's name in the control group. */
+export function underSystemd(env: NodeJS.ProcessEnv = process.env, pid = process.pid,
+                             cgroup = () => { try { return readFileSync("/proc/self/cgroup", "utf8"); } catch { return ""; } }): boolean {
+  if (!env.INVOCATION_ID) return false;
+  if (env.SYSTEMD_EXEC_PID === String(pid)) return true;
+  const unit = /([^/\s]+)\.service\s*$/m.exec(cgroup())?.[1] ?? "";
+  if (/gobana|connorgo/i.test(unit)) return true;
+  return !env.SYSTEMD_EXEC_PID && !!unit && !/^(user@|gnome|org\.|app-|plasma|dbus|display-manager|gdm|sddm|lightdm)/i.test(unit);
+}
+
 export function restartMode(): "windows" | "managed" | "plain" {
   if (process.platform === "win32") return "windows";
-  if (process.env.INVOCATION_ID) return "managed";                                     // systemd
+  if (underSystemd()) return "managed";
   if (process.platform === "darwin" && /^com\.(gobana|connorgo)/.test(process.env.XPC_SERVICE_NAME || "")) return "managed";   // (connorgo: a login item from before the rename)
   return "plain";
 }
@@ -82,32 +94,70 @@ export async function fetchRelease(version: string, o: { tag?: string | null; bu
   return neu;
 }
 
-/** Replace the app's files with the new ones; on any failure put the old ones back. */
+const PROGRAM = "gobana.js", SWAPPING = ".swapping";
+
+/** Replace the app's files with the new ones; on any failure put the old ones back. The new files are first brought into
+ *  the app's own folder (the download may be on another drive), and gobana.js goes last, in one step over the old one: a
+ *  computer that switches off half way always has a program to start, and finishSwap puts the rest right. */
 export function swapIn(neu: string, appDir = APP_DIR) {
-  const old = join(appDir, ".old");
-  rmSync(old, { recursive: true, force: true });
-  mkdirSync(old);
-  const moved: string[] = [], placed: string[] = [];
+  const old = join(appDir, ".old"), near = join(appDir, ".new"), mark = join(appDir, SWAPPING);
+  for (const d of [old, near]) rmSync(d, { recursive: true, force: true });
   try {
-    for (const n of readdirSync(neu)) {
+    try { renameSync(neu, near); } catch { cpSync(neu, near, { recursive: true }); }
+    mkdirSync(old);
+  } catch (e) { rmSync(near, { recursive: true, force: true }); throw e; }
+  const names = readdirSync(near).filter((n) => n !== PROGRAM), moved: string[] = [], placed: string[] = [];
+  const hasProgram = existsSync(join(appDir, PROGRAM));
+  try {
+    writeFileSync(mark, "an update is being put in place\n");
+    if (hasProgram) copyFileSync(join(appDir, PROGRAM), join(old, PROGRAM));
+    for (const n of names) {
       if (existsSync(join(appDir, n))) { renameSync(join(appDir, n), join(old, n)); moved.push(n); }
-      renameSync(join(neu, n), join(appDir, n)); placed.push(n);
+      renameSync(join(near, n), join(appDir, n)); placed.push(n);
     }
+    if (existsSync(join(near, PROGRAM))) renameSync(join(near, PROGRAM), join(appDir, PROGRAM));
   } catch (e) {
     for (const n of placed) rmSync(join(appDir, n), { recursive: true, force: true });
     for (const n of moved) renameSync(join(old, n), join(appDir, n));
+    rmSync(near, { recursive: true, force: true }); rmSync(mark, { force: true });
     throw e;
   }
+  rmSync(mark, { force: true });
+  try { rmSync(near, { recursive: true, force: true }); } catch { /* empty by now: gone at the next update */ }
+}
+
+/** At the start: an update cut off half way (the computer switched off) is taken back, so the files belong together. */
+export function finishSwap(appDir = APP_DIR): "back" | "done" | null {
+  const old = join(appDir, ".old"), near = join(appDir, ".new"), mark = join(appDir, SWAPPING);
+  if (!existsSync(mark)) return null;
+  const half = existsSync(join(near, PROGRAM));       // (gobana.js goes last: still waiting means not all is in place)
+  if (half && existsSync(old))
+    for (const n of readdirSync(old)) {
+      if (n === PROGRAM) continue;                    // a copy: the old program is still in its place
+      rmSync(join(appDir, n), { recursive: true, force: true });
+      renameSync(join(old, n), join(appDir, n));
+    }
+  rmSync(near, { recursive: true, force: true });
+  rmSync(mark, { force: true });
+  say(half ? "an update was cut off half way: the old version is back" : "an update that was cut off is in place");
+  return half ? "back" : "done";
 }
 
 /** Start a new copy (Windows: through the login item; plain: same command line) detached from this one. */
 function relaunch() {
   const opts = { detached: true, stdio: "ignore" as const, windowsHide: true, cwd: HOME };
+  repairStartup();
   if (process.platform === "win32" && existsSync(winVbs())) spawn("wscript", [winVbs()], opts).unref();
   else spawn(NODE, [ENTRY, "serve"], opts).unref();
 }
 
-export async function runUpdate(hub: Hub): Promise<{ ok: boolean; error?: string }> {
+let going: Promise<{ ok: boolean; error?: string }> | null = null;
+/** Update now; asked again (another window) while it's under way, the same update answers both. */
+export function runUpdate(hub: Hub): Promise<{ ok: boolean; error?: string }> {
+  return (going ??= update(hub).finally(() => { going = null; }));
+}
+
+async function update(hub: Hub): Promise<{ ok: boolean; error?: string }> {
   const [can, why] = howInstalled();
   if (!can) return { ok: false, error: why };
   const { latest, tag, latest_build } = hub.update;
@@ -118,9 +168,9 @@ export async function runUpdate(hub: Hub): Promise<{ ok: boolean; error?: string
   try {
     swapIn(await fetchRelease(latest, beta ? { tag, build: latest_build } : {}));
   } catch (e) {
-    const msg = (e as Error).message || String(e);
+    const msg = errText(e);
     say("update FAILED: " + msg);
-    return { ok: false, error: msg };
+    return { ok: false, error: netFailure(msg) === "offline" ? "You're offline — try again once you're connected" : msg };
   }
   say(mode === "managed" ? "restarting (the service manager starts it again)" : "installed; starting the new version");
   setTimeout(() => {
