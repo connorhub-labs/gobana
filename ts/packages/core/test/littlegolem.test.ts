@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Hub } from "../src/hub";
 import { LittleGolem, lgChat, lgCount, lgMove, lgPoint } from "../src/littlegolem";
-import { fakePlatform } from "./fake";
+import { fakeClient, fakePlatform } from "./fake";
 
 test("Little Golem points: columns from the left, rows from the bottom", () => {
   // recorded: jmove "cc" on 9×9 is C3, and the game record has it as SGF cg
@@ -254,4 +254,19 @@ test("Little Golem: watching needs no login (public game list and game detail)",
   assert.equal(g.me, null);
   assert.equal(a.status().connected, true, "no login saved still counts as connected (guest)");
   assert.ok(seen.every((u) => !u.includes("loginPassword")));
+});
+
+test("Little Golem: what one window's opening finds goes to the other windows; a game it doesn't have any more says so", async () => {
+  let game: any = GAME(["cc"]), gone = false;
+  const f = fakePlatform([(r) => {
+    if (r.url.endsWith("/admin/loginPassword")) return { text: JSON.stringify({ token: "t", player: { plid: 100001, real_name: "acorn1" } }) };
+    if (r.url.endsWith("/games/gamedetail/2000012") && !gone) return { text: JSON.stringify(game) };
+    return { status: 404, text: "" };
+  }]);
+  const hub = new Hub(f.platform), page = fakeClient(); hub.clients.add(page);
+  await hub.store.saveCred("littlegolem", "me@example.com", "pw");
+  const a = new LittleGolem(hub, "https://api.test"), sent = () => page.got.filter((m) => m.ev === "game").map((m) => m.game.moves.length);
+  await a.act("open", { game_id: 2000012 }); await a.act("open", { game_id: 2000012 }); assert.deepEqual(sent(), []);
+  game = GAME(["cc", "gg"]); assert.equal((await a.act("open", { game_id: 2000012 })).moves.length, 2); assert.deepEqual(sent(), [2]);
+  gone = true; await assert.rejects(a.act("open", { game_id: 2000012 }), (e: any) => e.noGame === true);
 });

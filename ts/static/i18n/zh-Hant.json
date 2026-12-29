@@ -3318,5 +3318,20 @@
 "PlayOK can't sign you in right now — trying again": "PlayOK 目前無法登入 — 正在重試",
 "Starting the computer again": "正在重新啟動電腦棋手",
 "Wait for the download to finish first": "請先等下載完成",
-"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "連線中斷前，你的最後一手沒有送到 Tygem — 對局繼續後請再下一次"
+"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "連線中斷前，你的最後一手沒有送到 Tygem — 對局繼續後請再下一次",
+"{0} stones / {1}": "{1}{0}手",
+"Couldn't keep this setting on this device (storage full?)": "無法將這項設定保存在此裝置上（儲存空間已滿？）",
+"DGS didn't say which stones are marked dead: try again in a moment": "DGS 沒有說明哪些棋子被標為死子：請稍後再試",
+"Everyone is in one lobby again:": "大家又在同一個大廳了：",
+"Everyone is in one lobby again: {0} is hosting it": "大家又在同一個大廳了：由 {0} 主持",
+"is hosting it": "主持大廳",
+"no main time": "無基本時限",
+"not confirmed": "未確認",
+"Still waiting for the answer: {0}": "仍在等待回應：{0}",
+"The computer player is ready": "電腦對手已準備好",
+"The computer stopped": "電腦已停止",
+"This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "這局 Wi-Fi 對局仍在進行。在這裡關閉並不會結束對局：下一手棋落下時它會再出現，但你的筆記不會保留。",
+"Your game against the computer has started": "你與電腦的對局已開始",
+"Your Wi-Fi game has started": "你的 Wi-Fi 對局已開始",
+"DGS doesn't have this game any more": "DGS 上已沒有這局對局"
 }

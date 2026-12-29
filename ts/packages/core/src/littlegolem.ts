@@ -680,12 +680,20 @@ export class LittleGolem implements Adapter {
     };
   }
 
+  /** The game as just fetched; what's new goes to the pages that show it, whichever window (or check) asked. */
+  private async keep(gid: number, g: Json): Promise<void> {
+    const old = this.games.get(gid);
+    this.games.set(gid, g);
+    if (old && this.opened.has(gid) && ((old.moves || []).length !== (g.moves || []).length || old.status !== g.status))
+      await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
+  }
+
   private async send(gid: number, jmove: string): Promise<void> {
     for (let attempt = 0; attempt < 2; attempt++) {
       const g = this.games.get(gid) || await this.call("GET", `/games/gamedetail/${gid}`);
       if (g.status !== 0) throw new Error("This game is over");
       if (g.onmove !== this.user?.id) {
-        if (attempt === 0) { this.games.set(gid, await this.call("GET", `/games/gamedetail/${gid}`)); continue; }   // maybe they just moved
+        if (attempt === 0) { await this.keep(gid, await this.call("GET", `/games/gamedetail/${gid}`)); continue; }   // maybe they just moved
         throw new Error(jmove === "resign" ? "Little Golem only lets you resign on your turn" : "It's your opponent's turn");
       }
       try {
@@ -695,7 +703,7 @@ export class LittleGolem implements Adapter {
         this.refreshOverview();
         return;
       } catch (e) {
-        if ((e as Json).status === 409 && attempt === 0) { this.games.set(gid, await this.call("GET", `/games/gamedetail/${gid}`)); continue; }
+        if ((e as Json).status === 409 && attempt === 0) { await this.keep(gid, await this.call("GET", `/games/gamedetail/${gid}`)); continue; }
         throw e;
       }
     }
@@ -805,11 +813,14 @@ export class LittleGolem implements Adapter {
         const gid = Number(m.game_id);
         if (!Number.isInteger(gid)) throw new Error("no such game");
         const path = `/games/gamedetail/${gid}`;
-        const g = (this.token || await this.login()) ? await this.call("GET", path) : await this.pub(path);   // watching needs no login
+        const g = (this.token || await this.login())
+          ? await this.call("GET", path).catch((e) => { throw (e as Json)?.status === 404 ? Object.assign(e as object, { noGame: true }) : e; })
+          : await this.pub(path);   // watching needs no login
         if (!isObj(g) || g.gtid !== "go19" || !LG_VARIANTS[g.variant]) throw new Error("Gobana shows Little Golem's 9×9, 13×13 and 19×19 Go");
-        this.games.set(gid, g);
+        const shown = this.opened.has(gid);
+        await this.keep(gid, g);
         this.opened.add(gid);
-        await this.loadChat(gid, false);
+        await this.loadChat(gid, shown);
         return this.norm(gid);
       }
       case "close": this.opened.delete(Number(m.game_id)); return null;

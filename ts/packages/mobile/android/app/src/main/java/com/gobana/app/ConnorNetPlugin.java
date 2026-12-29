@@ -132,7 +132,8 @@ public class ConnorNetPlugin extends Plugin {
             return;
         }
         final boolean[] opened = {false};
-        WebSocket ws = http.newWebSocket(req, new WebSocketListener() {
+        // (the time limit is for the server's answer to the connection request; an open connection may be silent)
+        WebSocket ws = http.newBuilder().readTimeout(20, TimeUnit.SECONDS).build().newWebSocket(req, new WebSocketListener() {
             @Override public void onOpen(WebSocket w, Response r) {
                 opened[0] = true;
                 JSObject out = new JSObject();
@@ -181,16 +182,19 @@ public class ConnorNetPlugin extends Plugin {
         final String id = "t" + seq.incrementAndGet();
         pool.execute(() -> {
             final Socket s;
+            final Socket raw = new Socket();
             try {
-                Socket raw = new Socket();
                 raw.connect(new InetSocketAddress(host, port), timeout);
                 if (tls) {
+                    raw.setSoTimeout(timeout);              // a server that takes the connection and then says nothing
                     SSLSocket ss = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault()).createSocket(raw, host, port, true);
                     ss.startHandshake();
+                    ss.setSoTimeout(0);
                     s = ss;
                 } else s = raw;
                 s.setKeepAlive(true);
             } catch (Exception e) {
+                try { raw.close(); } catch (IOException ignored) { }
                 call.reject(e.getClass().getSimpleName() + ": " + e.getMessage());
                 return;
             }
@@ -571,15 +575,19 @@ public class ConnorNetPlugin extends Plugin {
 
     @PluginMethod
     public void lanAddress(PluginCall call) {
-        String best = null, tunnel = null;       // (a VPN's address only when there's no other: nobody at home can reach it)
+        // a VPN's address or mobile data's only when there's no other: nobody at home can reach it
+        String best = null, tunnel = null;
+        boolean wifi = false;
         try {
             for (java.net.NetworkInterface ni : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
                 if (!ni.isUp() || ni.isLoopback()) continue;
                 for (java.net.InetAddress a : java.util.Collections.list(ni.getInetAddresses()))
                     if (a instanceof java.net.Inet4Address && a.isSiteLocalAddress()) {
                         String h = a.getHostAddress();
-                        if (ni.isPointToPoint() || ni.getName().startsWith("tun")) tunnel = h;
-                        else if (best == null || h.startsWith("192.168.")) best = h;
+                        String n = ni.getName();
+                        boolean w = n.startsWith("wlan") || n.startsWith("swlan") || n.startsWith("ap") || n.startsWith("eth");
+                        if (ni.isPointToPoint() || n.startsWith("tun") || n.startsWith("rmnet") || n.startsWith("ccmni") || n.startsWith("pdp")) tunnel = h;
+                        else if (best == null || (w && !wifi) || (w == wifi && h.startsWith("192.168."))) { best = h; wifi = w; }
                     }
             }
         } catch (Exception ignored) { }

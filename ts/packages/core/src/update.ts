@@ -51,13 +51,14 @@ export function remoteVersion(pyproject: string | null | undefined): string | nu
   return /^version\s*=\s*"([^"]+)"/m.exec(pyproject || "")?.[1] ?? null;
 }
 
-/** Bullet lines from CHANGELOG.md sections newer than current, up to latest. */
-export function notesBetween(changelog: string, current: string, latest: string, limit = 12): string[] {
+/** Bullet lines from CHANGELOG.md sections newer than current, up to latest. own: current's section too (a beta of
+ *  1.0.0 hasn't had 1.0.0's own notes yet). */
+export function notesBetween(changelog: string, current: string, latest: string, limit = 12, own = false): string[] {
   const out: string[] = [];
   let take = false;
   for (const line of (changelog || "").split(/\r\n|\r|\n/)) {
     const h = /^##\s*\[?v?(\d+\.\d+(?:\.\d+)?)/.exec(line);
-    if (h) { take = cmpVersion(current, h[1]) < 0 && cmpVersion(h[1], latest) <= 0; continue; }
+    if (h) { take = cmpVersion(current, h[1]) < (own ? 1 : 0) && cmpVersion(h[1], latest) <= 0; continue; }
     const t = line.trim();
     if (take && (t.startsWith("-") || t.startsWith("*"))) out.push(t.replace(/^[-* ]+/, "").trim());
   }
@@ -135,6 +136,7 @@ export async function checkUpdate(hub: Hub, raw: string | CheckOptions = RAW): P
   };
   const allowLocal = /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(list);
   // the releases with the computer app, and what each offers (read in parallel; one that can't be read is skipped)
+  let unread = "";                                    // why one of them couldn't be read: "up to date" isn't known then
   const offers = async (): Promise<AppOffer[]> => {
     let all: Json;
     try { all = JSON.parse(await get(list, true)); } catch (e) { throw new Error(`couldn't reach GitHub (${errText(e).slice(0, 60)})`); }
@@ -142,8 +144,9 @@ export async function checkUpdate(hub: Hub, raw: string | CheckOptions = RAW): P
     const got = await Promise.all(rels.map(async (rel) => {
       try {
         let info: Json = null, sums: string | null = null;
-        if (rel.assets[APP_INFO]) { try { info = JSON.parse(await get(rel.assets[APP_INFO])); } catch { info = null; } }
-        if (!isSha(info?.sha256) && rel.assets.SHA256SUMS) sums = await get(rel.assets.SHA256SUMS);
+        const read = async (url: string) => { try { return await get(url); } catch (e) { unread ||= errText(e) || "no answer"; throw e; } };
+        if (rel.assets[APP_INFO]) { try { info = JSON.parse(await read(rel.assets[APP_INFO])); } catch { info = null; } }
+        if (!isSha(info?.sha256) && rel.assets.SHA256SUMS) sums = await read(rel.assets.SHA256SUMS);
         return appOffer(rel, info, sums);
       } catch (e) { hub.platform.log.info(`update check: ${rel.tag}: ${errText(e)}`); return null; }
     }));
@@ -157,6 +160,7 @@ export async function checkUpdate(hub: Hub, raw: string | CheckOptions = RAW): P
     if (ch?.channel === "beta") {
       const best = bestAppOffer(await offers());
       const available = !!best && best.build > mine;
+      if (!available && unread) throw new Error(unread);
       // nothing newer (or no release with the computer app yet): up to date, not an error
       Object.assign(u, { latest: best?.version ?? null, latest_build: best?.build ?? null, tag: available ? best!.tag : null,
                          error: null, checked: Math.floor(Date.now() / 1000), available, notes: available ? best!.notes : [] });
@@ -177,7 +181,7 @@ export async function checkUpdate(hub: Hub, raw: string | CheckOptions = RAW): P
         } catch { /* the list is only for this check: the version decides */ }
       }
       Object.assign(u, { latest, error: null, checked: Math.floor(Date.now() / 1000), available, tag: null, latest_build: null,
-                         notes: notesBetween(notes, hub.platform.version, latest) });
+                         notes: notesBetween(notes, hub.platform.version, latest, 12, defaultChannel(hub.platform.build?.name || "") === "beta") });
       if (u.available) hub.platform.log.info(`update available: ${current} -> ${latest}`);
     }
   } catch (e) {

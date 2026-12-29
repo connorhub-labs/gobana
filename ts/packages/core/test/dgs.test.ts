@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { Hub } from "../src/hub";
 import { DGS, dgsComments, dgsError, dgsFormResult, dgsGameForm, parseSgf, rk, dgsRank, untable, parseAllGames, pickStats,
          overviewRow, finishedRows, playerCard, inviteText, QUOTA_LOW } from "../src/dgs";
+import { StorageGameLog } from "../src/gamelog";
+import { MARKS_CHANGED } from "../src/util";
 import { fakePlatform, fakeClient, until } from "./fake";
 
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "dgs.json"), "utf8"));
@@ -371,4 +373,62 @@ test("DGS game notes (view only), and finished games for the history", async () 
   assert.equal(quick().filter((q) => q.get("view") === "finished").length, 1);
   const snap = await d.historyGame(90);
   assert.equal(snap.server, "dgs");
+});
+
+/** One DGS game whose moves, status and dead stones the test changes */
+function oneGame() {
+  const st: any = { move_id: 3, status: "PLAY", sgf: "(;GM[1]SZ[9];B[cc]", dead: { black_dead: "", white_dead: "" }, deadFails: false, gone: false, sent: [] as string[] };
+  const { f, quick } = quickServer((q) => {
+    const cmd = q.get("cmd");
+    if (st.gone && q.get("gid")) return { error: "unknown_game" };
+    if (cmd === "info") return { ...INFO, move_id: st.move_id, status: st.status, move_count: st.move_id };
+    if (cmd === "status_score") return st.deadFails ? { error: "internal_error" } : st.dead;
+    if (cmd === "delete") { st.gone = true; return {}; }
+    if (cmd === "score") { st.sent.push(q.get("agree") ?? "mark"); return {}; }
+    return { list_result: [] };
+  }, () => st.sgf + ")");
+  const hub = new Hub(f.platform), d = new DGS(hub), page = fakeClient(); hub.adapters.set("dgs", d); hub.clients.add(page);
+  return { st, f, quick, hub, d, page };
+}
+
+test("DGS: dead stones that couldn't be fetched are asked for again, and Accept waits until they were shown", async () => {
+  const { st, d, page } = oneGame(); await d.login();
+  Object.assign(st, { status: "SCORE", deadFails: true, dead: { black_dead: "cc", white_dead: "" } });
+  assert.deepEqual((await d.act("open", { game_id: 77 })).removed, []);
+  await assert.rejects(d.act("accept_score", { game_id: 77, done_id: 3 }), /didn't say which stones/); assert.deepEqual(st.sent, []);
+  st.deadFails = false;
+  await assert.rejects(d.act("accept_score", { game_id: 77, done_id: 3 }), new RegExp(MARKS_CHANGED)); assert.deepEqual(st.sent, []);
+  assert.deepEqual(page.got.filter((m) => m.ev === "game").pop().game.removed, [[2, 2]]);
+  await d.act("accept_score", { game_id: 77, done_id: 3 }); assert.deepEqual(st.sent, ["1"]);
+  // the minute check fetches them too
+  const b = oneGame(); await b.d.login(); Object.assign(b.st, { status: "SCORE", deadFails: true, dead: { black_dead: "cc" } });
+  await b.d.act("open", { game_id: 77 }); b.st.deadFails = false; await (b.d as any).watchTick();
+  assert.deepEqual(b.page.got.filter((m) => m.ev === "game").pop().game.removed, [[2, 2]]);
+});
+
+test("DGS: what one window's opening finds goes to the other windows, once", async () => {
+  const { st, d, page } = oneGame(); await d.login(); await d.act("open", { game_id: 77 });
+  Object.assign(st, { move_id: 4, sgf: st.sgf + ";W[gg]" });
+  const both = await Promise.all([d.act("open", { game_id: 77 }), d.act("open", { game_id: 77 })]);
+  assert.deepEqual(both.map((g) => g.moves.length), [2, 2]);
+  assert.deepEqual(page.got.filter((m) => m.ev === "move").map((m) => [m.x, m.y]), [[6, 6]]);
+});
+
+test("DGS: a game cancelled here is over in its log and on the page, and isn't asked about again", async () => {
+  const { d, hub, page, quick, f } = oneGame(); await d.login();
+  hub.gamelog = await StorageGameLog.open(f.platform.storage, f.platform.log); hub.unfinishedGraceS = 0;
+  await hub.handle(page, { id: 1, op: "open", server: "dgs", game_id: 77 });
+  assert.equal((await (hub.gamelog as any).unfinished("dgs")).length, 1);
+  await hub.handle(page, { id: 2, op: "cancel_game", server: "dgs", game_id: 77 });
+  const g = page.got.filter((m) => m.ev === "game").pop().game; assert.deepEqual([g.phase, g.winner, g.outcome], ["finished", null, "Cancellation"]);
+  const asked = () => quick().filter((q) => q.get("gid")).length, n = asked();
+  await hub.settleUnfinished("dgs"); assert.equal(asked(), n);
+  assert.deepEqual((await hub.gamelog.history!()).map((r: any) => r.outcome), ["Cancellation"]);
+});
+
+test("DGS: the last account's friends aren't shown to the next one", async () => {
+  const { d } = oneGame(); d.user = { username: "one" }; d.connected = true;
+  (d as any).q = async () => ({ list_result: [{ contact_user: { handle: "amy", id: 5 } }] });
+  assert.equal((await d.contacts()).friends.length, 1); await d.relogin(); d.user = { username: "two" };
+  (d as any).q = async () => ({ list_result: [] }); assert.deepEqual((await d.contacts()).friends, []);
 });

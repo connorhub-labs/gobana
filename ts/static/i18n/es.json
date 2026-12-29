@@ -3318,5 +3318,20 @@
 "PlayOK can't sign you in right now — trying again": "PlayOK no puede iniciar tu sesión ahora mismo — reintentando",
 "Starting the computer again": "Iniciando el ordenador de nuevo",
 "Wait for the download to finish first": "Espera primero a que termine la descarga",
-"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "Tu última jugada no llegó a Tygem antes de que se cortara la conexión — juégala otra vez cuando siga la partida"
+"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "Tu última jugada no llegó a Tygem antes de que se cortara la conexión — juégala otra vez cuando siga la partida",
+"{0} stones / {1}": "{0} piedras / {1}",
+"Couldn't keep this setting on this device (storage full?)": "No se pudo conservar este ajuste en este dispositivo (¿almacenamiento lleno?)",
+"DGS didn't say which stones are marked dead: try again in a moment": "DGS no indicó qué piedras están marcadas como muertas: inténtalo de nuevo en un momento",
+"Everyone is in one lobby again:": "Todos están de nuevo en una sola sala:",
+"Everyone is in one lobby again: {0} is hosting it": "Todos están de nuevo en una sola sala: la aloja {0}",
+"is hosting it": "la aloja",
+"no main time": "sin tiempo principal",
+"not confirmed": "sin confirmar",
+"Still waiting for the answer: {0}": "Aún se espera la respuesta: {0}",
+"The computer player is ready": "El jugador del ordenador está listo",
+"The computer stopped": "El ordenador se detuvo",
+"This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "Esta partida por Wi-Fi sigue en curso. Cerrarla aquí no la termina: vuelve con la siguiente jugada, sin tus notas.",
+"Your game against the computer has started": "Tu partida contra el ordenador ha empezado",
+"Your Wi-Fi game has started": "Tu partida por Wi-Fi ha empezado",
+"DGS doesn't have this game any more": "DGS ya no tiene esta partida"
 }

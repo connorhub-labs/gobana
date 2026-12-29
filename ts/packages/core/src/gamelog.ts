@@ -15,7 +15,7 @@ import type { GameLog } from "./hub";
 import type { Logger, Storage } from "./platform";
 import { errText, isObj, type Json } from "./util";
 
-const DIR = "gamelogs/";
+const DIR = "gamelogs/", SETTLED = ".settled.json";
 const GAME_EVENTS = new Set(["game", "move", "clock", "phase", "removed", "gameerror"]);
 const GAME_OPS = new Set(["move", "pass", "resign", "mark_dead", "accept_score", "reject_score", "open", "close"]);
 const START_OPS = new Set(["challenge_bot", "create_seek", "accept_seek", "cancel_seek"]);
@@ -213,6 +213,7 @@ export class StorageGameLog implements GameLog {
   /** Append one line. The first one of this run goes on a line of its own, also after a last line that was only half
    *  written (the computer switched off): joined to it, neither could be read. */
   private async put(name: string, line: string) {
+    this.wrote.set(name, (this.wrote.get(name) ?? 0) + 1); this.settled.delete(name);
     if (!this.begun.has(name)) {
       this.begun.add(name);
       if ((await this.storage.stat(DIR + name).catch(() => null))?.size) {
@@ -370,26 +371,62 @@ export class StorageGameLog implements GameLog {
     return out;
   }
 
+  /** Logs with no game of ours still going in them, and their size then: not looked at again until something is written
+   *  to them. Kept on the device too (.settled.json), where the size is checked once after each start: thousands of old
+   *  games needn't all be read again. Missing or damaged, it's made anew. */
+  private settled = new Map<string, number>();
+  private settledKept: Map<string, number> | null = null;
+  private settledSaved = "";
+  /** lines written to each log in this run */
+  private wrote = new Map<string, number>();
+  /** how much unfinished() looks at in one go: a check of a log's size counts 1, reading one 10. The rest is for the next
+   *  time (every minute), newest games first */
+  unfinishedWork = 2000;
+
+  private async settledLoad(): Promise<Map<string, number>> {
+    if (!this.settledKept) {
+      const kept = new Map<string, number>();
+      try {
+        const o = JSON.parse((await this.storage.get(DIR + SETTLED)) ?? "{}");
+        if (isObj(o)) for (const [k, v] of Object.entries(o)) if (typeof v === "number" && this.names.has(k)) kept.set(k, v);
+      } catch { /* made anew */ }
+      this.settledKept = kept;
+    }
+    return this.settledKept;
+  }
+  private async settledSave(): Promise<void> {
+    const text = JSON.stringify(Object.fromEntries([...this.settledKept ?? [], ...this.settled]));
+    if (text === this.settledSaved) return;
+    try { await this.storage.set(DIR + SETTLED, text); this.settledSaved = text; } catch (e) { this.log.warn(`game log: ${errText(e)}`); }
+  }
+
   /** A server's games whose log still says they're going (in play or being counted), with their last board and when
    *  their log last had news of them (seconds), newest first. Games Gobana saw end aren't here. */
   async unfinished(server: string): Promise<{ id: string; log: string; t: number | null; iso: string | null; game: Json }[]> {
     await this.flush();
-    const tail = `-${safeName(server)}-`;
+    const tail = `-${safeName(server)}-`, kept = await this.settledLoad();
     const out: { id: string; log: string; t: number | null; iso: string | null; game: Json }[] = [];
-    for (const n of this.names) {
-      if (n.startsWith("actions-") || !n.endsWith(".jsonl") || !n.includes(tail)) continue;
-      // the summary (kept per file until it changes) says which are still going; only those are read again
+    let work = this.unfinishedWork, found = false;
+    const names = [...this.names].filter((n) => n.includes(tail) && n.endsWith(".jsonl") && !n.startsWith("actions-") && !this.settled.has(n)).sort(byName).reverse();
+    for (const n of names) {
+      if (work <= 0) break;
+      const lines = this.wrote.get(n) ?? 0;
+      work--;
       const st = await this.storage.stat(DIR + n).catch(() => null);
       if (!st) continue;
+      const done = () => { kept.delete(n); if ((this.wrote.get(n) ?? 0) === lines) { this.settled.set(n, st.size); found = true; } };
+      if (!lines && kept.get(n) === st.size) { done(); continue; }
+      // the summary (kept per file until it changes) says which are still going; only those are read again
       let c = this.hcache.get(n);
       if (!c || c[0] !== st.mtime) {
+        work -= 10;
         try {
           const text = (await this.storage.get(DIR + n)) ?? "", sum = summarize(text);
           c = [st.mtime, sum && { ...sum, started_t: firstT(text) }];
         } catch { continue; }
         this.hcache.set(n, c);
       }
-      if (!c[1] || !c[1].phase || c[1].phase === "finished" || !c[1].color) continue;
+      if (!c[1] || !c[1].phase || c[1].phase === "finished" || !c[1].color) { done(); continue; }
       let text: string | null;
       try { text = await this.storage.get(DIR + n); } catch { continue; }
       const [, iso, t, g] = readLog(text ?? "");
@@ -398,6 +435,7 @@ export class StorageGameLog implements GameLog {
       if (!n.endsWith(`-${safeName(server)}-${safeName(g.id)}.jsonl`)) continue;
       out.push({ id: String(g.id), log: n, t: typeof t === "number" ? t : null, iso, game: g });
     }
+    if (found) await this.settledSave();
     return out.sort((a, b) => (b.t ?? 0) - (a.t ?? 0));
   }
 

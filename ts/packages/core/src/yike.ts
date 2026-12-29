@@ -185,14 +185,19 @@ export class Yike implements Adapter {
           try {
             const d = await this.detail(id);
             if (!this.watching.has(id)) continue;
-            if (d.moves !== w.moves || d.status !== w.status || JSON.stringify(d.snap.moves?.[0]) !== JSON.stringify(w.snap.moves?.[0])) {
-              this.watching.set(id, d);
-              await this.hub.broadcast({ ev: "game", server: this.name, game: d.snap });
-            }
+            await this.keep(id, d);
           } catch (e) { this.hub.platform.log.info(`Yike ${id}: ${errText(e)}`); }
         }
       }
     } finally { this.poller = false; }
+  }
+
+  /** The game as just read; what's new (a corrected move too) goes to every page that shows it. */
+  private async keep(id: string, d: { snap: Json; moves: number; status: Json }): Promise<void> {
+    const w = this.watching.get(id);
+    this.watching.set(id, d as never);
+    if (w && (d.status !== w.status || JSON.stringify(d.snap.moves) !== JSON.stringify(w.snap.moves)))
+      await this.hub.broadcast({ ev: "game", server: this.name, game: d.snap });
   }
 
   async act(op: string, m: Json): Promise<Json> {
@@ -202,7 +207,7 @@ export class Yike implements Adapter {
       case "open": {
         const id = String(m.game_id);
         const d = await this.detail(id);
-        this.watching.set(id, d);
+        await this.keep(id, d);
         void this.poll();
         return d.snap;
       }

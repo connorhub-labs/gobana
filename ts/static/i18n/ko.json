@@ -3318,5 +3318,20 @@
 "PlayOK can't sign you in right now — trying again": "PlayOK에 지금은 로그인할 수 없습니다 — 다시 시도 중",
 "Starting the computer again": "컴퓨터를 다시 시작하는 중",
 "Wait for the download to finish first": "먼저 다운로드가 끝날 때까지 기다리세요",
-"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "연결이 끊기기 전에 마지막 수가 Tygem에 전달되지 않았습니다 — 대국이 이어지면 다시 두세요"
+"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "연결이 끊기기 전에 마지막 수가 Tygem에 전달되지 않았습니다 — 대국이 이어지면 다시 두세요",
+"{0} stones / {1}": "{1}에 {0}수",
+"Couldn't keep this setting on this device (storage full?)": "이 설정을 이 기기에 보관하지 못했어요 (저장 공간이 가득 찼나요?)",
+"DGS didn't say which stones are marked dead: try again in a moment": "DGS가 어떤 돌이 사석으로 표시됐는지 알려 주지 않았어요: 잠시 후 다시 시도하세요",
+"Everyone is in one lobby again:": "모두 다시 한 로비에 모였어요:",
+"Everyone is in one lobby again: {0} is hosting it": "모두 다시 한 로비에 모였어요: {0}님이 호스트예요",
+"is hosting it": "님이 호스트예요",
+"no main time": "기본 시간 없음",
+"not confirmed": "확인 안 됨",
+"Still waiting for the answer: {0}": "아직 응답을 기다리는 중이에요: {0}",
+"The computer player is ready": "컴퓨터 상대가 준비됐어요",
+"The computer stopped": "컴퓨터가 멈췄습니다",
+"This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "이 Wi-Fi 대국은 아직 진행 중이에요. 여기서 닫아도 대국은 끝나지 않아요. 다음 수가 두어지면 다시 나타나지만 메모는 남지 않아요.",
+"Your game against the computer has started": "컴퓨터와의 대국이 시작됐어요",
+"Your Wi-Fi game has started": "Wi-Fi 대국이 시작됐어요",
+"DGS doesn't have this game any more": "DGS에 이 대국이 더 이상 없습니다"
 }

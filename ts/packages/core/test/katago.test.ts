@@ -155,6 +155,28 @@ test("a game against the computer: its move, mine, take back, two passes, its de
   assert.equal(stored[0].phase, "finished");
 });
 
+test("Keep playing gives the move to the person, whoever passed first", async () => {
+  for (const color of ["white", "black"]) {
+    const e = fakeEngine({ files: ALL, moves: color === "white" ? ["E5", "pass"] : ["pass"] });
+    const { c } = await setup(e);
+    const r = await c.act("new_game", { size: 9, level: "strong", color, komi: 6.5, rules: "japanese" });
+    const id = r.game_id, g = c.games.get(id)!;
+    if (color === "white") await until(() => g.d.moves.length === 1 && !g.thinking);
+    await c.act("move", { game_id: id, x: 2, y: 2 });
+    const n = color === "white" ? 3 : 2;
+    await until(() => g.d.moves.length === n && !g.thinking);           // the computer passed first
+    assert.equal(g.d.moves[n - 1][0], -1);
+    await c.act("pass", { game_id: id });
+    assert.equal(g.d.phase, "stone removal");
+    await c.act("reject_score", { game_id: id });
+    assert.equal(g.d.phase, "play");
+    assert.equal(g.toMove(), color);
+    assert.equal(g.thinking, false);
+    await c.act("move", { game_id: id, x: 6, y: 6 });
+    await until(() => g.d.phase === "play" && g.toMove() === color && !g.thinking);
+  }
+});
+
 test("the computer stops in a game: started again by itself, then Try again, Take back or Download", async () => {
   const e = fakeEngine({ files: ALL, moves: ["E5", "C3", "D3"] });
   const { c, page } = await setup(e), start = e.engine.start.bind(e.engine);

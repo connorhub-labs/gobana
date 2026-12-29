@@ -48,7 +48,7 @@ test("an update downloads the release, checks it and swaps the app files", async
     assert.ok(existsSync(join(app, ".old", "gobana.js")));
     sums = `${"0".repeat(64)}  gobana-app.tar.gz\n`;
     await assert.rejects(fetchRelease("9.9.9"), /checksum/);
-    await assert.rejects(fetchRelease("1.0.0"), /HTTP 404/);
+    await assert.rejects(fetchRelease("1.0.0"), /still being built/);
     // a damaged archive with the right checksum
     data = gzipSync(gunzipSync(data).subarray(0, 1100)); sum = createHash("sha256").update(data).digest("hex"); sums = `${sum}  gobana-app.tar.gz\n`;
     await assert.rejects(fetchRelease("9.9.9"), /couldn't unpack it|isn't a Gobana app/);

@@ -79,6 +79,13 @@ test("a port held by another program: said in plain words, exit 1, even when it 
   assert.equal(a.o.code, 1);
 });
 
+test("a GOBANA_PORT that isn't a port is said in words, exit 1", async () => {
+  await Promise.all(["abc", "70000", "0"].map(async (p) => {
+    const a = start(p as any, ["serve"]); await a.ended;
+    assert.match(a.o.out, new RegExp(`^Gobana can't start: GOBANA_PORT is "${p}"`)); assert.equal(a.o.code, 1);
+  }));
+});
+
 test("a copy that is restarting makes room: the new one waits for it instead of leaving", async () => {
   const old = createServer((_q, r) => r.end());
   await new Promise<void>((r) => old.listen(0, "127.0.0.1", r));

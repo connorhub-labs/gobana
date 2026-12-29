@@ -225,8 +225,17 @@ export class Fox implements Adapter {
 
   async relogin() {
     this.user = null;
+    if (((await this.hub.loginFor(this.name))?.[0] ?? null) !== this.account) this.forgetAccount();     // (or signed out)
     this.conn?.close();
     this.kick.set();
+  }
+  /** the login name this session was made with (null: a guest) */
+  private account: string | null = null;
+  /** Another account, or none: the last one's games, sync state and search aren't ours. */
+  private forgetAccount() {
+    for (const gid of this.mine.keys()) { this.watching.delete(gid); this.games.delete(gid); }
+    this.mine.clear(); this.syn.clear(); this.seeking = null;
+    void this.pushOverview().catch(() => {});
   }
 
   // ---------- HTTP login ----------
@@ -239,13 +248,13 @@ export class Fox implements Adapter {
       const d = parseJson(r.text) as Json;
       if (!isObj(d)) throw new Error("Fox sent something unexpected");
       if (d.result === 0) {
-        this.user = { id: pyInt(d.uid), username: d.username || cred[0] };
+        this.user = { id: pyInt(d.uid), username: d.username || cred[0] }; this.account = cred[0];
         return d;
       }
       this.error = `Fox login failed (${d.result === 111228 ? "wrong username or password" : (d.result ?? "None")})`;
       this.hub.platform.log.warn(this.error);
     }
-    this.user = null;
+    this.user = null; this.account = null;
     const r = await session.request("POST", FOX_HTTP + "/cgi/LoginByAccessToken", { json: { ...base, account_type: 3,
       access_token: md5("foxwq" + this.dev), openid: this.dev, language: 1, area_code: "US" } });
     const d = parseJson(r.text) as Json;
@@ -320,12 +329,7 @@ export class Fox implements Adapter {
       try {
         const d = await this.httpLogin(new HttpSession(this.hub.platform.http, { "User-Agent": "UnityPlayer" }));
         const uid = pyInt(d.uid);
-        if (this.uid !== null && this.uid !== uid) {
-          // a different account: the previous one's games, sync state and search aren't ours
-          for (const gid of this.mine.keys()) { this.watching.delete(gid); this.games.delete(gid); }
-          this.mine.clear(); this.syn.clear();
-          this.overview = []; this.seeking = null;
-        }
+        if (this.uid !== null && this.uid !== uid) this.forgetAccount();
         this.uid = uid;
         // keep the account fields of the login reply (never the tokens) for the Profile tab
         this.loginInfo = Object.fromEntries(Object.entries(d).filter(([k]) =>

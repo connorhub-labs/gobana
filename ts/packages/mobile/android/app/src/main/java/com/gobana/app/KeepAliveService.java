@@ -31,11 +31,16 @@ public class KeepAliveService extends Service {
         if (starting) stopWhenUp = true; else c.stopService(new Intent(c, KeepAliveService.class));
     }
 
-    /** startForeground was called: was a stop asked for meanwhile? */
-    private static synchronized boolean up() {
-        boolean stop = stopWhenUp;
-        starting = false; stopWhenUp = false;
-        return stop;
+    /** startForeground was called: was a stop asked for meanwhile? (Not when another start is on its way already: then
+     *  that one, the last, does it.) */
+    private void up(int startId) {
+        synchronized (KeepAliveService.class) {
+            if (stopWhenUp) {
+                if (!stopSelfResult(startId)) return;
+                stopForeground(STOP_FOREGROUND_REMOVE);
+            }
+            starting = false; stopWhenUp = false;
+        }
     }
 
     @Override
@@ -54,7 +59,7 @@ public class KeepAliveService extends Service {
             android.util.Log.w("Gobana", "can't keep running in the background: " + e.getMessage());
             stopSelf();
         }
-        if (up()) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); }
+        up(startId);
         return START_NOT_STICKY;
     }
 

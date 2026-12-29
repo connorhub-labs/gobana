@@ -425,3 +425,16 @@ test("after an update: 'Updated to X' once, with the notes kept from before", as
   await again.u.start(); again.u.stop();
   assert.equal(again.u.state.updated, null);
 });
+
+test("Update automatically off: a check by hand that found nothing to download doesn't let a later build download by itself", async () => {
+  for (const first of [null, 57]) {
+    let n: number | null = first;
+    const r = rig({ settings: { app_auto: false, app_channel: first ? "testing" : "stable" }, http: (u) => u.startsWith(TESTING_URL) ? { text: JSON.stringify({ ...manifest, versionCode: 100000000 + n! }) }
+      : u.endsWith(".json") ? { text: JSON.stringify({ ...manifest, versionCode: 100000000 + n! }) }
+      : { text: JSON.stringify(n === null ? [] : [{ tag_name: "v1", assets: ["Gobana.apk", "Gobana.apk.json"].map((name) => ({ name, browser_download_url: `https://github.com/connorhub-labs/gobana/releases/download/x/${name}` })) }]) } });
+    await r.u.start(); await r.u.check(true); await r.u.whenIdle(); await r.u.check(true); await r.u.whenIdle();
+    const had = r.calls.filter((c) => c.startsWith("download")).length; assert.equal(had, first ? 1 : 0);
+    n = 58; await r.u.check(); await r.u.whenIdle(); r.u.stop();
+    assert.equal(r.u.state.status, "available"); assert.equal(r.calls.filter((c) => c.startsWith("download")).length, had);
+  }
+});

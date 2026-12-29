@@ -186,3 +186,43 @@ test("clubs: founder-signed details, members join at a meetup, results count onc
     for (const d of [A, B, C]) await d.hub.lan?.stop();
   }
 });
+
+test("Wi-Fi lobby: two devices that both host it end up in one lobby again, with everyone's lines and offers", async () => {
+  for (const hears of [true, false]) {
+    const net = new FakeNet(), ds = ["10", "11", "12"].map((n) => net.device("192.168.9." + n)), [a, b, c] = ds;
+    const lan = (d: any) => d.hub.lan as any, wait = (f: () => boolean) => until(f, 12000);
+    try {
+      for (const [i, d] of ds.entries()) { await d.call("lan_start", { name: "P" + i }); lan(d).hostTries = 1; lan(d).apartEveryMs = 300; }
+      await a.call("lan_host", { title: "x" });
+      for (const d of [b, c]) { await new Promise((r) => setTimeout(r, 5)); await d.call("lan_join", { ip: a.ip, port: lan(a).port }); }
+      if (!hears) for (const u of net.udps) u.fn = () => {};                   // (no announcements get through)
+      // B and C can't reach the host for a moment, but each other
+      const real = [b, c].map((d) => d.hub.platform.sockets!.connect); let cut = true;
+      [b, c].forEach((d, i) => { d.hub.platform.sockets!.connect = async (h: string, p: number, o: any) => { if (cut && h === a.ip) throw new Error("timed out"); return real[i](h, p, o); }; });
+      b.drop(); c.drop();
+      await wait(() => lan(b).role === "host" && lan(c).role === "member" && lan(c).lobby.host === lan(b).me.pid);
+      assert.equal(lan(a).role, "host"); assert.equal(lan(a).lobby.id, lan(b).lobby.id);
+      await a.call("lan_chat", { text: "from A" }); await b.call("lan_chat", { text: "from B" }); await c.call("lan_chat", { text: "from C" });
+      await c.call("lan_seek", { size: 13, color: "black" }); await wait(() => lan(b).lobby.seeks.length === 1);
+      cut = false;
+      await wait(() => lan(a).lobby.members.length === 3 && [b, c].every((d) => lan(d).role === "member" && lan(d).lobby.host === lan(a).me.pid && lan(d).lobby.members.length === 3));
+      await wait(() => ds.every((d) => lan(d).lobby.seeks.length === 1 && ["from A", "from B", "from C"].every((t) => lan(d).chat.filter((m: any) => m.text === t).length === 1)));
+      assert.deepEqual(lan(a).chat.map((m: any) => m.name).sort(), ["P0", "P1", "P2"]);
+    } finally { for (const d of ds) await lan(d).stop(); }
+  }
+});
+
+test("Wi-Fi lobby: a member whose host is there stays with it, whatever another device says", async () => {
+  const net = new FakeNet(), [a, b, x] = ["10", "11", "99"].map((n) => net.device("192.168.8." + n)), lan = (d: any) => d.hub.lan as any;
+  try {
+    for (const [i, d] of [a, b].entries()) await d.call("lan_start", { name: "P" + i });
+    await a.call("lan_host", { title: "x" }); await b.call("lan_join", { ip: a.ip, port: lan(a).port });
+    const s = await x.hub.platform.sockets!.connect(b.ip, lan(b).port, {}); let text = "";
+    s.onData((d) => { text += new TextDecoder().decode(d); });
+    s.write(new TextEncoder().encode(JSON.stringify({ t: "hi", kind: "lobby", lobby: lan(a).lobby.id, gone: lan(a).me.pid, pid: "abcdefabcdef", name: "x", port: 1 }) + "\n"));
+    await until(() => text.includes('"no"'), 5000);
+    assert.deepEqual([lan(b).role, lan(a).role, lan(a).lobby.members.length], ["member", "host", 2]);
+    assert.ok(text.includes(`"port":${lan(a).port}`), "it says where the lobby is");
+  } finally { for (const d of [a, b]) await lan(d).stop(); }
+});
+

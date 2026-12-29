@@ -57,6 +57,14 @@ test("KGS Rematch: the invitee's unchanged answer starts the game — KGS's copy
   assert.ok(pg.got.some((e: any) => e.ev === "notice" && /bob answered your KGS game — starting/.test(e.text)));
 });
 
+test("KGS Rematch of a game with Canadian time asks for Canadian time", async () => {
+  const { k, sent } = kgs({ roomList: true });
+  const canadian = { rules: "japanese", size: 19, komi: 6.5, timeSystem: "canadian", mainTime: 60, byoYomiTime: 600, byoYomiStones: 25 };
+  (k as any).games.get(10).tree = { find: () => canadian };
+  await k.act("rematch", { game_id: 10 });
+  assert.deepEqual(sent.find((m) => m.type === "CHALLENGE_CREATE").proposal.rules, canadian);
+});
+
 test("KGS Rematch: with no copy from KGS yet, random colours echoed by the invited player is still the same game", async () => {
   const { k, sent } = kgs({ roomList: false, createdHasProposal: false });
   await k.act("rematch", { game_id: 10 });

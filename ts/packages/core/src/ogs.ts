@@ -215,7 +215,7 @@ export class OGS implements Adapter {
   bots: Json = {};
   overview: Json[] = [];
   /** per game: chat lines and the open undo request (kept outside gamedata, which OGS replaces wholesale) */
-  extra = new Map<number, { chat: Json[]; undo: Json | null; acceptedMarks?: string }>();
+  extra = new Map<number, { chat: Json[]; undo: Json | null; acceptedMarks?: string; acceptedAt?: number }>();
   /** direct challenges sent to us, waiting for an answer */
   invites = new Map<number, Json>();
   /** players we asked about (user/monitor) -> online now; and username -> player id */
@@ -761,7 +761,9 @@ export class OGS implements Adapter {
         if (old?.clock && !data.clock) data.clock = old.clock;
         this.games.set(gid, data);
         // (an undo asked for and answered while we were away: the game says whether one is open)
-        if (isObj(data) && !data.undo_requested) this.ex(gid).undo = null;
+        if (isObj(data)) this.undoFromGame(gid, data);
+        // (counted again since we accepted, or played on: that accept was for other marks)
+        if (isObj(data) && (data.phase !== "stone removal" || this.ex(gid).acceptedAt !== (data.moves || []).length)) delete this.ex(gid).acceptedMarks;
         this.fresh.add(gid);
         if (isObj(data) && ["play", "stone removal", "finished"].includes(data.phase)) this.challengeGameStarted(gid, `game started (gamedata, phase ${data.phase})`);
         await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
@@ -836,7 +838,9 @@ export class OGS implements Adapter {
         await this.homeAgain(gid);          // (a move in an open game: whose turn on Home follows at once, #74)
       } else if (kind === "phase") {
         g.phase = data;
-        delete this.ex(gid).acceptedMarks;            // (a new scoring round needs a new accept)
+        // a new counting needs a new accept, from both: every trace of the last one goes
+        delete this.ex(gid).acceptedMarks;
+        for (const c of ["black", "white"]) if (isObj(g.players?.[c])) delete g.players[c].accepted_stones;
         if (data === "play") this.challengeGameStarted(gid, "game started (phase play)");
         await this.hub.broadcast({ ev: "phase", server: this.name, game_id: gid, phase: data });
         await this.homeAgain(gid);
@@ -995,6 +999,17 @@ export class OGS implements Adapter {
     let x = this.extra.get(gid);
     if (!x) { x = { chat: [], undo: null }; this.extra.set(gid, x); }
     return x;
+  }
+
+  /** An undo asked for, or answered, while we were away. OGS's game data names only the move it was asked at: it's open
+   *  while that's still the last move, and the player who isn't to move asked for it. */
+  private undoFromGame(gid: number, data: Json): void {
+    const x = this.ex(gid), at = Number(data.undo_requested);
+    if (!data.undo_requested) { x.undo = null; return; }
+    if (x.undo || data.phase !== "play" || at !== (data.moves || []).length) return;
+    const p = data.players || {}, next = data.clock?.current_player;
+    const role = next === undefined || next === null ? null : next === p.black?.id ? "white" : next === p.white?.id ? "black" : null;
+    if (role) x.undo = { by: p[role]?.username ?? null, role, state: "asked", move_number: at };
   }
 
   meIn(gid: number): "black" | "white" | null {
@@ -1279,7 +1294,7 @@ export class OGS implements Adapter {
   async refreshOverview(delayMs = 0): Promise<void> {
     if (delayMs) await sleep(delayMs);
     if (!this.user) return;
-    const asked = ++this.ovAsked;
+    const asked = ++this.ovAsked, gen = this.loginGen;
     let ov: Json;
     try {
       ov = await this.rest("GET", "/api/v1/ui/overview");
@@ -1287,7 +1302,7 @@ export class OGS implements Adapter {
       this.hub.platform.log.warn(`overview: ${errText(e)}`);
       return;
     }
-    if (asked < this.ovHave) return;      // a newer overview came back first
+    if (asked < this.ovHave || gen !== this.loginGen) return;      // a newer overview came back first, or it's the last account's
     this.ovHave = asked;
     for (const [gid, at] of [...this.closedAt]) if (asked > at) this.closedAt.delete(gid);
     this.ovRaw = ov.active_games || [];
@@ -1612,8 +1627,8 @@ export class OGS implements Adapter {
         const opp = (g.players || {})[me === "black" ? "white" : "black"] || {};
         const tc = g.time_control || {};
         return this.act("create_seek", {
-          size: g.width ?? 19, handicap: g.handicap ?? 0, komi: g.komi ?? undefined, rules: g.rules,
-          ranked: Boolean(g.ranked), color: (g.handicap ?? 0) > 0 ? me : (me === "black" ? "white" : "black"),
+          size: g.width ?? 19, width: g.width ?? 19, height: g.height ?? g.width ?? 19, handicap: g.handicap ?? 0, komi: g.komi ?? undefined, rules: g.rules,
+          ranked: Boolean(g.ranked), private: Boolean(g.private), color: (g.handicap ?? 0) > 0 ? me : (me === "black" ? "white" : "black"),
           opponent: opp.username, opponent_id: opp.id, time_control: tc, name: `Rematch`,
         });
       }
@@ -1622,7 +1637,7 @@ export class OGS implements Adapter {
         // strict_seki_mode as OGS has it for this game, or our accept may not match the opponent's
         await this.send("game/removed_stones/accept", { game_id: pyInt(gidRaw), stones: g.removed || "", strict_seki_mode: Boolean(g.strict_seki_mode) });
         // accepted these marks: the scoring panel says so until they change (OGS then wants another accept)
-        this.ex(pyInt(gidRaw)).acceptedMarks = g.removed || "";
+        this.ex(pyInt(gidRaw)).acceptedMarks = g.removed || ""; this.ex(pyInt(gidRaw)).acceptedAt = (g.moves || []).length;
         if (this.games.has(pyInt(gidRaw))) await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(pyInt(gidRaw)) });
         await this.homeAgain(pyInt(gidRaw));   // (accepted: back to their move on Home until the marks change)
         return null;
@@ -1638,6 +1653,7 @@ export class OGS implements Adapter {
         let isDead = false;
         for (let i = 0; i + 1 < cur.length; i += 2) if (cur.slice(i, i + 2) === pt) isDead = true;
         const grp = ogsGroup(ogsBoard(g), x, y).stones;
+        if (typeof m.dead === "boolean") isDead = !m.dead;        // (what the page asked for: our copy may be from before its last tap)
         const stones = grp.length ? grp.map(([a, b]) => enc(a, b)).join("") : pt;
         await this.send("game/removed_stones/set", { game_id: pyInt(gidRaw), removed: !isDead, stones });
         return null;

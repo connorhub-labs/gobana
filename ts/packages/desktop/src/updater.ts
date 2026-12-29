@@ -64,7 +64,10 @@ async function download(url: string, accept = "application/octet-stream"): Promi
  *  The archive's sha256 must match gobana-app.json and SHA256SUMS (each one the release has; at least one).
  *  Returns the folder with the new files. */
 export async function fetchRelease(version: string, o: { tag?: string | null; build?: number | null } = {}): Promise<string> {
-  const rel = JSON.parse((await download(API + (o.tag || "v" + version), "application/vnd.github+json")).toString("utf8"));
+  const rel = JSON.parse((await download(API + (o.tag || "v" + version), "application/vnd.github+json").catch((e) => {
+    // (the version is on main a little before its release is published)
+    throw /^HTTP 404 /.test(errText(e)) ? new Error("the new version is still being built; try again in a few minutes") : e;
+  })).toString("utf8"));
   const asset = (n: string) => (rel.assets || []).find((a: any) => a.name === n);
   const a = asset(ASSET), sums = asset("SHA256SUMS"), info = asset(upd.APP_INFO);
   if (!a || (!sums && !info)) throw new Error("the new version is still being built; try again in a few minutes");

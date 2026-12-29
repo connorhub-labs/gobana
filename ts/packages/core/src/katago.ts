@@ -183,7 +183,7 @@ function ownershipBoard(b: Json): number {
 const now = () => Date.now();
 const fmt = (x: number) => String(Number(x.toPrecision(6)));
 // i18n: the game page shows these (status_note with status_vars; score_note while counting)
-const NOTES = { thinking: "The computer is thinking…", fetching: "Downloading the computer player…", stopped: "The computer stopped: {0}", count: "Gobana's count: {0}", draw: "Gobana's count: a draw" };
+const NOTES = { thinking: "The computer is thinking…", fetching: "Downloading the computer player…", stopped: "The computer stopped: {0}", stoppedPlain: "The computer stopped", count: "Gobana's count: {0}", draw: "Gobana's count: a draw" };
 
 /** One game against the computer. */
 export interface GameData {
@@ -488,7 +488,8 @@ export class Computer implements Adapter {
     const L = levelOf(d.level);
     const players: Json = { [d.me]: { id: "me", name: "You", rank: "" }, [g.ai]: { id: "katago", name: "KataGo", rank: L.rank } };
     const tm = d.phase === "play" ? g.toMove() : null;
-    const note = d.phase !== "play" ? null : g.fetching ? NOTES.fetching : g.error ? NOTES.stopped : tm === g.ai ? NOTES.thinking : null;
+    const why = g.error && /^the computer stopped(?: \((.*)\))?$/s.exec(g.error), reason = why ? why[1] ?? "" : g.error;   // (said once)
+    const note = d.phase !== "play" ? null : g.fetching ? NOTES.fetching : g.error ? (reason ? NOTES.stopped : NOTES.stoppedPlain) : tm === g.ai ? NOTES.thinking : null;
     return { server: this.name, id: d.id, name: null, width: d.n, height: d.n, black: players.black, white: players.white,
              initial: { black: handicapPoints(d.n, d.handicap), white: [] }, initial_player: d.handicap > 1 ? "white" : "black",
              handicap: d.handicap > 1 ? d.handicap : 0, free_handicap: false, komi: d.komi, rules: d.rules === "chinese" ? "Chinese" : "Japanese",
@@ -496,7 +497,7 @@ export class Computer implements Adapter {
              outcome: resultCode(d.winner, d.outcome), winner: d.winner, clock: { to_move: tm }, time: "", me: d.me, url: "",
              level: d.level, can_mark: d.phase === "stone removal",
              caps: { undo: true, undo_my_turn: true, undo_now: true, keep_playing: true },
-             ...(note ? { status_note: note, status_vars: g.error && !g.fetching ? [g.error] : [] } : {}),
+             ...(note ? { status_note: note, status_vars: reason && !g.fetching ? [reason] : [] } : {}),
              ...(d.phase === "play" && g.error && !g.fetching ? { stopped: g.noFiles ? "files" : "engine" } : {}),
              ...(d.phase === "stone removal" ? { score_note: this.scoreNote(g) } : {}) };
   }
@@ -747,7 +748,7 @@ export class Computer implements Adapter {
       if (!(x >= 0 && x < g.d.n && y >= 0 && y < g.d.n) || !g.board.b[y][x]) throw new Error("Tap a stone");
       const [grp] = g.board.group(x, y);
       const dead = new Map(g.d.removed.map((p) => [`${p[0]},${p[1]}`, p]));
-      if (dead.has(`${x},${y}`)) for (const k of grp.keys()) dead.delete(k);
+      if (typeof m.dead === "boolean" ? !m.dead : dead.has(`${x},${y}`)) for (const k of grp.keys()) dead.delete(k);
       else for (const [k, p] of grp) dead.set(k, [...p]);
       g.d.removed = [...dead.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
       await this.save();
@@ -759,6 +760,8 @@ export class Computer implements Adapter {
       return this.norm(g);
     } else if (op === "reject_score") {
       if (g.d.phase !== "stone removal") throw new Error("Not counting yet");
+      // keep playing: the person's move, whoever passed last (the computer had nothing more to play: it passes)
+      if (g.toMove() !== g.d.me) g.d.moves.push([-1, -1]);
       g.d.phase = "play"; g.d.removed = [];
       await this.save();
       await this.pushGame(g);

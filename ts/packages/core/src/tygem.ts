@@ -409,9 +409,9 @@ export class Tygem implements Adapter {
     // the games session is one account's: another login (or none) signs it out. The same one saved again keeps it
     if (this.play.active && this.play.signedAs !== (this.cred?.[0] ?? null)) {
       await this.play.signOut();
-      await this.refreshOverview();
       if (this.cred) void this.goOnline(true);
     }
+    await this.refreshOverview();
   }
 
   async send(cmd: number, body: Uint8Array = new Uint8Array()) {

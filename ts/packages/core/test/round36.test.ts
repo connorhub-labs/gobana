@@ -95,5 +95,5 @@ test("the page: Rematch says sending / sent / failed on the game screen, an answ
   assert.ok(p.includes('trT("Rematch failed: {0}",tr(R.error||""))'));
   assert.ok(p.includes('h+=`<button class="b pri" id="a-rmplay">Play</button><button class="b" id="a-rmdec">Decline</button>`'));
   assert.ok(p.includes('if(S.game&&S.rematch&&rematchFor(S.game)) renderGame();'));
-  assert.ok(p.includes('S.rematch=null; play("start"); toast("Rematch started ✓","ok"); openGame(m.server,m.game.id);'));
+  assert.ok(p.includes('S.rematch=null; play("start"); toast("Rematch started ✓","ok"); openGame(m.server,m.game.id,true);'));
 });

@@ -3318,5 +3318,20 @@
 "PlayOK can't sign you in right now — trying again": "PlayOK kann dich gerade nicht anmelden — neuer Versuch läuft",
 "Starting the computer again": "Der Computer wird neu gestartet",
 "Wait for the download to finish first": "Warte zuerst, bis der Download fertig ist",
-"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "Dein letzter Zug kam vor dem Verbindungsabbruch nicht bei Tygem an — spiele ihn noch einmal, sobald die Partie weitergeht"
+"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "Dein letzter Zug kam vor dem Verbindungsabbruch nicht bei Tygem an — spiele ihn noch einmal, sobald die Partie weitergeht",
+"{0} stones / {1}": "{0} Steine / {1}",
+"Couldn't keep this setting on this device (storage full?)": "Diese Einstellung konnte nicht auf diesem Gerät gespeichert werden (Speicher voll?)",
+"DGS didn't say which stones are marked dead: try again in a moment": "DGS hat nicht mitgeteilt, welche Steine als tot markiert sind: Versuche es gleich noch einmal",
+"Everyone is in one lobby again:": "Alle sind wieder in einer Lobby:",
+"Everyone is in one lobby again: {0} is hosting it": "Alle sind wieder in einer Lobby: {0} ist der Host",
+"is hosting it": "ist der Host",
+"no main time": "keine Grundbedenkzeit",
+"not confirmed": "nicht bestätigt",
+"Still waiting for the answer: {0}": "Es wird noch auf die Antwort gewartet: {0}",
+"The computer player is ready": "Der Computergegner ist bereit",
+"The computer stopped": "Der Computer wurde beendet",
+"This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "Diese Wi-Fi-Partie läuft noch. Schließen beendet sie nicht: Mit dem nächsten Zug ist sie wieder da, aber ohne deine Notizen.",
+"Your game against the computer has started": "Deine Partie gegen den Computer hat begonnen",
+"Your Wi-Fi game has started": "Deine Wi-Fi-Partie hat begonnen",
+"DGS doesn't have this game any more": "DGS hat diese Partie nicht mehr"
 }

@@ -394,15 +394,18 @@ export class PlayOK implements Adapter {
   }
 
   /** Back after a drop: PlayOK says nothing about our table if it closed meanwhile, and a table that isn't there would
-   *  keep us from opening another. */
+   *  keep us from opening another. Silence alone is no answer: the table is gone only when this connection carried
+   *  something after we asked for the table, and PlayOK's list of tables doesn't have it (or, with no list, after
+   *  asking more often). Until then we keep asking, and the game stays ours. */
   rejoinWaitMs = 15000;
   private async checkTable(m: MyTable, ws: WebSocketConn) {
     this.tableSeen = false;
-    // (asked twice: one lost answer isn't "the table is gone")
-    for (const again of [true, false]) {
+    for (let unanswered = 0, asked = Date.now(); ;) {
       await sleep(this.rejoinWaitMs);
       if (this.stopped || this.ws !== ws || this.my !== m || this.tableSeen || !this.connected) return;
-      if (again) ws.send(pokFrame([72, m.t]));
+      if (this.lastIn > asked && !this.tables.has(m.t) && ++unanswered >= (this.listed ? 2 : 4)) break;
+      asked = Date.now();
+      ws.send(pokFrame([72, m.t]));
     }
     this.hub.platform.log.info(`PlayOK: nothing from table ${m.t} after reconnecting: it's gone`);
     if ((m.z & 1) && m.seat >= 0) {
@@ -414,6 +417,8 @@ export class PlayOK implements Adapter {
     await this.hub.broadcast(this.seeksMsg());
   }
   private tableSeen = false;
+  /** PlayOK's list of tables came on this connection */
+  private listed = false;
 
   async connect() {
     const s = new HttpSession(this.hub.platform.http, { "User-Agent": UA });
@@ -449,7 +454,7 @@ export class PlayOK implements Adapter {
       for (const line of t.split("\n")) this.onLine(line);
     });
     pulse.start();
-    this.tables.clear();
+    this.tables.clear(); this.listed = false; this.lastIn = 0;
     ws.send(pokFrame([1721], [session, "en", "b", "", UA, `/${Date.now()}/1`, "w", "1200x900 1", `ref:${PAGE}`, "ver:263"]));
     this.ping = setInterval(() => { try { this.ws?.send(pokFrame([])); } catch { /* the close handler reconnects */ } }, 30000);
     this.connected = true;
@@ -465,7 +470,7 @@ export class PlayOK implements Adapter {
     try { d = JSON.parse(line); } catch { return; }
     if (!isObj(d) || !Array.isArray(d.i) || !d.i.length) return;
     const i: number[] = d.i, s: string[] = Array.isArray(d.s) ? d.s : [];
-    if (this.my && i[1] === this.my.t && i.length > 1 && ![1, 18, 23, 32, 33, 71].includes(i[0])) this.tableSeen = true;
+    if (this.my && i[1] === this.my.t && i.length > 1 && ![1, 18, 23, 32, 33, 71, 72].includes(i[0])) this.tableSeen = true;
     const ours = this.ourFrame(i);
     if (ours !== undefined) this.logFrame(ours, "in", s.length ? { i, s } : { i });
     switch (i[0]) {
@@ -487,6 +492,7 @@ export class PlayOK implements Adapter {
       case 71: {                                          // every table: stride ints, stride strings
         const ni = i[1], ns = i[2];
         if (!(ni >= 4) || !(ns >= 3)) break;
+        this.listed = true;
         for (let k = 3, j = 0; k + ni <= i.length; k += ni, j += ns) this.setTable(i[k], i[k + 1], s[j] ?? "", s[j + 1] ?? "", s[j + 2] ?? "");
         for (const f of this.tablesWaiters.splice(0)) f();
         break;

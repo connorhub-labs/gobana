@@ -150,7 +150,9 @@ export function kgsProposal(me: string, m: Json): Json {
     const main = Math.max(0, Math.min(2147483, pyInt(m.main_time, time.mainTime ?? 600)));   // (not given: as the chosen time)
     const byo = Math.max(0, Math.min(2147483, pyInt(m.byo_time, 30)));
     const periods = Math.max(1, Math.min(255, pyInt(m.byo_periods, 5)));
-    time = byo > 0 ? { timeSystem: "byo_yomi", mainTime: main, byoYomiTime: byo, byoYomiPeriods: periods }
+    const stones = Math.max(0, Math.min(255, pyInt(m.byo_stones, 0)));       // (Canadian: a rematch keeps the game's clock)
+    time = byo > 0 && stones ? { timeSystem: "canadian", mainTime: main, byoYomiTime: byo, byoYomiStones: stones }
+         : byo > 0 ? { timeSystem: "byo_yomi", mainTime: main, byoYomiTime: byo, byoYomiPeriods: periods }
                    : main > 0 ? { timeSystem: "absolute", mainTime: main } : { timeSystem: "none" };
   }
   const ranked = Boolean(m.ranked) && size === 19 && handicap <= 6 && !priv;
@@ -779,10 +781,21 @@ export class KGS implements Adapter {
     }
   }
 
+  /** the login name the games here belong to, in lower case */
+  private account: string | null = null;
+
   async run() {
     let backoff = 5;
     while (!this.stopped) {
       const cred = await this.hub.loginFor(this.name);
+      const name = cred?.[0].toLowerCase() ?? null;
+      if (this.account !== name) {
+        // another account, or none: the last one's games leave Home
+        const was = this.account; this.account = name;
+        for (const [cid, g] of this.games) if (Object.values<Json>(g.summary.players || {}).some((p) => String(p?.name ?? "").toLowerCase() === was)) this.watching.delete(cid);
+        this.games.clear(); this.adjourned.clear(); this.adjournedAt = 0; this.mailbox = [];
+        this.refreshOverview();
+      }
       if (!cred) {
         this.error = "no KGS login saved yet";
         this.connected = false;
@@ -1967,7 +1980,7 @@ export class KGS implements Adapter {
       case "mark_dead": {
         const gid = pyInt(gidRaw);
         const x = pyInt(m.x), y = pyInt(m.y);
-        const alive = this.dead(gid).some((d) => d[0] === x && d[1] === y);
+        const alive = typeof m.dead === "boolean" ? !m.dead : this.dead(gid).some((d) => d[0] === x && d[1] === y);
         await this.post({ type: "GAME_MARK_LIFE", channelId: gid, x, y, alive });
         return null;
       }
@@ -2152,6 +2165,7 @@ export class KGS implements Adapter {
         return this.act("create_seek", {
           size: r.size ?? 19, handicap: r.handicap ?? 0, komi: r.komi ?? 6.5, rules: r.rules,
           main_time: r.mainTime ?? 0, byo_time: r.byoYomiTime ?? 0, byo_periods: r.byoYomiPeriods ?? 5,
+          ...(r.timeSystem === "canadian" ? { byo_stones: r.byoYomiStones ?? 25 } : {}),
           ranked: g.summary.gameType === "ranked", color: (r.handicap ?? 0) > 0 ? me : (me === "black" ? "white" : "black"),
           opponent: opp, name: `Rematch with ${opp}`.slice(0, 80),
         });

@@ -39,11 +39,12 @@ export function rankStr(r: unknown): string {
   return `${Math.min(9, Math.trunc(f - 29))}d`;
 }
 
-function dur(s: unknown): string {
+export function dur(s: unknown): string {
   const n = Math.trunc(Number(s) || 0);
   if (n >= 86400 && n % 86400 === 0) return `${n / 86400}d`;
-  if (n >= 3600) return `${Math.floor(n / 3600)}h`;
-  if (n >= 60) return `${Math.floor(n / 60)}m`;
+  const h = Math.floor(n / 3600), m = Math.floor(n % 3600 / 60), sec = n % 60;
+  if (h) return m ? `${h}h ${m}m` : `${h}h`;
+  if (m) return sec ? `${m}m ${sec}s` : `${m}m`;
   return `${n}s`;
 }
 
@@ -88,7 +89,8 @@ export function pyInt(v: unknown, dflt?: number): number {
 }
 
 export function challengeBody(m: Json) {
-  const size = Math.max(5, Math.min(25, pyInt(m.size, 19)));
+  const side = (v: Json, usual: number) => Math.max(5, Math.min(25, pyInt(v, usual)));
+  const size = side(m.size, 19), width = side(m.width, size), height = side(m.height, size);   // (a rematch: the board as it was, 13×9 too)
   const [speed, base] = TIME_PRESETS[m.time ?? "live"] || TIME_PRESETS.live;
   let tcp: Json = { ...base, speed, pause_on_weekends: speed === "correspondence" };
   if (isObj(m.time_control) && m.time_control.system) {
@@ -105,7 +107,7 @@ export function challengeBody(m: Json) {
   const handicap = Math.max(0, Math.min(9, pyInt(m.handicap, 0)));
   const priv = Boolean(m.private);
   // OGS rates 9x9, 13x13 and 19x19 only, and never private games
-  const ranked = Boolean(m.ranked ?? false) && [9, 13, 19].includes(size) && !priv;
+  const ranked = Boolean(m.ranked ?? false) && width === height && [9, 13, 19].includes(width) && !priv;
   const komi = m.komi === undefined || m.komi === null || m.komi === "" ? null : Number(m.komi);
   const customKomi = komi !== null && Number.isFinite(komi);
   const rules = ["japanese", "chinese", "aga", "korean", "nz", "ing"].includes(m.rules) ? m.rules : "japanese";
@@ -114,7 +116,7 @@ export function challengeBody(m: Json) {
     challenger_color: m.color ?? "automatic",
     game: {
       name: String(m.name || "Friendly game").slice(0, 60), rules, ranked,
-      width: size, height: size, handicap: m.handicap === undefined && ranked ? -1 : handicap,
+      width, height, handicap: m.handicap === undefined && ranked ? -1 : handicap,
       komi_auto: customKomi ? "custom" : "automatic", komi: customKomi ? Math.max(-36.5, Math.min(36.5, Math.round(komi! * 2) / 2)) : null,
       disable_analysis: false, initial_state: null,
       private: priv, time_control: tcp.system, time_control_parameters: tcp,
