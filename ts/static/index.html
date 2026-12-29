@@ -821,6 +821,13 @@ function chatText(l){
   if(l.kind==="review"&&v[0]) return trT("Review: {0}",v[0]);
   return typeof l.text==="string"?l.text:"";
 }
+/** The whole game came again: our chat lines on their way, or not confirmed, stay unless they're in it */
+function chatKeep(was,g){
+  const mine=(ls,t)=>(ls||[]).filter(l=>l.mine&&!l.pending&&l.text===t).length, seen={};
+  for(const l of was.chat||[]) if(l.pending&&!(l.queued&&(g.moves||[]).length>(was.moves||[]).length)){
+    seen[l.text]??=mine(g.chat,l.text)-mine(was.chat,l.text);
+    if(!l.failed&&seen[l.text]>0) seen[l.text]--; else (g.chat=g.chat||[]).push(l); }
+}
 const sameChatLine=(a,b)=>a.id!=null&&b.id!=null?a.id===b.id:(a.user===b.user&&a.text===b.text&&a.t!=null&&b.t!=null&&Math.abs(a.t-b.t)<1000);
 function onEvent(m){
   if(typeof m.ev==="string"&&(m.ev.startsWith("lan")||m.ev==="club")){ try{ lanEv(m); if(S.tab==="players"&&(m.ev==="lan"||m.ev==="club")) renderPlayersTab(); }catch(e){ console.error(e); } return; }
