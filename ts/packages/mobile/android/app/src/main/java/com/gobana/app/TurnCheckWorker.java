@@ -126,8 +126,7 @@ public class TurnCheckWorker extends Worker {
         if (nm == null) return;
         int id = TurnIds.of(server + ":" + gid);
         for (StatusBarNotification s : nm.getActiveNotifications()) if (s.getId() == id && "turn".equals(s.getTag())) return;   // already up
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null)
-            nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Your move", NotificationManager.IMPORTANCE_DEFAULT));
+        Channels.ensure(c, CHANNEL);
         Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
         if (open == null) return;
         open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);

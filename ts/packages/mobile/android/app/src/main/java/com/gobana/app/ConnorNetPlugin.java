@@ -709,6 +709,13 @@ public class ConnorNetPlugin extends Plugin {
     // ---------- "your move" notifications: the opponent moved in a game that isn't on screen ----------
     private static final String TURN_CHANNEL = "yourmove";
 
+    /** The page's language ("de", "zh-Hans", …): the notification channels take their names in it (Channels). */
+    @PluginMethod
+    public void setLanguage(PluginCall call) {
+        Channels.setLanguage(getContext(), call.getString("lang", ""));
+        call.resolve();
+    }
+
     @PluginMethod
     public void notify(PluginCall call) {
         android.content.Context c = getContext();
@@ -719,8 +726,7 @@ public class ConnorNetPlugin extends Plugin {
             return;
         }
         android.app.NotificationManager nm = (android.app.NotificationManager) c.getSystemService(android.content.Context.NOTIFICATION_SERVICE);
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(TURN_CHANNEL) == null)
-            nm.createNotificationChannel(new android.app.NotificationChannel(TURN_CHANNEL, "Your move", android.app.NotificationManager.IMPORTANCE_DEFAULT));
+        Channels.ensure(c, TURN_CHANNEL);
         Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
         int id = call.getInt("id", 1);
         if (open != null) {
