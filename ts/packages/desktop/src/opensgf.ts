@@ -3,7 +3,7 @@
  *  opens at /#open-sgf=<id>, and the page fetches it (POST /api/open-sgf, same origin only) into Study's review;
  *  fetching it deletes it. */
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 export const MAX_SGF = 2_000_000;
@@ -11,9 +11,13 @@ const ID = /^[0-9a-f]{24}$/;
 
 /** Keep this file for the page; answers its id. Throws if it isn't a game record or is too big. */
 export function stashSgf(home: string, file: string): string {
-  const size = statSync(file).size;
-  if (size > MAX_SGF) throw new Error("that file is too big for a game record");
-  const bytes = readFileSync(file);
+  // (one open file, so what is measured is what is read)
+  const fd = openSync(file, "r");
+  let bytes: Buffer;
+  try {
+    if (fstatSync(fd).size > MAX_SGF) throw new Error("that file is too big for a game record");
+    bytes = readFileSync(fd);
+  } finally { closeSync(fd); }
   // (UTF-16 has a zero byte with every plain letter; the page finds out how the text is written: sgfText)
   if (!/\(\s*;/.test(bytes.toString("latin1").replace(/\0/g, ""))) throw new Error("that isn't an SGF game record");
   const dir = join(home, "open");
