@@ -230,6 +230,9 @@ button.b.quiet{background:none;border-color:transparent;color:#f0a0a0;min-height
 body.ingame #idlebar{display:none}
 /* a phone turned sideways (wide, little height): the board on the left at the full height, players, clocks, controls
    and chat in a column beside it. Larger screens keep the layout above. */
+/* a computer's window: the whole board and both players in view without scrolling, and Watch's stages in one row */
+@media (min-width:900px) and (min-height:561px){ body.ingame #boardwrap{max-width:min(640px,max(400px,calc(100vh - 290px)))} }
+@media (min-width:700px){ #wphase{grid-template-columns:repeat(5,minmax(0,1fr))!important} #wphase>button{grid-column:auto!important} }
 @media (orientation:landscape) and (max-height:560px){
   body.ingame header{display:none}
   body.ingame main{max-width:none;padding:8px calc(8px + env(safe-area-inset-right)) 8px calc(8px + env(safe-area-inset-left))}
@@ -1061,7 +1064,7 @@ function renderProfileNow(){
   el.innerHTML=head+activeCard()+`<div class="sect" id="mesrv">Servers</div>`+main.map(serverCard).join("")+
     (exp.length?`<div class="sect">Experimental</div><div class="sub" style="margin:-4px 2px 8px">Gobana connects to these the way their own apps do. They can break when the apps update, and may suspend accounts that sign in this way. Fox and Tygem aren't encrypted: use a password you don't use anywhere else.</div>`+exp.map(serverCard).join(""):"")+
     proCard(cat)+
-    (hid.length?`<button class="b" id="mehid" style="width:100%;justify-content:space-between;display:flex;border-style:dashed;margin-bottom:10px"><span>Hidden: ${esc(srvList(hid.map(c=>c.label)))}</span><span class="sub" style="flex:none;white-space:nowrap;margin-left:8px">${S.meHidden?"Close":"Show"}</span></button>`+(S.meHidden?hid.map(serverCard).join(""):""):"")+
+    (hid.length?`<button class="b" id="mehid" style="width:100%;justify-content:space-between;align-items:center;display:flex;border-style:dashed;margin-bottom:10px"><span>Hidden: ${esc(srvList(hid.map(c=>c.label)))}</span><span class="sub" style="flex:none;white-space:nowrap;margin-left:8px">${S.meHidden?"Close":"Show"}</span></button>`+(S.meHidden?hid.map(serverCard).join(""):""):"")+
     meExtras();
   bindProf();
 }
@@ -1074,7 +1077,7 @@ function proCard(cat){
     const on=c.mode!=="hidden", playing=c.mode==="play";
     const btn=playing?`<span class="sub">On (you also play on ${esc(c.label)})</span>`
       :`<button class="b${on?"":" pri"}" data-smode="${k}" data-m="${on?"hidden":"watch"}" style="min-height:34px">${on?"Turn off":"Turn on"}</button>`;
-    return `<div class="row srow" style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="grow"><b>${esc(c.label)}</b><div class="sub">${what}</div></div><div class="ctl">${btn}</div></div>`; };
+    return `<div class="row srow" style="padding:8px 0;border-top:1px solid var(--line)"><div class="grow"><b>${esc(c.label)}</b><div class="sub">${what}</div></div><div class="ctl">${btn}</div></div>`; };
   const rows=row("yike","Top Chinese and Korean pro games as they're played, often with commentary")+row("fox","Fox's featured pro broadcasts. This only turns on watching; to play on Fox, use the Fox card under Servers.");
   return rows?`<div class="sect">Pro broadcasts</div><div class="card"><div class="sub" style="margin-bottom:4px">Watch only: you can't play here, and no account is used. They show in Watch → Live.</div>${rows}</div>`:"";
 }
@@ -1114,7 +1117,7 @@ function serverCard(c){
   }
   return `<div class="card mcard" data-card="${k}"><button class="mhead" data-mo="${k}" aria-expanded="${open}"><span class="sd ${dot}"></span>
     <span class="grow" style="min-width:0"><span class="row" style="justify-content:space-between;gap:8px"><b style="font-size:16px">${esc(c.label)}${c.experimental?' <span class="sub">β</span>':""}</b><span class="sub mst">${esc(status)}</span></span>
-    <span class="sub" style="display:block">${esc(line)}</span></span><span class="sub" aria-hidden="true" style="transform:rotate(${open?180:0}deg)">⌄</span></button>${body}</div>`;
+    <span class="sub" style="display:block">${esc(line)}</span></span><span class="sub" aria-hidden="true" style="font-size:20px;line-height:1;transform:rotate(${open?180:0}deg)">▾</span></button>${body}</div>`;
 }
 /* Me's dot: an update to look at. Opening Me marks it seen; it comes back only for news: another version, or the
    update needing something else from you (gobana-reports#33). */
@@ -1836,7 +1839,7 @@ function renderPlay(){
       <div class="actions"><button class="b pri" id="dgpost">Post offer</button></div></div>`;
   // without a login the forms can't be used: only what's needed shows (Little Golem's Waiting Room and ladders are public)
   const locked=S.playLocked=needsLogin(k); if(locked&&k!=="littlegolem") top="";
-  el.innerHTML=`<div id="tinvites"></div><div id="reqtop"></div>`+activeCard()+srvNote(k,true)+(k==="ogs"?eventsCard():"")+myRankCard(k)+top+(locked?"":pfNoteHTML(k))+`<h2>${k==="igs"||k==="tygem"?"Players & requests":k==="dgs"?"Game offers":(k==="playgo"||k==="fox")?"Your search":k==="playok"?"Tables waiting for an opponent":k==="littlegolem"?"Invitations you've sent":"Open games"} on ${l}</h2>
+  el.innerHTML=`<div id="tinvites"></div><div id="reqtop"></div>`+activeCard()+srvNote(k,true)+(k==="ogs"?eventsCard():"")+(locked?"":myRankCard(k))+top+(locked?"":pfNoteHTML(k))+`<h2>${k==="igs"||k==="tygem"?"Players & requests":k==="dgs"?"Game offers":(k==="playgo"||k==="fox")?"Your search":k==="playok"?"Tables waiting for an opponent":k==="littlegolem"?"Invitations you've sent":"Open games"} on ${l}</h2>
       ${k==="igs"||k==="tygem"?igsFilterHTML():""}<div class="row" style="gap:8px;margin-bottom:8px${k==="igs"||k==="tygem"?";display:none":""}"><select id="fs"><option value="all">All sizes</option>${SIZES.map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select>
       ${k==="ogs"||k==="kgs"?`<select id="fsp"><option value="all">All speeds</option><option value="live">Live</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="correspondence">Correspondence</option></select>`:""}
       ${PULL.has(k)&&k!=="igs"?`<button class="b" id="sref">Refresh</button>`:""}</div>
@@ -4150,7 +4153,7 @@ function localPlayCard(){
     <div class="grid2"><label class="f">Board<select id="lp_size"><option value="9">9×9</option><option value="13">13×13</option><option value="19">19×19</option></select></label>
     <label class="f">You play<select id="lp_color"><option value="1">Black</option><option value="2">White</option></select></label></div>
     <div class="actions"><button class="b pri" data-lp="two">Two players, one device</button><button class="b" data-lp="bot">Practice bot</button></div>
-    <div class="sub">The practice bot is a simple rule-based player (not an AI): good for trying ideas, easy to beat.</div></div>`;
+    <div class="sub" style="margin-top:8px">The practice bot is a simple rule-based player (not an AI): good for trying ideas, easy to beat.</div></div>`;
 }
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-lp]"); if(!b) return;

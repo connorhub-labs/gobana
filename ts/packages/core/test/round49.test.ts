@@ -61,6 +61,12 @@ test("Friends: nothing to check without friends; the copy code's hint is words; 
   assert.match(fn("proCard"), /only turns on watching; to play on Fox, use the Fox card under Servers/);
 });
 
+test("a computer's window: the board leaves room for both players, Watch's stages are one row; a guest gets no empty rank card", () => {
+  assert.match(PAGE, /@media \(min-width:900px\) and \(min-height:561px\)\{ body\.ingame #boardwrap\{max-width:min\(640px,max\(400px,calc\(100vh - 290px\)\)\)\} \}/);
+  assert.match(PAGE, /#wphase\{grid-template-columns:repeat\(5,/);
+  assert.match(fn("renderPlay"), /\(locked\?"":myRankCard\(k\)\)/);
+});
+
 test("words that were wrong on a computer, or left in English", () => {
   assert.doesNotMatch(PAGE, /follows your phone|The other phone isn't connected/);
   const ru = dict("ru");
