@@ -68,15 +68,20 @@ export async function portTaken(): Promise<{ say: string; code: number } | null>
   return null;
 }
 
-function updateLoop(hub: Hub) {
+export function updateLoop(hub: Hub, firstMs = 30000, againMs = 30 * 60000) {
   let again: NodeJS.Timeout | undefined;
   const tick = async () => {
     clearTimeout(again);
-    if (process.env.GOBANA_NO_UPDATE_CHECK === "1" || !(await upd.updateChecksOn(hub))) return;
-    await upd.checkUpdate(hub, CHECK);
-    if (hub.update.error) again = setTimeout(() => void tick(), 30 * 60000).unref();     // (started without internet, for one)
+    if (process.env.GOBANA_NO_UPDATE_CHECK === "1") return;
+    let failed = true;
+    try {
+      if (!(await upd.updateChecksOn(hub))) return;
+      await upd.checkUpdate(hub, CHECK);
+      failed = !!hub.update.error;                     // (started without internet, for one)
+    } catch (e) { hub.platform.log.warn(`update check: ${(e as Error)?.message || e}`); }      // (the settings can't be read just now)
+    if (failed) { clearTimeout(again); again = setTimeout(() => void tick(), againMs).unref(); }
   };
-  setTimeout(() => { void tick(); setInterval(() => void tick(), upd.CHECK_EVERY_MS).unref(); }, 30000).unref();
+  setTimeout(() => { void tick(); setInterval(() => void tick(), upd.CHECK_EVERY_MS).unref(); }, firstMs).unref();
 }
 
 /** Started by the Mac's login item: everything written to the terminal goes to gobana-stdout.log, which nothing keeps
@@ -129,6 +134,8 @@ export async function main() {
     return { managed };
   } });
   await listen(server, PORT, host);
+  // from here on it runs: something that fails unnoticed is logged, and never ends a game (a start that fails still says so)
+  process.on("unhandledRejection", (e) => log.error("something failed", e));
   log.info(`Gobana ${buildLabel()} (desktop, Node ${process.version}) on http://localhost:${PORT}`);
   process.stdout.write(`\n  Gobana ${buildLabel()} is running: open http://localhost:${PORT}\n  Your data: ${HOME}\n\n`);
   updateLoop(hub);

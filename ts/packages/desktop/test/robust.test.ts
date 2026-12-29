@@ -15,7 +15,7 @@ import { Hub, api } from "@gobana/core";
 import { pickLan, routeAddress } from "../src/lanip";
 import { cleanTemps, nodePlatform, fileLogger } from "../src/platform-node";
 import { makeServer } from "../src/server";
-import { findStatic, makeHome, underLoginItem } from "../src/main";
+import { findStatic, makeHome, underLoginItem, updateLoop } from "../src/main";
 import { nodeEngine } from "../src/engine-node";
 import { migrateHome } from "../src/paths";
 import { detached } from "../src/appwindow";
@@ -92,6 +92,49 @@ test("server: a data folder that can't be written to is said in words", async ()
     const r = await fetch(`http://127.0.0.1:${port}/api/settings`, { method: "POST", headers: { "Content-Type": "application/json", Origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ update_check: false }) });
     assert.equal(r.status, 500); assert.match((await r.json() as any).error, /can't write to its data folder/);
   } finally { server.close(); server.closeAllConnections(); }
+});
+
+test("server: changing the update channel with a full disk is said in words", async () => {
+  const home = tmp(), hub = new Hub(nodePlatform(home, "9.9.9-test", fileLogger(home, true)));
+  hub.platform.storage.set = async () => { throw Object.assign(new Error("ENOSPC: no space left on device, open 'C:\\\\Users\\\\madeup'"), { code: "ENOSPC", syscall: "open" }); };
+  const server = makeServer({ hub, staticDir: findStatic(), port: 0, env: {}, home });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const port = (server.address() as AddressInfo).port;
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/api/update/channel`, { method: "POST", headers: { "Content-Type": "application/json", Origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ channel: "beta" }) });
+    assert.equal((await r.json() as any).error, "there isn't enough free space on this computer");
+  } finally { server.close(); server.closeAllConnections(); }
+});
+
+test("a record another program holds for a moment is read a little later; one that isn't there is just not there", async () => {
+  const s = nodePlatform(tmp(), "9.9.9-test", { info() {}, warn() {}, error() {} }).storage, fsp = require("node:fs").promises, real = fsp.readFile;
+  await s.set("settings.json", "{}");
+  let held = 3, reads = 0;
+  fsp.readFile = async (...a: any[]) => { reads++; if (held-- > 0) throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" }); return real(...a); };
+  try {
+    assert.equal(await s.get("settings.json"), "{}");
+    assert.equal(reads, 4);
+    held = 1e9; await assert.rejects(s.get("settings.json"), /EBUSY/, "and not for ever");
+    held = 0; reads = 0; assert.equal(await s.get("nothing.json"), null); assert.equal(reads, 1);
+  } finally { fsp.readFile = real; }
+});
+
+test("the update check: settings that can't be read just then end nothing, and it's tried again", async () => {
+  const home = tmp(), logs: string[] = [], log = { info: (m: string) => { logs.push(m); }, warn: (m: string) => { logs.push(m); }, error: (m: string) => { logs.push(m); } };
+  const hub = new Hub(nodePlatform(home, "9.9.9-test", log)), failed: unknown[] = [], seen = (e: unknown) => { failed.push(e); };
+  let asked = 0, checked = 0;
+  hub.store.settings = async () => { if (++asked < 3) throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" }); return {}; };
+  hub.platform.http.request = async () => { checked++; throw new Error("fetch failed"); };
+  const was = process.env.GOBANA_NO_UPDATE_CHECK; delete process.env.GOBANA_NO_UPDATE_CHECK;
+  process.on("unhandledRejection", seen);
+  const awake = setInterval(() => {}, 20);
+  try {
+    updateLoop(hub, 5, 20);
+    for (let i = 0; i < 100 && checked < 2; i++) await new Promise((r) => setTimeout(r, 20));
+  } finally { process.env.GOBANA_NO_UPDATE_CHECK = "1"; await new Promise((r) => setTimeout(r, 60)); clearInterval(awake); process.off("unhandledRejection", seen); if (was === undefined) delete process.env.GOBANA_NO_UPDATE_CHECK; }
+  assert.deepEqual(failed, []);
+  assert.ok(checked >= 2, "a check that failed is tried again too");
+  assert.ok(logs.some((l) => /^update check: EBUSY/.test(l)));
 });
 
 /** One raw request; the first line of the answer. */
