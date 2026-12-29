@@ -5,7 +5,7 @@
  */
 import type { Http } from "./platform";
 import { parseJson } from "./session";
-import { isObj, type Json } from "./util";
+import { isObj, isPage, type Json } from "./util";
 
 const N_HEX =
   "FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DD" +
@@ -115,7 +115,7 @@ async function call(http: Http, region: string, target: string, body: Json): Pro
   const d = parseJson(r.text);
   if (r.status >= 400 || !isObj(d)) {
     const ty = isObj(d) ? String(d.__type || "").split("#").pop() : "";
-    const msg = isObj(d) ? (d.message || d.Message || "") : r.text.slice(0, 200);
+    const msg = isObj(d) ? (d.message || d.Message || "") : isPage(r.text) ? "" : r.text.slice(0, 200);
     throw new Error(`An error occurred (${ty || r.status}) when calling the ${target} operation: ${msg}`);
   }
   return d;

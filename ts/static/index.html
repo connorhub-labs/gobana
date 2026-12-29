@@ -782,7 +782,7 @@ function takeBack(){ call("take_back",{server:"all",live_only:true}).then(r=>{ i
 /* while the page stays on screen, tell Gobana now and then, so this device still counts as the one in use */
 setInterval(()=>{ if(!document.hidden && ws && ws.readyState===1) call("visible").catch(()=>{}); }, 120000);
 /* "in use on another device": take the account back here, on request */
-const awayCard=k=>`<div class="card"><b>${esc(LABEL[k]||k)}: in use on another device.</b><div class="sub">${esc(LABEL[k]||k)} allows one sign-in at a time, so this device stepped aside.${S.status?.servers?.[k]?.retrying?" <span>Gobana tries again every few minutes.</span>":""}</div><div class="actions"><button class="b pri" data-useit="${k}">Use it here</button></div></div>`;
+const awayCard=k=>`<div class="card"><b>${esc(LABEL[k]||k)}: in use on another device.</b><div class="sub">${esc(LABEL[k]||k)} allows one sign-in at a time, so this device stepped aside.<span>${S.status?.servers?.[k]?.retrying?" Gobana tries again every few minutes.":""}</span></div><div class="actions"><button class="b pri" data-useit="${k}">Use it here</button></div></div>`;
 document.addEventListener("click",async e=>{ const b=e.target.closest?.("[data-useit]"); if(!b||b.disabled) return;
   e.preventDefault(); const k=b.dataset.useit, l=LABEL[k]||k;
   b.disabled=true; b.textContent="Signing in…"; toast(`Signing in to ${l} here…`,"wait",0);
@@ -1181,7 +1181,7 @@ function serverCard(c){
       (p.extra||[]).forEach(x=>rows.push(x)); }   // (their labels, from the core, are in PROFILE_WORDS)
     const stats=rows.length?`<div class="mstats">${rows.map(([a,b])=>`<div><div class="sub">${esc(a)}</div><b>${esc(b)}</b></div>`).join("")}</div>`+
       (p.error?`<div class="sub" style="color:var(--bad)">Couldn't read everything: ${esc(p.error)}</div>`:"")+(p.url?`<div class="sub"><a href="${esc(p.url)}" target="_blank" style="color:var(--dim)">open on ${esc(c.label)}</a></div>`:"")+ratingBox(k,p):"";
-    const awayBox=away?`<div class="sub">${esc(c.label)} allows one sign-in at a time, so this device stepped aside.${o.retrying?" <span>Gobana tries again every few minutes.</span>":""} <button class="b" data-useit="${k}" style="min-height:36px;padding:3px 12px;margin-left:4px">Use it here</button></div>`:"";
+    const awayBox=away?`<div class="sub">${esc(c.label)} allows one sign-in at a time, so this device stepped aside.<span>${o.retrying?" Gobana tries again every few minutes.":""}</span> <button class="b" data-useit="${k}" style="min-height:36px;padding:3px 12px;margin-left:4px">Use it here</button></div>`:"";
     const modes=`<div><div class="sub" style="margin-bottom:4px">Connection</div><div class="seg" role="radiogroup" aria-label="${esc(c.label)}" style="grid-template-columns:repeat(3,minmax(0,1fr))">${["play","watch","hidden"].map(md=>
         `<button data-smode="${esc(k)}" data-m="${md}" role="radio" aria-checked="${c.mode===md}" class="${c.mode===md?"on":""}"${can[md]?"":` disabled title="${md==="watch"?`${esc(c.label)} needs an account even to watch`:`Gobana only watches on ${esc(c.label)}`}"`}>${MODE_LABEL[md]}</button>`).join("")}</div>
       <div class="sub" style="margin-top:4px">${c.mode==="play"?"Signed in with your login: your games, and taking new ones while you're Active (see the switch at the top).":c.mode==="watch"?(guest?"Signed out: you watch as a guest and nobody can challenge you here.":`Signed out. ${esc(c.label)} has no guests, so nothing shows until you sign in.`):"Gobana doesn't connect to it."}</div></div>`;
