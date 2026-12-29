@@ -96,7 +96,7 @@ test("in a rengo game: your colour to move isn't enough, the clock has to name y
 test("the page: a started rengo game opens (or waits on Home while you play another); a move hands the turn back to the clock", () => {
   const ev = cut("function onEvent(m){", "function srvState(k){");
   const rs = ev.slice(ev.indexOf('case "rengo_started"'), ev.indexOf('case "game_continued"'));
-  assert.match(rs, /openGame\(m\.server,m\.game_id\)/);
+  assert.match(rs, /openGame\(m\.server,m\.game_id,true\)/);
   assert.match(rs, /it's on Home/);
   assert.match(ev, /if\(S\.game\.rengo\) S\.game\.clock\.rengo_turn=false;/);
   assert.match(PAGE, /\$\{g\.rengo\?rengoTeams\(g\):""\}/);

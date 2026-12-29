@@ -8,7 +8,7 @@ import { FakeNet } from "./fake-net";
 import { plain, run } from "./page";
 
 const FNS = ["nb", "group", "isPassMove", "newReview", "rvStored", "rvJson", "rvKnown", "rvMerge", "rvSaveT", "rvSave", "rvNow", "rvNode", "rvPos", "rvToPlay",
-  "rvOldest", "rvTitle", "PNAMES", "pName", "rvAdd", "localMove", "lastPasses", "localEnd", "mainMoves", "lanEv", "netRv", "netReview", "netState", "netShown", "netLinked", "netSend"];
+  "rvOldest", "rvTitle", "PNAMES", "pName", "rvCut", "rvAdd", "myGameOn", "wifiGameOn", "localMove", "lastPasses", "localEnd", "mainMoves", "lanEv", "netRv", "netReview", "netState", "netShown", "netLinked", "netSend"];
 type Dev = ReturnType<FakeNet["device"]>;
 
 /** A window of a device: it gets the core's events and keeps its reviews in the device's storage, shared by its windows */

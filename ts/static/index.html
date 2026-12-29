@@ -868,7 +868,7 @@ function onEvent(m){
         if(af&&g) delete S.amFound[m.server];
         if((!first||af) && g && !already && m.server!=="computer"){     // (a game against the computer opens from its own Play button)
           if(myGameOn()) toast(`New game on ${LABEL[m.server]} vs ${g.opponent||"?"} — it's on Home`,"wait",8000);
-          else { toast(`Game found on ${LABEL[m.server]} — opening it`,"ok"); openGame(m.server,g.id); }
+          else { toast(`Game found on ${LABEL[m.server]} — opening it`,"ok"); openGame(m.server,g.id,true); }
         }
       } break;
     case "seeks": { const hadReq=(S.seeks.get(m.server)||[]).some(s=>s.request);
@@ -884,7 +884,7 @@ function onEvent(m){
       (S.seenGames=S.seenGames||new Set()).add(m.server+":"+m.game_id);
       play("start");
       if(myGameOn()) toast(trT("Your rengo game on {0} started — it's on Home",LABEL[m.server]),"wait",8000);
-      else { toast(tr("Your rengo game is starting ✓"),"ok"); openGame(m.server,m.game_id); }
+      else { toast(tr("Your rengo game is starting ✓"),"ok"); openGame(m.server,m.game_id,true); }
     } break;
     case "game_continued": // the server restarted a game under a new number (IGS 'load'): the open view follows it
       (S.seenGames=S.seenGames||new Set()).add(m.server+":"+m.game_id);
@@ -935,11 +935,13 @@ function onEvent(m){
       } else if(m.game && m.game.me && m.game.phase==="play" && S.game && S.rematch && rematchFor(S.game) && String(m.game.id)!==S.rematch.from
                 && oppName(m.game).toLowerCase()===String(S.rematch.opp).toLowerCase()){
         // the rematch we sent from the finished game on screen started (a new game with that opponent): open it
-        S.rematch=null; play("start"); toast("Rematch started ✓","ok"); openGame(m.server,m.game.id);
+        S.rematch=null; play("start"); toast("Rematch started ✓","ok"); openGame(m.server,m.game.id,true);
       } else if(m.game && m.game.me && m.game.phase==="play" && !(m.game.moves||[]).length && !S.game && m.server!=="computer"){
         // a game I'm in just started (a challenge was accepted): open it
         S.autoOpened=S.autoOpened||{}; const key=m.server+":"+m.game.id;
-        if(!S.autoOpened[key]){ S.autoOpened[key]=1; play("start"); toast("Your game is starting ✓","ok"); openGame(m.server,m.game.id); }
+        if(!S.autoOpened[key]){ S.autoOpened[key]=1; play("start");
+          if(myGameOn()) toast(`New game on ${LABEL[m.server]} vs ${oppName(m.game)||"?"} — it's on Home`,"wait",8000);
+          else { toast("Your game is starting ✓","ok"); openGame(m.server,m.game.id,true); } }
       } break;
     case "move": rvOnMove(m); if(isCur(m,m.game_id)){
         const lm=S.game.moves[S.game.moves.length-1];
@@ -2066,7 +2068,7 @@ function inviteCards(box,list,k){
   const busy=(b,on)=>{ box.querySelectorAll("button").forEach(x=>x.disabled=on); if(on) b.textContent=tr("Sending…"); };
   box.querySelectorAll("[data-inv]").forEach(b=>b.onclick=async()=>{ const i=list[+b.dataset.inv], lbl=b.textContent; busy(b,true); i._busy=true;
     try{ const d=await submit("Accepting the invitation","accept_seek",{server:i.server||S.srv,challenge_id:i.challenge_id,room_id:i.room_id,direct:!!i.direct},i.accepted||"Game accepted ✓");
-      b.textContent=tr("Accepted ✓"); drop(i); if(d&&d.game_id) openGame(i.server,d.game_id); }
+      b.textContent=tr("Accepted ✓"); drop(i); if(d&&d.game_id) openGame(i.server,d.game_id,true); }
     catch(e){ i._busy=false; busy(b,false); b.textContent=lbl; if(/isn't open|does not exist|expired/.test(e.message)) drop(i); } });
   box.querySelectorAll("[data-ign]").forEach(b=>b.onclick=()=>{ const i=list[+b.dataset.ign]; busy(b,true); i._busy=true;
     const lbl=b.textContent;
@@ -2129,7 +2131,7 @@ async function answerOffer(o,yes,redraw){
     else d=await submit("Declining",o.inv?"decline_invite":"cancel_seek",{server:o.server,challenge_id:o.inv?o.id:cid},"Declined ✓");
     S.offerSt.set(o.key,{st:yes?"accd":"decd"}); offerAnswered(o.key); redraw();
     setTimeout(()=>{ S.offerSt.delete(o.key); S.invites=(S.invites||[]).filter(i=>offerKey(i.server,i.challenge_id)!==o.key); redraw(); renderInvites(); },2500);
-    if(yes&&d&&d.game_id) openGame(o.server,d.game_id);
+    if(yes&&d&&d.game_id) openGame(o.server,d.game_id,true);
   }catch(e){
     // an offer that's gone already (withdrawn, run out) goes; anything else can be tried again
     if(/isn't open|does not exist|expired|no longer/i.test(e&&e.message||"")){ S.offerSt.delete(o.key); offerAnswered(o.key); S.invites=(S.invites||[]).filter(i=>offerKey(i.server,i.challenge_id)!==o.key); renderInvites(); }
@@ -2207,10 +2209,20 @@ function amFound(m){
   if(S.game&&S.game.server===m.server&&S.game.id==m.game_id) return;
   (S.seenGames=S.seenGames||new Set()).add(m.server+":"+m.game_id);   // (the games list doesn't open it a second time)
   if(myGameOn()){ toast(trT("Automatch found a game on {0} — it's on Home",LABEL[m.server]),"wait",8000); return; }
-  toast(`Game found on ${LABEL[m.server]} — opening it`,"ok"); openGame(m.server,m.game_id);
+  toast(`Game found on ${LABEL[m.server]} — opening it`,"ok"); openGame(m.server,m.game_id,true);
 }
-/** A game of yours on screen that isn't over (played or being scored): another one that starts doesn't take its place */
-const myGameOn=()=>!!(S.game&&S.game.me&&!S.game.archived&&(S.game.phase==="play"||S.game.phase==="stone removal"));
+/** A game of yours on screen that isn't over (played, being scored, still loading, or a Wi-Fi game): nothing that opens by
+ *  itself takes its place. It says so, with where to find it or an Open to tap (goChip). */
+function myGameOn(){
+  const g=S.game; if(!g) return wifiGameOn();
+  if(g.archived||g.failed) return false;
+  if(g.loading) return !!(g.mine||(S.games?.get(g.server)||[]).some(x=>String(x.id)===String(g.id)&&x.phase!=="finished"));
+  return !!g.me&&(g.phase==="play"||g.phase==="stone removal");
+}
+function wifiGameOn(){
+  if(S.tab!=="review"||(RV.mode||"reviews")!=="reviews") return false;
+  const L=rvNow()?.local; return !!(L&&L.gid&&!L.over&&(LANS.st?.games||[]).some(g=>g.gid===L.gid));
+}
 /** A game found by automatch on this server that hasn't opened yet (for two minutes at most) */
 function amFoundFor(k){ const f=S.amFound?.[k]; return !!f && Date.now()-f.at<120000; }
 function amFoundLine(k){ return amFoundFor(k)?`<div class="sub" id="am_found" style="margin:4px 0 8px"><span class="pill ok">Game found</span> <span>Starting the game — it opens here in a moment.</span></div>`:""; }
@@ -2364,7 +2376,7 @@ function bindSeekButtons(box,k,ss){
     const args=Object.assign(s.player&&$("#s_size")?formVals("s_"):{}, {challenge_id: isNaN(+id)?id:+id});
     try{ const d=await submit(s.player?"Sending challenge":s.request?"Accepting":"Joining game","accept_seek",args,
           s.player?`Challenge sent ✓ — waiting for ${s.user}`:"Game accepted ✓");
-         if(d&&d.game_id) openGame(k,d.game_id); else b.textContent=s.player?"Sent ✓":"Done ✓"; }
+         if(d&&d.game_id) openGame(k,d.game_id,true); else b.textContent=s.player?"Sent ✓":"Done ✓"; }
     catch(e){ b.disabled=false; b.textContent=lbl; }
   });
   // OGS rengo: Join and Leave (OGS's challenges/{id}/join), not accept
@@ -2458,7 +2470,7 @@ async function compStart(meteredOk){
   S.cwant=null;
   try{ const d=await submit("Starting a game against the computer","new_game",meteredOk?{...args,metered_ok:true}:args,
                             d=>d&&d.metered?null:d&&d.downloading?tr("Downloading the computer player…"):"Game started ✓");
-    if(d&&d.game_id){ S.cwifi=false; openGame("computer",d.game_id); return; }
+    if(d&&d.game_id){ S.cwifi=false; compOpen(d.game_id); return; }
     if(d&&d.metered){ toastOff(); if(b){ b.disabled=false; b.textContent="Play"; } compMeteredAsk(d.mb||compNeedMB(f.level)); return; }
     if(d&&d.downloading){ S.cwifi=false; S.cwant=args; const e=S.status?.servers?.computer?.engine; if(e) e.dl={busy:true,done:0,total:0}; redrawComputerCard(); return; } }
   catch(e){}
@@ -2469,11 +2481,18 @@ function compAgain(g,meteredOk){
   if(!meteredOk&&g.stopped==="files"&&compNeedsHuman(g.level)&&browserMetered()){ compMeteredAsk(compNeedMB(g.level),()=>compAgain(g,true)); return; }
   gsubmit("Starting the computer again","retry",meteredOk?{metered_ok:true}:{},d=>{ toastOff(); if(d&&d.metered) compMeteredAsk(d.mb,()=>compAgain(g,true)); return null; }).catch(()=>{});
 }
+/** The game against the computer that was asked for has started. (Starting can take a while: another game may be on by now.) */
+function compOpen(id){
+  if(myGameOn()) goChip("computer:"+id,tr("Your game against the computer has started"),()=>openGame("computer",id,true),60000);
+  else openGame("computer",id,true);
+}
 /** The core's computer events: download progress, ready (then the game the person asked for starts), failed. */
 function compEv(m){
   const e=S.status?.servers?.computer?.engine; if(e){ if(m.dl) e.dl=m.dl; if(m.have) e.have=m.have; }
-  if(m.ready&&S.cwant&&S.cwant.level===m.ready){ const a=S.cwant; S.cwant=null; toast("Downloaded ✓ — starting the game","ok");
-    submit("Starting a game against the computer","new_game",a,"Game started ✓").then(d=>{ if(d&&d.game_id) openGame("computer",d.game_id); else redrawComputerCard(); }).catch(()=>redrawComputerCard()); }
+  if(m.ready&&S.cwant&&S.cwant.level===m.ready){ const a=S.cwant; S.cwant=null;
+    const go=()=>submit("Starting a game against the computer","new_game",a,"Game started ✓").then(d=>{ if(d&&d.game_id) compOpen(d.game_id); else redrawComputerCard(); }).catch(()=>redrawComputerCard());
+    if(myGameOn()) goChip("computer:",tr("The computer player is ready"),()=>{ closeGame(true); go(); },60000);
+    else { toast("Downloaded ✓ — starting the game","ok"); go(); } }
   if(m.failed){ S.cwant=null; toast(trT("Couldn't download the computer player: {0}",tr(m.dl?.error||"")),"bad",9000); }
   if(S.tab==="bots"&&!S.game){ if(m.dl&&m.dl.busy&&$("#c_prog")) $("#c_prog").innerHTML=compProgHTML(); else redrawComputerCard(); }
 }
@@ -2494,7 +2513,7 @@ function renderSrvBots(){
     if(bots.some(b=>String(b.id)===String(prev))) $("#pbot").value=prev;     // a Fox strength isn't a PlayGo one
     $("#pchal").onclick=async()=>{ const b=$("#pchal"); b.disabled=true; b.textContent="Sending…";
       try{ const d=await submit("Starting AI game","challenge_bot",{bot_id:+$("#pbot").value,size:+$("#pb_size").value,color:$("#pb_color").value,time:$("#pb_time").value},"Game started ✓");
-        if(d&&d.game_id) openGame(k,d.game_id); }
+        if(d&&d.game_id) openGame(k,d.game_id,true); }
       catch(e){} b.disabled=false; b.textContent="Play"; };
     return;
   }
@@ -2509,7 +2528,7 @@ function renderSrvBots(){
     if(bots.some(b=>String(b.id)===String(prev))) $("#pbot").value=prev;     // a Fox strength isn't a PlayGo one
     $("#pchal").onclick=async()=>{ const b=$("#pchal"); b.disabled=true; b.textContent="Sending…";
       try{ const d=await submit("Starting AI game","challenge_bot",{bot_id:$("#pbot").value,size:+$("#pb_size").value,color:$("#pb_color").value},"Game started ✓");
-        if(d&&d.game_id) openGame(k,d.game_id); }
+        if(d&&d.game_id) openGame(k,d.game_id,true); }
       catch(e){} b.disabled=false; b.textContent="Play"; };
     return;
   }
@@ -2517,7 +2536,7 @@ function renderSrvBots(){
     el.innerHTML=srvNote(k,true)+`<div class="card"><b>Bots with open games on KGS</b><div class="sub">Each bot offers a game with set rules. Tap Play to take it — the game starts right away.</div></div>`+
       (bots.length?bots.map(b=>`<div class="card row"><div class="grow"><b>${esc(b.name)}</b> <span class="sub">${esc(rankShow(b.rank))}</span><div class="sub">${esc(b.detail||"")}</div></div><button class="b pri" data-bot="${b.id}">Play</button></div>`).join(""):`<div class="empty">No bots are offering games right now.</div>`);
     el.querySelectorAll("[data-bot]").forEach(b=>b.onclick=async()=>{ b.disabled=true; b.textContent="Sending…";
-      try{ const d=await submit("Starting bot game","accept_seek",{challenge_id:+b.dataset.bot},"Game started ✓"); if(d&&d.game_id) openGame("kgs",d.game_id); }
+      try{ const d=await submit("Starting bot game","accept_seek",{challenge_id:+b.dataset.bot},"Game started ✓"); if(d&&d.game_id) openGame("kgs",d.game_id,true); }
       catch(e){ b.disabled=false; b.textContent="Play"; } });
     return;
   }
@@ -2820,7 +2839,8 @@ document.addEventListener("keydown",e=>{ const c=e.target; if((e.key==="Enter"||
 /* ---------- game ---------- */
 $("#snd").onclick=()=>{ SND.on=!SND.on; try{localStorage.setItem("cg_snd",SND.on?"1":"0")}catch(e){} sndButton(); if(SND.on){ sndCtx(); play("stone"); } };
 sndButton();
-async function openGame(srv,id){
+/** mine: a game of yours that has just started (it counts as yours while it's still loading, see myGameOn) */
+async function openGame(srv,id,mine){
   id=(srv==="playgo"||srv==="fox")?String(id):(isNaN(+id)?id:+id);
   chatDraftSave(); chatDraftLoad(srv,id);   // (a message typed in the last game's chat stays with that game — #70)
   { const c=$("#turnchip"); if(c&&!c.hidden&&c.dataset.key===srv+":"+id) c.hidden=true; }   // (its "Your move" chip)
@@ -2833,7 +2853,7 @@ async function openGame(srv,id){
   // the game kept open in the background (gobana-reports#41): back to it as it is now, no loading again
   if(bgSame(srv,id)){ const g=S.bgw; S.bgw=null; S.game=g; S.clockT=g._clockT||0; history.replaceState(null,"","#"+srv+"/"+id); renderGame(); return; }
   if(srv==="playok"&&S.bgw&&S.bgw.server==="playok") bgDrop();   // (PlayOK follows one table at a time)
-  const req=S.game={server:srv,id,loading:true}; askCheck(); history.replaceState(null,"","#"+srv+"/"+id);
+  const req=S.game={server:srv,id,loading:true,mine:!!mine}; askCheck(); history.replaceState(null,"","#"+srv+"/"+id);
   // its server still connecting (the app just started, the network just came back): Gobana waits for it
   if(srvState(srv)[0]==="off") $("#boardwrap").innerHTML=`<div class="empty">${esc(trT("Connecting to {0}…",LABEL[srv]||srv))}</div>`;
   turnClear(srv,id);
@@ -4038,9 +4058,11 @@ function rvMerge(){
     rvKnown.set(r.id,tj); changed=true; }
   for(const [id,t] of theirs) if(!rvKnown.has(id)&&!RV.list.some(r=>r.id===id)){ RV.list.push(t); rvKnown.set(id,rvJson(t)); changed=true; }
   if(changed) RV.list.sort((a,b)=>(a.created||0)-(b.created||0));
-  while(RV.list.length>12) RV.list.splice(rvOldest(),1);
+  rvCut();
   return changed;
 }
+/** Twelve reviews at most: the oldest goes, and it says so */
+function rvCut(){ while(RV.list.length>12){ const old=RV.list.splice(rvOldest(),1)[0]; toast(`Closed the oldest review (${rvTitle(old)}) to make room`,"wait",5000); } }
 window.addEventListener("storage",e=>{ if(e.key==="cg_reviews"&&rvMerge()&&S.tab==="review"&&!S.game&&(RV.mode||"reviews")==="reviews"&&!/TEXTAREA|INPUT/.test(document.activeElement?.tagName||"")) renderReview(); });
 let rvSaveT=0;
 function rvSave(){ clearTimeout(rvSaveT); rvSaveT=setTimeout(()=>{ rvMerge(); try{ localStorage.setItem("cg_reviews",JSON.stringify({list:RV.list,cur:RV.cur})); rvKnown=new Map(RV.list.map(r=>[r.id,rvJson(r)])); }catch(e){ toast("Couldn't keep this review on this device (storage full?)","bad",6000); } },300); }
@@ -4075,10 +4097,10 @@ const pName=n=>PNAMES.has(n)?tr(n):n;
 function rvTitle(rv){ const s=x=>String(pName(x)||"?").slice(0,12); return rv.title||`${s(rv.black.name)} – ${s(rv.white.name)}`; }
 /** The review to close when there are too many: the oldest, not the one shown nor a Wi-Fi game still going */
 function rvOldest(){ const l=RV.list, i=l.findIndex(r=>r.id!==RV.cur&&!(r.local&&r.local.gid&&!r.local.over)); return i>=0?i:l.findIndex(r=>r.id!==RV.cur); }
-function rvAdd(rv){
-  RV.list.push(rv); RV.cur=rv.id;
-  while(RV.list.length>12){ const old=RV.list.splice(rvOldest(),1)[0]; toast(`Closed the oldest review (${rvTitle(old)}) to make room`,"wait",5000); }
-  rvSave();
+/** keep: the one on screen stays there */
+function rvAdd(rv,keep){
+  RV.list.push(rv); if(!keep||!RV.cur) RV.cur=rv.id;
+  rvCut(); rvSave();
 }
 /* the game's moves as the main line; new moves of a live game are added as they come */
 function rvSync(rv,g){
@@ -5170,14 +5192,18 @@ function turnChip(k,g){
   const key=k+":"+g.id, t=Date.now();
   if(t-(TURN.chipAt.get(key)||0)<60000) return;
   TURN.chipAt.set(key,t);
-  const c=$("#turnchip"); if(!c) return;
   const opp=typeof g.opponent==="string"?g.opponent:(g.opponent&&g.opponent.name)||"";
   const corr=g.speed==="correspondence";
   const sc=scoreTurn(g);
-  c.innerHTML=`${esc(opp?trT(sc?"The score waits for you on {0} vs {1}":"Your move on {0} vs {1}",LABEL[k]||k,opp):trT(sc?"The score waits for you on {0}":"Your move on {0}",LABEL[k]||k))} · <b>${esc(tr("Open"))}</b>`;
-  c.className=corr?"quiet":""; c.dataset.key=key; c.hidden=false;
-  c.onclick=()=>{ c.hidden=true; openGame(k,g.id); };
-  clearTimeout(TURN.chipT); TURN.chipT=setTimeout(()=>{ if(c.dataset.key===key) c.hidden=true; }, corr?8000:15000);
+  goChip(key,opp?trT(sc?"The score waits for you on {0} vs {1}":"Your move on {0} vs {1}",LABEL[k]||k,opp):trT(sc?"The score waits for you on {0}":"Your move on {0}",LABEL[k]||k),()=>openGame(k,g.id),corr?8000:15000,corr);
+}
+/** A line with Open in it, for a while: go there */
+function goChip(key,text,open,ms,quiet){
+  const c=$("#turnchip"); if(!c) return;
+  c.innerHTML=`${esc(text)} · <b>${esc(tr("Open"))}</b>`;
+  c.className=quiet?"quiet":""; c.dataset.key=key; c.hidden=false;
+  c.onclick=()=>{ c.hidden=true; open(); };
+  clearTimeout(TURN.chipT); TURN.chipT=setTimeout(()=>{ if(c.dataset.key===key) c.hidden=true; },ms);
 }
 /** Take back a game's "Your move" alert: the game was opened, we moved, or it ended. */
 function turnClear(k,gid){
@@ -5576,7 +5602,8 @@ function lanEv(m){
     if(S.tab==="local") keepForm("#v-local",renderLocal); return; }
   if(m.ev==="lan_match"){ const g=m.game;
     if(netRv(g.gid)) return;
-    rvAdd(netReview(g)); RV.mode="reviews"; showTab("review");
+    const on=myGameOn(), rv=netReview(g), show=()=>{ RV.cur=rv.id; RV.mode="reviews"; showTab("review"); };
+    rvAdd(rv,on); if(on) goChip("wifi:"+g.gid,tr("Your Wi-Fi game has started"),show,60000); else show();
     toast(`Game on: you're ${g.me===1?"Black":"White"} against ${g.me===1?g.whiteName:g.blackName}`,"ok",5000); play&&SND.on&&play("start"); return; }
   if(m.ev==="lan_game_state"){ netState(m); return; }
   const rv=netRv(m.gid), L=rv&&rv.local; if(!L) return;
@@ -5596,15 +5623,17 @@ function netReview(g){
  *  window's move, a move that came too late). */
 function netState(m){
   let rv=netRv(m.gid), hit=false;
-  if(!rv){ if(!m.going||!m.game) return; rv=netReview(m.game); RV.list.push(rv); if(!RV.cur) RV.cur=rv.id; hit=true; }
+  if(!rv){ if(!m.going||!m.game) return; rv=netReview(m.game); rvAdd(rv,true); hit=true; }
   const L=rv.local, mine=mainMoves(rv), want=m.moves||[]; let k=0, theirs=false;
   while(k<mine.length&&k<want.length&&mine[k][0]===want[k][0]&&mine[k][1]===want[k][1]) k++;
-  if(k<mine.length||k<want.length){
+  const differs=k<mine.length||k<want.length, gone=+m.resigned||0;
+  // (over here, but not as Gobana has it: a move that was still on its way, or both resigned at once)
+  if(L.over&&(gone?differs||L.resigned!==gone:k<mine.length&&!L.resigned)){ L.over=false; L.result=""; }
+  if(differs){
     hit=true; rv.path=rv.path.slice(0,k); rvNode(rv).ch=[];
-    if(k<mine.length&&L.over&&!L.resigned){ L.over=false; L.result=""; }
     for(const mv of want.slice(k)){ theirs=rvToPlay(rv,rvNode(rv))!==L.me; if(!localMove(rv,[+mv[0],+mv[1]])) break; }
     L.passes=lastPasses(rv); }
-  if(m.resigned&&!L.over){ hit=true; L.resigned=+m.resigned; localEnd(rv,L.resigned); if(L.resigned!==L.me) toast(L.result,"ok",5000); }
+  if(gone&&!L.over){ hit=true; L.resigned=gone; localEnd(rv,gone); if(L.resigned!==L.me) toast(L.result,"ok",5000); }
   if(!hit) return;
   rvSave(); netShown();
   if(theirs) try{ if(SND.on) play(want[want.length-1][0]<0?"pass":"stone"); }catch(e){}
