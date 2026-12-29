@@ -9,7 +9,7 @@ import type { Hub } from "./hub";
 import { cat, hex, utf8 } from "./bytes";
 import { addCrc, be, loginBody, PacketSplitter, parseMatch, pongValue, RESULTS, textSc, tygemRank, tygemText, u16, u32, u32le } from "./tygem";
 import { Board } from "./tygem_ai";
-import { Deferred, errText, Mutex, sleep, withTimeout, type Json } from "./util";
+import { Deferred, errText, Mutex, sleep, stamp, withTimeout, type Json } from "./util";
 
 export const PLAY_URL = "ws://ga-ph1bmfwk-intl.tencentcloudga024.cn:12420";   // Global (tygem.ts SERVERS[3]; was 101.33.79.65)
 const P = { PING: 77, PONG: 78, LOGIN_REQ: 165, LOGIN_RSP: 152, SINFO: 88, WHO_REQ: 20, WHO_RSP: 21, WHO_EVENT: 22,
@@ -47,6 +47,7 @@ class WorkerLink {
   async start() {
     if (this.ready) return this.ready.promise;
     this.ready = new Deferred<void>();
+    this.key = 0;
     const ready = this.ready;
     try {
       const ws = await withTimeout(this.s.platformWs(this.url), 10000, "Tygem's game server didn't answer");
@@ -62,7 +63,14 @@ class WorkerLink {
       // PK_LOGIN_KEY: key[4] id[15] rsvd enc[4]; the answer carries this connection's own key in enc
       this.sendRaw(P.LOGIN_KEY, cat(this.s.loginKey, pad(utf8(this.s.loginId), 15), new Uint8Array(5)));
       await withTimeout(ready.promise, 10000, "Tygem's game server didn't sign us in");
-    } catch (e) { this.ws?.close(); throw e; }
+    } catch (e) {
+      // the next send starts afresh; what waited for this connection isn't sent later, its senders hear of it now
+      if (this.ready === ready) this.ready = null;
+      this.pending = [];
+      ready.reject(e as Error);
+      this.ws?.close();
+      throw e;
+    }
   }
 
   sendRaw(cmd: number, body: Uint8Array) {
@@ -1074,6 +1082,12 @@ export class HumanGame {
     await sleep(this.s.restartDelayMs);
     this.replaying = false;
     if (this.phase !== "play" && this.phase !== "stone removal") return;
+    if (this.phase === "stone removal" && this.dropped) {
+      // counting has no clocks to start again and no "go on" to wait for: back in the room is back in the game
+      this.haltSeq++;
+      this.halted = false; this.dropped = false;
+      await this.s.push(this);
+    }
     await this.userInd(CHILD_DAEKUK_RESTART, 1);
     await this.s.notice(`Back in the game room — waiting for ${this.opp.nick}'s app to go on`);
   }
@@ -1149,6 +1163,42 @@ export class PlaySession {
   rejoinNew = new Set<number>();
   private reconnecting = false;
   private closing = false;
+  /** the login name this session signed in (or is signing in) with */
+  signedAs: string | null = null;
+  private gen = 0;
+  private switching = false;
+  get active(): boolean { return this.running || this.ws !== null; }
+
+  /** The login changed: sign this account out, without going back for its games. ensure() signs in with the new one. */
+  async signOut() {
+    this.gen++; this.switching = true;
+    try {
+      if (this.online) await this.closeRequests(RSP.SETUP).catch(() => {});
+      this.ws?.close();
+      for (let i = 0; i < 60 && this.running; i++) await sleep(50);
+      this.ws = null; this.me = null; this.running = false; this.signedAs = null;
+      for (const o of this.offers.values()) if (o.timer) clearTimeout(o.timer);
+      this.requests.clear(); this.offers.clear(); this.outgoing.clear(); this.found.clear(); this.users.clear(); this.fixed = null;
+    } finally { this.switching = false; }
+  }
+
+  /** The page's cards (a player's request, their game settings): each has an id of its own, "req:nick@…", since Tygem
+   *  numbers neither — an answer to an earlier one must not hide a later one. */
+  private cards = new Map<string, string>();
+  private newCard(kind: "req:" | "set:", nick: string, open: boolean): string {
+    const k = kind + nick, had = this.cards.get(k);
+    if (open && had) return had;
+    const id = `${k}@${stamp()}`;
+    this.cards.set(k, id);
+    return id;
+  }
+  private cardId(kind: "req:" | "set:", nick: string): string { return this.cards.get(kind + nick) ?? kind + nick; }
+  /** the player a card is from (an old card's id stays unknown: that request is over) */
+  cardNick(id: string): string {
+    for (const [k, v] of this.cards) if (v === id) return k.slice(4);
+    return id.slice(4);
+  }
+
   /** stay signed in even when idle (set by the adapter: the person takes games on Tygem) */
   keepOnline: () => boolean = () => false;
   private findLock = new Mutex();
@@ -1202,11 +1252,14 @@ export class PlaySession {
 
   async run() {
     this.running = true;
+    const gen = this.gen;
     const cred = await this.o.readCred();
+    this.signedAs = cred?.[0] ?? null;
     try {
       if (!cred) throw new Error("Save your Tygem login first (Me → Servers)");
       const ws = await withTimeout(this.o.hub.platform.ws.connect(this.o.playUrl?.() ?? PLAY_URL, { Origin: "http://localhost" }), 10000, "Tygem didn't answer");
       if (!ws.onBinary || !ws.sendBinary) throw new Error("this device can't send binary WebSocket messages");
+      if (gen !== this.gen || this.closing) { ws.close(); throw new Error("the login changed"); }
       this.ws = ws; this.key = 0;
       const split = new PacketSplitter();
       let queue: Promise<void> = Promise.resolve();
@@ -1241,8 +1294,8 @@ export class PlaySession {
       this.backIn.clear();
       let dropped = 0;
       for (const g of this.games.values()) {
-        if (g.phase === "ending") {
-          // waiting for the result: Tygem records it either way
+        if (g.phase === "ending" || (this.switching && (g.phase === "play" || g.phase === "stone removal"))) {
+          // waiting for the result (or signed out for another login): Tygem records it either way
           g.phase = "finished"; g.outcome = "connection lost — see the Tygem app for the result"; g.winner = null;
           g.stopWatch();
           await this.push(g).catch(() => {});
@@ -1748,7 +1801,7 @@ export class PlaySession {
       declined(`${SIZE_FOR_POS[pos]}×${SIZE_FOR_POS[pos]}`);
       return;
     }
-    const old = this.requests.get(frm.nick);
+    const old = this.requests.get(frm.nick), card = this.newCard("req:", frm.nick, Boolean(old));
     if (old?.timer) clearTimeout(old.timer);
     const r: Json = { person: frm, pos, room, t: now(), name, rank: tygemRank(frm.geuk) };
     // Every request gets an answer: one not answered while the Tygem app still waits for it (15 s, its TIME_WAITREQ)
@@ -1768,7 +1821,7 @@ export class PlaySession {
                                  text: "Tygem: " + `${frm.nick} (${tygemRank(frm.geuk)}) wants to play you (${SIZE_FOR_POS[pos]}×${SIZE_FOR_POS[pos]}) — answer in the Play tab within ${REQUEST_WAIT_S} seconds` });
     // the page's invitation card (Accept / Decline with a countdown), as for other servers' invitations; the notice
     // above is its toast
-    await this.o.hub.broadcast({ ev: "invite", server: this.o.name, from: frm.nick, challenge_id: "req:" + frm.nick, direct: true,
+    await this.o.hub.broadcast({ ev: "invite", server: this.o.name, from: frm.nick, challenge_id: card, direct: true,
                                  text: `${SIZE_FOR_POS[pos]}×${SIZE_FOR_POS[pos]} · ${tygemRank(frm.geuk)}`, secs: Math.round(this.requestWaitMs / 1000),
                                  silent: true, accepted: "Accepted ✓ — their game settings come next" });
     await this.o.hub.broadcast(this.o.seeksMsg());
@@ -1776,7 +1829,7 @@ export class PlaySession {
 
   /** The request is over (answered, ran out, closed): its card goes from the page. */
   inviteGone(nick: string) {
-    return this.o.hub.broadcast({ ev: "invite_gone", server: this.o.name, challenge_id: "req:" + nick });
+    return this.o.hub.broadcast({ ev: "invite_gone", server: this.o.name, challenge_id: this.cardId("req:", nick) });
   }
 
   /** PK_GAME_IMMEDIATE_IND (220) from the server: its auto-match ("search the lobby") offers us as the partner for
@@ -1993,7 +2046,7 @@ export class PlaySession {
     const stonesFor = mine === "black" ? " for you" : mine === "white" ? ` for ${m.s_nick}` : "";
     const extra = m.rule > 1 ? `${m.rule} handicap stones${stonesFor}${m.rule > 9 ? " (Gobana plays 2 to 9: Accept asks for an even game instead)" : ""}` : `komi ${fmtG(6.5 - m.dum)}`;
     const text = `${size}×${size} · ${Math.floor(m.time / 60)} min + ${m.seccnt}×${m.sec}s · ${m.kind === 0 ? "rated" : "friendly"} · ${colour} · ${extra}`;
-    const old = this.offers.get(m.s_nick);
+    const old = this.offers.get(m.s_nick), card = this.newCard("set:", m.s_nick, Boolean(old));
     if (old?.timer) clearTimeout(old.timer);
     const o: Json = { d: d.slice(), t: now(), text, room: m.room };
     // not answered in time: say no (MATCH_RSP 0 and leave the room), as when it's declined
@@ -2002,7 +2055,7 @@ export class PlaySession {
     this.offers.set(m.s_nick, o);
     await this.notice(`${m.s_nick}'s game settings: ${text} — Accept or Decline in the Play tab`);
     // the page's card, in the same place as the request was (whatever server Play shows)
-    await this.o.hub.broadcast({ ev: "invite", server: this.o.name, from: m.s_nick, challenge_id: "set:" + m.s_nick, direct: true,
+    await this.o.hub.broadcast({ ev: "invite", server: this.o.name, from: m.s_nick, challenge_id: card, direct: true,
                                  kind: "settings", text, secs: Math.round(this.offerAnswerMs / 1000), silent: true,
                                  accepted: "Accepted ✓ — the game starts when Tygem opens it" });
     await this.o.hub.broadcast(this.o.seeksMsg());
@@ -2010,7 +2063,7 @@ export class PlaySession {
 
   /** The settings offer is over (answered, expired, withdrawn): its card goes from the page. */
   offerGone(nick: string) {
-    return this.o.hub.broadcast({ ev: "invite_gone", server: this.o.name, challenge_id: "set:" + nick });
+    return this.o.hub.broadcast({ ev: "invite_gone", server: this.o.name, challenge_id: this.cardId("set:", nick) });
   }
 
   async expireOffer(nick: string, o: Json) {
@@ -2179,11 +2232,11 @@ export class PlaySession {
     const t = now();
     for (const [nick, r] of [...this.requests]) {
       if (t - r.t > REQUEST_WAIT_S + 2) continue;      // (its timer answers and removes it)
-      out.push({ id: "req:" + nick, user: nick, rank: r.rank, request: true, size: `${SIZE_FOR_POS[r.pos]}×${SIZE_FOR_POS[r.pos]}`, time: "", width: SIZE_FOR_POS[r.pos] });
+      out.push({ id: this.cardId("req:", nick), user: nick, rank: r.rank, request: true, size: `${SIZE_FOR_POS[r.pos]}×${SIZE_FOR_POS[r.pos]}`, time: "", width: SIZE_FOR_POS[r.pos] });
     }
     for (const [nick, o] of [...this.offers]) {
       if (t - o.t > 120) { if (!o.expiring) { o.expiring = true; void this.expireOffer(nick, o); } continue; }
-      out.push({ id: "set:" + nick, user: nick, rank: "", request: true, offer: true, size: o.text, time: "", width: null });
+      out.push({ id: this.cardId("set:", nick), user: nick, rank: "", request: true, offer: true, size: o.text, time: "", width: null });
     }
     for (const [nick, o] of [...this.outgoing]) {
       if (t - o.t > 90) { this.outgoing.delete(nick); continue; }
