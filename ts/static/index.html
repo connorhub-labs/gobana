@@ -181,6 +181,8 @@ button.b{border-radius:12px;min-height:44px}
 .seg button.on{background:#2f3945;color:var(--text);font-weight:600}
 #playseg{max-width:760px;margin:0 auto;padding:4px 12px 0}
 .sect{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin:16px 2px 8px}
+/* the header is sticky: a card or section scrolled to stops below it, not under it */
+#mesrv,[data-card]{scroll-margin-top:calc(84px + env(safe-area-inset-top))}
 .gc{display:flex;align-items:center;gap:12px}
 .gc.mine{background:#1f3a33;border-color:#2f6b5d}
 .gc .sub{margin-top:2px}
