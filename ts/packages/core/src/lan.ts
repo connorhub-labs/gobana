@@ -296,8 +296,11 @@ export class LanLobby {
     }
     if (this.role !== "host" || !this.lobby || (m.lobby && m.lobby !== this.lobby.id)) { l.send({ t: "no", why: "this lobby isn't here any more" }); l.close(); return; }
     if (this.lobby.members.length >= MAX_MEMBERS && !this.lobby.members.some((x) => x.pid === m.pid)) { l.send({ t: "no", why: "the lobby is full" }); l.close(); return; }
+    if (m.pid === this.me.pid) { l.close(); return; }
     const port = Number(m.port);
-    const old = this.members.get(m.pid); if (old) { old.onClose = () => {}; old.close("reconnected"); }
+    const old = this.members.get(m.pid);
+    if (old && !old.closed && old.from !== l.from && Date.now() - old.heard < BEACON_MS * 2.5) { l.close(); return; }   // that member is here
+    if (old) { old.onClose = () => {}; old.close("reconnected"); }
     let mem = this.lobby.members.find((x) => x.pid === m.pid);
     if (!mem) { mem = { pid: m.pid, name: "", ids: {}, ip: l.from, port: 0, joined: Number(m.joined) || Date.now() }; this.lobby.members.push(mem); }
     mem.name = clean(m.name, 24) || "Player"; mem.ids = cleanIds(m.ids); mem.ranks = cleanRanks(m.ranks); mem.ip = l.from; mem.port = port > 0 && port < 65536 ? port : 0;

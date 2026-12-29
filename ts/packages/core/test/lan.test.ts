@@ -93,6 +93,31 @@ test("Wi-Fi lobby: find, join, chat, match, play, and the host handing over when
   }
 });
 
+test("Wi-Fi lobby: a hello with an id that's already here", async () => {
+  const net = new FakeNet(), A = net.device("192.168.1.10"), B = net.device("192.168.1.11"), C = net.device("192.168.1.12");
+  const hello = async (from: typeof A, pid: string) => {
+    const L = A.hub.lan!, conn = await from.hub.platform.sockets!.connect(A.ip, L.port, {});
+    let text = "", closed = false; conn.onData((d) => { text += new TextDecoder().decode(d); }); conn.onClose(() => { closed = true; });
+    conn.write(new TextEncoder().encode(JSON.stringify({ t: "hi", v: 2, kind: "lobby", lobby: L.lobby!.id, pid, name: "Cy", port: 5 }) + "\n"));
+    await until(() => closed || text.includes("welcome"));
+    return { closed, conn };
+  };
+  try {
+    for (const [d, n] of [[A, "Ann"], [B, "Bo"], [C, "Cy"]] as const) await d.call("lan_start", { name: n, ids: {} });
+    await A.call("lan_host", { title: "Den" });
+    await until(() => B.hub.lan!.lobbies.size === 1, 5000);
+    await B.call("lan_join", { lobby: [...B.hub.lan!.lobbies.keys()][0] });
+    const L = A.hub.lan!, names = () => L.lobby!.members.map((m) => m.name).sort(), bo = B.hub.lan!.me.pid;
+    assert.ok((await hello(C, L.me.pid)).closed); assert.ok((await hello(C, bo)).closed);
+    assert.deepEqual(names(), ["Ann", "Bo"]);
+    await A.call("lan_chat", { text: "still here" }); await until(() => B.hub.lan!.chat.length === 1);
+    // the same device again (its line broke without a word), and one back on another address after a silence
+    assert.equal((await hello(B, bo)).closed, false);
+    (L as any).members.get(bo).heard -= 60_000; assert.equal((await hello(C, bo)).closed, false);
+    assert.equal(L.lobby!.members.length, 2);
+  } finally { for (const d of [A, B, C]) await d.hub.lan!.stop(); }
+});
+
 test("clubs: founder-signed details, members join at a meetup, results count once both players sign", async () => {
   const net = new FakeNet();
   const A = net.device("192.168.1.20"), B = net.device("192.168.1.21"), C = net.device("192.168.1.22");
