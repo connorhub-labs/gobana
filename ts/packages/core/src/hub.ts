@@ -131,7 +131,8 @@ function rowMs(s: unknown, utc: boolean): number | null {
 export function sameGame(row: Json, logged: Json): boolean {
   if (String(row.opponent ?? "").toLowerCase() !== String(logged.opponent ?? "").toLowerCase()) return false;
   const at = rowMs(row.ended, Boolean(row.utc));
-  const from = rowMs(logged.started, false) ?? rowMs(logged.ended, false);
+  // (started is written in the time zone of that day: the record's own time goes first)
+  const from = typeof logged.started_t === "number" ? logged.started_t * 1000 : rowMs(logged.started, false) ?? rowMs(logged.ended, false);
   const to = typeof logged.t === "number" ? logged.t * 1000 : rowMs(logged.ended, false);
   if (at === null || from === null || to === null) return true;       // can't tell: trust the server's list
   const slack = 15 * 60000;

@@ -87,6 +87,7 @@ test("Completed: a just-finished game KGS hasn't filed yet (or filed under anoth
   assert.ok(!sameGame({ opponent: "ann", ended: utc(new Date(2026, 11, 2, 9, 0, 0)), utc: true }, logged), "yesterday's game with the same player");
   assert.ok(!sameGame({ opponent: "bob", ended: utc(start), utc: true }, logged), "another player");
   assert.ok(sameGame({ opponent: "ann", ended: local(end) }, logged), "a server that gives the end in local time");
+  assert.ok(sameGame({ opponent: "ann", ended: utc(start), utc: true }, { ...logged, started: local(new Date(end.getTime() + 7 * 3600000)), started_t: start.getTime() / 1000 }), "logged in another time zone");
 });
 
 function ogsSignedIn() {
