@@ -618,7 +618,7 @@ const signupLink=(k,txt)=>SIGNUP[k]?`<a href="${SIGNUP[k][0]}" target="_blank" r
 /* ---------- logins ---------- */
 function openLogins(k){
   if(k) S.meOpen=k;
-  if(S.tab!=="profile"){ S.tab="profile"; showTab("profile"); } else renderProfile();
+  if(S.tab!=="profile"){ S.tab="profile"; showTab("profile"); } else meDraw();
   setTimeout(()=>{ const c=k?document.querySelector(`[data-card="${k}"]`):$("#mesrv"); if(c) c.scrollIntoView({block:"start",behavior:"smooth"}); },60);
 }
 async function loadSaved(){
@@ -634,17 +634,16 @@ const noLogins=()=>!!S.saved&&!Object.keys(S.saved).some(hasLogin);
 /** No login for this server yet, so its forms on Play are no use: Play says what's needed instead. */
 const needsLogin=k=>!!S.saved&&!!SIGNUP[k]&&!hasLogin(k)&&srvState(k)[0]!=="ok"&&!S.status?.servers?.[k]?.elsewhere;
 function altLogin(k){
-  if(k==="ogs") return `<details style="margin-top:8px"><summary class="sub" style="cursor:pointer">Signed up with Google, GitHub or Facebook? Connect with OGS instead</summary>
+  if(k==="ogs") return `<details id="alt_ogs" style="margin-top:8px"><summary class="sub" style="cursor:pointer">Signed up with Google, GitHub or Facebook? Connect with OGS instead</summary>
     <div class="sub" id="ogsoa" style="margin-top:6px">Loading…</div></details>`;
-  if(k==="playgo") return `<details style="margin-top:8px"><summary class="sub" style="cursor:pointer">Signed up with Google? Use your PlayGo session</summary>
+  if(k==="playgo") return `<details id="alt_playgo" style="margin-top:8px"><summary class="sub" style="cursor:pointer">Signed up with Google? Use your PlayGo session</summary>
     <div class="sub" style="margin-top:6px">PlayGo Google accounts have no password. On a computer: sign in at playgo.gg, open the browser's developer tools (F12) → Application (Storage in Firefox) → Local Storage → playgo.gg, find the key ending in <b>.refreshToken</b> and copy its value. Paste it here. It lets Gobana stay signed in as you; anyone with it can too, so keep it private.</div>
     <label class="f" style="margin-top:6px">PlayGo refresh token<input id="pg_tok" type="password" autocomplete="off" spellcheck="false"></label>
     <div class="actions"><button class="b pri" id="pg_save">Save PlayGo session</button></div></details>`;
   return "";
 }
 function bindAltLogins(){
-  const box=$("#ogsoa");
-  if(box) fetch("/api/ogs-oauth",{cache:"no-store"}).then(r=>r.json()).then(d=>{
+  const draw=d=>{ const box=$("#ogsoa"); if(!box) return;
     box.innerHTML = (d.connected?`<div style="margin-bottom:6px"><b>Connected with OGS OAuth ✓</b> <button class="b danger" id="oa_rm" style="min-height:34px;padding:4px 10px">Disconnect</button></div>`:"")+
       `1. On OGS, open <a href="https://online-go.com/oauth2/applications/" target="_blank" rel="noopener" style="color:var(--accent)">your OAuth applications</a> and register one: any name, Client type <b>Public</b>, Authorization grant type <b>Authorization code</b>, Redirect URI exactly:
       <div style="margin:6px 0;font-weight:600;word-break:break-all;color:var(--text)">${esc(d.redirect_uri)}</div>
@@ -659,7 +658,11 @@ function bindAltLogins(){
     if($("#oa_rm")) $("#oa_rm").onclick=async()=>{ toast("Disconnecting…","wait",0);
       try{ const r=await fetch("/api/ogs-oauth/remove",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}); const d=await r.json().catch(()=>({}));
         if(!r.ok||d.ok===false) throw new Error(d.error||("HTTP "+r.status)); toast("Disconnected ✓","ok"); loadSaved(); }catch(x){ toast("Failed: "+x.message,"bad"); } };
-  }).catch(()=>{ box.textContent="Couldn't load."; });
+  };
+  // (as last read at once, so a redraw of Me keeps what's being typed there)
+  if($("#ogsoa")){ if(S.oaInfo) draw(S.oaInfo);
+    fetch("/api/ogs-oauth",{cache:"no-store"}).then(r=>r.json()).then(d=>{ if(JSON.stringify(d)===JSON.stringify(S.oaInfo)) return; S.oaInfo=d; keepForm("#ogsoa",()=>draw(d)); })
+      .catch(()=>{ const box=$("#ogsoa"); if(box&&!S.oaInfo) box.textContent="Couldn't load."; }); }
   const pg=$("#pg_save");
   if(pg) pg.onclick=async()=>{ const t=$("#pg_tok").value.trim(); if(t.length<100){ toast("That doesn't look like a refresh token — copy the whole value","bad",6000); return; }
     $("#u_playgo").value="refresh-token"; $("#p_playgo").value=t; saveLogin("playgo",false,pg); };
@@ -855,7 +858,7 @@ function onEvent(m){
       for(const [k,v] of Object.entries(m.servers||{})) if(v&&Array.isArray(v.mailbox)&&Object.prototype.hasOwnProperty.call(LABEL,k)){
         const got=v.mailbox.filter(x=>x&&typeof x.from==="string"&&typeof x.id==="string");
         got.forEach(x=>{ try{ onPm({me:v.user?.username,...x,ev:"pm",server:k}); }catch(e){ console.error(e); } }); mailboxDone(k,got.map(x=>x.id)); }
-      if(S.tab==="watch"&&!S.game&&W.srv&&W.srv!=="all"&&W.srv===S.srv&&srvState(W.srv)[0]!==W.st){ W.srv=null; renderWatch(); }
+      if(S.tab==="watch"&&!S.game&&W.srv&&W.srv!=="all"&&W.srv===S.srv&&srvState(W.srv)[0]!==W.st) keepForm("#v-watch",()=>{ W.srv=null; renderWatch(); });
       renderStatus(); updDot(); renderOffline(); appUpdNotices(); refreshActiveCard();
       // the open game's server dropped (or came back): say so in the game view at once, not "Waiting for opponent…"
       if(S.game&&!S.game.archived&&S.game.server&&ready(S.game)&&S.game.phase!=="finished"){ const off=srvState(S.game.server)[0]==="off";
@@ -927,7 +930,7 @@ function onEvent(m){
     case "invite_gone": S.invites=(S.invites||[]).filter(i=>!(i.server===m.server&&i.challenge_id===m.challenge_id)); renderInvites(); redrawHome(); renderOffer(); break;
     case "automatch": { const sv=Object.entries(S.status?.servers||{}).find(([k])=>k===m.server)?.[1]; if(sv) sv.automatch=m.on;
       if(m.on) delete (S.amFound||{})[m.server]; else if(m.found||m.game_id!=null) amFound(m);
-      if(S.tab==="play"&&S.srv===m.server&&!S.game&&$("#amcard")){ $("#amcard").outerHTML=automatchHTML(m.server); wireAutomatch(m.server); } } break;
+      if(S.tab==="play"&&S.srv===m.server&&!S.game&&$("#amcard")) keepForm("#amcard",()=>{ $("#amcard").outerHTML=automatchHTML(m.server); wireAutomatch(m.server); }); } break;
     case "history_stale": markHistStale(); break;   // games that ended while Gobana was closed went to Completed
     case "game":
       if(m.game) rvOnGame(m);
@@ -1121,7 +1124,7 @@ function formDone(...ids){ for(const id of ids){ const e=$("#"+id); if(e) e.valu
 /** Me, redrawn because something came in or was changed */
 const meDraw=()=>keepForm("#v-profile",renderProfile);
 /** Redraw part of the page because something came in, keeping what was typed or chosen in its fields meanwhile (each by
- *  its id; only what differs from what the page itself put there) */
+ *  its id, so every field and tick needs one; only what differs from what the page itself put there) */
 function keepForm(root,draw){
   const box=$(root), was=[], at=document.activeElement;
   if(IME.on&&box&&at&&box.contains(at)){ IME.late=[root,draw]; return; }
@@ -1134,7 +1137,9 @@ function keepForm(root,draw){
   const focus=box&&at&&at.id&&box.contains(at)?at.id:null, sel=focus&&typeof at.selectionStart==="number"?[at.selectionStart,at.selectionEnd]:null;
   draw();
   for(const [id,k,v] of was){ const e=$("#"+id); if(!e||(e.tagName==="SELECT"&&![...e.options].some(o=>o.value===v))) continue;
-    if(e[k]===v) continue; e[k]=v; if(k==="value"&&e.tagName==="SELECT"&&/^(bot|s_|b_|chd_)/.test(id)) try{ e.onchange?.({target:e}); }catch(x){} }
+    if(e[k]===v) continue; e[k]=v; if(k!=="value") continue;       // (and what follows the field: a button's words, a part that shows)
+    try{ if(e.tagName!=="SELECT") e.oninput?.({target:e}); else if(/^(bot|s_|b_|dg_|chd_)/.test(id)) e.onchange?.({target:e}); }catch(x){} }
+  if(was.length) $("#amcard")?.dispatchEvent(new Event("change"));
   if(focus&&document.activeElement?.id!==focus){ const e=$("#"+focus); if(e){ e.focus({preventScroll:true}); if(sel) try{ e.setSelectionRange(...sel); }catch(x){} } }
 }
 /* someone is typing a login on Me: status updates mustn't redraw it away */
@@ -1490,7 +1495,7 @@ document.addEventListener("click",e=>{ if(e.target.closest("[data-golog]")) open
 function refreshActiveCard(){
   const a=$("#v-play #activecard"); if(!a||S.tab!=="play"||S.game) return;
   if(S.playLocked!==needsLogin(S.srv)) return keepForm("#v-play",renderPlay);       // a login was saved, or the logins are read now: its forms come or go
-  const was=S.actLast, h=activeCard(); if(h!==was) a.outerHTML=h||"<div id=\"activecard\" hidden></div>";
+  const was=S.actLast, h=activeCard(); if(h!==was) keepForm("#activecard",()=>{ $("#activecard").outerHTML=h||"<div id=\"activecard\" hidden></div>"; });
 }
 function activeCard(){
   if(!S.status||!CAT.size) return "";
@@ -1510,7 +1515,7 @@ function activeCard(){
       <span class="sd ${on?"ok":"off"}"></span>${on?"Active: taking games":"Watching: not taking games"}</button>
     <div class="sub" style="margin-top:6px">${sub}</div>
     <details style="margin-top:6px"${S.accOpen?" open":""} ontoggle="S.accOpen=this.open"><summary class="sub" style="cursor:pointer">Take games on…</summary>
-      <div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px">${srvs.map(c=>`<label class="f" style="flex-direction:row;gap:6px;align-items:center;margin:0"><input type="checkbox" data-acc="${esc(c.key)}" ${!acc||acc.has(c.key)?"checked":""} style="width:auto"> ${esc(c.label)}${c.mode==="watch"?' <span class="sub">(signed out)</span>':""}</label>`).join("")}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px">${srvs.map(c=>`<label class="f" style="flex-direction:row;gap:6px;align-items:center;margin:0"><input type="checkbox" id="acc_${esc(c.key)}" data-acc="${esc(c.key)}" ${!acc||acc.has(c.key)?"checked":""} style="width:auto"> ${esc(c.label)}${c.mode==="watch"?' <span class="sub">(signed out)</span>':""}</label>`).join("")}</div>
       <div class="sub" style="margin-top:4px">Active takes games on the ticked servers and watches on the rest. Correspondence invitations always come through.</div></details>
     ${dec.length?`<div class="sub" style="margin-top:6px"><span>Declined while watching:</span> ${listJoin(dec.slice(0,3).map(d=>`<span>${esc(d.from)} on ${esc(LABEL[d.server]||d.server)}</span>`))}${dec.length>3?` <span>and ${dec.length-3} more</span>`:""}</div>`:""}</div>`;
 }
@@ -1520,7 +1525,7 @@ async function setTaking(body,msg){
     if(!r.ok) throw new Error(r.error||"failed");
     if(S.status){ S.status.active=r.active; S.status.accept=r.accept; }
     toast(msg+" ✓","ok",3000); }
-  catch(x){ toast("Not changed: "+x.message,"bad",8000); }
+  catch(x){ toast("Not changed: "+x.message,"bad",8000); document.querySelectorAll("[data-acc]").forEach(i=>{ i.checked=i.defaultChecked; }); }
   if(S.tab==="profile"&&!S.game) meDraw(); else if(S.tab==="play"&&!S.game) keepForm("#v-play",renderPlay);
 }
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-actsw]"); if(!b) return;
@@ -1627,9 +1632,9 @@ function bindProf(){ const b=$("#pref"); if(b) b.onclick=()=>loadProfiles(true);
   bindCopy(); bindReport(); bindUpdate();
   if(S.updChecks===undefined){ S.updChecks=null; fetch("/api/settings",{cache:"no-store"}).then(r=>r.json()).then(d=>{ S.updChecks=d.update_check!==false; const a=$("#uAuto"); if(a){ a.classList.toggle("on",S.updChecks); a.setAttribute("aria-checked",S.updChecks); } }).catch(()=>{}); }
   bindServers();
-  document.querySelectorAll("[data-mo]").forEach(b=>b.onclick=()=>{ const k=b.dataset.mo; S.meOpen=S.meOpen===k?null:k; renderProfile(); });
+  document.querySelectorAll("[data-mo]").forEach(b=>b.onclick=()=>{ const k=b.dataset.mo; S.meOpen=S.meOpen===k?null:k; meDraw(); });
   const mai=$("#maich"); if(mai) mai.onclick=()=>aiChooser(null);
-  const mh=$("#mehid"); if(mh) mh.onclick=()=>{ S.meHidden=!S.meHidden; renderProfile(); };
+  const mh=$("#mehid"); if(mh) mh.onclick=()=>{ S.meHidden=!S.meHidden; meDraw(); };
   document.querySelectorAll("#v-profile [data-save]").forEach(b=>b.onclick=()=>saveLogin(b.dataset.save,false,b));
   document.querySelectorAll("#v-profile [data-del]").forEach(b=>b.onclick=async()=>{ if(await askConfirm(`Remove the saved ${LABEL[b.dataset.del]} login?`,"Remove")) saveLogin(b.dataset.del,true,b); });
   bindAltLogins();
@@ -1747,7 +1752,7 @@ function formHTML(prefix,k){
     ${c.komi?`<label class="f">Komi<input id="${prefix}komi" inputmode="decimal" data-dec data-min="-100" data-max="100" autocomplete="off" placeholder="6.5"></label>`:""}
     ${c.rules?`<label class="f">Rules<select id="${prefix}rules">${c.rules.map(r=>`<option value="${r}">${({japanese:"Japanese",chinese:"Chinese",aga:"AGA",new_zealand:"New Zealand"})[r]||r}</option>`).join("")}</select></label>`:""}
     ${c.custom_time?`<label class="f">Main time (min)<input id="${prefix}main" inputmode="decimal" data-dec data-min="0" data-max="600" autocomplete="off" placeholder="as Time"></label>
-      <label class="f">Byo-yomi (s × periods)<span class="row" style="gap:4px"><input id="${prefix}byo" type="number" min="0" max="600" placeholder="30" style="width:50%"><input id="${prefix}per" type="number" min="1" max="25" placeholder="5" style="width:50%"></span></label>`:""}
+      <label class="f">Byo-yomi (s × periods)<span class="row" style="gap:4px"><input id="${prefix}byo" inputmode="numeric" data-dec data-int data-min="0" data-max="600" autocomplete="off" placeholder="30" style="width:50%"><input id="${prefix}per" inputmode="numeric" data-dec data-int data-min="1" data-max="25" autocomplete="off" placeholder="5" style="width:50%"></span></label>`:""}
     </div>
     ${c.invite?`<label class="f" style="margin-top:8px">Invite a player (optional)<input id="${prefix}opp" placeholder="their ${esc(LABEL[k])} name" autocomplete="off" autocapitalize="off"></label>`:""}
     ${c.private?`<label class="sub"><input type="checkbox" id="${prefix}private"> Private (not listed; private games can't be ranked)</label>`:""}
@@ -1761,10 +1766,13 @@ function formHTML(prefix,k){
     <label class="f">Your colour<select id="${prefix}color"><option value="automatic">Automatic</option><option value="black">Black</option><option value="white">White</option></select></label>
     <label class="f">Ranked<select id="${prefix}ranked"><option value="0">No</option><option value="1">Yes</option></select></label></div>${more}`;
 }
-/* Fields that take fractions (data-dec): a comma is a decimal sign too, in every language. What's typed is put as it will
-   be used when the field is left: a number within its limits, or what was there before. */
-const decimal=s=>{ const t=String(s??"").trim().replace(/^[−–]/,"-").replace(/[,٫]/,"."); return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)?+t:NaN; };
-const decIn=e=>{ const v=decimal(e&&e.value); return Number.isNaN(v)?v:Math.max(+(e.dataset.min??-Infinity),Math.min(+(e.dataset.max??Infinity),v)); };
+/* Number fields (data-dec; data-int: whole numbers). A comma is a decimal sign too, in every language, and full-width
+   digits and signs are ordinary ones: text fields, as a number field gives nothing back for those in some browsers.
+   What's typed is put as it will be used when the field is left: a number within its limits, or what was there before. */
+const decimal=s=>{ const t=String(s??"").normalize("NFKC").trim().replace(/^[−–]/,"-").replace(/[,٫、。]/,"."); return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)?+t:NaN; };
+const decIn=e=>{ let v=decimal(e&&e.value); if(Number.isNaN(v)) return v; if(e.dataset.int!==undefined) v=Math.round(v); return Math.max(+(e.dataset.min??-Infinity),Math.min(+(e.dataset.max??Infinity),v)); };
+/** The number in the field with this id, or d when there's none in it */
+const numOf=(id,d)=>{ const v=decIn($("#"+id)); return Number.isNaN(v)?d:v; };
 document.addEventListener("change",e=>{ const i=e.target; if(!i.matches?.("input[data-dec]")||!i.value.trim()) return;
   const v=decIn(i); i.value=Number.isNaN(v)?i.defaultValue:String(v); },true);
 function formVals(prefix){
@@ -1774,7 +1782,9 @@ function formVals(prefix){
   const km=decIn($("#"+prefix+"komi")), mn=decIn($("#"+prefix+"main"));
   if(!Number.isNaN(km)) v.komi=km;
   if($("#"+prefix+"rules")) v.rules=val("rules");
-  if(!Number.isNaN(mn)||val("byo")!==""){ if(!Number.isNaN(mn)) v.main_time=Math.round(mn*60); v.byo_time=+(val("byo")||0); v.byo_periods=+(val("per")||5); }
+  // (a part left empty is what its box shows in grey: 30 s, 5 periods, the main time of the time chosen)
+  const by=numOf(prefix+"byo",null), pe=numOf(prefix+"per",null);
+  if(!Number.isNaN(mn)||by!=null||pe!=null){ if(!Number.isNaN(mn)) v.main_time=Math.round(mn*60); v.byo_time=by??30; v.byo_periods=pe??5; }
   if(val("opp")) v.opponent=val("opp");
   if($("#"+prefix+"private")) v.private=chk("private");
   if($("#"+prefix+"choose")) v.auto_accept=!chk("choose");
@@ -1786,10 +1796,10 @@ function dgsFormHTML(p,offer){
   return `<div class="grid2">
     <label class="f">Board<select id="${p}size">${[...Array(21)].map((_,i)=>i+5).map(n=>opt(n,`${n}×${n}`,n===19)).join("")}</select></label>
     <label class="f">You play<select id="${p}color">${opt("nigiri","Nigiri (random)",1)}${opt("black","Black")}${opt("white","White")}${offer?opt("double","Two games, one of each colour"):""}</select></label>
-    <label class="f">Main time (days)<input id="${p}main" type="number" min="1" max="90" value="30"></label>
+    <label class="f">Main time (days)<input id="${p}main" inputmode="numeric" data-dec data-int data-min="1" data-max="90" autocomplete="off" value="30"></label>
     <label class="f">After the main time<select id="${p}byo">${opt("fischer","Days added per move",1)}${opt("japanese","Japanese byo-yomi")}${opt("canadian","Canadian byo-yomi")}</select></label>
-    <label class="f"><span id="${p}byol">Days added per move</span><input id="${p}byod" type="number" min="0" max="30" value="1"></label>
-    <label class="f" id="${p}perw" hidden><span id="${p}perl">Periods</span><input id="${p}per" type="number" min="1" max="200" value="10"></label>
+    <label class="f"><span id="${p}byol">Days added per move</span><input id="${p}byod" inputmode="numeric" data-dec data-int data-min="0" data-max="30" autocomplete="off" value="1"></label>
+    <label class="f" id="${p}perw" hidden><span id="${p}perl">Periods</span><input id="${p}per" inputmode="numeric" data-dec data-int data-min="1" data-max="200" autocomplete="off" value="10"></label>
     <label class="f">Handicap<select id="${p}htype">${opt("manual","Even, or set below",1)}${opt("conventional","Conventional (by rank)")}${opt("proper","Proper (by rank)")}</select></label>
     <label class="f">Rules<select id="${p}rules">${opt("japanese","Japanese",1)}${opt("chinese","Chinese")}</select></label>
     <label class="f" id="${p}hcw">Handicap stones<select id="${p}hc">${[0,2,3,4,5,6,7,8,9].map(n=>opt(n,n?`${n} stones`:"None",!n)).join("")}</select></label>
@@ -1805,15 +1815,14 @@ function dgsFormWire(p){
   const sync=()=>{ const t=byo.value; $("#"+p+"perw").hidden=t==="fischer";
     $("#"+p+"byol").textContent=t==="fischer"?"Days added per move":t==="japanese"?"Days per period":"Days per block of stones";
     $("#"+p+"perl").textContent=t==="canadian"?"Stones per block":"Periods";
-    if(t==="canadian"&&$("#"+p+"per").value==="10") $("#"+p+"per").value="15";
     const man=ht.value==="manual"; $("#"+p+"hcw").hidden=!man; $("#"+p+"komiw").hidden=!man; $("#"+p+"hnote").hidden=man; };
-  byo.onchange=sync; ht.onchange=sync; sync();
+  byo.onchange=()=>{ if(byo.value==="canadian"&&$("#"+p+"per").value==="10") $("#"+p+"per").value="15"; sync(); }; ht.onchange=sync; sync();
 }
 function dgsFormVals(p){
   const val=id=>{ const e=$("#"+p+id); return e?e.value.trim():""; };
-  const v={size:+val("size"),color:val("color"),main_days:+val("main"),byo_type:val("byo"),byo_days:+(val("byod")||0),
+  const v={size:+val("size"),color:val("color"),main_days:numOf(p+"main",0),byo_type:val("byo"),byo_days:numOf(p+"byod",0),
     handicap_type:val("htype"),rules:val("rules"),rated:!!$("#"+p+"rated").checked};
-  if(v.byo_type!=="fischer") v.byo_periods=+val("per");
+  if(v.byo_type!=="fischer") v.byo_periods=numOf(p+"per",0);
   if(v.handicap_type==="manual"){ v.handicap=+val("hc"); const k=decIn($("#"+p+"komi")); v.komi=Number.isNaN(k)?6.5:k; }
   if(!Number.isInteger(v.main_days)||v.main_days<1||v.main_days>90){ toast("Main time on DGS is 1 to 90 days","bad",4000); return null; }
   if(val("comment")) v.comment=val("comment");
@@ -1857,7 +1866,7 @@ function pfLoad(k){ try{ const v=JSON.parse(localStorage.getItem(pfKey(k))||"nul
 /** The controls whose value is kept: lists, numbers and ticks of the forms on Play (and its two filters) */
 function pfControls(el){
   return [...el.querySelectorAll("select[id],input[id]")].filter(c=>(PF_ID.test(c.id)&&!PF_SKIP.test(c.id)||c.id==="fs"||c.id==="fsp")
-    &&(c.tagName==="SELECT"||["number","checkbox","radio","range"].includes(c.type)));
+    &&(c.tagName==="SELECT"||c.dataset?.dec!==undefined||["number","checkbox","radio","range"].includes(c.type)));
 }
 function pfNoteHTML(k){
   return Object.keys(pfLoad(k)).length?`<div class="row" style="gap:8px;align-items:center;margin:0 2px 8px"><span class="sub grow">${esc(trT("Your last settings on {0} are kept.",LABEL[k]||k))}</span><button class="b" id="pfreset" style="min-height:36px;padding:3px 10px">Back to defaults</button></div>`:"";
@@ -1869,6 +1878,7 @@ function pfWire(k,el){
     const v=saved[c.id];
     if(c.type==="checkbox"||c.type==="radio"){ if(typeof v!=="boolean"||c.checked===v) continue; c.checked=v; }
     else if(c.tagName==="SELECT"){ if(typeof v!=="string"||c.value===v||![...c.options].some(o=>o.value===v)) continue; c.value=v; }
+    else if(c.dataset?.dec!==undefined){ const n=decIn({value:v,dataset:c.dataset}); if(Number.isNaN(n)||c.value===String(n)) continue; c.value=String(n); }
     else { const n=+v; if(v===""||!isFinite(n)||c.value===String(v)||(c.min!==""&&n<+c.min)||(c.max!==""&&n>+c.max)) continue; c.value=String(n); }
     c.dispatchEvent(new Event("change"));       // (the form's own parts that follow it, e.g. DGS's byo-yomi fields, update)
   }
@@ -1891,7 +1901,7 @@ function renderPlay(){
       <div class="grid2"><label class="f">Their Fox name<input id="fi_opp" autocomplete="off" autocapitalize="off"></label>
       <label class="f">Board<select id="fi_size">${[19,13,9].map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select></label>
       <label class="f">Main time (min)<input id="fi_main" inputmode="decimal" data-dec data-min="0" data-max="120" autocomplete="off" value="5"></label>
-      <label class="f">Byo-yomi (s × periods)<span class="row" style="gap:4px"><input id="fi_byo" type="number" min="10" max="120" value="30" style="width:50%"><input id="fi_per" type="number" min="1" max="10" value="3" style="width:50%"></span></label>
+      <label class="f">Byo-yomi (s × periods)<span class="row" style="gap:4px"><input id="fi_byo" inputmode="numeric" data-dec data-int data-min="10" data-max="120" autocomplete="off" value="30" style="width:50%"><input id="fi_per" inputmode="numeric" data-dec data-int data-min="1" data-max="10" autocomplete="off" value="3" style="width:50%"></span></label>
       <label class="f">Your colour<select id="fi_color"><option value="automatic">Random</option><option value="black">Black</option><option value="white">White</option></select></label>
       <label class="f">Handicap<select id="fi_hc">${[0,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}">${n?`${n} stones`:"None"}</option>`).join("")}</select></label></div>
       <div class="actions"><button class="b pri" id="finv">Send invitation</button></div></div>`;
@@ -1903,7 +1913,7 @@ function renderPlay(){
       <div class="grid2"><label class="f">Their PlayGo name<input id="fi_opp" autocomplete="off" autocapitalize="off"></label>
       <label class="f">Board<select id="fi_size">${[19,13,9].map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select></label>
       <label class="f">Main time (min)<input id="fi_main" inputmode="decimal" data-dec data-min="1" data-max="120" autocomplete="off" value="5"></label>
-      <label class="f">Added per move (s)<input id="fi_inc" type="number" min="0" max="120" value="20"></label>
+      <label class="f">Added per move (s)<input id="fi_inc" inputmode="numeric" data-dec data-int data-min="0" data-max="120" autocomplete="off" value="20"></label>
       <label class="f">Your colour<select id="fi_color"><option value="automatic">Random</option><option value="black">Black</option><option value="white">White</option></select></label>
       <label class="f">Handicap<select id="fi_hc">${[0,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}">${n?`${n} stones`:"None"}</option>`).join("")}</select></label></div>
       <div class="actions"><button class="b pri" id="finv">Send challenge</button></div></div>`;
@@ -1963,8 +1973,8 @@ function renderPlay(){
         // (a public table: anyone who sits down starts a game with you — the table's card on Play has Cancel until then)
         opp?`Table open ✓ — ${opp} is invited; the game opens when they sit down`:"Table open ✓ — anyone who sits down starts a game with you (Cancel on Play closes the table)").catch(()=>{}); };
   if($("#finv")) $("#finv").onclick=()=>{ const opp=$("#fi_opp").value.trim(); if(!opp){ toast(`Enter their ${l} name`,"bad",4000); return; }
-      const v={opponent:opp,size:+$("#fi_size").value,main_time:Math.round((Number.isNaN(decIn($("#fi_main")))?5:decIn($("#fi_main")))*60),color:$("#fi_color").value,handicap:+$("#fi_hc").value};
-      if($("#fi_inc")) v.increment=+($("#fi_inc").value||0); else { v.byo_time=+($("#fi_byo").value||30); v.byo_periods=+($("#fi_per").value||3); }
+      const v={opponent:opp,size:+$("#fi_size").value,main_time:Math.round(numOf("fi_main",5)*60),color:$("#fi_color").value,handicap:+$("#fi_hc").value};
+      if($("#fi_inc")) v.increment=numOf("fi_inc",0); else { v.byo_time=numOf("fi_byo",30); v.byo_periods=numOf("fi_per",3); }
       submit(k==="playgo"?"Sending challenge":"Sending invitation","create_seek",v,
         `${k==="playgo"?"Challenge":"Invitation"} sent ✓ — the game opens on Home if ${opp} accepts`).then(()=>PULL.has(k)&&pullSeeks(false)).catch(()=>{}); };
   $("#fs").onchange=e=>{playFilter.size=e.target.value; renderSeeks()};
@@ -2056,7 +2066,7 @@ function drawLgTournaments(d){
 const LGO={size:19,games:1,range:10000,rated:1};
 async function loadLgLobby(){
   if(!$("#lgwrb")) return;
-  try{ drawLgLobby(await call("lg_lobby",{server:"littlegolem"})); }
+  try{ const d=await call("lg_lobby",{server:"littlegolem"}); keepForm("#lgwrb",()=>drawLgLobby(d)); }
   catch(e){ const el=$("#lgwrb"); if(el) el.innerHTML=esc(/login/i.test(e.message)?tr("Save a Little Golem login (Me → Servers) to see and answer the offers here."):trT("Couldn't load the Waiting Room: {0}",tr(e.message))); }
 }
 function drawLgLobby(d){
@@ -2281,8 +2291,8 @@ function automatchCard(k){
   let saved={}; try{ saved=JSON.parse(localStorage.getItem("cg_am_"+k)||"{}"); }catch(e){}
   if(k==="ogs") return `<div class="card" id="amcard"><b>Automatch</b> ${on?'<span class="pill ok">searching</span>':""}<!--found-->
     <div class="sub" style="margin-bottom:8px">OGS pairs you with someone near your rank. The game opens here when it starts; keep this page open.</div>
-    <div class="row" style="gap:10px;flex-wrap:wrap">${["9x9","13x13","19x19"].map(v=>`<label class="sub"><input type="checkbox" class="am_sz" value="${v}" ${(saved.sizes||["19x19"]).includes(v)?"checked":""}> ${v.replace("x","×")}</label>`).join("")}</div>
-    <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:6px">${[["blitz","Blitz"],["rapid","Rapid"],["live","Live"],["correspondence","Correspondence"]].map(([v,l])=>`<label class="sub"><input type="checkbox" class="am_sp" value="${v}" ${(saved.speeds||["rapid"]).includes(v)?"checked":""}> ${l}</label>`).join("")}</div>
+    <div class="row" style="gap:10px;flex-wrap:wrap">${["9x9","13x13","19x19"].map(v=>`<label class="sub"><input type="checkbox" class="am_sz" id="am_sz_${v}" value="${v}" ${(saved.sizes||["19x19"]).includes(v)?"checked":""}> ${v.replace("x","×")}</label>`).join("")}</div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:6px">${[["blitz","Blitz"],["rapid","Rapid"],["live","Live"],["correspondence","Correspondence"]].map(([v,l])=>`<label class="sub"><input type="checkbox" class="am_sp" id="am_sp_${v}" value="${v}" ${(saved.speeds||["rapid"]).includes(v)?"checked":""}> ${l}</label>`).join("")}</div>
     <div class="grid2" style="margin-top:6px"><label class="f">Opponent within<select id="am_rr">${[1,2,3,5,9].map(n=>`<option value="${n}"${n===(saved.rank_range??3)?" selected":""}>±${n} ranks</option>`).join("")}</select></label>
     <label class="f">Handicap<select id="am_hc"><option value="1">Allowed</option><option value="0"${saved.handicap===false?" selected":""}>Even games only</option></select></label></div>
     <div class="actions"><button class="b ${on?"danger":"pri"}" id="am_go">${on?"Stop searching":"Start automatch"}</button>${amUpd(on)}</div></div>`;
@@ -2299,7 +2309,7 @@ function automatchCard(k){
     <div class="grid2"><label class="f">Your rank<select id="am_rank">${[...Array(30)].map((_,i)=>(30-i)+"k").map(r=>`<option value="${r}"${r===rk?" selected":""}>${esc(rankShow(r))}</option>`).join("")}</select></label>
     <label class="f">Most handicap<select id="am_hc">${[0,1,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}"${n===(saved.max_handicap??3)?" selected":""}>${n}</option>`).join("")}</select></label></div>
     <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:6px">
-    ${[["blitz","Blitz"],["fast","Fast"],["medium","Medium"]].map(([v,l])=>`<label class="sub"><input type="checkbox" class="am_sp" value="${v}" ${(saved.speeds||["fast","medium"]).includes(v)?"checked":""}> ${l}</label>`).join("")}
+    ${[["blitz","Blitz"],["fast","Fast"],["medium","Medium"]].map(([v,l])=>`<label class="sub"><input type="checkbox" class="am_sp" id="am_sp_${v}" value="${v}" ${(saved.speeds||["fast","medium"]).includes(v)?"checked":""}> ${l}</label>`).join("")}
     <label class="sub"><input type="checkbox" id="am_rk" ${saved.ranked!==false?"checked":""}> Ranked OK</label>
     <label class="sub"><input type="checkbox" id="am_fr" ${saved.free!==false?"checked":""}> Free OK</label>
     <label class="sub"><input type="checkbox" id="am_bot" ${saved.robots?"checked":""}> Bots OK</label></div>
@@ -2492,7 +2502,7 @@ function bindComputerCard(){
   on("c_komi","komi"); on("c_rules","rules");
   const b=$("#c_play"); if(b) b.onclick=()=>compStart();
 }
-function redrawComputerCard(){ const c=$("#ccard"); if(!c) return; c.outerHTML=computerCardHTML(); bindComputerCard(); }
+function redrawComputerCard(){ if($("#ccard")) keepForm("#ccard",()=>{ $("#ccard").outerHTML=computerCardHTML(); bindComputerCard(); }); }
 /* Mobile data: the human-like strengths' network is about 99 MB, so on a metered connection it waits for a yes first
    (Strong and Strongest need only the small one: no question). The app asks Android (the core answers {metered});
    a browser goes by navigator.connection where it has one, else it doesn't ask. */
@@ -2515,6 +2525,7 @@ async function compStart(meteredOk){
   const f=compForm(), b=$("#c_play");
   if(!meteredOk&&compNeedsHuman(f.level)&&browserMetered()){ compMeteredAsk(compNeedMB(f.level)); return; }
   if(b){ b.disabled=true; b.textContent="Sending…"; }
+  if($("#c_komi")) f.komi=$("#c_komi").value;                        // (as it stands there, also when a redraw put it back)
   f.komi=compKomi(f); if($("#c_komi")) $("#c_komi").value=f.komi;
   const args={server:"computer",level:f.level,size:+f.size,color:f.color,handicap:+f.hc,komi:+f.komi,rules:f.rules};
   S.cwant=null;
@@ -4124,9 +4135,9 @@ function aiChooser(src,o){
   $("#aiset").onclick=async()=>{ const url=((await askText("The website's address (where you upload games):",aiPref().url||"https://"))||"").trim(); if(!url) return;
     if(!/^https:\/\/[^\s/]+\.[^\s]+/.test(url)){ toast("Use a full https:// address","bad",5000); return; }
     const name=((await askText("A short name for it:",aiPref().name||new URL(url).hostname))||new URL(url).hostname).slice(0,30);
-    aiSetPref({...aiPref(),svc:"custom",url,name}); close(); toast(`Saved: ${name} ✓`,"ok"); if(src) analyzeWith("custom",src); else if(S.tab==="profile") renderProfile(); };
+    aiSetPref({...aiPref(),svc:"custom",url,name}); close(); toast(`Saved: ${name} ✓`,"ok"); if(src) analyzeWith("custom",src); else if(S.tab==="profile") meDraw(); };
   el.querySelectorAll("[data-ai]").forEach(b=>b.onclick=()=>{ const k=b.dataset.ai; if($("#airem").checked||!k) aiSetPref({...aiPref(),svc:k||null}); close();
-    if(src) analyzeWith(k,src); else { toast(`AI analysis: ${aiLabel(aiPref())} ✓`,"ok"); if(S.tab==="profile") renderProfile(); } });
+    if(src) analyzeWith(k,src); else { toast(`AI analysis: ${aiLabel(aiPref())} ✓`,"ok"); if(S.tab==="profile") meDraw(); } });
 }
 const gameAiSrc=g=>({name:sgfName(g.server,g.id,g.black?.name,g.white?.name),text:()=>gameSgf(g),url:g.url||"",server:g.server});
 
@@ -4246,7 +4257,7 @@ function rvUnsub(){ if(RV.sub){ const [server,id]=RV.sub; RV.sub=null; call("clo
 function rvLiveSub(rv){
   const want=rv&&rv.src&&rv.src.live?[rv.src.server,rv.src.id]:null;
   if(RV.sub&&(!want||RV.sub[0]!==want[0]||String(RV.sub[1])!==String(want[1]))) rvUnsub();
-  if(want&&!RV.sub){ RV.sub=want; call("open",{server:want[0],game_id:want[1]}).then(g=>{ if(g&&RV.sub===want){ rvSync(rv,g); rvSave(); if(S.tab==="review") renderReview(); } }).catch(()=>{}); }
+  if(want&&!RV.sub){ RV.sub=want; call("open",{server:want[0],game_id:want[1]}).then(g=>{ if(g&&RV.sub===want){ rvSync(rv,g); rvSave(); rvNews(); } }).catch(()=>{}); }
 }
 function rvOnGame(m){
   let hit=false;
@@ -5337,7 +5348,7 @@ function bindNotify(){
   b.onclick=async()=>{ const on=LOOK.notify===false; setLook("notify",on); turnBackground();
     if(on&&!window.GobanaNotify&&"Notification" in window&&Notification.permission==="default"){ try{ await Notification.requestPermission(); }catch(e){} }
     if(on&&window.GobanaNotify) window.GobanaNotify(999,"Alerts are on","Gobana will tell you when it's your move").catch(e=>toast(e&&e.code==="NO_PERMISSION"?"Allow notifications for Gobana, then turn this on again":"Couldn't show a notification: "+(e.message||e),"wait",6000));
-    renderProfile(); };
+    meDraw(); };
 }
 
 
@@ -5562,14 +5573,14 @@ function profileCard(){
   return `<div class="sect">Wi-Fi lobbies and clubs</div><div class="card" id="profcard">
     <label class="f">Lobby name<input id="pfname" maxlength="24" autocomplete="nickname" value="${esc(PROF.name)}" placeholder="How you show up in Wi-Fi lobbies and clubs"></label>
     <div class="sub" style="margin:8px 0 4px">Usernames people in your lobbies and clubs see (from your saved logins; emails are never shared)</div>
-    ${servers.length?servers.map(([k,v])=>`<label class="f" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" data-pfs="${esc(k)}" ${PROF.share[k]!==false?"checked":""} style="width:auto"> ${esc(LABEL[k]||k)}: <b>${esc(v.username)}</b></label>`).join(""):`<div class="sub">Save a login under Servers to share it.</div>`}
+    ${servers.length?servers.map(([k,v])=>`<label class="f" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="pfs_${esc(k)}" data-pfs="${esc(k)}" ${PROF.share[k]!==false?"checked":""} style="width:auto"> ${esc(LABEL[k]||k)}: <b>${esc(v.username)}</b></label>`).join(""):`<div class="sub">Save a login under Servers to share it.</div>`}
     <div class="actions"><button class="b pri" id="pfsave">Save</button></div></div>
     ${overallCard()}`;
 }
 function bindProfile(){
   const sv=$("#pfsave"); if(!sv) return;
   sv.onclick=()=>{ const n=($("#pfname").value||"").trim().slice(0,24); PROF.name=n;
-    document.querySelectorAll("[data-pfs]").forEach(c=>PROF.share[c.dataset.pfs]=c.checked); saveProf(); toast("Profile saved ✓","ok"); renderProfile(); };
+    document.querySelectorAll("[data-pfs]").forEach(c=>PROF.share[c.dataset.pfs]=c.checked); saveProf(); toast("Profile saved ✓","ok"); formDone("pfname"); meDraw(); };
 }
 
 /* ---------- the Wi-Fi & clubs view ---------- */

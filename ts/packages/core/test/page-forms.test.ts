@@ -6,8 +6,9 @@ import { PAGE, plain, run } from "./page";
 
 test("a number typed with a comma", () => {
   const field: any = {}, on: any = {};
-  const c = run(["decimal", "decIn", "formVals", "compKomi"], { $: (s: string) => field[s] ?? null, document: { addEventListener: (k: string, f: any) => { on[k] = f; } } });
+  const c = run(["decimal", "decIn", "numOf", "formVals", "compKomi"], { $: (s: string) => field[s] ?? null, document: { addEventListener: (k: string, f: any) => { on[k] = f; } } });
   assert.deepEqual(["7,5", "7.5", " -0,5 ", "−3", "375", ",5", "1٫5"].map(c.decimal), [7.5, 7.5, -0.5, -3, 375, 0.5, 1.5]);
+  assert.deepEqual(["７．５", "７、５", "７。５", "７，５", "－３", "３７５"].map(c.decimal), [7.5, 7.5, 7.5, 7.5, -3, 375], "as a Japanese or Chinese keyboard writes them");
   for (const bad of ["", "-", "x", "1,2,3", "7.5.", "1e3"]) assert.ok(Number.isNaN(c.decimal(bad)), bad);
   const el = (value: string, dataset: any = {}, defaultValue = "") => ({ value, dataset, defaultValue, checked: false });
   Object.assign(field, { "#x_size": el("19"), "#x_time": el("live"), "#x_color": el("black"), "#x_ranked": el("0"), "#x_komi": el("7,5", { min: "-100", max: "100" }), "#x_main": el("2,5", { min: "0", max: "600" }) });

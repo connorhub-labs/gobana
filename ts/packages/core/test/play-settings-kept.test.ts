@@ -9,13 +9,15 @@ import vm from "node:vm";
 
 const ROOT = join(__dirname, "..", "..", "..", "..", "..");
 const PAGE = readFileSync(join(ROOT, "ts", "static", "index.html"), "utf8").replace(/\r\n/g, "\n");
-const i0 = PAGE.indexOf("const PF_ID="), i1 = PAGE.indexOf("function renderPlay()");
+const i0 = PAGE.indexOf("const PF_ID="), i1 = PAGE.indexOf("function renderPlay()"), DEC = PAGE.slice(PAGE.indexOf("const decimal="), PAGE.indexOf("/** The number in the field"));
 assert.ok(i0 > 0 && i1 > i0);
 
 type Ctl = { id: string; tagName: string; type: string; value: string; checked: boolean; min: string; max: string; options?: { value: string }[]; changed: number; dispatchEvent(): void };
 const sel = (id: string, value: string, opts: string[]): Ctl => ({ id, tagName: "SELECT", type: "select-one", value, checked: false, min: "", max: "", options: opts.map((v) => ({ value: v })), changed: 0, dispatchEvent() { this.changed++; } });
 const num = (id: string, value: string, min = "1", max = "90"): Ctl => ({ id, tagName: "INPUT", type: "number", value, checked: false, min, max, changed: 0, dispatchEvent() { this.changed++; } });
 const tick = (id: string, checked: boolean): Ctl => ({ id, tagName: "INPUT", type: "checkbox", value: "on", checked, min: "", max: "", changed: 0, dispatchEvent() { this.changed++; } });
+/** a number field of the page: text, with its limits in data-min and data-max */
+const dec = (id: string, value: string, min = "0", max = "600"): Ctl => ({ ...num(id, value, "", ""), type: "text", dataset: { dec: "", min, max } } as Ctl);
 const text = (id: string, value: string): Ctl => ({ id, tagName: "INPUT", type: "text", value, checked: false, min: "", max: "", changed: 0, dispatchEvent() {} });
 
 function load(store: Record<string, string>) {
@@ -27,7 +29,7 @@ function load(store: Record<string, string>) {
     toast: (m: string) => toasts.push(m), renderPlay: () => { renders++; }, playFilter: { size: "13", speed: "all" }, Event: class { constructor(public type: string) {} },
   };
   vm.createContext(ctx);
-  vm.runInContext(PAGE.slice(i0, i1) + "\nthis.pf={pfLoad,pfWire,pfNoteHTML,pfControls};", ctx);
+  vm.runInContext(DEC + PAGE.slice(i0, i1) + "\nthis.pf={pfLoad,pfWire,pfNoteHTML,pfControls};", ctx);
   return { ctx, toasts, renders: () => renders, doReset: () => reset!() };
 }
 const root = (ctls: Ctl[]) => ({ querySelectorAll: () => ctls, onchange: null as any, oninput: null as any });
@@ -45,6 +47,15 @@ test("changing a form control keeps it for that server; names and messages aren'
   opp.value = "somebody"; el.onchange({ target: opp });
   assert.deepEqual(JSON.parse(store["cg_pf_ogs"]), { s_size: "13", s_ranked: "1", s_main: "25", s_private: true });
   assert.equal(store["cg_pf_kgs"], undefined);                   // another server keeps its own
+});
+
+test("komi and the times come back too, as they will be sent", () => {
+  const store: Record<string, string> = {}, t = load(store), form = () => [dec("s_komi", "", "-100", "100"), dec("s_main", ""), dec("dg_komi", "6.5", "-200", "200")];
+  const a = form(), el = root(a); t.ctx.pf.pfWire("kgs", el);
+  a[0].value = "7,5"; el.oninput({ target: a[0] }); a[1].value = "２５"; el.oninput({ target: a[1] });
+  const b = form(); t.ctx.pf.pfWire("kgs", root(b)); assert.deepEqual(b.map((c) => c.value), ["7.5", "25", "6.5"]);
+  a[0].value = ""; el.oninput({ target: a[0] }); a[1].value = "9999"; el.oninput({ target: a[1] });
+  const c = form(); t.ctx.pf.pfWire("kgs", root(c)); assert.deepEqual(c.map((x) => x.value), ["", "600", "6.5"], "emptied stays empty, too much is the most there is");
 });
 
 test("the next time the form is drawn the settings are back (a list value that's gone is left alone)", () => {
