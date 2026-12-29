@@ -45,6 +45,25 @@ test("OGS scoring: marking, their accept and OGS's updates never make Gobana acc
   assert.equal(sent.filter((s) => s[0] === "game/removed_stones/accept").length, 1);
 });
 
+test("OGS: marks that change take back both accepts, also when they're changed back again", async () => {
+  const { ogs, gd, page } = ogsIn("stone removal"), acc = () => { const p = ogs.games.get(9)!.players; return [p.black.accepted_stones ?? null, p.white.accepted_stones ?? null]; };
+  await ogs.onMessage(["game/9/gamedata", gd]);
+  await ogs.onMessage(["game/9/removed_stones", { removed: true, stones: "eh", all_removed: "eh" }]);
+  await ogs.act("accept_score", { game_id: 9 });
+  await ogs.onMessage(["game/9/removed_stones_accepted", { player_id: 7, stones: "eh", players: { black: { accepted_stones: null }, white: { accepted_stones: "eh" } } }]);
+  assert.equal(ogs.norm(9).accepted, true);
+  await ogs.onMessage(["game/9/removed_stones", { removed: true, stones: "eh", all_removed: "eh" }]);
+  assert.equal(ogs.norm(9).accepted, true, "the same marks again change nothing");
+  await ogs.onMessage(["game/9/removed_stones", { removed: false, stones: "eh", all_removed: "" }]);
+  await ogs.onMessage(["game/9/removed_stones", { removed: true, stones: "eh", all_removed: "eh" }]);
+  assert.notEqual(ogs.norm(9).accepted, true);
+  assert.deepEqual(acc(), [null, null]);
+  // our accept was for these marks after all: OGS says so, and the page hears it
+  page.got.length = 0;
+  await ogs.onMessage(["game/9/removed_stones_accepted", { player_id: 7, stones: "eh" }]);
+  assert.equal(page.got.find((m: any) => m.ev === "removed")?.accepted, true);
+});
+
 test("OGS: a cancelled game has no winner (OGS's own page says 'White wins by Cancellation')", async () => {
   const { ogs, gd } = ogsIn("finished");
   await ogs.onMessage(["game/9/gamedata", { ...gd, outcome: "Cancellation", winner: 7 }]);
