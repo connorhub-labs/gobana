@@ -31,7 +31,7 @@ function load() {
     document: { querySelectorAll: () => [], body: { classList: { add() {}, remove() {} } } }, console,
   };
   vm.createContext(ctx);
-  vm.runInContext(cut("function goHome(){", "$(\"#hhome\")") + cut("async function openGame(srv,id){", "async function openArchived")
+  vm.runInContext(cut("function goHome(){", "$(\"#hhome\")") + cut("async function openGame(srv,id", "async function openArchived")
     + cut("function closeGame(silent,keep){", "/* ---------- the phone's back button"), ctx);
   return { ctx, el, calls, toasts, tabs, get rendered() { return rendered; }, get opened() { return opened; } };
 }
