@@ -4513,6 +4513,7 @@ function localEnd(rv,resigned){
 /** A finished game on this device in the words every game uses (#16): who resigned, or the count here. */
 function localResult(rv){
   const L=rv.local; if(!L||!L.over) return null;
+  if(L.left) return {line:tr("Your opponent left the game"),col:null,mine:""};
   let winner, outcome;
   if(L.resigned){ winner=L.resigned===1?"white":"black"; outcome="resignation"; }
   else { const e=localScore(rv); winner=e.lead>0?"black":"white"; outcome=(e.lead>0?"B+":"W+")+Math.abs(e.lead).toFixed(1); }
@@ -4565,7 +4566,7 @@ function botMove(rv,c){
 }
 function renderLocalGame(el,chips,rv){
   const L=rv.local, pos=rvPos(rv), node=pos.node||rv.root, c=rvToPlay(rv,node);
-  const est=L.over&&!L.resigned?localScore(rv):null;
+  const est=L.over&&!L.resigned&&!L.left?localScore(rv):null;
   const turn=L.over?"":L.kind==="two"?`${c===1?"Black":"White"} to play`:c===L.me?`Your move (${c===1?"Black":"White"})`:L.kind==="bot"?"The bot is thinking…":`${esc((L.me===1?rv.white:rv.black).name)}'s move`;
   el.innerHTML=chips+`<div class="card" style="padding:10px 12px"><b>${esc(pName(rv.black.name))} <span data-noi18n>${trT("(B)")}</span> – ${esc(pName(rv.white.name))} <span data-noi18n>${trT("(W)")}</span></b>
       <div class="sub">${L.kind==="two"?"Two players, one device":L.kind==="bot"?"Practice bot":(L.club?"Club game on Wi-Fi":"Wi-Fi game")+(L.over&&!netLinked(rv)?"":netLinked(rv)?" · connected":" · reconnecting…")} · <span>komi ${esc(rv.komi)}</span> · <span>move ${pos.n}</span> · <span>captures B ${pos.caps[1]} W ${pos.caps[2]}</span></div>
@@ -4581,6 +4582,7 @@ function renderLocalGame(el,chips,rv){
   const mine=()=>!L.over&&linked&&(L.kind==="two"||c===L.me);
   $("#rhit").onclick=ev=>{ const svg=$("#rsvg"), pt=svg.createSVGPoint(); pt.x=ev.clientX; pt.y=ev.clientY; const q=pt.matrixTransform(svg.getScreenCTM().inverse());
     const x=Math.round((q.x-30)/30), y=Math.round((q.y-30)/30); if(x<0||y<0||x>=rv.W||y>=rv.H) return;
+    if(L.over&&L.left) return;
     if(L.over&&!L.resigned){ if(!pos.b[y][x]) return; const k=x+","+y, g=group(pos.b,x,y,rv.W,rv.H), keys=g.st.map(([a,d])=>a+","+d);
       L.dead=(L.dead||[]).some(d=>keys.includes(d))?L.dead.filter(d=>!keys.includes(d)):(L.dead||[]).concat(k);
       L.result=localResultText(rv); rvSave(); return renderReview(); }
@@ -5671,6 +5673,7 @@ function netState(m){
   const L=rv.local, mine=mainMoves(rv), want=m.moves||[]; let k=0, theirs=false;
   while(k<mine.length&&k<want.length&&mine[k][0]===want[k][0]&&mine[k][1]===want[k][1]) k++;
   const differs=k<mine.length||k<want.length, gone=+m.resigned||0;
+  if(m.left&&!L.over){ hit=true; L.left=true; }
   // (over here, but not as Gobana has it: a move that was still on its way, or both resigned at once)
   if(L.over&&(gone?differs||L.resigned!==gone:k<mine.length&&!L.resigned)){ L.over=false; L.result=""; }
   if(differs){
@@ -5678,6 +5681,7 @@ function netState(m){
     for(const mv of want.slice(k)){ theirs=rvToPlay(rv,rvNode(rv))!==L.me; if(!localMove(rv,[+mv[0],+mv[1]])) break; }
     L.passes=lastPasses(rv); }
   if(gone&&!L.over){ hit=true; L.resigned=gone; localEnd(rv,gone); if(L.resigned!==L.me) toast(L.result,"ok",5000); }
+  if(L.left&&!L.over){ L.over=true; L.result=localResultText(rv); toast(L.result,"wait",8000); }
   if(!hit) return;
   rvSave(); netShown();
   if(theirs) try{ if(SND.on) play(want[want.length-1][0]<0?"pass":"stone"); }catch(e){}

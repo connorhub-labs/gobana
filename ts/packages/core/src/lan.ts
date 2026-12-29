@@ -58,7 +58,7 @@ interface LobbyState { id: string; title: string; host: string; club?: { id: str
 interface GameInfo { gid: string; club?: string; at: number; size: number; komi: number; black: string; white: string; blackName: string; whiteName: string }
 
 /** What was played in a Wi-Fi game, as this device knows it. It outlives the game for a while: a page may come back later. */
-interface GameRecord { info: GameInfo; peer: string; moves: [number, number][]; resigned: 0 | 1 | 2; at: number }
+interface GameRecord { info: GameInfo; peer: string; moves: [number, number][]; resigned: 0 | 1 | 2; left?: boolean; at: number }
 /** closing: over here, and kept until the other device has heard it too (when that began, and when it was last said) */
 interface LanGame { info: GameInfo; peer: string; addr: { ip: string; port: number } | null; line: Line | null; ended: boolean; tries: number;
   closing: { since: number; said: number } | null }
@@ -446,7 +446,12 @@ export class LanLobby {
       case "club": void this.clubIn(x.doc, pid); return;
       case "challenge": {
         const size = sizeOk(x.size), to = String(x.to ?? "");
-        if (!size || to === pid || !L.members.some((mm) => mm.pid === to)) return;
+        if (!size || to === pid) return;
+        if (!L.members.some((mm) => mm.pid === to)) {
+          const gone = { ev: "lan_notice", text: "They aren't in the lobby any more" };
+          if (pid === this.me.pid) this.emit(gone); else this.members.get(pid)?.send({ t: "notice", text: gone.text });
+          return;
+        }
         const color = x.color === "black" || x.color === "white" ? x.color : "auto";
         const id = rid(8);
         this.challenges.set(id, { from: pid, to, size, color, at: Date.now() });
@@ -722,11 +727,11 @@ export class LanLobby {
   }
 
   private myColor(info: GameInfo): 1 | 2 { return info.black === this.me.pid ? 1 : 2; }
-  private isOver(r: GameRecord): boolean { return !!r.resigned || passedOut(r.moves); }
+  private isOver(r: GameRecord): boolean { return !!r.resigned || !!r.left || passedOut(r.moves); }
   /** The whole position, for every page of this device. */
   private stateMsg(r: GameRecord): Json {
     const g = this.games.get(r.info.gid);
-    return { ev: "lan_game_state", gid: r.info.gid, moves: r.moves, resigned: r.resigned, going: !!g && !g.ended && !g.closing && !this.isOver(r),
+    return { ev: "lan_game_state", gid: r.info.gid, moves: r.moves, resigned: r.resigned, ...(r.left ? { left: true } : {}), going: !!g && !g.ended && !g.closing && !this.isOver(r),
              game: { ...r.info, me: this.myColor(r.info) } };
   }
   /** What a page that just connected needs: the lobby and the games' positions (nothing before Wi-Fi play was used). */
@@ -776,7 +781,15 @@ export class LanLobby {
       heard = true; g.tries = 0;
       if (x.t === "g" && x.msg && typeof x.msg === "object") this.heardGame(g, r, x.msg);
       else if (x.t === "res" && x.body && typeof x.sig === "string") { this.theirResult.set(gid, { body: x.body, sig: x.sig, sgf: typeof x.sgf === "string" ? x.sgf : undefined }); void this.tryResult(gid); }
-      else if (x.t === "end") { l.send({ t: "ended" }); this.dropGame(g); }   // they closed it: the game is over on both sides
+      else if (x.t === "end") {                                         // they closed it: the game is over on both sides
+        const over = () => {
+          if (this.games.get(gid) !== g) return;
+          // (not over here: an older Gobana whose resignation was lost with the connection says no more than this)
+          if (!this.isOver(r)) { r.left = true; this.changed(r); }
+          l.send({ t: "ended" }); this.dropGame(g);
+        };
+        if (this.isOver(r)) over(); else softTimeout(over, 1500);        // (its last moves may still be on their way)
+      }
       else if (x.t === "ended" && g.closing) this.dropGame(g);
     };
     l.onClose = (why) => {
@@ -927,7 +940,9 @@ export class LanLobby {
       case "lan_accept": this.act({ t: "accept", id: r.seek }); return null;
       case "lan_match": this.act({ t: "match", size: r.size }); return null;
       case "lan_unmatch": this.act({ t: "unmatch" }); return null;
-      case "lan_challenge": this.act({ t: "challenge", to: r.to, size: r.size, color: r.color }); return null;
+      case "lan_challenge":
+        if (this.lobby && !this.lobby.members.some((m) => m.pid === r.to)) throw new Error("They aren't in the lobby any more");
+        this.act({ t: "challenge", to: r.to, size: r.size, color: r.color }); return null;
       case "lan_answer": this.act({ t: "answer", id: r.challenge, yes: !!r.yes }); return null;   // not r.id: that's the request id
       case "lan_game_send": this.gameSend(r.gid, r.msg); return null;
       case "lan_game_end": this.gameEnd(r.gid); return null;
