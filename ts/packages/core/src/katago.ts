@@ -18,6 +18,7 @@
  * (test/katago.test.ts, fixtures/katago.json).
  */
 import type { Adapter, Hub } from "./hub";
+import { steady } from "./clock";
 import type { EngineFile, EngineProcess } from "./platform";
 import { Board, gtpVertex, parseVertex } from "./tygem_ai";
 import { resultCode } from "./sgf";
@@ -468,7 +469,7 @@ export class Computer implements Adapter {
         await e.download(f, (done, tot) => {
           this.dl.done = before + done;
           this.dl.total = Math.max(total, before + tot);
-          if (now() - this.lastProgress > 250) { this.lastProgress = now(); void this.push({ dl: this.dl }); }
+          if (steady() - this.lastProgress > 250) { this.lastProgress = steady(); void this.push({ dl: this.dl }); }
         });
         before += f.size ?? this.dl.done - before;
       }

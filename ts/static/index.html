@@ -687,8 +687,8 @@ async function saveLogin(k,remove,btn){
   }catch(e){ toast(remove?`Removing failed: ${e.message}`:`Saving failed: ${e.message}`,"bad",7000); btn.disabled=false; btn.textContent=lbl; }
 }
 async function waitSignIn(k,ms){
-  const end=Date.now()+ms;
-  while(Date.now()<end){ await new Promise(r=>setTimeout(r,1500));
+  const end=mono()+ms;
+  while(mono()<end){ await new Promise(r=>setTimeout(r,1500));
     try{ const st=await call("status",{}); S.status=st; renderStatus(); }catch(e){}
     if(srvState(k)[0]==="ok") return true; }
   return false;
@@ -901,10 +901,10 @@ function onEvent(m){
       break;
     case "invite": // a player's newest invitation replaces their older one (that one was withdrawn or has lapsed)
       // (secs: answer within this many seconds — the card counts down and goes when it's over)
-      if(m.secs) m._until=Date.now()+m.secs*1000;
+      if(m.secs) m._until=mono()+m.secs*1000;
       // (no answer window: it stays offered a few minutes if it's for a live game, days for a correspondence one, or
       // as long as the hub says it still has: gobana-reports#54; the server saying it's withdrawn takes it off sooner)
-      else m._exp=Date.now()+(m.expires_in>0?m.expires_in*1000:m.speed==="correspondence"?INVITE_KEEP.corr:INVITE_KEEP.live);
+      else m._exp=mono()+(m.expires_in>0?m.expires_in*1000:m.speed==="correspondence"?INVITE_KEEP.corr:INVITE_KEEP.live);
       if(S.offerDone.has(offerKey(m.server,m.challenge_id))) break;          // answered already (sent again on reconnecting)
       { const known=(S.invites||[]).some(i=>i.server===m.server&&i.challenge_id===m.challenge_id);
       S.invites=(S.invites||[]).filter(i=>!(i.server===m.server&&(i.challenge_id===m.challenge_id||(m.from&&i.from===m.from)))).concat([m]);
@@ -957,12 +957,12 @@ function onEvent(m){
         else if(m.x<0){ try{ toast(passText(boardState(S.game).lastBy),"wait",4000); }catch(e){} }   // the other side passed (#64)
         else if(S.view!=null) toast("New move played — ▶| for the latest","wait");
         // some servers (OGS) send the clock update — already naming who's next — before the move itself
-        if(S.game.clock && S.game.clock.to_move && !(Date.now()-(S.clockT||0)<1500)){ S.game.clock.to_move = S.game.clock.to_move==="black"?"white":"black";
+        if(S.game.clock && S.game.clock.to_move && !(mono()-(S.clockT||0)<1500)){ S.game.clock.to_move = S.game.clock.to_move==="black"?"white":"black";
           if(S.game.rengo) S.game.clock.rengo_turn=false; }   // (rengo: who of the team plays next comes with the clock)
         S.clockT=0;
         renderGame(); }
       else { const k=gameKey(m.server,m.game_id), p=S.pending.get(k); if(p&&p.x===m.x&&p.y===m.y) moveForget(k); } break;   // (your move in a game you've left meanwhile)
-    case "clock": if(isCur(m,m.game_id)){ S.game.clock=m.clock; S.clockT=Date.now(); renderPlayers(); renderActions(); } break;
+    case "clock": if(isCur(m,m.game_id)){ S.game.clock=m.clock; S.clockT=mono(); renderPlayers(); renderActions(); } break;
     case "phase": rvOnPhase(m); if(m.phase==="finished"){ markHistStale(); turnClear(m.server,m.game_id); } if(isCur(m,m.game_id)){ if(m.phase==="finished"&&S.game.phase!=="finished"){ play("end"); endedNow(S.game); } S.game.phase=m.phase; S.game.accepted=false; renderGame(); askAgain(); } break;   // (counting ended or began: an accept was for the last one)
     case "removed": if(isCur(m,m.game_id)){
         // a changed set of dead stones undoes an accept (IGS, OGS and KGS want it again)
@@ -1092,7 +1092,7 @@ function renderProfileNow(){
     <div class="sub" style="margin-bottom:10px"><span>${signed} signed in</span>${need?` · <span>${need} need${need===1?"s":""} a login</span>`:""}${hid.length?` · <span>${hid.length} hidden</span>`:""}${S.profLoading?` · <span>checking each server…</span>`:""}</div>`;
   const main=vis.filter(c=>!c.experimental), exp=vis.filter(c=>c.experimental);
   // a copy code on screen (and what was just received) stays through a redraw: it can be used for minutes
-  const kept=[$("#cpout"),$("#cpres")].filter(e=>e&&e.innerHTML&&(e.id==="cpout"?Date.now()<(S.cpEnd||0):Date.now()-(S.cpResAt||0)<60000));
+  const kept=[$("#cpout"),$("#cpres")].filter(e=>e&&e.innerHTML&&(e.id==="cpout"?mono()<(S.cpEnd||0):mono()-(S.cpResAt||0)<60000));
   el.innerHTML=head+activeCard()+`<div class="sect" id="mesrv">Servers</div>`+main.map(serverCard).join("")+
     (exp.length?`<div class="sect">Experimental</div><div class="sub" style="margin:-4px 2px 8px">Gobana connects to these the way their own apps do. They can break when the apps update, and may suspend accounts that sign in this way. Fox and Tygem aren't encrypted: use a password you don't use anywhere else.</div>`+exp.map(serverCard).join(""):"")+
     proCard(cat)+
@@ -1325,11 +1325,11 @@ function bindUpdate(){
     try{ const r=await (await fetch("/api/update/run",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
       if(!r.ok) throw new Error(r.error||"failed"); }
     catch(x){ S.updating=false; toast("Update didn't start: "+x.message,"bad",9000); again(); return; }
-    const t0=Date.now(); let wentDown=false;
+    const t0=mono(); let wentDown=false;
     const poll=async()=>{
       let v=null; try{ v=updLabel(await (await fetch("/api/update",{cache:"no-store"})).json()); }catch(e){ wentDown=true; }
       if(v===want){ toast(`Updated to ${want} ✓`,"ok",4000); setTimeout(()=>location.reload(),1200); return; }
-      if(Date.now()-t0>180000){ S.updating=false;
+      if(mono()-t0>180000){ S.updating=false;
         toast(wentDown&&v?"Gobana restarted but the update didn't install. Me → Report a problem includes the update log.":"The update didn't finish. Try again, or send a report from Me → Report a problem.","bad",0);
         again(); return; }
       setTimeout(poll,3000);
@@ -1544,8 +1544,8 @@ function bindCopy(){
   const st=$("#cpstart"), rv=$("#cprecv"), sc=$("#cpscan"), app=!!window.GOBANA_APP;
   const showPass=()=>{ const f=$("#cppassf"); if(f) f.hidden=!isOfflineCode($("#cpcode")?.value); };
   if($("#cpcode")) $("#cpcode").oninput=showPass;
-  const countdown=(secs)=>{ const end=S.cpEnd=Date.now()+secs*1000; clearInterval(S.cpT);
-    S.cpT=setInterval(()=>{ const t=$("#cptime"); if(!t){ clearInterval(S.cpT); return; } const left=Math.max(0,Math.round((end-Date.now())/1000));
+  const countdown=(secs)=>{ const end=S.cpEnd=mono()+secs*1000; clearInterval(S.cpT);
+    S.cpT=setInterval(()=>{ const t=$("#cptime"); if(!t){ clearInterval(S.cpT); return; } const left=Math.max(0,Math.round((end-mono())/1000));
       t.textContent=left?`Expires in ${Math.floor(left/60)}:${String(left%60).padStart(2,"0")}`:"Expired: make a new one if it wasn't used";
       if(!left){ clearInterval(S.cpT); const q=$("#cpout .qr"); if(q) q.style.opacity=".15"; } },1000); };
   const copyText=async(text,box)=>{ try{ await navigator.clipboard.writeText(text); return true; }
@@ -1592,9 +1592,9 @@ function bindCopy(){
       if(!r.ok) throw new Error(r.error||"failed");
       $("#cpcode").value=""; if($("#cppass")) $("#cppass").value=""; showPass(); loadSaved();
       toast(`Copied ✓ ${r.servers.length} login${r.servers.length===1?"":"s"}`,"ok",5000);
-      S.cpResAt=Date.now(); $("#cpres").textContent=r.settings?`Copied: ${copiedList(r)} and settings. Signing in now.`:`Copied: ${copiedList(r)}. Signing in now.`;
+      S.cpResAt=mono(); $("#cpres").textContent=r.settings?`Copied: ${copiedList(r)} and settings. Signing in now.`:`Copied: ${copiedList(r)}. Signing in now.`;
       rv.disabled=false; btnSay(rv,"Received ✓","Receive"); }
-    catch(x){ toast("Not copied: "+x.message,"bad",9000); S.cpResAt=Date.now(); $("#cpres").textContent="Not copied: "+x.message; rv.disabled=false; btnSay(rv,"Not copied — try again","Receive",6000); } };
+    catch(x){ toast("Not copied: "+x.message,"bad",9000); S.cpResAt=mono(); $("#cpres").textContent="Not copied: "+x.message; rv.disabled=false; btnSay(rv,"Not copied — try again","Receive",6000); } };
   if(rv) rv.onclick=()=>receive($("#cpcode").value);
   if(sc) sc.onclick=async()=>{ try{ const c=await window.GobanaScan(); if(!c) return; $("#cpcode").value=c;
       if(isOfflineCode(c)){ showPass(); $("#cppass").focus(); toast("Code scanned ✓ — now type its passphrase","ok",6000); } else receive(c); }
@@ -2056,9 +2056,9 @@ function drawLgLobby(d){
 /* Invitations to you. Ones with an answer window (a Tygem request: 14 s; a Tygem host's game settings: 120 s) show at
    the top of Play whichever server is picked there, with a countdown, and go when it runs out; the others show on their
    server's Play view. */
-const invLeft=i=>Math.max(0,Math.ceil((i._until-Date.now())/1000));
+const invLeft=i=>Math.max(0,Math.ceil((i._until-mono())/1000));
 function renderInvites(){
-  S.invites=(S.invites||[]).filter(i=>!i._until||i._until>Date.now());
+  S.invites=(S.invites||[]).filter(i=>!i._until||i._until>mono());
   const k=S.srv;
   // (anywhere: an invitation that also waits, but should be seen whichever server Play shows — PlayGo's)
   inviteCards($("#invites"),S.invites.filter(i=>i.server===k&&!i._until&&!i.anywhere),k);
@@ -2098,7 +2098,7 @@ S.offerDone=new Map((()=>{ try{ return JSON.parse(localStorage.getItem("cg_offdo
 function offerAnswered(key){ S.offerDone.delete(key); S.offerDone.set(key,Date.now()); try{ localStorage.setItem("cg_offdone",JSON.stringify([...S.offerDone].slice(-60))); }catch(e){} }
 const isRematchOffer=i=>!!i&&(i.rematch_of!=null||/^rematch:/.test(String(i.challenge_id)));
 function offersToMe(){
-  const now=Date.now(), out=[], seen=new Set();
+  const now=mono(), out=[], seen=new Set();
   // (answered: gone, except for a moment while its card says Accepted ✓ / Declined ✓)
   const gone=key=>(S.offerDone.has(key)&&!S.offerSt.has(key))||seen.has(key);
   for(const i of S.invites||[]){
@@ -2199,10 +2199,10 @@ setInterval(()=>{
   releaseHeld();                     // (a live game just ended or was left: offers held back meanwhile are on Home — #72)
   if(S.game) renderNext();           // (Next game follows a move being sent and confirmed, and turns changing — #70)
   // an invitation that has stayed its time (a live one a few minutes, a correspondence one days) goes (#54)
-  if((S.invites||[]).some(i=>i._exp&&i._exp<=Date.now())){ S.invites=S.invites.filter(i=>!(i._exp&&i._exp<=Date.now())); renderInvites(); redrawHome(); renderOffer(); }
+  if((S.invites||[]).some(i=>i._exp&&i._exp<=mono())){ S.invites=S.invites.filter(i=>!(i._exp&&i._exp<=mono())); renderInvites(); redrawHome(); renderOffer(); }
   const timed=(S.invites||[]).filter(i=>i._until); if(!timed.length) return;
   document.querySelectorAll("[data-oleft]").forEach(el=>{ const i=timed.find(x=>offerKey(x.server,x.challenge_id)===el.dataset.oleft); if(i) el.textContent=trT("{0} s left to answer",invLeft(i)); });
-  if(timed.some(i=>i._until<=Date.now()&&!i._busy)){ renderInvites(); redrawHome(); renderOffer(); return; }
+  if(timed.some(i=>i._until<=mono()&&!i._busy)){ renderInvites(); redrawHome(); renderOffer(); return; }
   const boxed=(S.invites||[]).filter(i=>i._until||i.anywhere);     // (the cards' order in the top box)
   document.querySelectorAll("#tinvites [data-left]").forEach(el=>{ const i=boxed[+el.dataset.left]; if(i&&i._until) el.textContent=trT("{0} s left to answer",invLeft(i)); });
 },1000);
@@ -2210,7 +2210,7 @@ setInterval(()=>{
    or, while a game of yours is being played on screen, a toast says it's on Home. Otherwise (KGS) the games list that
    follows opens it (onEvent "games", amFoundFor). Until then the Automatch card says a game was found. */
 function amFound(m){
-  (S.amFound=S.amFound||{})[m.server]={at:Date.now(),game_id:m.game_id??null};
+  (S.amFound=S.amFound||{})[m.server]={at:mono(),game_id:m.game_id??null};
   if(m.game_id==null) return;
   delete S.amFound[m.server];
   if(S.game&&S.game.server===m.server&&S.game.id==m.game_id) return;
@@ -2231,7 +2231,7 @@ function wifiGameOn(){
   const L=rvNow()?.local; return !!(L&&L.gid&&!L.over&&(LANS.st?.games||[]).some(g=>g.gid===L.gid));
 }
 /** A game found by automatch on this server that hasn't opened yet (for two minutes at most) */
-function amFoundFor(k){ const f=S.amFound?.[k]; return !!f && Date.now()-f.at<120000; }
+function amFoundFor(k){ const f=S.amFound?.[k]; return !!f && mono()-f.at<120000; }
 function amFoundLine(k){ return amFoundFor(k)?`<div class="sub" id="am_found" style="margin:4px 0 8px"><span class="pill ok">Game found</span> <span>Starting the game — it opens here in a moment.</span></div>`:""; }
 /* while searching: Update search, shown once a setting is changed (wireAutomatch) */
 const amUpd=on=>on?`<button class="b pri" id="am_upd" hidden>Update search</button>`:"";
@@ -2327,7 +2327,7 @@ function myRankFor(k){
   const p=(S.profiles||[]).find(x=>x.server===k);
   if(!S.profiles && !S.profLoading && !S.profTried){ S.profTried=true; loadProfiles(false); }
   // loaded before this server finished signing in (PlayGo's sign-in takes a while): load again, at most every 30 s
-  else if(p && !p.signed_in && S.status?.servers?.[k]?.signed_in && !S.profLoading && Date.now()-(S.profAgain||0)>30000){ S.profAgain=Date.now(); loadProfiles(false); }
+  else if(p && !p.signed_in && S.status?.servers?.[k]?.signed_in && !S.profLoading && mono()-(S.profAgain||0)>30000){ S.profAgain=mono(); loadProfiles(false); }
   return p && p.signed_in ? (p.rank||"") : "";
 }
 function rankName(n){ return n>=40?(n-39)+"p":n>=30?(n-29)+"d":(30-n)+"k"; }
@@ -2969,13 +2969,13 @@ async function bgClose(){ const g=S.bgw; if(!g) return;
 function bgEv(m){
   const g=S.bgw, id=m.game_id??m.game?.id; if(!g||m.ev==="games"||!bgSame(m.server,id)) return;
   switch(m.ev){
-    case "game": if(m.game){ S.bgw=Object.assign(m.game,{_clockT:0}); if(m.game.clock) m.game.clock._recv=Date.now(); } break;   // (_recv: what has run since counts when you come back)
+    case "game": if(m.game){ S.bgw=Object.assign(m.game,{_clockT:0}); if(m.game.clock) m.game.clock._recv=mono(); } break;   // (_recv: what has run since counts when you come back)
     case "move": { const mv=g.moves||(g.moves=[]), lm=mv[mv.length-1];
       if(m.x>=0&&lm&&lm[0]===m.x&&lm[1]===m.y) return;               // a repeat of the last stone
       mv.push([m.x,m.y]);
-      if(g.clock&&g.clock.to_move&&!(Date.now()-(g._clockT||0)<1500)) g.clock.to_move=g.clock.to_move==="black"?"white":"black";
+      if(g.clock&&g.clock.to_move&&!(mono()-(g._clockT||0)<1500)) g.clock.to_move=g.clock.to_move==="black"?"white":"black";
       g._clockT=0; break; }
-    case "clock": g.clock=m.clock; if(g.clock) g.clock._recv=Date.now(); g._clockT=Date.now(); break;
+    case "clock": g.clock=m.clock; if(g.clock) g.clock._recv=mono(); g._clockT=mono(); break;
     case "phase": g.phase=m.phase; break;
     case "removed": g.removed=m.removed; break;
     case "chat": { const c=g.chat||(g.chat=[]); if(m.line&&!c.some(x=>!x.pending&&sameChatLine(x,m.line))) c.push(m.line); break; }
@@ -3015,7 +3015,7 @@ function backStep(s){
 /** "exit" when the app should close; else it did the step ("handled"). */
 window.GobanaBack=function(){
   const ds=[...document.querySelectorAll("body > [role=dialog]")];
-  const step=backStep({dialog:ds.length>0,game:!!S.game,tab:S.tab,study:RV.mode,puzzle:!!PZ.puz,joseki:JS.path.length,gtab:S.gtab,now:Date.now(),lastBack:BACK.at});
+  const step=backStep({dialog:ds.length>0,game:!!S.game,tab:S.tab,study:RV.mode,puzzle:!!PZ.puz,joseki:JS.path.length,gtab:S.gtab,now:mono(),lastBack:BACK.at});
   if(step!=="toast") BACK.at=0;                  // "again" means right after the toast, with nothing between
   if(step==="dialog"){ const top=ds.reduce((a,b)=>(+getComputedStyle(b).zIndex||0)>=(+getComputedStyle(a).zIndex||0)?b:a); top.remove(); }
   else if(step==="game") closeGame(false);
@@ -3024,7 +3024,7 @@ window.GobanaBack=function(){
   else if(step==="study"){ RV.mode="reviews"; renderStudy(); }
   else if(step==="gtab"){ S.gtab="active"; renderGames(); }
   else if(step==="home") showTab("games");
-  else if(step==="toast"){ BACK.at=Date.now(); toast("Press back again to exit","wait",2000); }
+  else if(step==="toast"){ BACK.at=mono(); toast("Press back again to exit","wait",2000); }
   return step==="exit"?"exit":"handled";
 };
 $("#grev").onclick=()=>{ const g=S.game; if(!ready(g)) return; openReviewFromGame(g); };
@@ -3123,8 +3123,8 @@ function reportDialog(ctx,st){
     <details id="repall" style="margin-top:6px"><summary style="cursor:pointer">See everything</summary><pre id="repbody" data-noi18n style="max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:11px;padding:8px;border-radius:8px;border:1px solid var(--line,#ccc);margin:6px 0 0"></pre></details>
     <div class="actions" style="margin-top:12px"><button class="b" id="repx">Close</button></div>`);
   el.classList.add("noshot");            // not in its own screenshot
-  const opened=Date.now();
-  el.addEventListener("click",e=>{ if(e.target===el&&(Date.now()-opened<1500||el.querySelector("#repwhat").value.trim())) e.stopImmediatePropagation(); },true);
+  const opened=mono();
+  el.addEventListener("click",e=>{ if(e.target===el&&(mono()-opened<1500||el.querySelector("#repwhat").value.trim())) e.stopImmediatePropagation(); },true);
   const what=el.querySelector("#repwhat"), send=el.querySelector("#repsend"), res=el.querySelector("#represult"), all=el.querySelector("#repall"), pre=el.querySelector("#repbody");
   el.querySelector("#repx").onclick=()=>el.remove();
   // what's written stays through Back, Escape or Close, until it's sent
@@ -3200,6 +3200,13 @@ function moveColor(g,i){
 /** A pass: every server reports it as a move with a negative point */
 const isPassMove=m=>!!m&&(m[0]<0||m[1]<0);
 /** "Black passed" / "White passed", for the one who played the move (1 black, 2 white) */
+/* Time that goes on evenly (ms), for clocks and waits: setting the device's clock doesn't move it. A browser's own counter
+   may stand still while the device sleeps, so a jump ahead of the clock counts as sleep; "jumped" then asks for the game
+   on screen again, as it may also have been set. */
+const MONO={at:null,wall:0,slept:0,jumped:()=>{ const g=S.game; if(ready(g)&&!g.archived&&g.clock&&ws&&ws.readyState===1) reopened(g); }};
+function mono(){ const p=performance.now(), w=Date.now();
+  if(MONO.at!=null){ const ahead=(w-MONO.wall)-(p-MONO.at); if(ahead>2000){ MONO.slept+=ahead; if(MONO.jumped) setTimeout(MONO.jumped,0); } }
+  MONO.at=p; MONO.wall=w; return p+MONO.slept; }
 const passText=by=>by===2?tr("White passed"):tr("Black passed");
 function nb(x,y,W,H){const r=[];if(x>0)r.push([x-1,y]);if(x<W-1)r.push([x+1,y]);if(y>0)r.push([x,y-1]);if(y<H-1)r.push([x,y+1]);return r}
 function group(b,x,y,W,H){const c=b[y][x],seen=new Set([x+","+y]),st=[[x,y]];let libs=0;const ls=new Set();
@@ -3430,7 +3437,7 @@ function bzInit(){
   },{passive:false});
   const end=e=>{
     if(!t) return;
-    if(t.pinch||t.moved) BZ.noTap=Date.now()+450;
+    if(t.pinch||t.moved) BZ.noTap=mono()+450;
     if(e.touches.length===0||t.pinch){ if(t.pinch&&BZ.s<1.08){ BZ.s=1; bzApply(); } t=null; }
   };
   el.addEventListener("touchend",end); el.addEventListener("touchcancel",end);
@@ -3501,7 +3508,7 @@ function rengoTeams(g){ if(!g.rengo) return "";
 function boardLatest(g){ goMove(g.moves.length); toast("Back to the latest move","wait"); }
 function boardTap(ev,pad,c){
   const g=S.game; if(!g) return;
-  if(Date.now()<BZ.noTap) return;                   // the end of a pinch or a drag, not a tap (gobana-reports#51)
+  if(mono()<BZ.noTap) return;                   // the end of a pinch or a drag, not a tap (gobana-reports#51)
   if(S.view!=null) return boardLatest(g);
   const svg=$("#bsvg"), pt=svg.createSVGPoint(); pt.x=ev.clientX; pt.y=ev.clientY;
   const p=pt.matrixTransform(svg.getScreenCTM().inverse());
@@ -3698,13 +3705,13 @@ function renderEmotes(){
   const list=ready(g)&&g.me&&!g.archived?(g.emotes||[]):[];
   if(!list.length){ el.innerHTML=g&&g.me&&g.emotes_off&&g.phase==="play"?`<span class="sub">Emotes are turned off in this game.</span>`:""; return; }
   const key=g.server+":"+g.id, cd=S.emoteCd||(S.emoteCd={});
-  if(g.emote_wait>0) cd[key]=Math.max(cd[key]||0, Date.now()+g.emote_wait*1000);
-  const wait=Math.ceil(((cd[key]||0)-Date.now())/1000);
+  if(g.emote_wait>0) cd[key]=Math.max(cd[key]||0, mono()+g.emote_wait*1000);
+  const wait=Math.ceil(((cd[key]||0)-mono())/1000);
   el.innerHTML=`<span class="sub">Emote:</span>`+list.map(e=>`<button class="b" data-emo="${esc(e.id)}" title="${esc(e.label)}" ${wait>0?"disabled":""}>${esc(e.icon)} ${esc(e.label)}</button>`).join("")
     +(wait>0?`<span class="sub">${wait}s</span>`:"");
   if(wait>0){ clearTimeout(S.emoteT); S.emoteT=setTimeout(()=>{ if(S.game&&S.game.server+":"+S.game.id===key) renderEmotes(); },1000); }
   el.querySelectorAll("[data-emo]").forEach(b=>b.onclick=()=>{
-    cd[key]=Date.now()+10000; renderEmotes();
+    cd[key]=mono()+10000; renderEmotes();
     gsubmit("Sending the emote","emote",{emote:b.dataset.emo},"Emote sent ✓").catch(()=>{ cd[key]=0; renderEmotes(); });
   });
 }
@@ -3988,7 +3995,7 @@ function kataEstimate(b,W,H,caps,next,komi,rules,redraw){
   const e=compEng(); if(!e.have||!e.have.main||e.have.program===false) return null;
   const k=komi==null||isNaN(+komi)?6.5:+komi, key=[W,next,k,AREA_RULES.test(rules||"")?"a":"t",(caps&&caps[1])|0,(caps&&caps[2])|0,b.map(r=>r.join("")).join("")].join("|");
   if(KATA.cache.has(key)){ const v=KATA.cache.get(key); KATA.cache.delete(key); KATA.cache.set(key,v); return v; }
-  if(Date.now()<KATA.off) return null;
+  if(mono()<KATA.off) return null;
   KATA.want={key,b:b.map(r=>r.slice()),W,caps:{1:(caps&&caps[1])|0,2:(caps&&caps[2])|0},next,komi:k,rules,redraw};
   clearTimeout(KATA.timer); KATA.timer=setTimeout(kataAsk,250);
   return null;
@@ -4002,10 +4009,10 @@ async function kataAsk(){
       KATA.cache.set(w.key,kataFromOwn(w.b,w.W,w.komi,w.rules,r,w.caps));
       while(KATA.cache.size>64) KATA.cache.delete(KATA.cache.keys().next().value);
       if(KATA.want===w){ KATA.want=null; try{ w.redraw(); }catch(e){ console.error(e); } }
-    } else if(r&&r.unavailable) KATA.off=Date.now()+60000;
-    else if(r&&r.busy) KATA.off=Date.now()+5000;          // a game's move is being thought about: later
-  }catch(e){ KATA.off=Date.now()+60000; }
-  finally{ KATA.busy=false; if(KATA.want&&KATA.want!==w&&Date.now()>=KATA.off){ clearTimeout(KATA.timer); KATA.timer=setTimeout(kataAsk,0); } }
+    } else if(r&&r.unavailable) KATA.off=mono()+60000;
+    else if(r&&r.busy) KATA.off=mono()+5000;          // a game's move is being thought about: later
+  }catch(e){ KATA.off=mono()+60000; }
+  finally{ KATA.busy=false; if(KATA.want&&KATA.want!==w&&mono()>=KATA.off){ clearTimeout(KATA.timer); KATA.timer=setTimeout(kataAsk,0); } }
 }
 /** An estimate from KataGo's ownership (rows, -1 White's to 1 Black's) and lead: the shape estimateScore returns
  *  (own, dead). A stone is dead where KataGo gives its point to the other side. While the position is still open the
@@ -4398,7 +4405,7 @@ function secsLeft(cl,color){
   const t=cl&&cl[color]; if(!t||t.text!=null) return null;
   let main=t.main, periods=t.periods, pt=t.period_time;
   if(main==null&&!periods) return null;
-  if(cl.to_move===color&&!cl.paused&&cl.last_move){ const el=(cl.elapsed||0)+(Date.now()-(cl._recv||Date.now()))/1000; main-=el;
+  if(cl.to_move===color&&!cl.paused&&cl.last_move){ const el=(cl.elapsed||0)+(mono()-(cl._recv||mono()))/1000; main-=el;
     while(main<0&&periods>0&&pt){ main+=pt; periods--; if(main<0&&periods===0){ main=0; break; } } }
   return {main,inByo:!!(t.periods&&(t.main<=0||main<=pt+0.5))};
 }
@@ -5237,7 +5244,7 @@ function turnAskOnce(){
 TURN.chipAt=new Map();
 function turnChip(k,g){
   if(!g) return;
-  const key=k+":"+g.id, t=Date.now();
+  const key=k+":"+g.id, t=mono();
   if(t-(TURN.chipAt.get(key)||0)<60000) return;
   TURN.chipAt.set(key,t);
   const opp=typeof g.opponent==="string"?g.opponent:(g.opponent&&g.opponent.name)||"";
@@ -5751,7 +5758,7 @@ const ogsRankFromRating=r=>{ const v=Math.log(r/525)*23.15-30; return v>=-0.5?`$
 /** OGS keeps separate live and correspondence ratings: read each from the public rating history (newest game first). */
 const OGSSPEED=new Map();
 async function ogsSpeeds(id){
-  const hit=OGSSPEED.get(id); if(hit&&Date.now()-hit.at<30*60000) return hit.v;
+  const hit=OGSSPEED.get(id); if(hit&&mono()-hit.at<30*60000) return hit.v;
   const v={};
   for(const [speed,key] of [["live","live"],["blitz","blitz"],["correspondence","corr"]]){
     try{ const d=await call("ogs_public",{path:`/termination-api/player/${id}/v5-rating-history?speed=${speed}&size=0`}); const rows=(d.rows||[]).filter(r=>!r.annulled&&r.game_id>0);   // the first row is OGS's starting rating, not a game
@@ -5759,7 +5766,7 @@ async function ogsSpeeds(id){
   }
   // blitz counts as live when there's no live rating, and adds its games otherwise
   if(!v.live&&v.blitz) v.live=v.blitz; else if(v.live&&v.blitz) v.live.games+=v.blitz.games;
-  OGSSPEED.set(id,{at:Date.now(),v}); return v;
+  OGSSPEED.set(id,{at:mono(),v}); return v;
 }
 const OGSID=new Map();
 async function ogsIdOf(name){
@@ -5935,7 +5942,7 @@ function renderPlayersTab(){
   checkPresence(false);
 }
 async function checkPresence(force){
-  if(PL.busy||(!force&&Date.now()-PL.checked<45000)) return;
+  if(PL.busy||(!force&&mono()-PL.at<45000)) return;
   PL.busy=true; if(force&&S.tab==="players") renderPlayersTab();
   await loadFriendLists();
   const want={}, by=friendRows();
@@ -5944,7 +5951,7 @@ async function checkPresence(force){
     try{ const r=await call("presence",{server:k,names:names.slice(0,40)}); for(const [n,v] of Object.entries(r||{})) PL.status[k+"|"+n.toLowerCase()]={...v,at:Date.now()}; }
     catch(e){ for(const n of names) PL.status[k+"|"+n.toLowerCase()]={online:null,error:e.message,at:Date.now()}; }
   }));
-  PL.busy=false; PL.checked=Date.now(); rkSoon();
+  PL.busy=false; PL.checked=Date.now(); PL.at=mono(); rkSoon();
   if(S.tab==="players") renderPlayersTab();
 }
 /* Add a friend: a server and a username. On a server with its own list it goes there (OGS: a friend request, so it's
@@ -6536,8 +6543,8 @@ function clockText(cl,color){
   const roll=()=>{ main+=pt; periods--; if(t.stones) ml=t.stones; else inByo=!t.bank&&!t.moves_left; };
   if(!inByo && !t.bank && !t.moves_left && pt && periods>0 && main<=0) roll();
   if(cl.to_move===color && cl.last_move && (!cl.paused||cl.used)){          // (used: seconds used before a pause, OGS)
-    if(!cl._recv) cl._recv=Date.now();
-    const el=cl.paused?cl.used:(cl.elapsed||0) + (Date.now()-cl._recv)/1000;
+    if(!cl._recv) cl._recv=mono();
+    const el=cl.paused?cl.used:(cl.elapsed||0) + (mono()-cl._recv)/1000;
     main-=el;
     while(main<0 && periods>0 && pt){ roll(); if(main<0 && periods===0){main=0;break} }
     if(main<0) main=0;

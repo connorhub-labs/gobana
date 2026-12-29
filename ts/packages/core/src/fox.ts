@@ -19,6 +19,7 @@
  *     sends 200 every second (ms), 305/3 every 5 s and 110 every 10 s while a game of its is in play (gameBeat).
  */
 import { ENDED_AWAY, type Adapter, type Hub } from "./hub";
+import { steady, steadyS } from "./clock";
 import { Liveness } from "./live";
 import type { SocketConn } from "./platform";
 import { HttpSession, parseJson } from "./session";
@@ -143,7 +144,7 @@ export function idKey(gid: string): Uint8Array {
   return cat(fInt(1, a[0]), fInt(2, a[1]), fInt(3, a[2]), fInt(4, a[3]));
 }
 
-const now = () => Date.now() / 1000;
+const now = steadyS;
 /** an invitation ended with Fox's "no" this long after it went out ran out (Fox gives about 30 s): no one says no that late */
 const INVITE_LATE_S = 25;
 const COLOR: Record<number, string> = { 1: "black", 2: "white" };
@@ -364,7 +365,7 @@ export class Fox implements Adapter {
         // while a game of ours is in play Fox answers our in-game keepalive (110 every 10 s): 30 s with nothing at all
         // means a dead connection (a short network drop leaves it "open"), so close it and reconnect (which rejoins)
         pulse = new Liveness({ quietMs: this.deadMs, deadMs: this.deadMs, when: () => this.livePlay(),
-          dead: () => { this.hub.platform.log.warn(`Fox: nothing for ${this.deadMs / 1000} s during our game — reconnecting`); this.deadAt = Date.now(); conn?.close(); } });
+          dead: () => { this.hub.platform.log.warn(`Fox: nothing for ${this.deadMs / 1000} s during our game — reconnecting`); this.deadAt = steady(); conn?.close(); } });
         pulse.start();
         for (;;) {
           const [mt, fr] = await this.readFrame(reader);
@@ -401,7 +402,7 @@ export class Fox implements Adapter {
         backoff = 3;
         continue;
       }
-      if (this.deadAt && Date.now() - this.deadAt < 5000) { this.deadAt = 0; backoff = 3; continue; }   // found dead: straight back
+      if (this.deadAt && steady() - this.deadAt < 5000) { this.deadAt = 0; backoff = 3; continue; }   // found dead: straight back
       // with a game of ours in play, never wait long between tries (its clock runs; Fox gives about a minute to come back)
       if (!(await this.kick.wait(backoff * 1000))) backoff = Math.min(backoff * 2, this.livePlay() ? 10 : 300);
     }
@@ -547,7 +548,7 @@ export class Fox implements Adapter {
     }
     if (msgId !== null && GAME_OPS.has(msgId)) {   // pushes from the game server of one of my games
       const gid = this.mineBySvr(svr);
-      if (gid) this.heardFrom.set(gid, Date.now());
+      if (gid) this.heardFrom.set(gid, steady());
       if (gid) this.hub.gamelog.raw(this.name, gid, "in", { msg: msgId, svr, fields: readable(payload) });
       if (gid && this.games.has(gid)) {
         const d = pd(payload);
@@ -831,7 +832,7 @@ export class Fox implements Adapter {
     this.chatSvr.delete(gid);
     try { await this.send(200, s[0], cat(fInt(1, Date.now()), fInt(2, 1), fBytes(3, idKey(gid))), s[1]); } catch { /* the next try will */ }
     if (this.games.get(gid)?.ai) return;
-    const t0 = Date.now(), conn = this.conn;
+    const t0 = steady(), conn = this.conn;
     await this.resync(gid, 0);
     if (this.unknownGame.has(gid) && this.mine.has(gid) && this.conn === conn && this.connected && (this.heardFrom.get(gid) ?? 0) < t0) {
       // Fox has no record of it any more and its server is silent: it ended while we were away
@@ -856,11 +857,11 @@ export class Fox implements Adapter {
    *  the game is read again from Fox so the board is Fox's. */
   async confirmMove(gid: string, before: number) {
     if (!this.moveWaitMs) return;
-    const until = Date.now() + this.moveWaitMs;
+    const until = steady() + this.moveWaitMs;
     for (;;) {
       const g = this.games.get(gid);
       if (!g || g.moves.length > before || g.phase !== "play") return;
-      if (Date.now() >= until) break;
+      if (steady() >= until) break;
       await sleep(Math.min(100, this.moveWaitMs));
     }
     this.hub.platform.log.warn(`Fox didn't confirm our move in ${gid} within ${this.moveWaitMs / 1000} s: reading the game again`);
@@ -869,7 +870,7 @@ export class Fox implements Adapter {
   }
 
   async resync(gid: string, minGapMs: number) {
-    const t = Date.now();
+    const t = steady();
     if (t - (this.resynced.get(gid) ?? 0) < minGapMs) return;
     this.resynced.set(gid, t);
     this.bsvr.delete(gid);            // its broadcast server may be another one now

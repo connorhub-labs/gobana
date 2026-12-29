@@ -4,6 +4,7 @@
  * and sends the result (GAME_DONE_IND, 114) at the end.
  */
 import type { WebSocketConn } from "./platform";
+import { steadyS } from "./clock";
 import type { Hub } from "./hub";
 import { cat, utf8 } from "./bytes";
 import { addCrc, be, loginBody, PacketSplitter, pongValue, u32 } from "./tygem";
@@ -126,7 +127,7 @@ export interface AIOwner {
   notice(text: string): Promise<void>;
 }
 
-const now = () => Date.now() / 1000;
+const now = steadyS;
 const fmtG = (x: number) => String(Number(x.toPrecision(6)));
 
 /** A queue whose get() waits (like asyncio.Queue). */

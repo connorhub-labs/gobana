@@ -5,6 +5,7 @@
  * Playing people (tygem_play) and games against Tygem's AI (tygem_ai) plug in through `play` and `ai`.
  */
 import { decTime, fmtG, fmtResult, HumanGame, PlaySession, TYGEM_CAPS, tygemHandicapPoints, type PlayOwner } from "./tygem_play";
+import { steady, steadyS } from "./clock";
 import type { Adapter, Hub } from "./hub";
 import type { WebSocketConn } from "./platform";
 import { cat, hex, utf8 } from "./bytes";
@@ -303,7 +304,7 @@ export interface TygemPlay {
 }
 
 
-const now = () => Date.now() / 1000;
+const now = steadyS;
 
 export class Tygem implements Adapter {
   readonly name = "tygem";
@@ -354,12 +355,12 @@ export class Tygem implements Adapter {
     if (!this.play.keepOnline() || this.play.online || this.play.running) return;
     // after failures, less and less often (1, 2, 4, 8, then every 15 minutes) instead of every minute for ever
     // (gobana-reports#26: a phone tried every half minute while Tygem couldn't be reached); a person's action tries now
-    if (!force && Date.now() < this.onlineNext) return;
+    if (!force && steady() < this.onlineNext) return;
     try { await this.play.ensure(); this.onlineFails = 0; this.onlineNext = 0; }
     catch (e) {
       this.onlineFails++;
-      this.onlineNext = Date.now() + Math.min(60_000 * 2 ** (this.onlineFails - 1), 15 * 60_000);
-      this.hub.platform.log.info(`Tygem: couldn't go online for games (${this.onlineFails}× in a row; next try in ${Math.round((this.onlineNext - Date.now()) / 60000)} min): ${errText(e)}`);
+      this.onlineNext = steady() + Math.min(60_000 * 2 ** (this.onlineFails - 1), 15 * 60_000);
+      this.hub.platform.log.info(`Tygem: couldn't go online for games (${this.onlineFails}× in a row; next try in ${Math.round((this.onlineNext - steady()) / 60000)} min): ${errText(e)}`);
     }
   }
   onlineFails = 0;
@@ -436,7 +437,7 @@ export class Tygem implements Adapter {
       try {
         const ws = await this.hub.platform.ws.connect(this.url, { ...ORIGIN });
         if (!ws.onBinary || !ws.sendBinary) throw new Error("this device can't send binary WebSocket messages");
-        this.ws = ws; this.key = 0; upAt = Date.now();
+        this.ws = ws; this.key = 0; upAt = steady();
         const split = new PacketSplitter();
         let queue: Promise<void> = Promise.resolve();
         const closed = new Promise<string>((resolve) => ws.onClose(resolve));
@@ -466,7 +467,7 @@ export class Tygem implements Adapter {
       this.joinWait.clear();
       await this.hub.broadcast(this.hub.status());
       if (this.stopped) break;
-      if (upAt && Date.now() - upAt > 60_000) backoff = 5;     // (it was up a while: a drop, not a server that's gone)
+      if (upAt && steady() - upAt > 60_000) backoff = 5;     // (it was up a while: a drop, not a server that's gone)
       if (await this.kick.wait(backoff * 1000)) backoff = 5;
       else backoff = Math.min(backoff * 2, 300);
     }

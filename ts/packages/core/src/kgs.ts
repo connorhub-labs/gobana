@@ -4,6 +4,7 @@
  * sgfEvents; the main line is the path from the root to the ACTIVATED node. KGS has no guest access over JSON.
  */
 import type { Adapter, Hub } from "./hub";
+import { steady } from "./clock";
 import { HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
 import { Deferred, errText, isObj, MARKS_CHANGED, pyInt, pyStr, pyTitle, same, SEARCH_LOST, Signal, sleep, withTimeout, type Json } from "./util";
@@ -526,7 +527,7 @@ export class KGS implements Adapter {
       if (!this.dismissed.has(k)) unfinished.set(k, { ...(unfinished.get(k) || {}), ...e });
     }
     this.adjourned = unfinished;
-    this.adjournedAt = Date.now();
+    this.adjournedAt = steady();
     this.refreshOverview();
     return out;
   }
@@ -595,7 +596,7 @@ export class KGS implements Adapter {
   rememberLater(cid: number) {
     const g = this.games.get(cid);
     if (!g) return;
-    const wait = Math.max(0, (g.joinedAt ?? 0) + this.presenceQuietMs - Date.now());
+    const wait = Math.max(0, (g.joinedAt ?? 0) + this.presenceQuietMs - steady());
     if (!wait) { void this.rememberAdjourned(cid).catch(() => {}); return; }
     const t = setTimeout(() => {
       const x = this.games.get(cid);
@@ -612,8 +613,8 @@ export class KGS implements Adapter {
 
   /** Look in the archive for adjourned games again (at most once a minute; Home asks for its games often). */
   private refreshAdjourned(force = false) {
-    if (!this.user || (!force && Date.now() - this.adjournedAt < 60000)) return;
-    this.adjournedAt = Date.now();
+    if (!this.user || (!force && steady() - this.adjournedAt < 60000)) return;
+    this.adjournedAt = steady();
     this.history().catch((e) => this.hub.platform.log.info(`KGS adjourned games: ${errText(e)}`));
   }
 
@@ -756,7 +757,7 @@ export class KGS implements Adapter {
   async post(msg: Json): Promise<void> {
     if (isObj(msg) && msg.channelId !== undefined && msg.channelId !== null)
       this.hub.gamelog.raw(this.name, msg.channelId, "out", { msg });
-    if (Date.now() < this.outTraceUntil && isObj(msg))
+    if (steady() < this.outTraceUntil && isObj(msg))
       this.hub.platform.log.info(`KGS out: ${JSON.stringify({ ...msg, ...("password" in msg ? { password: "[hidden]" } : {}) }).slice(0, 400)}`);
     const s = this.session;
     if (!s) throw new Error("KGS is not connected");
@@ -814,7 +815,7 @@ export class KGS implements Adapter {
         // the person does (act), and IDLE_WARNING asks them (the page's "Stay signed in")
         // everything Gobana sends for the first 30 s of a session goes to the log (round 45: an adjourned game vanished
         // from KGS about 15 s after Gobana signed in again — this shows whether anything we send is the cause)
-        this.outTraceUntil = Date.now() + 30000;
+        this.outTraceUntil = steady() + 30000;
         await this.post({ type: "LOGIN", name: cred[0], password: cred[1], locale: "en_US" });
         while (!this.stopped) {
           const r = await this.session.request("GET", KGS_URL, { timeoutMs: 90000 });
@@ -834,7 +835,7 @@ export class KGS implements Adapter {
         this.error = `connection: ${errText(e)}`.slice(0, 200);
       }
       const was = this.connected;
-      if (was && Date.now() - this.signedInAt >= this.steadyMs) backoff = 5;    // that session worked: a drop, not KGS refusing us
+      if (was && steady() - this.signedInAt >= this.steadyMs) backoff = 5;    // that session worked: a drop, not KGS refusing us
       const live = this.hub.liveGameOn(this.name);
       this.connected = false;
       this.user = null;
@@ -923,8 +924,8 @@ export class KGS implements Adapter {
     }
     if (this.pendingAccept.has(cid) || ty.startsWith("CHALLENGE") || ["GAME_NOTIFY", "JOIN_COMPLETE", "PRIVATE_KEEP_OUT"].includes(ty))
       this.hub.platform.log.info(`KGS ${ty} ${JSON.stringify(m).slice(0, 700)}`);
-    else if (Date.now() < this.resumeTraceUntil) this.hub.platform.log.info(`KGS resume reply: ${ty} ${JSON.stringify(m).slice(0, 700)}`);
-    else if (Date.now() < this.traceUntil) this.hub.platform.log.info(`KGS trace in: ${ty} ${JSON.stringify(m).slice(0, 700)}`);
+    else if (steady() < this.resumeTraceUntil) this.hub.platform.log.info(`KGS resume reply: ${ty} ${JSON.stringify(m).slice(0, 700)}`);
+    else if (steady() < this.traceUntil) this.hub.platform.log.info(`KGS trace in: ${ty} ${JSON.stringify(m).slice(0, 700)}`);
     // asked to join a channel we're already in (Resume of a game we never left): that's joined
     if (ty === "CHANNEL_ALREADY_JOINED" && cid !== null && this.joinWait.has(cid) && this.games.has(cid)) {
       this.joinWait.get(cid)!.resolve(cid);
@@ -936,7 +937,7 @@ export class KGS implements Adapter {
     if (ty === "LOGIN_SUCCESS") {
       const you = m.you || {};
       this.user = { id: you.name ?? null, username: you.name ?? null, rank: you.rank ?? null };
-      this.connected = true; this.error = null; this.signedInAt = Date.now();
+      this.connected = true; this.error = null; this.signedInAt = steady();
       this.friends.clear(); this.buddies.clear();
       for (const f of m.friends || []) this.setFriend(f.user, f.friendType, true);
       // signed in again after the connection dropped: a new KGS session starts in no game, so join again every game
@@ -1058,7 +1059,7 @@ export class KGS implements Adapter {
       // the game's archive key (KGS's timestamp) and private flag: what Resume needs to load it again once adjourned
       if (gs.timestamp !== undefined && gs.timestamp !== null) g.summary.timestamp = String(gs.timestamp);
       if (gs.private) g.summary.private = true;
-      g.joinedAt = Date.now();
+      g.joinedAt = steady();
       // who is in the game's channel: a player not among its users has left (disconnected, or closed the game)
       if (Array.isArray(m.users)) {
         const here = new Set(m.users.map((u: Json) => String(isObj(u) ? u.name ?? "" : u ?? "")));
@@ -1163,7 +1164,7 @@ export class KGS implements Adapter {
           // said only for real changes once the game has settled: the player list KGS sends while we join a game
           // (its players arriving one by one) is no news (round 41: "<A> is back" at the start of every game).
           // "is back" only after "left" was said.
-          const settled = Date.now() - (g.joinedAt ?? 0) >= this.presenceQuietMs;
+          const settled = steady() - (g.joinedAt ?? 0) >= this.presenceQuietMs;
           if (ty === "USER_REMOVED" && settled) told.add(name);
           if (ty === "USER_REMOVED" ? settled : told.delete(name))
             await this.hub.broadcast({ ev: "notice", server: this.name,
@@ -1292,7 +1293,7 @@ export class KGS implements Adapter {
   updateState(g: KgsGame, m: Json) {
     for (const k of ["actions", "clocks", "doneId", "whiteDoneSent", "blackDoneSent", "over", "adjourned", "paused", "score"])
       if (k in m) g.state[k] = m[k];
-    if ("clocks" in m) g.clocksAt = Date.now();
+    if ("clocks" in m) g.clocksAt = steady();
     if (m.type === "GAME_STATE" || m.type === "GAME_JOIN") {
       // a full state: KGS leaves a flag out when it's false, so a flag that's missing has cleared (an adjourned game
       // that's running again, a pause that's over). "over" stays: a finished game doesn't start again.
@@ -1470,7 +1471,7 @@ export class KGS implements Adapter {
     const stopped = Boolean(this.oppAway(g)) && !running;
     const paused = Boolean(g.state.paused || g.state.adjourned || stopped);
     // KGS sends the clocks only when they change: what has run off since then counts for a page opening the game now
-    const since = running && !paused && g.clocksAt ? (Date.now() - g.clocksAt) / 1000 : 0;
+    const since = running && !paused && g.clocksAt ? (steady() - g.clocksAt) / 1000 : 0;
     return { to_move: this.toMove(g), black: side(cl.black), white: side(cl.white), elapsed: since < 1 ? 0 : Math.round(since * 10) / 10,
              paused,
              ...(g.state.adjourned ? { adjourned: true } : {}),
@@ -1483,7 +1484,7 @@ export class KGS implements Adapter {
     if (!me || this.phase(g) === "finished") return null;
     const opp = String(((g.summary.players || {})[me === "black" ? "white" : "black"] || {}).name ?? "");
     // (not while we're still joining: KGS's player list then fills in a moment later)
-    if (Date.now() - (g.joinedAt ?? 0) < this.presenceQuietMs) return null;
+    if (steady() - (g.joinedAt ?? 0) < this.presenceQuietMs) return null;
     return opp && g.away?.has(opp) ? opp : null;
   }
 
@@ -1710,13 +1711,13 @@ export class KGS implements Adapter {
     if (!this.connected) throw new Error(this.error || "KGS is not connected");
     const gidRaw = m.game_id;
     if (op === "wake_up") {          // "Stay signed in" on the page's idle notice
-      this.lastWake = Date.now();
+      this.lastWake = steady();
       await this.post({ type: "WAKE_UP" });
       return null;
     }
-    if (!KGS_PASSIVE_OPS.has(op) && Date.now() - this.lastWake > 120000) {
+    if (!KGS_PASSIVE_OPS.has(op) && steady() - this.lastWake > 120000) {
       // something the person did here (not a list the page refreshes by itself): KGS's idle clock starts again
-      this.lastWake = Date.now();
+      this.lastWake = steady();
       this.post({ type: "WAKE_UP" }).catch(() => {});
     }
     switch (op) {
@@ -1761,7 +1762,7 @@ export class KGS implements Adapter {
             return g && this.halted(g) ? { game_id: ch, waiting_for: opp } : { game_id: ch };
           };
           // every KGS reply during the Resume goes to the log (round 42: Resume failed and nothing showed what KGS sent)
-          this.resumeTraceUntil = Date.now() + this.resumeWaitMs + 5000;
+          this.resumeTraceUntil = steady() + this.resumeWaitMs + 5000;
           this.hub.platform.log.info(`KGS resume ${ts}: ${JSON.stringify(a).slice(0, 300)}`);
           // still loaded on KGS — this very game (its archive key), in our games or KGS's lists: no new load. A game
           // whose channel we're still in needs nothing at all: KGS goes on with it once both players are in it
@@ -2059,7 +2060,7 @@ export class KGS implements Adapter {
           // KGS's refusals of a create: CANT_PLAY_TWICE is its "you have a game open already" (round 46: it came in
           // 0.3 s while an adjourned game was open, and Gobana waited out 10 s before saying so)
           const answer = this.expect((x) => (x.type === "CHALLENGE_CREATED" && x.callbackKey === key) || KGS_CREATE_REFUSALS.has(x.type));
-          this.traceUntil = Date.now() + this.postWaitMs + 2000;
+          this.traceUntil = steady() + this.postWaitMs + 2000;
           this.hub.platform.log.info(`KGS post: CHALLENGE_CREATE to room ${this.roomId}, key ${key}`);
           try {
             await this.post({ type: "CHALLENGE_CREATE", channelId: this.roomId, callbackKey: key,

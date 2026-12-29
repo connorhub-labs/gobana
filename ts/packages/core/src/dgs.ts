@@ -5,6 +5,7 @@
  * quota_count is watched: below QUOTA_LOW polling slows right down, at QUOTA_STOP nothing more is sent until it resets.
  * Needs an account. The quick suite can't post game offers or invitations: those go through DGS's own web forms.
  */
+import { steady } from "./clock";
 import { CANCELLED, type Adapter, type BackgroundCheck, type Hub } from "./hub";
 import { checkHeaders, HttpSession, parseJson } from "./session";
 import { nodes, resultCode, toSnapshot } from "./sgf";
@@ -436,7 +437,7 @@ export class DGS implements Adapter {
 
   /** Requests left this hour, as DGS last said; null when unknown or an hour old (the allowance has reset since). */
   quotaLeft(): number | null {
-    return this.quota && Date.now() - this.quota.at < 3600000 ? this.quota.left : null;
+    return this.quota && steady() - this.quota.at < 3600000 ? this.quota.left : null;
   }
 
   /** Polling that can wait (open games, invitations) stops while the allowance is low. */
@@ -449,7 +450,7 @@ export class DGS implements Adapter {
     const n = tryInt(d.quota_count);
     if (n === undefined) return;
     const wasLow = this.quotaLow();
-    this.quota = { left: n, expire: String(d.quota_expire ?? ""), at: Date.now() };
+    this.quota = { left: n, expire: String(d.quota_expire ?? ""), at: steady() };
     if (wasLow !== this.quotaLow() || this.quotaLow()) void this.hub.broadcast(this.hub.status()).catch(() => {});
   }
 
@@ -641,12 +642,12 @@ export class DGS implements Adapter {
   /** Our finished games, newest first (one request; kept a minute, as the Games and Me tabs both ask). */
   async history(): Promise<Json[]> {
     if (!this.connected || !this.user) return [];
-    if (this.history_ && Date.now() - this.history_[0] < 60000) return this.history_[1];
+    if (this.history_ && steady() - this.history_[0] < 60000) return this.history_[1];
     const d = await this.q({ obj: "game", cmd: "list", view: "finished", uid: "mine", with: "user_id", limit: "50" });
     const rows: Json[] = d.list_result || [];
     const myId = rows.length ? rows[0].my_id : null;
     const out = finishedRows(rows, myId, this.name);
-    this.history_ = [Date.now(), out];
+    this.history_ = [steady(), out];
     return out;
   }
 
@@ -664,7 +665,7 @@ export class DGS implements Adapter {
    *  friends and are left out. DGS doesn't say who's online. Kept 10 minutes: one request out of the hourly allowance. */
   async contacts(): Promise<Json> {
     if (!this.user) throw new Error("Sign in to DGS first");
-    if (this.contactsList && Date.now() - this.contactsAt < 10 * 60000) return this.contactsList;
+    if (this.contactsList && steady() - this.contactsAt < 10 * 60000) return this.contactsList;
     const d = await this.q({ obj: "contact", cmd: "list", with: "user_id" });
     const rows: Json[] = Array.isArray(d.list_result) ? d.list_result : [];
     const friends = rows.filter((c) => isObj(c) && isObj(c.contact_user) && c.contact_user.handle
@@ -674,7 +675,7 @@ export class DGS implements Adapter {
         const r = rk(u.rating); if (r) o.rank = r;
         return o;
       });
-    this.contactsList = { friends, has_online: false }; this.contactsAt = Date.now();
+    this.contactsList = { friends, has_online: false }; this.contactsAt = steady();
     return this.contactsList;
   }
 
@@ -1017,12 +1018,12 @@ export class DGS implements Adapter {
     if (frm >= lastFrom) total = frm + rows.length;
     else {
       const c = this.allTotal;
-      if (c && Date.now() - c[0] < 300000 && c[1] === limit) total = c[2];
+      if (c && steady() - c[0] < 300000 && c[1] === limit) total = c[2];
       else {                                // read the last page once to get the exact count
         const [tail] = parseAllGames(await this.page("show_games.php",
           { ...ALL_GAMES_PARAMS, maxrows: String(limit), from_row: String(lastFrom) }));
         total = lastFrom + tail.length;
-        this.allTotal = [Date.now(), limit, total];
+        this.allTotal = [steady(), limit, total];
       }
     }
     const size = String(m.size ?? "all");

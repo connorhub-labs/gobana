@@ -6,7 +6,7 @@
  */
 import type { Adapter, Hub } from "./hub";
 import type { SocketConn } from "./platform";
-import { steady } from "./clock";
+import { steady, steadyS } from "./clock";
 import { Deferred, errText, latin1, Mutex, pyInt, pyRound, pyStr, same, SEARCH_LOST, Signal, sleep, stamp, withTimeout, type Json } from "./util";
 
 export const IGS_HOST = "igs.joyjoy.net";
@@ -443,13 +443,13 @@ export class IGS implements Adapter {
   }
 
   async readUntil(pats: string[], timeoutMs = 15000): Promise<[string, string]> {
-    const end = Date.now() + timeoutMs;
+    const end = steady() + timeoutMs;
     for (;;) {
       if (this.closedWhy !== null) throw new Error("closed");
       for (const p of pats) {
         if (this.raw.includes(p)) { const buf = this.raw; this.raw = ""; return [p, buf]; }
       }
-      const left = end - Date.now();
+      const left = end - steady();
       if (left <= 0) throw new Error(`waiting for ${JSON.stringify(pats)}`);
       await new Promise<void>((resolve) => {
         const t = setTimeout(done, Math.min(left, 1000));
@@ -736,10 +736,10 @@ export class IGS implements Adapter {
       if (!this.games.has(gid)) this.games.set(gid, newGame());
       const g = this.games.get(gid)!;
       g.white = m[2]; g.black = m[6];
-      g.seen = Date.now();
+      g.seen = steady();
       g.wtime = [parseInt(m[4], 10), parseInt(m[5], 10)];
       g.btime = [parseInt(m[8], 10), parseInt(m[9], 10)];
-      g.clock_ts = Date.now() / 1000;
+      g.clock_ts = steadyS();
       this.current = gid;
       if (this.user && (this.user.username === g.white || this.user.username === g.black) && !this.mine.has(gid)) {
         this.mine.add(gid);
@@ -760,7 +760,7 @@ export class IGS implements Adapter {
       const n = parseInt(m[1], 10), color = m[2], rest = m[3].trim();
       const isNew = !g.moves.has(n);
       g.moves.set(n, [color, rest]);
-      g.seen = Date.now();
+      g.seen = steady();
       if (isNew && g.adjourned) { g.adjourned = false; if (g.loaded) await this.pushGame(gid); }
       if (isNew && g.undo) { g.undo = null; await this.hub.broadcast({ ev: "undo", server: this.name, game_id: gid, undo: null }); }
       if (isNew && g.loaded && this.watching.has(gid)) {
@@ -867,7 +867,7 @@ export class IGS implements Adapter {
       else {
         // a line at the very start of a game (the Pandanet app says "Hi!" as soon as the game starts), before its
         // game is set up here: kept, and put in the game's chat when the game's header comes
-        this.earlyChat.push({ gid, who: say[1], text: igsText(say[2]), at: Date.now() });
+        this.earlyChat.push({ gid, who: say[1], text: igsText(say[2]), at: steady() });
         if (this.earlyChat.length > 20) this.earlyChat.shift();
       }
       return;
@@ -894,7 +894,7 @@ export class IGS implements Adapter {
         await this.hub.broadcast({ ev: "notice", server: this.name,
           text: `${opp ?? "Your opponent"} left the game (lost the connection to IGS). If they don't come back, IGS ends or adjourns the game — Gobana will show which.` });
         await this.addChat(gid, "", `${opp ?? "Your opponent"} lost the connection to IGS`);
-        g.seen = Date.now() - 45000;   // check on the game soon (the watchdog looks after a minute of quiet)
+        g.seen = steady() - 45000;   // check on the game soon (the watchdog looks after a minute of quiet)
       }
       return;
     }
@@ -1090,7 +1090,7 @@ export class IGS implements Adapter {
   private async flushEarlyChat(gid: number) {
     const g = this.games.get(gid);
     if (!g || !this.earlyChat.length) return;
-    const now = Date.now();
+    const now = steady();
     const mine = (e: { gid: number | null; who: string }) => e.gid === gid || (e.gid === null && (e.who === g.black || e.who === g.white));
     const keep: typeof this.earlyChat = [];
     for (const e of this.earlyChat) {
@@ -1184,7 +1184,7 @@ export class IGS implements Adapter {
         else if (had?.phase === "finished") { had.phase = "play"; had.result = ""; had.final = null; had.adjourned = false; this.lookedUp.delete(e.id); }
         if (!this.games.has(e.id)) this.games.set(e.id, newGame());
         const g = this.games.get(e.id)!;
-        g.white = e.white; g.black = e.black; g.seen = Date.now();
+        g.white = e.white; g.black = e.black; g.seen = steady();
         this.info.set(e.id, e);
         this.mine.add(e.id); this.watching.add(e.id);
         this.loadedAgain(e.id);
@@ -1214,7 +1214,7 @@ export class IGS implements Adapter {
    *  'load' restarts it under a new number, and IGS doesn't always tell us: our clock would run unseen). */
   async watchdog() {
     if (!this.connected || this.guest) return;
-    const t = Date.now();
+    const t = steady();
     for (const gid of [...this.mine]) {
       const g = this.games.get(gid);
       if (!g || g.phase === "finished" || t - (g.seen ?? t) < (g.adjourned ? 9000 : 60000)) continue;
@@ -1259,7 +1259,7 @@ export class IGS implements Adapter {
       // may still bring it back under a new number: not over yet, keep looking (Resume stays)
       // (afterDrop: checked right after signing in — Gobana itself may have restarted, so it can't know about the
       // drop, but we were away all the same)
-      if (this.signedInAt && Date.now() - this.signedInAt < RECONNECT_HOLD_MS && (this.dropBefore || afterDrop)) {
+      if (this.signedInAt && steady() - this.signedInAt < RECONNECT_HOLD_MS && (this.dropBefore || afterDrop)) {
         if (!g.adjourned) await this.adjourn(gid);
         return;
       }
@@ -1294,7 +1294,7 @@ export class IGS implements Adapter {
     const nid: number = e.id;
     if (!this.games.has(nid) || this.games.get(nid)!.white !== e.white || this.games.get(nid)!.black !== e.black) this.games.set(nid, newGame());
     const n = this.games.get(nid)!;
-    n.white = e.white; n.black = e.black; n.seen = Date.now();
+    n.white = e.white; n.black = e.black; n.seen = steady();
     this.info.set(nid, e);
     this.continueAs(gid, nid);
     await this.fetchInfo(nid).catch(() => {});
@@ -1315,7 +1315,7 @@ export class IGS implements Adapter {
   private freezeClock(gid: number) {
     const g = this.games.get(gid);
     if (!g || g.final) return;
-    const bs = this.byoSecs(gid), elapsed = Math.max(0, Math.floor(Date.now() / 1000 - (g.clock_ts ?? Date.now() / 1000)));
+    const bs = this.byoSecs(gid), elapsed = Math.max(0, Math.floor(steadyS() - (g.clock_ts ?? steadyS())));
     const mover = g.moves.size || g.btime ? this.toMove(gid) : null;
     const loser = /^([BW])\+T/i.exec(g.result || "")?.[1] === "B" ? "white" : /^([BW])\+T/i.exec(g.result || "")?.[1] === "W" ? "black" : null;
     const side = (c: "black" | "white") => {
@@ -1480,7 +1480,7 @@ export class IGS implements Adapter {
       return bs ? { main: secs, periods: 1, period_time: bs, moves_left: null, stones: IGS_BYO_STONES }
         : { main: secs, periods: 0, period_time: 0, moves_left: null };
     };
-    const now = Date.now() / 1000;
+    const now = steadyS();
     const c: Json = { to_move: g.phase === "play" ? this.toMove(gid) : null, black: side(g.btime), white: side(g.wtime),
                       elapsed: Math.max(0, now - (g.clock_ts ?? now)), last_move: 1, paused: false };
     if (g.adjourned) { c.adjourned = true; c.paused = true; }

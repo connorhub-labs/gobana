@@ -21,6 +21,7 @@
 import type { Hub } from "./hub";
 import type { LanListener, LanUdp, SocketConn } from "./platform";
 import { errText, type Json } from "./util";
+import { steady } from "./clock";
 import { Board } from "./tygem_ai";
 import { Clubs, canon, cleanRanks, type ClubDoc, type ResultBody } from "./clubs";
 
@@ -85,12 +86,12 @@ class Line {
   private dec = new TextDecoder();
   private enc = new TextEncoder();
   closed = false;
-  heard = Date.now();
+  heard = steady();
   onMsg: (m: Json) => void = () => {};
   onClose: (why: string) => void = () => {};
   constructor(public conn: SocketConn, public from: string) {
     conn.onData((d) => {
-      this.heard = Date.now();
+      this.heard = steady();
       this.buf += this.dec.decode(d, { stream: true });
       if (this.buf.length > MAX_LINE * 3) { this.close("too much data"); return; }
       let i: number;
@@ -187,7 +188,7 @@ export class LanLobby {
   }
 
   private tick(): void {
-    const now = Date.now();
+    const now = steady();
     let changed = false;
     for (const [k, l] of this.lobbies) if (now - l.seen > LOBBY_TTL_MS) { this.lobbies.delete(k); changed = true; }
     if (this.role === "host" && this.lobby && this.udp) {
@@ -202,7 +203,7 @@ export class LanLobby {
     for (const g of [...this.games.values()]) {
       if (!g.line && !g.ended) { if (g.info.black === this.me.pid) void this.gameConnect(g.info.gid); else this.waited(g); }
       const r = this.records.get(g.info.gid);
-      if (r && !g.closing && !g.info.club && this.isOver(r) && now - r.at > 4000) this.gameEnd(g.info.gid);   // over, with no page here to say so
+      if (r && !g.closing && !g.info.club && this.isOver(r) && Math.abs(Date.now() - r.at) > 4000) this.gameEnd(g.info.gid);   // over, with no page here to say so
       // the other device was still there well after the last word, so it has it (older versions don't answer)
       if (g.closing && ((g.line && g.line.heard > g.closing.said + 3000) || now - g.closing.since > 600_000)) this.dropGame(g);
     }
@@ -232,7 +233,7 @@ export class LanLobby {
     const fresh = !this.lobbies.has(j.lobby);
     const club = j.club && /^[0-9a-f]{12}$/.test(String(j.club.id)) ? { id: String(j.club.id), name: clean(j.club.name, 40) } : undefined;
     this.lobbies.set(j.lobby, { id: j.lobby, title: clean(j.title, 40) || "Lobby", host: clean(j.host, 12), name: clean(j.name, 24),
-                                ip: from, port, n: Math.max(0, Math.min(99, Number(j.n) || 0)), seen: Date.now(), club });
+                                ip: from, port, n: Math.max(0, Math.min(99, Number(j.n) || 0)), seen: steady(), club });
     if (fresh) this.push();
     // our own lobby, hosted by someone else too
     if (this.role === "host" && this.lobby?.id === j.lobby && typeof j.host === "string" && j.host !== this.me.pid) {
@@ -245,7 +246,7 @@ export class LanLobby {
   private goesFirst(joined: number, pid: string): boolean { return joined < this.joinedAt || (joined === this.joinedAt && pid < this.me.pid); }
   private missing(pid: string, ip: string, port: number) {
     if (!ip || !port || pid === this.me.pid) return;
-    const had = this.apart.get(pid), now = Date.now();
+    const had = this.apart.get(pid), now = steady();
     this.apart.set(pid, { ip, port, until: now + this.apartForMs, next: had ? had.next : now + this.apartEveryMs / 2 });
   }
 
@@ -347,10 +348,10 @@ export class LanLobby {
     // (their goodbye, or the silence after they went, may reach us a moment later)
     const theirs = () => this.role === "member" && !!this.lobby && m.lobby === this.lobby.id && this.lobby.host === m.gone;
     if (typeof m.gone === "string" && theirs() && this.successorOf(m.gone) === this.me.pid) {
-      const t0 = Date.now(), at = this.hostLine?.heard ?? 0;
-      while (theirs() && this.hostLine && !this.hostLine.closed && Date.now() - t0 < 2500 && !l.closed) await new Promise((r) => setTimeout(r, 50));
+      const t0 = steady(), at = this.hostLine?.heard ?? 0;
+      while (theirs() && this.hostLine && !this.hostLine.closed && steady() - t0 < 2500 && !l.closed) await new Promise((r) => setTimeout(r, 50));
       if (l.closed) return;
-      if (theirs() && !(this.hostLine && !this.hostLine.closed && (this.hostLine.heard > at || Date.now() - this.hostLine.heard < BEACON_MS * 2.5))) this.becomeHost(m.gone);
+      if (theirs() && !(this.hostLine && !this.hostLine.closed && (this.hostLine.heard > at || steady() - this.hostLine.heard < BEACON_MS * 2.5))) this.becomeHost(m.gone);
     }
     if (this.role !== "host" || !this.lobby || (m.lobby && m.lobby !== this.lobby.id)) {
       // (the same lobby, at another host by now: say where)
@@ -366,7 +367,7 @@ export class LanLobby {
     if (m.pid === this.me.pid) { l.close(); return; }
     const port = Number(m.port);
     const old = this.members.get(m.pid);
-    if (old && !old.closed && old.from !== l.from && Date.now() - old.heard < BEACON_MS * 2.5) { l.close(); return; }   // that member is here
+    if (old && !old.closed && old.from !== l.from && steady() - old.heard < BEACON_MS * 2.5) { l.close(); return; }   // that member is here
     if (old) { old.onClose = () => {}; old.close("reconnected"); }
     let mem = this.lobby.members.find((x) => x.pid === m.pid);
     if (!mem) { mem = { pid: m.pid, name: "", ids: {}, ip: l.from, port: 0, joined: Number(m.joined) || Date.now() }; this.lobby.members.push(mem); }
@@ -398,10 +399,10 @@ export class LanLobby {
     switch (x.t) {
       case "chat": {
         const text = clean(x.text, 300); if (!text) return;
-        const now = Date.now(), last = (this.lastChat.get(pid) || []).filter((t) => now - t < 5000);
+        const now = steady(), last = (this.lastChat.get(pid) || []).filter((t) => now - t < 5000);
         if (last.length >= 8) return;                  // (nobody types that fast)
         this.lastChat.set(pid, [...last, now]);
-        const msg: ChatMsg = { id: rid(8), pid, name: mem.name, text, at: now };
+        const msg: ChatMsg = { id: rid(8), pid, name: mem.name, text, at: Date.now() };
         this.addChat(msg);
         this.sendAll({ t: "chat", msg }); this.emit({ ev: "lan_chat", msg }); this.push();
         return;
@@ -454,8 +455,8 @@ export class LanLobby {
         }
         const color = x.color === "black" || x.color === "white" ? x.color : "auto";
         const id = rid(8);
-        this.challenges.set(id, { from: pid, to, size, color, at: Date.now() });
-        for (const [k, c] of this.challenges) if (Date.now() - c.at > 120000) this.challenges.delete(k);
+        this.challenges.set(id, { from: pid, to, size, color, at: steady() });
+        for (const [k, c] of this.challenges) if (steady() - c.at > 120000) this.challenges.delete(k);
         const msg = { id, from: pid, name: mem.name, size, color };
         if (to === this.me.pid) this.emit({ ev: "lan_challenge", challenge: msg });
         else this.members.get(to)?.send({ t: "challenged", challenge: msg });
@@ -803,7 +804,7 @@ export class LanLobby {
     // both say where they are, and ask: a move numbered 0 never fits, so every version answers it with its position
     this.tell(g, this.position(r)); this.tell(g, { t: "move", m: [-1, -1], n: 0 });
     if (r.resigned === this.myColor(r.info)) this.tell(g, { t: "end", resigned: r.resigned });
-    if (g.closing) { g.closing.said = Date.now(); l.send({ t: "end" }); }
+    if (g.closing) { g.closing.said = steady(); l.send({ t: "end" }); }
     this.push();
   }
 
@@ -852,7 +853,7 @@ export class LanLobby {
   /** Over: the connection closes once the other device has the end of the game too. */
   gameEnd(gid: unknown): void {
     const g = this.games.get(String(gid)); if (!g || g.closing) return;
-    const now = Date.now();
+    const now = steady();
     g.closing = { since: now, said: now }; g.line?.send({ t: "end" });
     this.push();
   }

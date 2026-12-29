@@ -1,3 +1,4 @@
+import { steady } from "./clock";
 /**
  * A connection's pulse. A dropped network often leaves a socket "open" with no close event (live test 2026-12, Android,
  * airplane mode for 12 s: PlayGo stayed "connected" while every send went nowhere), so a connection is only alive while
@@ -5,7 +6,7 @@
  * `deadMs` without any it's declared dead, and the adapter closes it and reconnects at once.
  */
 export class Liveness {
-  private last = Date.now();
+  private last = steady();
   private probedAt = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
 
@@ -15,7 +16,7 @@ export class Liveness {
 
   start() {
     this.stop();
-    this.last = Date.now();
+    this.last = steady();
     this.timer = setInterval(() => this.tick(), this.o.tickMs ?? 1000);
     (this.timer as { unref?: () => void }).unref?.();
   }
@@ -23,16 +24,16 @@ export class Liveness {
   stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }
 
   /** Something arrived: the connection is alive. */
-  seen() { this.last = Date.now(); this.probedAt = 0; }
+  seen() { this.last = steady(); this.probedAt = 0; }
 
-  quietFor(): number { return Date.now() - this.last; }
+  quietFor(): number { return steady() - this.last; }
 
   tick() {
-    if (this.o.when && !this.o.when()) { this.last = Date.now(); this.probedAt = 0; return; }
-    const quiet = Date.now() - this.last;
+    if (this.o.when && !this.o.when()) { this.last = steady(); this.probedAt = 0; return; }
+    const quiet = steady() - this.last;
     if (quiet >= this.o.deadMs) { this.stop(); this.o.dead(); return; }
-    if (quiet >= this.o.quietMs && this.o.probe && (!this.probedAt || Date.now() - this.probedAt >= this.o.quietMs)) {
-      this.probedAt = Date.now();
+    if (quiet >= this.o.quietMs && this.o.probe && (!this.probedAt || steady() - this.probedAt >= this.o.quietMs)) {
+      this.probedAt = steady();
       try { this.o.probe(); } catch { /* a failed send: the dead check catches it */ }
     }
   }

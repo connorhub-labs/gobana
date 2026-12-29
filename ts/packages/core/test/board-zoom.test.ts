@@ -75,5 +75,5 @@ test("the gestures: two fingers zoom around their midpoint, one finger drags onl
   assert.ok(z.includes('el.addEventListener("touchstart"') && z.includes('el.addEventListener("touchmove"') && z.includes('el.addEventListener("wheel"'));
   assert.ok(z.includes("BZ.key===bzKey(S.game)&&BZ.s>1.01"), "one finger pans only when zoomed in");
   assert.match(PAGE, /#boardwrap\{[^}]*touch-action:pan-y[^}]*\}\n#boardwrap\.bzoom\{touch-action:none\}/);
-  assert.ok(PAGE.includes("if(Date.now()<BZ.noTap) return;"));
+  assert.ok(PAGE.includes("if(mono()<BZ.noTap) return;"));
 });
