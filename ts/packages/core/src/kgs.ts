@@ -6,7 +6,7 @@
 import type { Adapter, Hub } from "./hub";
 import { HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
-import { Deferred, errText, isObj, pyInt, pyStr, pyTitle, same, Signal, sleep, withTimeout, type Json } from "./util";
+import { Deferred, errText, isObj, MARKS_CHANGED, pyInt, pyStr, pyTitle, same, SEARCH_LOST, Signal, sleep, withTimeout, type Json } from "./util";
 
 export const KGS_URL = "https://www.gokgs.com/json/access";
 /** KGS's answers to joining a channel that can't be joined (the JSON protocol's names; any that never come are harmless). */
@@ -238,6 +238,8 @@ const fmtG = (x: number) => (Number.isInteger(x) ? String(x) : String(Number(x.t
 interface KgsChatLine { user: string; text: string; t: number; mine: boolean }
 interface KgsGame {
   tree: Tree; summary: Json; state: Json; score?: Json; chat?: KgsChatLine[]; undo?: Json | null;
+  /** when KGS last sent this game's clocks (ms) */
+  clocksAt?: number;
   /** the COMMENT text already read, per sgf node */
   seenComments?: Map<Json, string>;
   /** players not in the game's channel now (KGS's USER_REMOVED / USER_ADDED, and the users list on joining) */
@@ -334,6 +336,9 @@ export class KGS implements Adapter {
   private createKey = 0;
   private stopped = false;
   private loginChanged = false;
+  private signedInAt = 0;
+  /** a session that lasted this long was a good one: after it, reconnecting starts from the short wait again */
+  steadyMs = 20000;
   /** Stepped aside: the account signed in on another device. */
   elsewhere = false;
   /** a page opening a game: channel -> waiting for its GAME_JOIN (or a refusal) */
@@ -758,9 +763,10 @@ export class KGS implements Adapter {
       try {
         r = await s.request("POST", KGS_URL, { body: JSON.stringify(msg), headers: { "Content-Type": "application/json;charset=UTF-8" } });
       } catch (e) {
-        // a kept-alive connection KGS had already closed: try again on a fresh one
+        // a kept-alive connection KGS had already closed: try again on a fresh one. After a timeout KGS may well have
+        // it already (only its answer is missing): sending it again would play or say it twice
         this.hub.platform.log.info(`KGS post ${msg.type} attempt ${attempt}: ${errText(e)}`);
-        if (attempt === 3) throw e;
+        if (attempt === 3 || /timed ?out|time-?out|operation was aborted/i.test(errText(e))) throw e;
         await sleep(300);
         continue;
       }
@@ -815,10 +821,16 @@ export class KGS implements Adapter {
         this.error = `connection: ${errText(e)}`.slice(0, 200);
       }
       const was = this.connected;
+      if (was && Date.now() - this.signedInAt >= this.steadyMs) backoff = 5;    // that session worked: a drop, not KGS refusing us
+      const live = this.hub.liveGameOn(this.name);
       this.connected = false;
       this.user = null;
       if (was) await this.hub.broadcast(this.hub.status());
       if (this.stopped) break;
+      if (this.automatch && !this.loginChanged && !this.displaced) {       // KGS's searches end with the session
+        this.automatch = null;
+        await this.hub.broadcast({ ev: "notice", server: this.name, text: SEARCH_LOST });
+      }
       if (this.loginChanged) { this.loginChanged = false; this.displaced = false; continue; }
       if (this.displaced) {
         // another device took the account: wait until this one is used again (take_back) or the login is saved
@@ -847,12 +859,13 @@ export class KGS implements Adapter {
         const was = await this.hub.loginFor(this.name);
         for (let i = 0; i < 120 && !this.stopped; i++) {
           this.kick.clear();
-          await this.kick.wait(10000);
+          if (await this.kick.wait(10000)) break;          // saved again (the same one too: it may be right by now)
           if (!same(await this.hub.loginFor(this.name), was)) break;
         }
         continue;
       }
       this.kick.clear();
+      if (live) backoff = Math.min(backoff, 10);           // our clock may be running there
       if (await this.kickedWithin(backoff * 1000)) backoff = 5;
       else backoff = Math.min(backoff * 2, 300);
     }
@@ -891,7 +904,7 @@ export class KGS implements Adapter {
     if (ty === "LOGIN_SUCCESS") {
       const you = m.you || {};
       this.user = { id: you.name ?? null, username: you.name ?? null, rank: you.rank ?? null };
-      this.connected = true; this.error = null;
+      this.connected = true; this.error = null; this.signedInAt = Date.now();
       this.friends.clear(); this.buddies.clear();
       for (const f of m.friends || []) this.setFriend(f.user, f.friendType, true);
       // adjourned games this device knows of: on Home at once (KGS's archive can take a quarter of an hour to list one)
@@ -1254,6 +1267,7 @@ export class KGS implements Adapter {
   updateState(g: KgsGame, m: Json) {
     for (const k of ["actions", "clocks", "doneId", "whiteDoneSent", "blackDoneSent", "over", "adjourned", "paused", "score"])
       if (k in m) g.state[k] = m[k];
+    if ("clocks" in m) g.clocksAt = Date.now();
     if (m.type === "GAME_STATE" || m.type === "GAME_JOIN") {
       // a full state: KGS leaves a flag out when it's false, so a flag that's missing has cleared (an adjourned game
       // that's running again, a pause that's over). "over" stays: a finished game doesn't start again.
@@ -1429,8 +1443,11 @@ export class KGS implements Adapter {
     const running = Object.values<Json>(cl).some((c) => c.running);
     // the opponent out of the game with KGS's clocks stopped: shown stopped, not as a game running normally
     const stopped = Boolean(this.oppAway(g)) && !running;
-    return { to_move: this.toMove(g), black: side(cl.black), white: side(cl.white), elapsed: 0,
-             paused: Boolean(g.state.paused || g.state.adjourned || stopped),
+    const paused = Boolean(g.state.paused || g.state.adjourned || stopped);
+    // KGS sends the clocks only when they change: what has run off since then counts for a page opening the game now
+    const since = running && !paused && g.clocksAt ? (Date.now() - g.clocksAt) / 1000 : 0;
+    return { to_move: this.toMove(g), black: side(cl.black), white: side(cl.white), elapsed: since < 1 ? 0 : Math.round(since * 10) / 10,
+             paused,
              ...(g.state.adjourned ? { adjourned: true } : {}),
              last_move: running ? 1 : null };
   }
@@ -1947,7 +1964,7 @@ export class KGS implements Adapter {
         if (seen !== undefined && seen !== null && pyInt(seen) !== now) {
           // the marks changed after this board was drawn: approving now would approve marks not reviewed
           await this.gameChanged(gid);
-          throw new Error("The dead stones just changed — check the board and Accept again");
+          throw new Error(MARKS_CHANGED);
         }
         await this.post({ type: "GAME_SCORING_DONE", channelId: gid, doneId: now });
         return null;
