@@ -137,7 +137,7 @@ svg{display:block;width:100%;height:100%}
 #ginfo .gi-who{color:var(--text);font-weight:600}
 #ginfo .gi-name{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 8em}
 #ginfo .gi-row{display:flex;gap:8px;color:var(--text)}
-#ginfo .gi-k{flex:none;width:3.4em;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding-top:2px}
+#ginfo .gi-k{flex:none;min-width:3.4em;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding-top:2px}
 #ginfo .gi-links{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}
 #ginfo .gi-links a{color:var(--accent)}   /* 🐞 Bug stays on one line; the server line beside it wraps instead */
 /* ---- 2026-11 redesign: four bottom tabs (Home, Play, Watch, Me) ---- */
@@ -167,8 +167,9 @@ header h1{font-size:19px;font-weight:700;letter-spacing:-.01em;display:flex;alig
 #hhome:focus-visible{outline:2px solid #7fd0bd;outline-offset:2px}
 #srv{font-size:12px;padding:6px 11px;border:1px solid var(--line);background:var(--panel);color:#c3cad3}
 #srv.ok{background:var(--panel);color:#c3cad3}
-nav#tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(6,1fr);background:#1a1e24;border-top:1px solid #2a3039;border-bottom:0;padding:4px 6px calc(6px + env(safe-area-inset-bottom))}
-nav#tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:500;padding:6px 0;border:0;min-height:52px;color:var(--dim)}
+nav#tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:#1a1e24;border-top:1px solid #2a3039;border-bottom:0;padding:4px 6px calc(6px + env(safe-area-inset-bottom))}
+/* (round 20) a label stays on one line: one too long for its sixth of the screen gets a smaller font (fitLabels) */
+nav#tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:500;padding:6px 0;border:0;min-height:52px;color:var(--dim);min-width:0;white-space:nowrap}
 nav#tabs button.on{color:#7fd0bd;font-weight:600;border:0}
 nav#tabs svg{width:22px;height:22px;pointer-events:none}
 main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
@@ -176,9 +177,17 @@ main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 .card{border-radius:16px}
 button.b{border-radius:12px;min-height:44px}
 .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
-.seg button{background:none;border:0;color:var(--dim);border-radius:9px;padding:8px;font:inherit;font-weight:500;min-height:40px}
+.seg button{background:none;border:0;color:var(--dim);border-radius:9px;padding:8px;font:inherit;font-weight:500;min-height:40px;word-break:keep-all}
 .seg button:disabled{opacity:.35}
 .seg button.on{background:#2f3945;color:var(--text);font-weight:600}
+/* (round 20) a segment bar whose words don't fit its equal columns (de Profipartien, ru Наблюдение): each button as
+   wide as its word needs, the rest shared, and a second row when the row is full (fitLabels) */
+/* (round 20) Chinese, Japanese, Korean and Thai have no spaces to wrap at: a button's lines are balanced, so no
+   character is left alone on the last line ("Wi-Fi とクラ / ブ"); an empty field's hint that doesn't fit ends in "…" */
+html:lang(ja) button,html:lang(zh) button,html:lang(ko) button,html:lang(th) button{text-wrap:balance}
+input:placeholder-shown{text-overflow:ellipsis}
+.seg.fit{display:flex;flex-wrap:wrap}
+.seg.fit>*{flex:1 1 0;min-width:max-content}
 #playseg{max-width:760px;margin:0 auto;padding:4px 12px 0}
 .sect{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin:16px 2px 8px}
 /* the header is sticky: a card or section scrolled to stops below it, not under it */
@@ -326,7 +335,11 @@ const LANGS=[["en","English"],["zh-Hans","简体中文"],["zh-Hant","繁體中�
   ["de","Deutsch"],["fr","Français"],["pl","Polski"],["cs","Čeština"],["vi","Tiếng Việt"],["th","ไทย"],["es","Español"],["pt-BR","Português (Brasil)"]];
 /** Locale for dates and times in the chosen language (the device's own in English). */
 const uiLoc=()=>I18N.lang==="en"?[]:I18N.lang;
-const I18N={lang:"en",exact:new Map(),keys:new Map(),pats:new Map(),loose:[],cache:new Map(),obs:null};
+const I18N={lang:"en",exact:new Map(),keys:new Map(),pats:new Map(),loose:[],cache:new Map(),outs:new Set(),obs:null};
+/* What trTree last put in each text node and attribute: the observer sees that change too, and translating a translation
+   again changed it (fr "Confirmer" became "Confirmerer" and so on without end, which froze the page; "(B)", Blanc,
+   became "(N)", Noir). */
+const TR_DONE=new WeakMap();
 function langPick(){
   let s="auto"; try{ s=localStorage.getItem("cg_lang")||"auto"; }catch(e){}
   const q=/[?&]lang=([A-Za-z-]+)/.exec(location.search);               // ?lang=ja picks a language (and keeps it)
@@ -347,6 +360,8 @@ function trPiece(t){ const v=trExact(t.replace(/\s+/g," ").trim()); return v===u
 function tr(t){
   if(I18N.lang==="en"||!t||!/[A-Za-z]/.test(t)) return t;
   const hit=I18N.cache.get(t); if(hit!==undefined) return hit;
+  // already a translation (one tr or trT made, put on the page by the code): left as it is, unless it is English too
+  if(I18N.outs.has(t)&&!I18N.exact.has(t.trim().replace(/\s+/g," "))) return t;
   const lead=/^\s*/.exec(t)[0], trail=/\s*$/.exec(t)[0], whole=t.trim().replace(/\s+/g," ");
   const m=I18N_EDGE.exec(t), core=m[2].replace(/\s+/g," "), tail=m[3].trim();
   const edged=v=>m[1]+v+(tail?m[3].slice(m[3].lastIndexOf(tail)+tail.length):m[3]);
@@ -364,8 +379,8 @@ function tr(t){
     if(out===t){ const c=whole.indexOf(": ");
       if(c>0){ const h=trCore(whole.slice(0,c+1)), rest=tr(whole.slice(c+2));
         if(h!==undefined) out=lead+h+" "+rest+trail; else if(rest!==whole.slice(c+2)) out=lead+whole.slice(0,c+2)+rest+trail; } } }
-  if(I18N.cache.size>5000) I18N.cache.clear();
-  I18N.cache.set(t,out); return out;
+  if(I18N.cache.size>5000){ I18N.cache.clear(); I18N.outs.clear(); }
+  I18N.cache.set(t,out); if(out!==t) I18N.outs.add(out); return out;
 }
 function trExact(core){
   let v=I18N.exact.get(core); if(v!==undefined) return v;
@@ -384,14 +399,16 @@ function trCore(core){ const v=trExact(core); return v!==undefined?v:trPattern(c
 /** A message that may have several lines (confirm / prompt / alert). */
 function trMsg(t){ t=String(t??""); const all=tr(t); return all!==t?all:t.split("\n").map(tr).join("\n"); }
 const I18N_ATTRS=["placeholder","title","aria-label","alt"];
+function trNode(n){ const x=n.nodeValue; if(TR_DONE.get(n)===x) return; const v=tr(x); if(v!==x){ n.nodeValue=v; TR_DONE.set(n,v); } }
 function trTree(root){
   if(I18N.lang==="en"||!root) return;
-  if(root.nodeType===3){ const p=root.parentElement; if(p&&!p.closest("script,style,textarea,[data-noi18n],[contenteditable]")){ const v=tr(root.nodeValue); if(v!==root.nodeValue) root.nodeValue=v; } return; }
+  if(root.nodeType===3){ const p=root.parentElement; if(p&&!p.closest("script,style,textarea,[data-noi18n],[contenteditable]")) trNode(root); return; }
   if(root.nodeType!==1||root.closest("script,style,textarea,[data-noi18n],[contenteditable]")) return;
-  const doEl=el=>{ for(const a of I18N_ATTRS){ const x=el.getAttribute(a); if(x){ const v=tr(x); if(v!==x) el.setAttribute(a,v); } } };
+  const doEl=el=>{ for(const a of I18N_ATTRS){ const x=el.getAttribute(a); if(!x) continue; const d=TR_DONE.get(el); if(d&&d[a]===x) continue;
+    const v=tr(x); if(v!==x){ el.setAttribute(a,v); if(d) d[a]=v; else TR_DONE.set(el,{[a]:v}); } } };
   doEl(root); root.querySelectorAll("[placeholder],[title],[aria-label],[alt]").forEach(el=>{ if(!el.closest("[data-noi18n]")) doEl(el); });
   const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement&&n.parentElement.closest("script,style,textarea,[data-noi18n],[contenteditable]")?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
-  for(let n=w.nextNode();n;n=w.nextNode()){ const v=tr(n.nodeValue); if(v!==n.nodeValue) n.nodeValue=v; }
+  for(let n=w.nextNode();n;n=w.nextNode()) trNode(n);
 }
 /** Server names players of a language actually use (see ts/tools/i18n-guide.md); the others stay as they are. */
 const SERVER_NAMES={ja:{Fox:"野狐囲碁",Tygem:"タイゼム",Yike:"弈客",IGS:"パンダネット"},
@@ -413,7 +430,8 @@ function rankShow(r){
 const listJoin=a=>a.join(/^(ja|zh)/.test(I18N.lang)?"、":", ");
 const srvList=labels=>listJoin(labels.map(srvName));
 /** A catalog piece with values put in, for text the page builds already translated (keys are found by the extractor). */
-function trT(key,...vals){ const v=I18N.lang==="en"?undefined:(I18N.keys.get(key)??trExact(key)); return (v??key).replace(/\{(\d+)\}/g,(_,i)=>vals[+i]??""); }
+function trT(key,...vals){ const v=I18N.lang==="en"?undefined:(I18N.keys.get(key)??trExact(key)); const out=(v??key).replace(/\{(\d+)\}/g,(_,i)=>vals[+i]??"");
+  if(v!==undefined&&v!==key){ if(I18N.outs.size>5000) I18N.outs.clear(); I18N.outs.add(out); } return out; }
 window.GobanaTr=trT;                                   // the app's own notifications (written natively) in the same language
 /* Times: units and the byo-yomi word per language, and the shapes servers write ("F: 29d 19h (+ 1d)", "3d +1d",
    "10m + 5x30s", "5 min byo-yomi"). Numbers and units are put together here, so clock and time-setting text never shows
@@ -466,7 +484,7 @@ function tTime(s){
   return /[A-Za-z]{2,}/.test(out.replace(/byo-?yomi|byojomi/gi,""))?tr(out):out;
 }
 function i18nBuild(d){
-  I18N.exact=new Map(); I18N.keys=new Map(); I18N.pats=new Map(); I18N.loose=[]; I18N.cache=new Map();
+  I18N.exact=new Map(); I18N.keys=new Map(); I18N.pats=new Map(); I18N.loose=[]; I18N.cache=new Map(); I18N.outs=new Set();
   for(const [k,v] of Object.entries(d||{})){
     if(typeof v!=="string"||!v) continue;
     I18N.keys.set(k,v);                       // every key as written, for trT("{0} cap", n)
@@ -482,6 +500,8 @@ function i18nBuild(d){
 }
 async function i18nStart(){
   const lang=langPick(); I18N.lang=lang; document.documentElement.lang=lang;
+  // the Android app names its notification channels in it too (mobile/src/main.ts, Channels.java)
+  try{ if(typeof window.GobanaLanguage==="function") window.GobanaLanguage(lang); }catch(e){}
   if(lang==="en"){ if(I18N.obs){ I18N.obs.disconnect(); I18N.obs=null; } return; }
   try{ const r=await fetch(`/static/i18n/${lang}.json`,{cache:"no-cache"}); if(!r.ok) throw new Error(r.status); i18nBuild(await r.json()); for(const [en,local] of Object.entries(SERVER_NAMES[lang]||{})) I18N.exact.set(en,local); }
   catch(e){ console.warn("translation not loaded",e); I18N.lang="en"; return; }
@@ -495,6 +515,27 @@ async function i18nStart(){
 { const oc=window.confirm.bind(window), op=window.prompt.bind(window), oa=window.alert.bind(window);
   window.confirm=m=>oc(trMsg(m)); window.prompt=(m,d)=>op(trMsg(m),d); window.alert=m=>oa(trMsg(m)); }
 function setLang(v){ try{ localStorage.setItem("cg_lang",v); }catch(e){} location.reload(); }
+/* (round 20) labels that have to fit, in every language: the tab bar's (one line; a label too long for its sixth of the
+   screen gets a smaller font, down to 9px) and segment bars' (a word wider than its equal column: the bar becomes .fit,
+   each button as wide as its word, wrapping to a second row). Nothing changes where the words fit, as in English. */
+function fitLabels(again){
+  for(const b of document.querySelectorAll("#tabs button")){
+    const t=[...b.childNodes].find(n=>n.nodeType===3&&n.nodeValue.trim()); if(!t||!b.clientWidth) continue;
+    const r=document.createRange(); r.selectNodeContents(t);
+    const px=parseFloat(getComputedStyle(b).fontSize)||12, full=r.getBoundingClientRect().width*12/px, room=b.clientWidth-4;
+    const want=full<=room?"":Math.max(9,Math.floor(room/full*24)/2)+"px";      // (text width grows with the font size)
+    if(b.style.fontSize!==want) b.style.fontSize=want;
+  }
+  for(const s of document.querySelectorAll(".seg")){
+    if(!s.getClientRects().length) continue;                                     // not on screen
+    const over=()=>[...s.children].some(c=>c.scrollWidth>c.clientWidth+1);
+    if(s.classList.contains("fit")){ if(again){ s.classList.remove("fit"); if(over()) s.classList.add("fit"); } }
+    else if(over()) s.classList.add("fit");
+  }
+}
+{ let q=0, all=false; const soon=a=>{ all=all||a; if(!q) q=requestAnimationFrame(()=>{ q=0; const x=all; all=false; try{ fitLabels(x); }catch(e){} }); };
+  new MutationObserver(()=>soon(false)).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["hidden","class"]});
+  window.addEventListener("resize",()=>soon(true)); if(document.fonts) document.fonts.ready.then(()=>soon(true)); }
 /* ---------- sounds (made with Web Audio, no files): stone, pass, game start, game end ---------- */
 const SND={on:(()=>{try{return localStorage.getItem("cg_snd")!=="0"}catch(e){return true}})(),ctx:null,last:0};
 function sndCtx(){ if(!SND.ctx){ const C=window.AudioContext||window.webkitAudioContext; if(!C) return null; SND.ctx=new C(); }
@@ -1012,7 +1053,7 @@ function renderProfileNow(){
   el.innerHTML=head+activeCard()+`<div class="sect" id="mesrv">Servers</div>`+main.map(serverCard).join("")+
     (exp.length?`<div class="sect">Experimental</div><div class="sub" style="margin:-4px 2px 8px">Gobana connects to these the way their own apps do. They can break when the apps update, and may suspend accounts that sign in this way. Fox and Tygem aren't encrypted: use a password you don't use anywhere else.</div>`+exp.map(serverCard).join(""):"")+
     proCard(cat)+
-    (hid.length?`<button class="b" id="mehid" style="width:100%;justify-content:space-between;display:flex;border-style:dashed;margin-bottom:10px"><span>Hidden: ${esc(srvList(hid.map(c=>c.label)))}</span><span class="sub">${S.meHidden?"Close":"Show"}</span></button>`+(S.meHidden?hid.map(serverCard).join(""):""):"")+
+    (hid.length?`<button class="b" id="mehid" style="width:100%;justify-content:space-between;display:flex;border-style:dashed;margin-bottom:10px"><span>Hidden: ${esc(srvList(hid.map(c=>c.label)))}</span><span class="sub" style="flex:none;white-space:nowrap;margin-left:8px">${S.meHidden?"Close":"Show"}</span></button>`+(S.meHidden?hid.map(serverCard).join(""):""):"")+
     meExtras();
   bindProf();
 }
@@ -1029,6 +1070,11 @@ function proCard(cat){
   const rows=row("yike","Top Chinese and Korean pro games as they're played, often with commentary")+row("fox","Fox's featured pro broadcasts");
   return rows?`<div class="sect">Pro broadcasts</div><div class="card"><div class="sub" style="margin-bottom:4px">Watch only: you can't play here, and no account is used. They show in Watch → Live.</div>${rows}</div>`:"";
 }
+/* The labels of the rows a server's profile adds (the core's extra: ogs.ts, igs.ts, fox.ts, tygem.ts), written here so
+   the translations have them: the page translates them as they show (they stayed English). */
+const PROFILE_WORDS=["Country","Ranked games","Friendly games","Draws","Recent ranked results","Joined","Rated games","Current period","Name"];
+// and the password field's hint, "unchanged" (tr looks a lowercase piece up capitalised)
+const LOGIN_WORDS=["Unchanged"];
 function serverCard(c){
   const k=c.key, [st,txt]=srvState(k), o=S.status?.servers?.[k]||{}, p=(S.profiles||[]).find(x=>x.server===k), open=S.meOpen===k;
   const guest=c.guest!==false&&c.watch, can={play:c.play,watch:guest||c.play,hidden:true}, away=!!o.elsewhere;
@@ -1044,7 +1090,7 @@ function serverCard(c){
     if(p&&p.signed_in){ if(p.rank) rows.push(["Rank",rankShow(p.rank)]); if(p.rating) rows.push(["Rating",p.rating]);
       if(p.wins!=null||p.losses!=null) rows.push(["Record",`${p.wins??0} wins · ${p.losses??0} losses`]);
       else if(p.recent) rows.push([p.recent.source==="log"?"Played through Gobana":"Recent games",`${p.recent.won}–${p.recent.lost} (${p.recent.games} game${p.recent.games===1?"":"s"})`]);
-      (p.extra||[]).forEach(x=>rows.push(x)); }
+      (p.extra||[]).forEach(x=>rows.push(x)); }   // (their labels, from the core, are in PROFILE_WORDS)
     const stats=rows.length?`<div class="mstats">${rows.map(([a,b])=>`<div><div class="sub">${esc(a)}</div><b>${esc(b)}</b></div>`).join("")}</div>`+
       (p.error?`<div class="sub" style="color:var(--bad)">Couldn't read everything: ${esc(p.error)}</div>`:"")+(p.url?`<div class="sub"><a href="${esc(p.url)}" target="_blank" style="color:var(--dim)">open on ${esc(c.label)}</a></div>`:"")+ratingBox(k,p):"";
     const awayBox=away?`<div class="sub">${esc(c.label)} allows one sign-in at a time, so this device stepped aside. <button class="b" data-useit="${k}" style="min-height:36px;padding:3px 12px;margin-left:4px">Use it here</button></div>`:"";
@@ -2213,7 +2259,7 @@ function renderSeeks(){
     // OGS rengo (gobana-reports#44): teams, so it's joined (and left), not accepted; its creator starts it
     else if(s.rengo) btn=s.joined?`<button class="b" data-rleave="${esc(s.id)}">Leave</button>`:`<button class="b pri" data-rjoin="${esc(s.id)}" ${can?"":"disabled"}>Join</button>`;
     else btn=`<button class="b pri" data-acc="${esc(s.id)}" ${can?"":"disabled"}>${k==="dgs"?"Join":k==="playok"?"Sit down":"Accept"}</button>`;
-    const sub = (s.player||s.id==="looking") ? `${esc(s.time)}` : s.request ? `${esc(s.size)}`+(k==="igs"?`<div class="sub">When your ranks differ, IGS gives handicap and komi and picks the colours (the weaker player gets Black).</div>`:"") :`${esc(s.size)} · ${esc(SPEED_WORD[s.speed]||s.speed)} · ${esc(s.time==="none"?"No time limit":tTime(s.time))}${s.rules?" · "+esc(RULES_WORD[String(s.rules).toLowerCase()]||s.rules):""}${s.handicap>0?" · H"+s.handicap:""}${s.name?" · "+esc(s.name):""}`;
+    const sub = (s.player||s.id==="looking") ? `${esc(s.time)}` : s.request ? `${esc(s.size)}`+(k==="igs"?`<div class="sub">When your ranks differ, IGS gives handicap and komi and picks the colours (the weaker player gets Black).</div>`:"") :`${esc(s.size)} · ${esc(SPEED_WORD[s.speed]||s.speed)} · ${esc(s.time==="none"?"No time limit":tTime(s.time))}${s.rules?" · "+esc(RULES_WORD[String(s.rules).toLowerCase()]||s.rules):""}${s.handicap>0?" · H"+s.handicap:""}${s.name?` · <span data-noi18n>${esc(s.name)}</span>`:""}`;   // (the name as its player wrote it: "Friendly game" became "Friendly対局")
     const rengo=s.rengo?rengoLine(s):"";
     return `<div class="card row"${s.joined?' style="border-color:var(--accent)"':""}><div class="grow"><div><b>${esc(s.user)}</b> <span class="sub">${esc(rankShow(s.rank))}</span>${s.rengo?` <span class="pill ok">${esc(tr("Rengo"))}</span>`:""}${s.ranked&&!s.player&&!s.request?' <span class="pill">Ranked</span>':""}${s.request?(s.offer?' <span class="pill ok">game settings — accept?</span>':' <span class="pill ok">wants to play you</span>'):""}</div>
       <div class="sub">${sub}</div>${rengo}</div><div class="row" style="gap:6px">${btn}</div></div>`; }
@@ -3336,12 +3382,13 @@ function renderActions(){
     } else stt.innerHTML=`<span>Watching live</span> · <span>move ${g.moves.length}</span>`+(g.clock&&g.clock.to_move?` · <span>${g.clock.to_move==="black"?esc(g.black.name):esc(g.white.name)} to play</span>`:"");
   } else if(g.phase==="stone removal" && g.server==="playok"){
     const pc=g.pok_count;
-    stt.innerHTML=`<b>Counting.</b> Dead stones are marked ✕; dots show whose territory each point is. `+(!g.me?"":pc==="mark"?`Your turn: tap your opponent's dead groups, then <b>Done</b>. <b>Keep playing</b> goes back to the game.`
-      :pc==="agree"?`Your opponent marked the dead groups. Agree, or say no to go back to the game.`:`Waiting for your opponent.`);
+    // (each sentence its own piece of text, so each is translated: joined, they matched no translation)
+    stt.innerHTML=`<b>Counting.</b> <span>Dead stones are marked ✕; dots show whose territory each point is.</span> `+(!g.me?"":pc==="mark"?`<span>Your turn: tap your opponent's dead groups, then</span> <b>Done</b>. <b>Keep playing</b> <span>goes back to the game.</span>`
+      :pc==="agree"?`<span>Your opponent marked the dead groups. Agree, or say no to go back to the game.</span>`:`<span>Waiting for your opponent.</span>`);
     if(g.me && pc==="mark") h+=`<button class="b pri" id="a-acc">Done</button><button class="b" id="a-rej">Keep playing</button>`;
     if(g.me && pc==="agree") h+=`<button class="b pri" id="a-acc">Agree</button><button class="b" id="a-rej">No — keep playing</button>`;
   } else if(g.phase==="stone removal"){
-    stt.innerHTML=`<b>Scoring.</b> Dead stones are marked ✕; dots show whose territory each point is.`+(g.me?(g.server==="computer"?` KataGo marked the stones it thinks are dead: tap a stone to change that, then Accept.`:g.server==="dgs"?` Tap a stone to change it: each change goes to your opponent, who accepts or changes it back. Accept when you agree.`:` Tap a stone to mark it dead or alive, then Accept.`):"")
+    stt.innerHTML=`<b>Scoring.</b> <span>Dead stones are marked ✕; dots show whose territory each point is.</span>`+(g.me?" <span>"+(g.server==="computer"?`KataGo marked the stones it thinks are dead: tap a stone to change that, then Accept.`:g.server==="dgs"?`Tap a stone to change it: each change goes to your opponent, who accepts or changes it back. Accept when you agree.`:`Tap a stone to mark it dead or alive, then Accept.`)+"</span>":"")
       +(g.me&&g.score_note?`<div class="sub">${esc(g.score_note)}</div>`:"")
       +(g.me&&g.accepted?`<div class="sub"><b>${esc(trT("You accepted — waiting for {0}",(g.me==="black"?g.white:g.black)?.name||tr("your opponent")))}</b>${g.server==="igs"||g.server==="ogs"?" "+esc(tr("Changing a stone now means accepting again.")):""}</div>`
         :g.me&&g.agree_by?`<div class="sub" id="agreeleft" data-by="${+g.agree_by}"></div>`:"");
@@ -4184,7 +4231,7 @@ function renderLocalGame(el,chips,rv){
   const L=rv.local, pos=rvPos(rv), node=pos.node||rv.root, c=rvToPlay(rv,node);
   const est=L.over&&!L.resigned?localScore(rv):null;
   const turn=L.over?"":L.kind==="two"?`${c===1?"Black":"White"} to play`:c===L.me?`Your move (${c===1?"Black":"White"})`:L.kind==="bot"?"The bot is thinking…":`${esc((L.me===1?rv.white:rv.black).name)}'s move`;
-  el.innerHTML=chips+`<div class="card" style="padding:10px 12px"><b>${esc(pName(rv.black.name))} ${trT("(B)")} – ${esc(pName(rv.white.name))} ${trT("(W)")}</b>
+  el.innerHTML=chips+`<div class="card" style="padding:10px 12px"><b>${esc(pName(rv.black.name))} <span data-noi18n>${trT("(B)")}</span> – ${esc(pName(rv.white.name))} <span data-noi18n>${trT("(W)")}</span></b>
       <div class="sub">${L.kind==="two"?"Two players, one device":L.kind==="bot"?"Practice bot":(L.club?"Club game on Wi-Fi":"Wi-Fi game")+(L.over&&!netLinked(rv)?"":netLinked(rv)?" · connected":" · reconnecting…")} · <span>komi ${esc(rv.komi)}</span> · <span>move ${pos.n}</span> · <span>captures B ${pos.caps[1]} W ${pos.caps[2]}</span></div>
       ${L.over?"":`<div style="margin-top:6px;font-weight:600">${turn}</div>`}</div>
     ${L.over?resultBanner(localResult(rv))+(est?`<div class="sub" style="margin:-4px 2px 8px">Counted here: tap stones to mark them dead or alive.</div>`:""):""}
@@ -4609,6 +4656,8 @@ const JS={path:[],nodes:{},loading:false};
 const J_LET="ABCDEFGHJKLMNOPQRST";
 const jPt=p=>{ const m=/^([A-HJ-T])(\d{1,2})$/.exec(p||""); if(!m) return null; return [J_LET.indexOf(m[1]),19-+m[2]]; };
 const J_COL={IDEAL:"#4fc38a",GOOD:"#9fd36b",MISTAKE:"#e06c6c",TRICK:"#b48ae8",QUESTION:"#e0c14f"};
+// the words for OGS's categories, written out so they're in the translations (they showed in English)
+const J_WORD={IDEAL:"Ideal",GOOD:"Good",MISTAKE:"Mistake",TRICK:"Trick",QUESTION:"Question"};
 async function jNode(id){ if(JS.nodes[id]) return JS.nodes[id]; const d=await ogsGet(`/oje/positions?id=${encodeURIComponent(id)}&mode=0`); const n=Array.isArray(d)?d[0]:d; JS.nodes[id]=n; return n; }
 /* OGS's own note on a position, as its joseki page shows it (gobana-reports#69: the page deleted every <…>, and with it
    the words "<A:R16>" stood for: "Tenuki and are the most popular"). What OGS writes, seen in its public positions:
@@ -4722,7 +4771,7 @@ async function renderJoseki(el,head){
   const note=joNoteHtml(n.description), lesson=JOSEKI_LESSON[String(n.play||"")];
   const passes=nexts.filter(m=>m.placement==="pass");
   el.innerHTML=head+`<div class="card" style="padding:10px 12px"><b>Joseki explorer</b><div class="sub">Standard corner sequences from OGS's joseki dictionary. Tap a coloured spot to play it.</div>
-      <div class="sub" style="margin-top:6px">${Object.entries(J_COL).map(([k,v])=>`<span style="display:inline-flex;align-items:center;gap:4px;margin-right:10px"><span style="width:10px;height:10px;border-radius:50%;background:${v};display:inline-block"></span>${k[0]+k.slice(1).toLowerCase()}</span>`).join("")}</div></div>
+      <div class="sub" style="margin-top:6px">${Object.entries(J_COL).map(([k,v])=>`<span style="display:inline-flex;align-items:center;gap:4px;margin-right:10px"><span style="width:10px;height:10px;border-radius:50%;background:${v};display:inline-block"></span>${J_WORD[k]||k}</span>`).join("")}</div></div>
     <div id="rvboard">${svg}</div>
     <div class="card" style="padding:10px 12px"><b>${JS.path.length?`Move ${JS.path.length} · ${esc((n.category||"").toLowerCase())}`:"Empty corner"}</b>
       ${lesson?`<p id="jlesson" style="margin:6px 0">${esc(lesson)}</p>`:""}
@@ -5916,7 +5965,7 @@ function renderReviewInner(head){
     src.file?`From ${esc(src.file)}${src.sgfRE?" · result "+esc(src.sgfRE):""}`:"Your own board";
   const inMain=(()=>{ let n=rv.root; for(const i of rv.path){ n=n.ch[i]; if(!n||!n.main) return false; } return true; })();
   const kids=node.ch.length>1?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><span class="sub">Next:</span>${node.ch.map((c,i)=>`<button class="b" data-rvk="${i}" style="min-height:36px;padding:3px 10px">${String.fromCharCode(65+i)}${c.main?" · game":""}</button>`).join("")}</div>`:"";
-  el.innerHTML=chips+`<div class="card" style="padding:10px 12px"><div class="row" style="gap:8px;align-items:flex-start"><div class="grow"><b>${esc(pName(rv.black.name))}${rv.black.rank?` <span class="sub">${esc(rankShow(rv.black.rank))}</span>`:""} ${trT("(B)")} – ${esc(pName(rv.white.name))}${rv.white.rank?` <span class="sub">${esc(rankShow(rv.white.rank))}</span>`:""} ${trT("(W)")}</b>
+  el.innerHTML=chips+`<div class="card" style="padding:10px 12px"><div class="row" style="gap:8px;align-items:flex-start"><div class="grow"><b>${esc(pName(rv.black.name))}${rv.black.rank?` <span class="sub">${esc(rankShow(rv.black.rank))}</span>`:""} <span data-noi18n>${trT("(B)")}</span> – ${esc(pName(rv.white.name))}${rv.white.rank?` <span class="sub">${esc(rankShow(rv.white.rank))}</span>`:""} <span data-noi18n>${trT("(W)")}</span></b>
       <div class="sub">${src.server?esc(LABEL[src.server]||src.server)+" · ":""}${live}${rv.komi!=null?" · "+esc(trT("komi {0}",rv.komi)):""}</div></div>
       ${src.server?`<button class="b pri" id="rvback">Return to game</button>`:""}</div></div>
     <div id="rvboard">${rvBoardSvg(rv,pos,est)}</div>

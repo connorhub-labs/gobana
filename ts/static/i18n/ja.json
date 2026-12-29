@@ -402,7 +402,7 @@
 "Black": "黒",
 "Black (you move first)": "黒（あなたが先番）",
 "Black won": "黒の勝ち",
-"Blitz": "早碁",
+"Blitz": "超早碁",
 "Blitz (1 min)": "早碁（1分）",
 "Board": "碁盤",
 "Board colour": "碁盤の色",
@@ -3271,5 +3271,18 @@
 "Sign in to play": "ログインして対局",
 "Signed out on": "ログアウト中：",
 "Signed out on {0}": "ログアウト中：{0}",
-"Signing in to {0}": "{0}にログイン中"
+"Signing in to {0}": "{0}にログイン中",
+"Ideal": "最善",
+"Good": "好手",
+"Mistake": "悪手",
+"Trick": "ハメ手",
+"Question": "疑問",
+"Country": "国",
+"Ranked games": "レート対局",
+"Friendly games": "友好対局",
+"Draws": "引き分け",
+"Recent ranked results": "最近のレート対局の結果",
+"Joined": "登録日",
+"Current period": "現在の期間",
+"Unchanged": "変更なし"
 }

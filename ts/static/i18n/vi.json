@@ -3271,5 +3271,18 @@
 "Sign in to play": "Đăng nhập để chơi",
 "Signed out on": "Đã đăng xuất trên",
 "Signed out on {0}": "Đã đăng xuất trên {0}",
-"Signing in to {0}": "Đang đăng nhập vào {0}"
+"Signing in to {0}": "Đang đăng nhập vào {0}",
+"Ideal": "Lý tưởng",
+"Good": "Tốt",
+"Mistake": "Sai lầm",
+"Trick": "Bẫy",
+"Question": "Đáng ngờ",
+"Country": "Quốc gia",
+"Ranked games": "Ván tính hạng",
+"Friendly games": "Ván giao hữu",
+"Draws": "Hòa",
+"Recent ranked results": "Kết quả tính hạng gần đây",
+"Joined": "Tham gia từ",
+"Current period": "Kỳ hiện tại",
+"Unchanged": "Không đổi"
 }

@@ -3271,5 +3271,18 @@
 "Sign in to play": "Inicia sesión para jugar",
 "Signed out on": "Sesión cerrada en",
 "Signed out on {0}": "Sesión cerrada en {0}",
-"Signing in to {0}": "Iniciando sesión en {0}"
+"Signing in to {0}": "Iniciando sesión en {0}",
+"Ideal": "Ideal",
+"Good": "Buena",
+"Mistake": "Error",
+"Trick": "Trampa",
+"Question": "Dudosa",
+"Country": "País",
+"Ranked games": "Partidas clasificatorias",
+"Friendly games": "Partidas amistosas",
+"Draws": "Empates",
+"Recent ranked results": "Resultados clasificatorios recientes",
+"Joined": "Desde",
+"Current period": "Periodo actual",
+"Unchanged": "Sin cambios"
 }

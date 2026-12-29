@@ -3271,5 +3271,18 @@
 "Sign in to play": "Войди, чтобы играть",
 "Signed out on": "Выход выполнен на",
 "Signed out on {0}": "Выход выполнен на {0}",
-"Signing in to {0}": "Вход на {0}"
+"Signing in to {0}": "Вход на {0}",
+"Ideal": "Идеально",
+"Good": "Хорошо",
+"Mistake": "Ошибка",
+"Trick": "Ловушка",
+"Question": "Сомнительно",
+"Country": "Страна",
+"Ranked games": "Рейтинговые партии",
+"Friendly games": "Дружеские партии",
+"Draws": "Ничьи",
+"Recent ranked results": "Последние рейтинговые результаты",
+"Joined": "С нами с",
+"Current period": "Текущий период",
+"Unchanged": "Без изменений"
 }

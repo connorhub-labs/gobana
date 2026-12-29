@@ -161,6 +161,16 @@ if (Capacitor.getPlatform() === "android")
     void syncTurns();
   };
 
+// the language the page shows (chosen under Me → Settings → Language, else the phone's): Android names Gobana's
+// notification channels in it ("Your move", "Game connections", "Updates"; Channels.java)
+if (Capacitor.getPlatform() === "android") {
+  (window as any).GobanaLanguage = (lang: string) => {
+    void ConnorNet.setLanguage({ lang: String(lang || "en") }).catch((e) => log.info(`channel names: ${String(e?.message ?? e)}`));
+  };
+  // (the page may have picked its language before this ran: <html lang> has it then)
+  if (document.documentElement.lang) (window as any).GobanaLanguage(document.documentElement.lang);
+}
+
 // connections stay up for a while when the app goes to the background (Android shows a notification meanwhile)
 let kept = false;
 App.addListener("appStateChange", ({ isActive }) => {

@@ -52,6 +52,8 @@ export interface ConnorNetPlugin {
    *  TurnCheckWorker.java): one GET per check; known = "server:gameid" of games already waiting for you. on false, or
    *  no checks, stops it. */
   turnWatch(o: { on: boolean; checks: unknown[]; title: string; against: string; known: string[] }): Promise<void>;
+  /** Android: the page's language ("de", "zh-Hans", …), for the names of Gobana's notification channels. */
+  setLanguage(o: { lang: string }): Promise<void>;
   /** Android: take back the "your move" notification with this id. */
   cancelNotify(o: { id: number }): Promise<void>;
   /** Android: what another app shared to Gobana (once): {text, file?}, {error}, or {} if nothing. A "shared" event
