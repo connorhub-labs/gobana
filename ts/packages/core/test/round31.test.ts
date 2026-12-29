@@ -22,8 +22,8 @@ test("the page: 'Your move on PlayOK vs X · Open' for a game other than the one
   assert.ok(p.includes("if(!TURN.ready.has(k)||viewing) continue;"), "not for the game on screen");
   assert.ok(p.includes('trT(sc?"The score waits for you on {0} vs {1}":"Your move on {0} vs {1}",LABEL[k]||k,opp)'));
   assert.ok(p.includes("if(t-(TURN.chipAt.get(key)||0)<60000) return;"), "rate-limited per game");
-  assert.ok(p.includes("c.onclick=()=>{ c.hidden=true; open(); };") && /goChip\(key,[^\n]*\n?[^\n]*\(\)=>openGame\(k,g\.id/.test(p), "it opens that game");
-  assert.ok(p.includes('c.className=quiet?"quiet":"";'), "quieter for correspondence games");
+  assert.ok(p.includes("el.onclick=()=>{ chipOff(c.key); c.open(); };") && /goChip\(key,[^\n]*\n?[^\n]*\(\)=>openGame\(k,g\.id/.test(p), "it opens that game");
+  assert.ok(p.includes('el.className=c.quiet?"quiet":"";'), "quieter for correspondence games");
 });
 
 test("the page: a clock that ran out shows 0:00; byo-yomi shows the periods left ('0:17 ×3')", () => {

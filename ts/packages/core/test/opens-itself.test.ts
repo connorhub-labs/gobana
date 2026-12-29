@@ -33,7 +33,7 @@ test("a game of yours counts as live while it loads, and a Wi-Fi game does too",
 
 test("the computer player's download finishing leaves a live game on screen", async () => {
   for (const game of [live, null]) {
-    const { c, did, chips } = page(game, ["compEv", "compOpen"]); c.S.cwant = { level: 3 };
+    const { c, did, chips } = page(game, ["compEv", "compReady", "compOpen"]); c.S.cwant = { level: 3 };
     c.compEv({ ready: 3 }); await new Promise((r) => setImmediate(r));
     if (!game) { assert.deepEqual(did, ["new_game", "open computer 9"]); assert.equal(chips.length, 0); continue; }
     assert.deepEqual(did, []); assert.equal(chips.length, 1); assert.equal(c.S.game, live);
@@ -48,7 +48,7 @@ test("a game against the computer that took long to start doesn't open over a li
 
 test("a Wi-Fi game starting leaves a live game on screen, and is one tap away", () => {
   for (const game of [live, null]) {
-    const { c, did, chips } = page(game, [...RVS, "lanEv", "netRv", "netReview"]);
+    const { c, did, chips } = page(game, [...RVS, "lanEv", "netRv", "netOpen", "netReview"]);
     c.lanEv({ ev: "lan_match", game: { gid: "g1", me: 1, size: 9, komi: 5.5, blackName: "Ann", whiteName: "Bob" } });
     assert.equal(c.RV.list.length, 1); assert.match(c.toasts.at(-1), /Game on/);
     if (game) { assert.deepEqual(did, []); assert.equal(c.S.game, live); chips[0].open(); }

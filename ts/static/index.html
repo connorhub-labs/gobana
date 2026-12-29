@@ -1665,7 +1665,8 @@ function renderGames(){
   const el=$("#v-games");
   if(S.gtab==="done") return renderHistory(el);
   const gs=[...S.games.values()].flat().sort((a,b)=>(b.my_turn-a.my_turn)||(a.speed==="correspondence")-(b.speed==="correspondence"));
-  let h=gamesTabs()+`<div class="row" style="margin-bottom:2px"><div class="grow sub">${gs.length} active game${gs.length===1?"":"s"}</div><button class="b" id="refresh">Refresh</button></div>`;
+  const n=gs.length+wifiGames().length;
+  let h=gamesTabs()+`<div class="row" style="margin-bottom:2px"><div class="grow sub">${n} active game${n===1?"":"s"}</div><button class="b" id="refresh">Refresh</button></div>`;
   const card=g=>`<div class="card gc${g.my_turn?" mine":""}" data-g="${esc(g.id)}" data-s="${g.server}"><span class="dot ${g.color==="white"?"w":"k"}" style="width:16px;height:16px"></span>
       <div class="grow"><div><b>vs ${esc(g.opponent)}</b> <span class="sub">${esc(rankShow(g.opponent_rank))}</span></div>
       <div class="sub">${esc(LABEL[g.server])} · ${esc(g.size)}${g.speed?" · "+esc(SPEED_WORD[g.speed]||g.speed):""}${g.moves!=null?` · move ${esc(g.moves)}`:""}</div></div>
@@ -1676,13 +1677,18 @@ function renderGames(){
       <div class="grow"><div><b>vs ${esc(g.opponent)}</b> <span class="sub">${esc(rankShow(g.opponent_rank))}</span></div>
       <div class="sub">${esc(LABEL[g.server])}${g.size?" · "+esc(g.size):""} · <span>Adjourned</span>${g.moves!=null?` · ${esc(trT("move {0}",g.moves))}`:""}${g.started&&!isNaN(Date.parse(g.started))?` · ${esc(new Date(g.started).toLocaleString(I18N.lang==="en"?[]:I18N.lang,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))}`:""}</div></div>
       <button class="b pri" data-adj="${esc(g.timestamp)}" data-s="${g.server}">Resume</button></div>`;
+  const wifi=wifiGames(), wifiCard=rv=>{ const L=rv.local, my=rvToPlay(rv,rvNode(rv))===L.me;
+    return `<div class="card gc${my?" mine":""}" data-wg="${esc(L.gid)}"><span class="dot ${L.me===2?"w":"k"}" style="width:16px;height:16px"></span>
+      <div class="grow"><div><b>vs ${esc((L.me===1?rv.white:rv.black).name)}</b></div><div class="sub"><span>Wi-Fi game</span> · ${rv.W}×${rv.H} · ${esc(trT("move {0}",mainMoves(rv).length))}</div></div>
+      ${my?`<button class="b pri">Play</button>`:`<span class="sub">Waiting</span>`}</div>`; };
   const mine=gs.filter(isYourTurn), theirs=gs.filter(g=>!isYourTurn(g)&&!g.adjourned);
   // game offers to you (invitations, rematch offers, IGS / Tygem requests): answered right here (gobana-reports#24/#25)
   const offers=homeOffersHTML();
   if(offers) h+=`<div class="sect">${esc(tr("Offers to you"))} · ${S.homeOffers.length}</div>`+offers;
   for(const k of Object.keys(S.status?.servers||{})) if(S.status.servers[k].elsewhere && LABEL[k] && CAT.get(k)?.mode!=="hidden") h+=awayCard(k);
   for(const k of Object.keys(S.status?.servers||{})) if(LABEL[k]) h+=quotaCard(k);
-  if(!gs.length) h+=`<div class="empty">No active games yet.</div>`;
+  if(wifi.length) h+=`<div class="sect">${esc(tr("On this Wi-Fi"))} · ${wifi.length}</div>`+wifi.map(wifiCard).join("");
+  if(!gs.length&&!wifi.length) h+=`<div class="empty">No active games yet.</div>`;
   if(mine.length) h+=`<div class="sect">Your move · ${mine.length}</div>`+mine.map(card).join("");
   if(theirs.length) h+=`<div class="sect">Their move · ${theirs.length}</div>`+theirs.map(card).join("");
   if(adj.length) h+=`<div class="sect">Adjourned · ${adj.length}</div>`+adj.map(adjCard).join("");
@@ -1697,6 +1703,7 @@ function renderGames(){
     const r=await Promise.allSettled(LOGINS.filter(([k])=>srvState(k)[0]==="ok"&&(modeOf(k)==="play"||S.games.get(k)?.length)).map(([k])=>call("games",{server:k})));
     const bad=r.filter(x=>x.status==="rejected"); bad.length?toast("Some servers didn't answer: "+bad.map(b=>b.reason.message).join("; "),"bad",6000):toast("Games refreshed ✓","ok"); };
   el.querySelectorAll("[data-g]").forEach(c=>c.onclick=()=>openGame(c.dataset.s, c.dataset.g));
+  el.querySelectorAll("[data-wg]").forEach(c=>c.onclick=()=>netOpen(c.dataset.wg));
   bindOffers(el,S.homeOffers||[],redrawHome);
   el.querySelectorAll("[data-adj]").forEach(b=>b.onclick=async()=>{ if(b.disabled) return; b.disabled=true; b.textContent="Resuming…";
     // the outcome, said: opened (waiting for the opponent, if they're not back), or why not — and a game the server
@@ -2193,9 +2200,12 @@ function homeOffersHTML(){
   const list=offersToMe(); S.homeOffers=list;
   return list.map((o,n)=>`<div class="card offer" data-okey="${esc(o.key)}">${offerHTML(o,n,true)}</div>`).join("");
 }
+/** Your Wi-Fi games still going on (their place is Study → Reviews) */
+const wifiGames=()=>(LANS.st?.games||[]).filter(g=>!g.ended).map(g=>netRv(g.gid)).filter(rv=>rv&&!rv.local.over);
 function redrawHome(){ if(S.tab==="games"&&!S.game&&S.gtab!=="done") renderGames(); }
 /* the countdown on time-limited invitation cards; an invitation whose time is up goes (the server answers it) */
 setInterval(()=>{
+  if(S.cready&&S.cwant&&!myGameOn()) compReady();      // (the game that was on screen is over or left)
   releaseHeld();                     // (a live game just ended or was left: offers held back meanwhile are on Home — #72)
   if(S.game) renderNext();           // (Next game follows a move being sent and confirmed, and turns changing — #70)
   // an invitation that has stayed its time (a live one a few minutes, a correspondence one days) goes (#54)
@@ -2493,16 +2503,22 @@ function compAgain(g,meteredOk){
 }
 /** The game against the computer that was asked for has started. (Starting can take a while: another game may be on by now.) */
 function compOpen(id){
-  if(myGameOn()) goChip("computer:"+id,tr("Your game against the computer has started"),()=>openGame("computer",id,true),60000);
+  if(myGameOn()) goChip("computer:"+id,tr("Your game against the computer has started"),()=>openGame("computer",id,true),60000,{start:true});
   else openGame("computer",id,true);
+}
+/** Downloaded: the game that was asked for starts, or a line with Open while another game of yours is on screen. That line
+ *  comes once more when that game is over or left. */
+function compReady(){
+  const a=S.cwant, again=S.cready; S.cready=false;
+  const go=()=>{ S.cwant=null; submit("Starting a game against the computer","new_game",a,"Game started ✓").then(d=>{ if(d&&d.game_id) compOpen(d.game_id); else redrawComputerCard(); }).catch(()=>redrawComputerCard()); };
+  if(!myGameOn()&&!again){ toast("Downloaded ✓ — starting the game","ok"); return go(); }
+  if(again) S.cwant=null; else S.cready=true;
+  goChip("computer:",tr("The computer player is ready"),()=>{ S.cready=false; closeGame(true); go(); },60000,{start:true,still:()=>again||S.cwant===a});
 }
 /** The core's computer events: download progress, ready (then the game the person asked for starts), failed. */
 function compEv(m){
   const e=S.status?.servers?.computer?.engine; if(e){ if(m.dl) e.dl=m.dl; if(m.have) e.have=m.have; }
-  if(m.ready&&S.cwant&&S.cwant.level===m.ready){ const a=S.cwant; S.cwant=null;
-    const go=()=>submit("Starting a game against the computer","new_game",a,"Game started ✓").then(d=>{ if(d&&d.game_id) compOpen(d.game_id); else redrawComputerCard(); }).catch(()=>redrawComputerCard());
-    if(myGameOn()) goChip("computer:",tr("The computer player is ready"),()=>{ closeGame(true); go(); },60000);
-    else { toast("Downloaded ✓ — starting the game","ok"); go(); } }
+  if(m.ready&&S.cwant&&S.cwant.level===m.ready) compReady();
   if(m.failed){ S.cwant=null; toast(trT("Couldn't download the computer player: {0}",tr(m.dl?.error||"")),"bad",9000); }
   if(S.tab==="bots"&&!S.game){ if(m.dl&&m.dl.busy&&$("#c_prog")) $("#c_prog").innerHTML=compProgHTML(); else redrawComputerCard(); }
 }
@@ -2855,7 +2871,7 @@ sndButton();
 async function openGame(srv,id,mine){
   id=(srv==="playgo"||srv==="fox")?String(id):(isNaN(+id)?id:+id);
   chatDraftSave(); chatDraftLoad(srv,id);   // (a message typed in the last game's chat stays with that game — #70)
-  { const c=$("#turnchip"); if(c&&!c.hidden&&c.dataset.key===srv+":"+id) c.hidden=true; }   // (its "Your move" chip)
+  chipOff(srv+":"+id);                     // (its "Your move" line)
   S.sel=null; S.view=null; $("#gnav").innerHTML="";
   document.querySelectorAll("main>section").forEach(s=>s.hidden=true);
   $("#srvbar").hidden=true; $("#playseg").hidden=true;
@@ -5250,20 +5266,33 @@ function turnChip(k,g){
   const opp=typeof g.opponent==="string"?g.opponent:(g.opponent&&g.opponent.name)||"";
   const corr=g.speed==="correspondence";
   const sc=scoreTurn(g);
-  goChip(key,opp?trT(sc?"The score waits for you on {0} vs {1}":"Your move on {0} vs {1}",LABEL[k]||k,opp):trT(sc?"The score waits for you on {0}":"Your move on {0}",LABEL[k]||k),()=>openGame(k,g.id),corr?8000:15000,corr);
+  goChip(key,opp?trT(sc?"The score waits for you on {0} vs {1}":"Your move on {0} vs {1}",LABEL[k]||k,opp):trT(sc?"The score waits for you on {0}":"Your move on {0}",LABEL[k]||k),()=>openGame(k,g.id),corr?8000:15000,{quiet:corr});
 }
-/** A line with Open in it, for a while: go there */
-function goChip(key,text,open,ms,quiet){
-  const c=$("#turnchip"); if(!c) return;
-  c.innerHTML=`${esc(text)} · <b>${esc(tr("Open"))}</b>`;
-  c.className=quiet?"quiet":""; c.dataset.key=key; c.hidden=false;
-  c.onclick=()=>{ c.hidden=true; open(); };
-  clearTimeout(TURN.chipT); TURN.chipT=setTimeout(()=>{ if(c.dataset.key===key) c.hidden=true; },ms);
+/* Lines with Open in them, each on screen for its while (ms), one after the other: a game that has started (start) comes
+   before any "Your move", which never takes its place. still: is it still so when its turn comes? */
+const CHIPS=[];
+function goChip(key,text,open,ms,o){
+  chipOff(key,true);
+  const c={key,text,open,ms,...o}, at=c.start?CHIPS.findIndex(x=>!x.start):-1;
+  if(at<0) CHIPS.push(c); else CHIPS.splice(at,0,c);
+  const turns=CHIPS.filter(x=>!x.start); if(turns.length>3) CHIPS.splice(CHIPS.indexOf(turns[1]),1);
+  chipShow();
+}
+/** That line has been answered, or isn't so any more */
+function chipOff(key,more){ const i=CHIPS.findIndex(c=>c.key===key); if(i<0) return; CHIPS.splice(i,1); if(!more) chipShow(); }
+function chipShow(){
+  const el=$("#turnchip"); if(!el) return;
+  while(CHIPS.length&&CHIPS[0].still&&!CHIPS[0].still()) CHIPS.shift();
+  const c=CHIPS[0]; if(c&&c===TURN.chip) return;
+  TURN.chip=c; clearTimeout(TURN.chipT); el.hidden=!c; if(!c) return;
+  el.innerHTML=`${esc(c.text)} · <b>${esc(tr("Open"))}</b>`; el.className=c.quiet?"quiet":""; el.dataset.key=c.key;
+  el.onclick=()=>{ chipOff(c.key); c.open(); };
+  TURN.chipT=setTimeout(()=>{ if(TURN.chip===c) chipOff(c.key); },c.ms);
 }
 /** Take back a game's "Your move" alert: the game was opened, we moved, or it ended. */
 function turnClear(k,gid){
   const key=k+":"+gid, s=TURN.shown.get(key);
-  const c=$("#turnchip"); if(c&&!c.hidden&&c.dataset.key===key) c.hidden=true;
+  chipOff(key);
   // the app may have restarted since the alert went up: its id is the same, so take it back all the same
   if(!s){ try{ if(window.GobanaNotifyCancel) window.GobanaNotifyCancel(turnId(key)).catch(()=>{}); }catch(e){} return; }
   TURN.shown.delete(key);
@@ -5657,8 +5686,8 @@ function lanEv(m){
     if(S.tab==="local") keepForm("#v-local",renderLocal); return; }
   if(m.ev==="lan_match"){ const g=m.game;
     if(netRv(g.gid)) return;
-    const on=myGameOn(), rv=netReview(g), show=()=>{ RV.cur=rv.id; RV.mode="reviews"; showTab("review"); };
-    rvAdd(rv,on); if(on) goChip("wifi:"+g.gid,tr("Your Wi-Fi game has started"),show,60000); else show();
+    const on=myGameOn(), rv=netReview(g), show=()=>netOpen(g.gid);
+    rvAdd(rv,on); if(on) goChip("wifi:"+g.gid,tr("Your Wi-Fi game has started"),show,60000,{start:true,still:()=>!netRv(g.gid)?.local.over}); else show();
     toast(`Game on: you're ${g.me===1?"Black":"White"} against ${g.me===1?g.whiteName:g.blackName}`,"ok",5000); play&&SND.on&&play("start"); return; }
   if(m.ev==="lan_game_state"){ netState(m); return; }
   const rv=netRv(m.gid), L=rv&&rv.local; if(!L) return;
@@ -5668,6 +5697,7 @@ function lanEv(m){
 }
 /* A Wi-Fi game: Gobana itself keeps its moves (lan.ts), and every window shows those. The review's id comes from the
    game's, so two windows have the same one. */
+function netOpen(gid){ const rv=netRv(gid); if(!rv) return; chipOff("wifi:"+gid,true); RV.cur=rv.id; RV.mode="reviews"; showTab("review"); chipShow(); }
 const netRv=gid=>[rvNow(),...RV.list].find(r=>r&&r.local&&r.local.gid===gid);
 function netReview(g){
   return newReview({id:"w"+g.gid,W:g.size,H:g.size,komi:g.komi,rules:"japanese",title:`${g.blackName} – ${g.whiteName}`.slice(0,30),

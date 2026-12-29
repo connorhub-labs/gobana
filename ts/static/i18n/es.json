@@ -3333,5 +3333,16 @@
 "This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "Esta partida por Wi-Fi sigue en curso. Cerrarla aquí no la termina: vuelve con la siguiente jugada, sin tus notas.",
 "Your game against the computer has started": "Tu partida contra el ordenador ha empezado",
 "Your Wi-Fi game has started": "Tu partida por Wi-Fi ha empezado",
-"DGS doesn't have this game any more": "DGS ya no tiene esta partida"
+"DGS doesn't have this game any more": "DGS ya no tiene esta partida",
+": turned on ✓": ": activado ✓",
+"{0}: turned on ✓": "{0}: activado ✓",
+"{0} wants other game settings: {1} — Accept or Decline in the Play tab": "{0} quiere otros ajustes de partida: {1} — acepta o rechaza en la pestaña Jugar",
+"wants other game settings:": "quiere otros ajustes de partida:",
+"An undo has been asked for, but the server doesn't say by whom. Playing on declines it.": "Se ha pedido deshacer una jugada, pero el servidor no dice quién. Si sigues jugando, se rechaza.",
+"Draw": "Tablas",
+"No result": "Sin resultado",
+"On this Wi-Fi": "En esta red Wi-Fi",
+"They aren't in the lobby any more": "Ya no está en la sala",
+"This move was deleted in another window: the note can't be saved": "Esta jugada se borró en otra ventana: la nota no se puede guardar",
+"Your opponent left the game": "Tu rival abandonó la partida"
 }

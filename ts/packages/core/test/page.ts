@@ -24,7 +24,7 @@ export function run(names: string[], extra: Record<string, unknown> = {}, more =
   const ctx: any = { console, Date, Math, JSON, TextDecoder, Uint8Array, I18N: { lang: "en" }, LABEL: { ogs: "OGS", kgs: "KGS" }, toasts: [] as string[], S: {}, RV: { list: [], cur: null },
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } },
     tr: (s: string) => s, trT: (k: string, ...v: unknown[]) => k.replace(/\{(\d+)\}/g, (_, i) => String(v[+i] ?? "")),
-    clearTimeout() {}, setTimeout: (f: () => void) => { f(); return 1; }, ...extra };
+    clearTimeout() {}, setTimeout: (f: () => void) => { f(); return 1; }, mono: () => ctx.Date.now(), redrawHome() {}, chipOff() {}, chipShow() {}, ...extra };
   ctx.toast = (m: string) => { ctx.toasts.push(m); };
   ctx.window = ctx; vm.createContext(ctx); vm.runInContext(src(...names) + "\n" + more, ctx); ctx.store = store;
   return ctx;

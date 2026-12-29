@@ -3333,5 +3333,16 @@
 "This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "Ця партія через Wi-Fi ще триває. Якщо закрити її тут, вона не закінчиться: вона повернеться з наступним ходом, але без твоїх нотаток.",
 "Your game against the computer has started": "Твоя партія з комп'ютером почалася",
 "Your Wi-Fi game has started": "Твоя партія через Wi-Fi почалася",
-"DGS doesn't have this game any more": "На DGS цієї партії більше немає"
+"DGS doesn't have this game any more": "На DGS цієї партії більше немає",
+": turned on ✓": ": увімкнено ✓",
+"{0}: turned on ✓": "{0}: увімкнено ✓",
+"{0} wants other game settings: {1} — Accept or Decline in the Play tab": "{0} хоче інші налаштування партії: {1} — прийми або відхили на вкладці «Грати»",
+"wants other game settings:": "хоче інші налаштування партії:",
+"An undo has been asked for, but the server doesn't say by whom. Playing on declines it.": "Попросили скасувати хід, але сервер не каже хто. Якщо грати далі, прохання відхиляється.",
+"Draw": "Нічия",
+"No result": "Без результату",
+"On this Wi-Fi": "У цій мережі Wi-Fi",
+"They aren't in the lobby any more": "Цього гравця вже немає в лобі",
+"This move was deleted in another window: the note can't be saved": "Цей хід видалено в іншому вікні: нотатку не зберегти",
+"Your opponent left the game": "Суперник покинув партію"
 }

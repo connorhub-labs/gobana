@@ -16,7 +16,7 @@ function page(game: any = null) {
   const cut = (a: string, b: string) => { const i = PAGE.indexOf(a), j = PAGE.indexOf(b, i); assert.ok(i > 0 && j > i, a); return PAGE.slice(i, j); };
   const code = cut("function onEvent(m){", "function srvState(k){") + cut("/* An automatch found a game", "/* while searching");
   const toasts: string[] = [], opened: any[] = [];
-  const ctx: any = {
+  const ctx: any = { mono: () => Date.now(), chipOff() {}, chipShow() {},
     S: { tab: "play", srv: "ogs", game, games: new Map(), seeks: new Map(), status: { servers: { ogs: { automatch: true }, kgs: { automatch: true } } } },
     LABEL: { ogs: "OGS", kgs: "KGS" },
     $: () => null, esc: String, tr: (s: string) => s,

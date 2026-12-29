@@ -36,7 +36,7 @@ function page() {
   const boxes: Record<string, any> = { "#invites": fakeBox(), "#tinvites": fakeBox() };
   const calls: any[] = [];
   let answer: { resolve: (v: any) => void; reject: (e: Error) => void } | null = null;
-  const ctx: any = {
+  const ctx: any = { mono: () => Date.now(), chipOff() {}, chipShow() {},
     S: { srv: "fox", invites: [] }, LABEL: { tygem: "Tygem", fox: "Fox" }, SPEED_WORD: {},
     $: (sel: string) => boxes[sel] ?? null,
     esc: (s: unknown) => String(s), tr: (s: string) => s, partsText: (s: string) => s,

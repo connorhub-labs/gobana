@@ -39,7 +39,7 @@ function page() {
   const calls: any[] = [], opened: any[] = [];
   const answers: { resolve: (v: any) => void; reject: (e: Error) => void }[] = [];
   const store: Record<string, string> = {};
-  const ctx: any = {
+  const ctx: any = { mono: () => Date.now(), chipOff() {}, chipShow() {},
     S: { srv: "ogs", invites: [], seeks: new Map(), offerSt: new Map(), offerHidden: new Set(), offerDone: new Map(), game: null, tab: "games", gtab: "active" },
     LABEL: { ogs: "OGS", igs: "IGS", fox: "Fox", tygem: "Tygem" }, SPEED_WORD: { live: "Live" },
     $: (sel: string) => boxes[sel] ?? null,

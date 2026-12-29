@@ -3333,5 +3333,16 @@
 "This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "這局 Wi-Fi 對局仍在進行。在這裡關閉並不會結束對局：下一手棋落下時它會再出現，但你的筆記不會保留。",
 "Your game against the computer has started": "你與電腦的對局已開始",
 "Your Wi-Fi game has started": "你的 Wi-Fi 對局已開始",
-"DGS doesn't have this game any more": "DGS 上已沒有這局對局"
+"DGS doesn't have this game any more": "DGS 上已沒有這局對局",
+": turned on ✓": "：已開啟 ✓",
+"{0}: turned on ✓": "{0}：已開啟 ✓",
+"{0} wants other game settings: {1} — Accept or Decline in the Play tab": "{0} 想要其他對局設定：{1}——請在「對弈」分頁接受或拒絕",
+"wants other game settings:": "想要其他對局設定：",
+"An undo has been asked for, but the server doesn't say by whom. Playing on declines it.": "有人請求悔棋，但伺服器沒有說明是誰。繼續下棋即表示拒絕。",
+"Draw": "和棋",
+"No result": "無勝負",
+"On this Wi-Fi": "此 Wi-Fi 上",
+"They aren't in the lobby any more": "對方已不在大廳",
+"This move was deleted in another window: the note can't be saved": "這一手已在另一個視窗中刪除：無法儲存筆記",
+"Your opponent left the game": "對手已離開對局"
 }

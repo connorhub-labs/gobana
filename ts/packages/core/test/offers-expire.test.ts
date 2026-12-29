@@ -75,7 +75,7 @@ test("Little Golem: an invitation to you that's no longer listed goes; a failed 
 test("the page: an invitation with no answer window is kept 10 minutes (live), a week (correspondence) or the time the hub says", () => {
   const i = PAGE.indexOf("      if(m.secs) m._until="), j = PAGE.indexOf("\n", PAGE.indexOf("else m._exp=", i));
   const k = PAGE.indexOf("const INVITE_KEEP=");
-  const ctx: any = { Date };
+  const ctx: any = { mono: () => Date.now(), chipOff() {}, chipShow() {}, Date };
   vm.createContext(ctx);
   vm.runInContext(PAGE.slice(k, PAGE.indexOf("\n", k)) + "\nthis.stamp=m=>{\n" + PAGE.slice(i, j) + "\nreturn m; };", ctx);
   const t = Date.now();
@@ -90,7 +90,7 @@ test("the page: an invitation with no answer window is kept 10 minutes (live), a
 
 test("the page: Home's offers leave out the ones whose time is up, and the once-a-second tick takes them off", () => {
   const cut = (name: string) => { const a = PAGE.indexOf(`function ${name}(`); return PAGE.slice(a, PAGE.indexOf("\n}\n", a) + 3); };
-  const ctx: any = { S: { invites: [], seeks: new Map(), offerSt: new Map(), offerDone: new Set() }, LABEL: {}, SPEED_WORD: { live: "Live" },
+  const ctx: any = { mono: () => Date.now(), chipOff() {}, chipShow() {}, S: { invites: [], seeks: new Map(), offerSt: new Map(), offerDone: new Set() }, LABEL: {}, SPEED_WORD: { live: "Live" },
     partsText: (s: string) => s, tr: (s: string) => s, Date };
   vm.createContext(ctx);
   vm.runInContext("const offerKey=(server,id)=>server+'|'+id;\n" + cut("offersToMe"), ctx);

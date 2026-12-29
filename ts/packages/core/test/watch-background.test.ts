@@ -16,7 +16,7 @@ function load() {
   const el = (id: string) => els[id] ??= { id, hidden: false, textContent: "", innerHTML: "", style: {}, dataset: {}, onclick: null };
   const calls: any[] = [], toasts: any[] = [], tabs: string[] = [];
   let rendered = 0, opened = 0;
-  const ctx: any = {
+  const ctx: any = { mono: () => Date.now(), chipOff() {}, chipShow() {},
     S: { game: null, tab: "games", view: null }, LABEL: { ogs: "OGS", igs: "IGS", playok: "PlayOK" },
     $: (s: string) => el(s.slice(1)), esc: String, tr: (s: string) => s, rankShow: String,
     trT: (k: string, ...v: unknown[]) => k.replace(/\{(\d+)\}/g, (_, i) => String(v[+i] ?? "")),

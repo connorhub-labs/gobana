@@ -15,7 +15,7 @@ function load(game: any) {
   const el = (id: string) => els[id] ??= { id, hidden: false, textContent: "", innerHTML: "", attrs: {} as Record<string, string>,
     classList: { on: new Set<string>(), toggle(c: string, v: boolean) { v ? this.on.add(c) : this.on.delete(c); } },
     setAttribute(k: string, v: string) { this.attrs[k] = v; } };
-  const ctx: any = {
+  const ctx: any = { performance, mono: () => Date.now(), chipOff() {}, chipShow() {},
     S: { game, view: null, gest: null }, LABEL: { ogs: "OGS" }, RULES_WORD: {},
     $: (s: string) => el(s.slice(1)), esc: String, tr: (s: string) => s,
     trT: (k: string, ...v: unknown[]) => k.replace(/\{(\d+)\}/g, (_, i) => String(v[+i] ?? "")),

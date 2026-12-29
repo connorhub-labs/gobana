@@ -18,7 +18,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** the page's estimate section with a fake core: `answer` decides what "ownership" answers */
 function load(engine: any, answer: (req: any) => any) {
   const calls: any[] = [];
-  const ctx: any = {
+  const ctx: any = { mono: () => Date.now(), chipOff() {}, chipShow() {},
     setTimeout, clearTimeout, console, Date,
     compEng: () => engine,
     call: async (op: string, req: any) => { calls.push({ op, ...req }); return answer(req); },

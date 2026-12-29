@@ -18,7 +18,7 @@ function load() {
   let resolveShot: (u: string) => void = () => {};
   const calls: string[] = [], posted: any[] = [];
   const dlg: any = { classList: { set: new Set<string>(), add(c: string) { this.set.add(c); } }, querySelector: (s: string) => node(s.slice(1)), addEventListener() {}, remove() {} };
-  const ctx: any = {
+  const ctx: any = { mono: () => Date.now(), chipOff() {}, chipShow() {},
     S: {}, $: () => null, PAGE_ERRS: [], esc: String, tr: (s: string) => s, trT: (k: string, ...v: unknown[]) => k.replace(/\{(\d+)\}/g, (_, i) => String(v[+i] ?? "")),
     toast: () => {}, setTimeout: (f: () => void) => { f(); return 0; }, clearTimeout() {}, JSON, String, Promise,
     reportContext: () => ({ page: "watch", info: "- Page: watch", servers: [], game_id: null }),
@@ -71,7 +71,7 @@ test("a screenshot that fails: the form says so, and the report goes without one
 
 test("Watch: a server with no account to make (Yike) gets a plain note, not an error", () => {
   const i = PAGE.indexOf("const SIGNUP="), j = PAGE.indexOf("/* ---------- logins", i);
-  const ctx: any = { LABEL: { yike: "Yike", ogs: "OGS" }, esc: String, S: { status: { servers: {} } }, quotaCard: () => "", awayCard: () => "",
+  const ctx: any = { mono: () => Date.now(), chipOff() {}, chipShow() {}, LABEL: { yike: "Yike", ogs: "OGS" }, esc: String, S: { status: { servers: {} } }, quotaCard: () => "", awayCard: () => "",
     srvState: () => ["off", "connection failed"] };
   vm.createContext(ctx);
   vm.runInContext(PAGE.slice(i, j) + fn("srvNote") + "this.signupLink=signupLink;", ctx);

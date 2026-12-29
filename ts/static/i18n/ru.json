@@ -3333,5 +3333,16 @@
 "This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "Эта партия по Wi-Fi ещё идёт. Если закрыть её здесь, она не закончится: она вернётся со следующим ходом, но без твоих заметок.",
 "Your game against the computer has started": "Твоя партия с компьютером началась",
 "Your Wi-Fi game has started": "Твоя партия по Wi-Fi началась",
-"DGS doesn't have this game any more": "На DGS этой партии больше нет"
+"DGS doesn't have this game any more": "На DGS этой партии больше нет",
+": turned on ✓": ": включено ✓",
+"{0}: turned on ✓": "{0}: включено ✓",
+"{0} wants other game settings: {1} — Accept or Decline in the Play tab": "{0} хочет другие настройки партии: {1} — прими или отклони на вкладке «Играть»",
+"wants other game settings:": "хочет другие настройки партии:",
+"An undo has been asked for, but the server doesn't say by whom. Playing on declines it.": "Попросили отменить ход, но сервер не говорит кто. Если играть дальше, просьба отклоняется.",
+"Draw": "Ничья",
+"No result": "Без результата",
+"On this Wi-Fi": "В этой сети Wi-Fi",
+"They aren't in the lobby any more": "Этого игрока больше нет в лобби",
+"This move was deleted in another window: the note can't be saved": "Этот ход удалён в другом окне: заметку не сохранить",
+"Your opponent left the game": "Соперник покинул партию"
 }
