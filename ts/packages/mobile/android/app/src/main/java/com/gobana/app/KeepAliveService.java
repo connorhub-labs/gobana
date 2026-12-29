@@ -24,9 +24,30 @@ public class KeepAliveService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
         Notification n = b.setContentTitle("Gobana").setContentText(Channels.keeping(this)).setSmallIcon(R.mipmap.ic_launcher)
                 .setContentIntent(pi).setOngoing(true).build();
-        if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
-        else startForeground(1, n);
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            else startForeground(1, n);
+        } catch (RuntimeException e) {          // Android 15: today's time for this is used up
+            android.util.Log.w("Gobana", "can't keep running in the background: " + e.getMessage());
+            stopSelf();
+        }
         return START_NOT_STICKY;
+    }
+
+    /** Android 15 lets a service of this kind run about 6 hours a day in the background, and ends an app that doesn't stop
+     *  it in time. Gobana then connects again when it's opened. */
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
+    }
+
+    /** Swiped away from the recent apps: nothing is left to keep connected. */
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
+        super.onTaskRemoved(rootIntent);
     }
 
     @Override
