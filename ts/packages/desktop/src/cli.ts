@@ -76,18 +76,33 @@ async function summaryText(): Promise<string> {
       lines.push("", "### Servers", ...report.serverLines(rs.servers || {}));
     } catch { /* not answering */ }
   }
-  lines.push("", "### Last log lines", "```", ...(d.logTail?.length ? d.logTail : ["(no log yet)"]), "```");
-  if (d.updateTail?.length) lines.push("", "### Last update", "```", ...d.updateTail, "```");
-  return report.redact(lines.join("\n"), { secrets: savedSecrets(), names: await ownNames(), home: d.home, user: d.user });
+  const secrets = savedSecrets(), names = await ownNames(), missed = !secrets || !names;
+  lines.push("", "### Last log lines", "```", ...(missed ? [report.LOGS_LEFT_OUT] : d.logTail?.length ? d.logTail : ["(no log yet)"]), "```");
+  if (d.updateTail?.length && !missed) lines.push("", "### Last update", "```", ...d.updateTail, "```");
+  return report.redact(lines.join("\n"), { secrets: secrets ?? [], names: names ?? [], home: d.home, user: d.user });
 }
 
-/** The person's own usernames: the saved ones, and the ones the running copy got from the servers. */
-async function ownNames(): Promise<string[]> {
+/** A file's text, "" when there's none; null when it can't be read just now (another program has it open). */
+function textOf(...path: string[]): string | null {
+  for (let i = 0; ; i++) {
+    try { return readFileSync(join(HOME, ...path), "utf8"); }
+    catch (e) { if (["ENOENT", "ENOTDIR"].includes((e as NodeJS.ErrnoException).code ?? "")) return ""; if (i >= 10) return null; }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+  }
+}
+const loginFiles = (): string[] => { try { return readdirSync(join(HOME, "logins")); } catch { return []; } };
+const jsonOf = (text: string): any => { try { return JSON.parse(text || "null"); } catch { return null; } };
+
+/** The person's own usernames: the saved ones, and the ones the running copy got from the servers. Null: not all of them can be
+ *  read just now. */
+async function ownNames(): Promise<string[] | null> {
   const out = new Set<string>();
-  try { for (const f of readdirSync(join(HOME, "logins"))) if (f.endsWith(".cred")) out.add(readFileSync(join(HOME, "logins", f), "utf8").split(/\r?\n/)[0].trim()); }
-  catch { /* none */ }
-  try { const n = JSON.parse(readFileSync(join(HOME, "logins", "ogs.oauth.json"), "utf8")).username; if (typeof n === "string") out.add(n); } catch { /* none */ }
-  try { const l = JSON.parse(readFileSync(join(HOME, "past-names.json"), "utf8")); if (Array.isArray(l)) for (const n of l) out.add(String(n)); } catch { /* none */ }
+  for (const f of loginFiles()) if (f.endsWith(".cred")) { const t = textOf("logins", f); if (t === null) return null; out.add(t.split(/\r?\n/)[0].trim()); }
+  const o = textOf("logins", "ogs.oauth.json"), past = textOf("past-names.json");
+  if (o === null || past === null) return null;
+  const n = jsonOf(o)?.username, l = jsonOf(past);
+  if (typeof n === "string") out.add(n);
+  if (Array.isArray(l)) for (const x of l) out.add(String(x));
   try {
     const r = await running() ? await (await fetch(PROBE + "/api/report/names", { signal: AbortSignal.timeout(3000) })).json() as any : null;
     for (const n of r?.names || []) out.add(String(n));
@@ -95,15 +110,17 @@ async function ownNames(): Promise<string[]> {
   return [...out].filter((n) => n.length >= 2);
 }
 
-function savedSecrets(): string[] {
+/** The saved logins and tokens; null: not all of them can be read just now. */
+function savedSecrets(): string[] | null {
   const out = new Set<string>();
-  const dir = join(HOME, "logins");
-  try {
-    for (const f of readdirSync(dir)) {
-      if (f.endsWith(".cred")) for (const l of readFileSync(join(dir, f), "utf8").split(/\r?\n/).slice(0, 2)) if (l.trim().length >= 3) out.add(l.trim());
-      if (f === "ogs.oauth.json") { const d = JSON.parse(readFileSync(join(dir, f), "utf8")); for (const k of ["access_token", "refresh_token"]) if (d[k]) out.add(String(d[k])); }
-    }
-  } catch { /* none */ }
+  for (const f of loginFiles()) {
+    if (!f.endsWith(".cred") && !f.endsWith(".json")) continue;
+    const t = textOf("logins", f);
+    if (t === null) return null;
+    if (f.endsWith(".cred")) { for (const l of t.split(/\r?\n/).slice(0, 2)) if (l.trim().length >= 3) out.add(l.trim()); continue; }
+    const d = jsonOf(t);
+    for (const k of f === "ogs.oauth.json" ? ["access_token", "refresh_token"] : ["token"]) if (typeof d?.[k] === "string" && d[k].length >= 3) out.add(d[k]);
+  }
   return [...out];
 }
 
@@ -112,7 +129,7 @@ async function sendReport(args: string[]): Promise<number> {
   const what = args.filter((a) => a !== "--yes").join(" ").trim();
   if (!what) { console.log('Usage: gobana report "what went wrong" [--yes]'); return 2; }
   const d = await diagnostics();
-  const [title, body] = report.buildReport(what, await summaryText(), { secrets: savedSecrets(), names: await ownNames(), home: d.home, user: d.user }, version());
+  const [title, body] = report.buildReport(what, await summaryText(), { secrets: savedSecrets() ?? [], names: (await ownNames()) ?? [], home: d.home, user: d.user }, version());
   console.log(body);
   console.log("\n---\nThis is everything that will be sent. Saved logins, emails, IP addresses, account names and tokens are removed " +
               "automatically, but check it: if you see anything private, answer no and run it again without it.");
