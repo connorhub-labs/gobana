@@ -79,7 +79,7 @@ Gobana starts now and when you log in, and appears in your app menu. On a Raspbe
    **Allow from this source**, and go back.
 4. Tap **Install**. If Google Play Protect warns that it doesn't recognise the app, tap **More details**, then
    **Install anyway**.
-5. Open Gobana and add your server logins under **Me → Manage logins**.
+5. Open Gobana and add your server logins under **Me → Servers** (tap a server, then **Save a login to play**).
 
 Everything runs on the phone; no computer is needed. A game keeps its connection when you switch to another app.
 The app updates itself: it checks for a new version at start and every few hours, downloads it, and installs it while
@@ -88,6 +88,29 @@ and to confirm the update; after that, on Android 12 and newer, updates install 
 shows what it's doing and has **Check now** and an **Update automatically** switch. It keeps your logins. To remove
 it, uninstall it like any app (this deletes the logins saved in it).
 
+### Android beta
+
+The beta is the Android app before it's released: new things to try, and bugs we haven't found yet. Expect some
+rough edges, and send us what you find.
+
+- **Where:** the [releases page](https://github.com/connorhub-labs/gobana/releases). Betas are the ones marked
+  **Pre-release**, named like *Gobana 1.0.0 beta 3*. (The links above always give the normal release, never a beta.)
+- **Install:** on the phone, open the newest beta on that page, tap **Gobana.apk** under *Assets*, then follow steps
+  2 to 5 above. If you already have Gobana, the beta installs over it and keeps your logins.
+- **Updates:** a beta install uses the **Beta** channel (**Me → Updates → Channel**). It gets each new beta, and each
+  normal release when that's newer, by itself, like any update.
+- **Report a bug:** tap **🐞 Bug** at the top of any screen and say what went wrong. No GitHub account is needed.
+  It sends what you write, a screenshot of the screen you were on, the app's recent log lines and a short summary
+  (version, phone, which servers are connected), with passwords, emails, IP addresses and your usernames removed.
+  The screenshot can show other players' names, as on your screen; untick **Include the screenshot** if you'd rather
+  not send it. **See everything** shows exactly what will be sent before you tap Send.
+- **Experimental servers** (PlayGo, Fox, Tygem) stay off unless you turn them on, and those services may suspend an
+  account that signs in through an unofficial app (see [Experimental servers](#experimental-servers)).
+- **Leaving the beta:** choose **Stable** under **Me → Updates → Channel**. You keep the beta you have (Android can't
+  go back to an older version) and get the next normal release that's newer. Or uninstall the app and install the
+  normal release; uninstalling deletes the logins saved in it, so you type them again (or use
+  **Me → Copy to another device** first).
+
 ### iPhone and iPad
 
 Not in the App Store yet. Until it is, use Gobana on your iPhone or iPad through a computer running it (see
@@ -95,7 +118,7 @@ Not in the App Store yet. Until it is, use Gobana on your iPhone or iPad through
 
 ### After installing
 
-Add your Go server logins under **Me → Manage logins**. If something goes wrong, **Me → Report a problem** sends the
+Add your Go server logins under **Me → Servers** (tap a server, then **Save a login to play**). If something goes wrong, **Me → Report a problem** sends the
 developers a report (shown to you first, with personal details removed). Coming from the older Python version (archived at the
 git tag `python-final`)? Install over it: your logins, settings and game history carry over.
 
@@ -111,7 +134,7 @@ All optional, as environment variables:
 
 ## Signing in to each server
 
-Open **Me → Manage logins**. Saved logins live in `~/.gobana/logins/` (readable only by you) and are never shown
+Open **Me → Servers** and tap a server. Saved logins live in `~/.gobana/logins/` (readable only by you) and are never shown
 again in the page.
 
 - **OGS**: username and password, or, if you signed up with Google, GitHub or Facebook, **Connect with OGS**:

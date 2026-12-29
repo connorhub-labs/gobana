@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  APP_TEXT, AppUpdater, checkDownload, codeFromVersion, gameBusy, installFailure, isNewer, nagDue, parseManifest,
+  APP_TEXT, AppUpdater, apkReleases, BETA_LOOK, bestOffer, checkDownload, defaultChannel, codeFromVersion, gameBusy, installFailure, isNewer, nagDue, parseManifest,
   pickRelease, QUIET_AFTER_PLAY_MS, releaseNotes, shaFromSums, TESTING_URL, type AppNative, type AppUpdaterDeps,
 } from "../src/appupdate";
 import { Hub } from "../src/hub";
@@ -255,7 +255,144 @@ test("Stable reads the release's Gobana.apk.json; the channel is a setting", asy
   r.u.stop();
   assert.equal(r.settings.app_channel, "testing");
   assert.equal(r.u.state.offer?.versionCode, 100000070);
-  await assert.rejects(r.u.setChannel("beta"), /stable or testing/);
+  await assert.rejects(r.u.setChannel("nightly"), /stable, beta or testing/);
+});
+
+// ---------- Beta: releases and pre-releases, the highest versionCode wins ----------
+const GH = "https://github.com/connorhub-labs/gobana/releases/download/";
+type Rel = { tag: string; code?: number; pre?: boolean; draft?: boolean; at: string; files?: string[]; sha?: string | null; sums?: boolean };
+function releasesHttp(rels: Rel[], seen: string[] = []) {
+  return (u: string): Reply => {
+    seen.push(u);
+    if (u.startsWith("https://api.github.com/")) return { text: JSON.stringify(rels.map((r) => ({
+      tag_name: r.tag, draft: !!r.draft, prerelease: !!r.pre, published_at: r.draft ? null : r.at, created_at: r.at, body: `- Build ${r.tag}`,
+      assets: (r.files ?? ["Gobana.apk", "Gobana.apk.json"]).map((n) => ({ name: n, browser_download_url: GH + r.tag + "/" + n })) }))) };
+    for (const r of rels) {
+      if (u === GH + r.tag + "/Gobana.apk.json") return { text: JSON.stringify({ version: r.tag.slice(1), versionCode: r.code, ...(r.sha === null ? {} : { sha256: r.sha ?? SHA }) }) };
+      if (u === GH + r.tag + "/SHA256SUMS" && r.sums) return { text: `${SHA2}  Gobana.apk\n` };
+    }
+    return undefined;
+  };
+}
+
+test("Beta: the highest versionCode among releases and pre-releases, not the list order or the tag", async () => {
+  const seen: string[] = [];
+  const rels: Rel[] = [
+    // published last, but carries an older build
+    { tag: "v1.0.1", code: 100000250, at: "2027-01-10T10:00:00Z" },
+    { tag: "v1.0.0-beta.3", code: 100000262, pre: true, at: "2027-01-09T10:00:00Z" },
+    { tag: "v1.0.0-beta.9", code: 100000240, pre: true, at: "2027-01-08T10:00:00Z" },
+  ];
+  const r = rig({ settings: { app_channel: "beta", app_auto: false }, http: releasesHttp(rels, seen) });
+  await r.u.start(); await r.u.check(); r.u.stop();
+  assert.equal(r.u.state.status, "available");
+  assert.deepEqual({ ...r.u.state.offer }, { channel: "beta", version: "1.0.0-beta.3", versionCode: 100000262,
+    url: GH + "v1.0.0-beta.3/Gobana.apk", sha256: SHA, notes: ["Build v1.0.0-beta.3"] });
+  // a full release newer than every beta: the beta tester moves on to it
+  const r2 = rig({ settings: { app_channel: "beta", app_auto: false }, http: releasesHttp([{ tag: "v1.1.0", code: 100000300, at: "2027-02-01T00:00:00Z" }, ...rels]) });
+  await r2.u.start(); await r2.u.check(); r2.u.stop();
+  assert.equal(r2.u.state.offer?.version, "1.1.0");
+  // few requests: the list, then one Gobana.apk.json per release looked at (at most BETA_LOOK)
+  const many: Rel[] = Array.from({ length: 12 }, (_, i) => ({ tag: `v1.0.0-beta.${i + 1}`, code: 100000100 + i, pre: true, at: `2027-01-${String(i + 1).padStart(2, "0")}T00:00:00Z` }));
+  const seen3: string[] = [];
+  const r3 = rig({ settings: { app_channel: "beta", app_auto: false }, http: releasesHttp(many, seen3) });
+  await r3.u.start(); await r3.u.check(); r3.u.stop();                 // (the check start began: one round of requests)
+  assert.ok(seen3.length <= 1 + BETA_LOOK, `${seen3.length} requests`);
+  assert.equal(r3.u.state.offer?.version, "1.0.0-beta.12");
+  assert.ok(seen.length > 0);
+});
+
+test("Beta skips drafts, releases without Gobana.apk and ones with no sha256; nothing yet is said plainly", async () => {
+  const rels: Rel[] = [
+    { tag: "v1.0.0-beta.7", code: 100000290, pre: true, draft: true, at: "2027-01-12T00:00:00Z" },             // a draft
+    { tag: "v1.0.0-beta.6", code: 100000280, pre: true, at: "2027-01-11T00:00:00Z", files: ["Gobana-Setup.exe"] },   // no app
+    { tag: "v1.0.0-beta.5", code: 100000270, pre: true, at: "2027-01-10T00:00:00Z", sha: null },              // no sha256
+    { tag: "v1.0.0-beta.4", code: 100000260, pre: true, at: "2027-01-09T00:00:00Z", sha: null, files: ["Gobana.apk", "Gobana.apk.json", "SHA256SUMS"], sums: true },
+    { tag: "v1.0.0-beta.2", code: 100000230, pre: true, at: "2027-01-08T00:00:00Z" },
+  ];
+  const r = rig({ settings: { app_channel: "beta", app_auto: false }, http: releasesHttp(rels) });
+  await r.u.start(); await r.u.check(); r.u.stop();
+  assert.equal(r.u.state.offer?.version, "1.0.0-beta.4");             // the sha256 from SHA256SUMS will do
+  assert.equal(r.u.state.offer?.sha256, SHA2);
+  assert.deepEqual(apkReleases(JSON.parse(releasesHttp(rels)("https://api.github.com/x")!.text), true).map((x) => x.tag),
+    ["v1.0.0-beta.5", "v1.0.0-beta.4", "v1.0.0-beta.2"]);
+  // only releases with no checksum: an error, nothing offered
+  const bad = rig({ settings: { app_channel: "beta" }, http: releasesHttp([rels[2]]) });
+  await bad.u.start(); await bad.u.check(); bad.u.stop();
+  assert.equal(bad.u.state.status, "failed");
+  assert.equal(bad.u.state.error, APP_TEXT.noChecksum);
+  assert.ok(!bad.calls.some((c) => c.startsWith("download")));
+  // nothing published with the app yet: "nothing", not a failure
+  const none = rig({ settings: { app_channel: "beta" }, http: releasesHttp([rels[0], rels[1]]) });
+  await none.u.start(); await none.u.check(); none.u.stop();
+  assert.equal(none.u.state.status, "nothing");
+  assert.equal(none.u.state.error, APP_TEXT.noBeta);
+  const noStable = rig({ settings: { app_channel: "stable" }, http: releasesHttp([{ tag: "v1.0.0-beta.1", code: 100000200, pre: true, at: "2027-01-01T00:00:00Z" }]) });
+  await noStable.u.start(); await noStable.u.check(); noStable.u.stop();
+  assert.equal(noStable.u.state.status, "nothing");
+  assert.equal(noStable.u.state.error, APP_TEXT.noRelease);
+});
+
+test("Stable still ignores pre-releases, even newer ones", async () => {
+  const rels: Rel[] = [
+    { tag: "v1.0.0-beta.3", code: 100000262, pre: true, at: "2027-01-09T10:00:00Z" },
+    { tag: "v1.0.0", code: 100000250, at: "2027-01-05T10:00:00Z" },
+  ];
+  const r = rig({ settings: { app_channel: "stable", app_auto: false }, http: releasesHttp(rels) });
+  await r.u.start(); await r.u.check(); r.u.stop();
+  assert.equal(r.u.state.offer?.version, "1.0.0");
+  assert.equal(r.u.state.offer?.channel, "stable");
+  assert.equal(pickRelease(JSON.parse(releasesHttp(rels)("https://api.github.com/x")!.text))?.tag, "v1.0.0");
+});
+
+test("no downgrade on Beta: an installed build newer than every release stays", async () => {
+  const rels: Rel[] = [{ tag: "v1.0.0-beta.3", code: 100000262, pre: true, at: "2027-01-09T10:00:00Z" }, { tag: "v1.0.0", code: 100000250, at: "2027-01-05T10:00:00Z" }];
+  for (const code of [100000262, 100000300]) {
+    const r = rig({ code, settings: { app_channel: "beta" }, http: releasesHttp(rels) });
+    await r.u.start(); await r.u.check(); await r.u.whenIdle(); r.u.stop();
+    assert.equal(r.u.state.status, "up_to_date");
+    assert.ok(!r.calls.some((c) => c.startsWith("download") || c.startsWith("install")));
+  }
+  assert.equal(bestOffer([null, null]), null);
+});
+
+test("the default channel: Beta for a pre-release build, Stable for a full release; a saved channel is kept", async () => {
+  assert.equal(defaultChannel("1.0.0-test.238"), "beta");
+  assert.equal(defaultChannel("1.0.0-beta.1"), "beta");
+  assert.equal(defaultChannel("1.0.0"), "stable");
+  assert.equal(defaultChannel("1.2"), "stable");
+  assert.equal(defaultChannel(""), "stable");
+  const http = releasesHttp([{ tag: "v1.0.0", code: 100000250, at: "2027-01-05T10:00:00Z" }]);
+  const start = async (versionName: string, settings: Record<string, any>) => {
+    const r = rig({ settings: { app_auto: false, ...settings }, http, code: 100000400 });
+    (r.u as any).d.native.info = async () => ({ versionName, versionCode: 100000400, canInstall: true });
+    await r.u.start(); r.u.stop();
+    return r;
+  };
+  // never chosen (the rig's settings have app_channel: "testing" unless told otherwise)
+  let r = await start("1.0.0-beta.1", { app_channel: undefined });
+  assert.equal(r.u.state.channel, "beta");
+  assert.equal(r.u.state.channelChosen, false);
+  assert.equal(r.settings.app_channel, "beta");                         // kept, so a full release later doesn't drop them off Beta
+  assert.equal((await r.u.build()).chosen, false);
+  // ...and after the full release has arrived, still Beta
+  r = await start("1.0.0", { app_channel: "beta", app_channel_default: true });
+  assert.equal(r.u.state.channel, "beta");
+  r = await start("1.0.0", { app_channel: undefined });
+  assert.equal(r.u.state.channel, "stable");
+  assert.equal(r.settings.app_channel, undefined);                      // Stable isn't written: nothing to keep
+  // a saved channel is never changed, whatever the build
+  for (const [name, saved] of [["1.0.0-test.238", "stable"], ["1.0.0-beta.1", "testing"], ["1.0.0", "beta"], ["1.0.0", "testing"]]) {
+    r = await start(name, { app_channel: saved });
+    assert.equal(r.u.state.channel, saved);
+    assert.equal(r.u.state.channelChosen, true);
+    assert.equal(r.settings.app_channel, saved);
+  }
+  // choosing one marks it as chosen
+  r = await start("1.0.0-beta.1", { app_channel: undefined });
+  await r.u.setChannel("stable"); r.u.stop();
+  assert.equal(r.u.state.channelChosen, true);
+  assert.equal(r.settings.app_channel_default, undefined);
 });
 
 test("after an update: 'Updated to X' once, with the notes kept from before", async () => {

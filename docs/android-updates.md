@@ -10,8 +10,23 @@ minutes). The code: `ts/packages/core/src/appupdate.ts` (the rules, tested in `c
 
 | Channel | Where it looks | Who it's for |
 |---|---|---|
-| **Stable** (default) | the newest GitHub release of connorhub-labs/gobana that has `Gobana.apk` (drafts and pre-releases are skipped). `Gobana.apk.json` in the same release gives the versionCode and sha256 (else `SHA256SUMS`). | everyone |
-| **Testing** | `https://go.connorhub.com/download/latest.json` | test builds; reachable on the home network / tailnet only. Elsewhere the card says so and nothing changes. |
+| **Stable** | the newest GitHub release of connorhub-labs/gobana that has `Gobana.apk` (drafts and pre-releases are skipped). `Gobana.apk.json` in the same release gives the versionCode and sha256 (else `SHA256SUMS`). | everyone |
+| **Beta** | the published releases **and pre-releases** that have `Gobana.apk` (drafts skipped): of the newest 4 (by publishing date), the one whose `Gobana.apk.json` has the highest versionCode. Not the list order or the tag name. One request for the list plus one per release looked at, every 6 hours. A release with no sha256 (in `Gobana.apk.json` or `SHA256SUMS`) is skipped. | beta testers; they also get each full release when it's newer |
+| **Testing** | `https://go.connorhub.com/download/latest.json` | the developer's test builds; reachable on the home network / tailnet only. Elsewhere the card says so and nothing changes. |
+
+**Default:** when the person never chose a channel, the build decides: a version name with a pre-release part
+(`1.0.0-beta.1`, `1.0.0-test.238`) gets **Beta**, a full release (`1.0.0`) **Stable**. The version name is Android's
+(`PackageInfo.versionName`, set by CI with `-PgobanaVersionName`): the page's bundle only knows the version in
+`pyproject.toml`. Beta is then saved (as `app_channel: "beta"` with `app_channel_default: true`), so a tester stays on
+Beta after it has brought them a full release. A channel already saved is never changed; choosing one on the card
+saves it as the person's choice.
+
+When a channel has nothing yet (no release with the app), the card says so in plain words and the current version
+stays; a failed check says why.
+
+Problem reports from the app show the full build and its versionCode (`- Gobana: 1.0.0-test.238 (mobile,
+versionCode 100000238)`) and `- Update channel: beta (the default for this build)`, under the usual
+`## ConnorGo diagnostics` heading.
 
 `latest.json`:
 
@@ -46,6 +61,37 @@ CI writes `Gobana.apk.json` next to `Gobana.apk` (artifact **android-app**, fold
 ```
 
 A release from `main` attaches both to the GitHub release (only when the APK is signed with the release key).
+
+## Shipping a beta (Beta channel, public)
+
+A beta is a CI-built APK published as a GitHub **pre-release** `v<version>-beta.<n>`, with `Gobana.apk`,
+`Gobana.apk.json` and `SHA256SUMS`. With [gh](https://cli.github.com) signed in (`gh auth status`) and node:
+
+1. Pick the **Installers (TypeScript)** run that built it (pull request or branch; its *Android app* job must have
+   passed with the release key). The run id is the number in its address, `.../actions/runs/<id>`.
+2. Write the notes from [beta-release-notes.md](beta-release-notes.md). Only the `- ` lines under *What's new* are
+   shown in the app before installing, so keep the rest as numbered or plain lines.
+3. Dry run (the default): `ts/tools/publish-beta.sh <run id> <n> notes.md`. It checks that the job succeeded,
+   downloads the **android-app** artifact, checks the APK's sha256 against `Gobana.apk.json`, that it's signed with
+   the release key (the certificate digest CI checks, read by `ts/tools/apk-info.js`) and isn't a debug build, that
+   the tag and release don't exist, and that the versionCode is higher than every published release's. Then it
+   prints the `gh release create` command.
+4. Publish: the same with `--publish`. It passes `--prerelease --latest=false`, so the README's `releases/latest`
+   links keep pointing at the normal release.
+
+**Which commit:** the tag goes on the commit the APK was built from, so the published source matches it (GPL). A
+pull request's run builds GitHub's merge commit (`refs/pull/N/merge`, what `Gobana.apk.json`'s `commit` holds),
+which no branch keeps: the script uses the branch's head commit instead, but only when the two have the very same
+files. When main has moved on, it stops: merge main into the branch, let CI build it again, and publish that run.
+
+The beta's version name stays the build's own (`1.0.0-test.312`); the release title says *Gobana 1.0.0 beta 3*. A
+build from `main` is named like a full release (`1.0.0`): a fresh install of it defaults to Stable, and the script
+warns about it.
+
+**Why a pre-release changes nothing for everyone else:** Stable in the app skips pre-releases (`pickRelease`); the
+computers' updater reads the version from `pyproject.toml` on `main` and downloads release `v<that version>` by tag
+(`desktop/src/updater.ts`); 0.9.x copies read `pyproject.toml` on `main` and install from `main`'s source archive,
+never a release; and GitHub's `releases/latest` never points at a pre-release.
 
 ## Shipping a test build to the Testing channel
 

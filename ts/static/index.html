@@ -1093,6 +1093,10 @@ function updateCard(){
 }
 /* ---------- Android: the app updates itself (core appupdate.ts; the bridge answers /api/app-update/...) ---------- */
 const APP_DOT=new Set(["available","ready","needs_user","needs_permission"]);
+const APP_CHANNELS=[["stable","Stable","For everyone: finished releases."],
+  ["beta","Beta","For beta testers: new versions before they're released, and each release."],
+  ["testing","Testing","For the developer: test builds. Only works on the developer's home network."]];
+const APP_CHANNEL_NAME={stable:"Switching to the Stable channel",beta:"Switching to the Beta channel",testing:"Switching to the Testing channel"};
 const appWhen=t=>t?new Date(t*1000).toLocaleString([],{dateStyle:"short",timeStyle:"short"}):"";
 function appCard(a){
   const o=a.offer, v=o?o.version:"", newer=!!o&&o.versionCode>(a.installed?.code||0);
@@ -1111,6 +1115,7 @@ function appCard(a){
     case "needs_user": line=`<div class="sub">Version <b>${esc(v)}</b> is ready: Android asks you to confirm the install.</div>`+(a.error?`<div class="sub">${esc(a.error)}</div>`:""); btn=`<button class="b pri" id="auInst">Install</button>`; break;
     case "needs_permission": line=`<div class="sub">Version <b>${esc(v)}</b> is ready. To install updates, allow Gobana to install apps: Android asks once.</div>`; btn=`<button class="b pri" id="auAllow">Allow</button><button class="b" id="auInst">Install</button>`; break;
     case "failed": line=`<div class="sub" style="color:var(--bad)">Failed: ${esc(a.error||"")}</div><div class="sub">You keep the version you have.</div>`; btn=`<button class="b pri" id="auInst">Try again</button>`; break;
+    case "nothing": line=`<div class="sub">${a.channel==="beta"?"Nothing on the Beta channel yet: no beta or release with the Android app has been published.":"Nothing on the Stable channel yet: no release with the Android app has been published."}</div><div class="sub">You keep the version you have. Gobana checks again by itself.</div>`; break;
     default: line=`<div class="sub">Not checked yet</div>`;
   }
   const busy=a.status==="checking"||a.status==="downloading"||a.status==="installing";
@@ -1119,9 +1124,10 @@ function appCard(a){
   if(newer&&o.notes&&o.notes.length&&a.status!=="up_to_date") h+=`<ul class="sub" style="margin:6px 0 0 18px;padding:0" data-noi18n>${o.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`;
   if(btn) h+=`<div class="actions">${btn}</div>`;
   if(a.checked) h+=`<div class="sub" style="margin-top:6px">Last check: ${esc(appWhen(a.checked))}</div>`;
-  h+=`<div style="margin-top:12px"><div class="sub" style="margin-bottom:4px">Channel</div><div class="seg" role="radiogroup" aria-label="Update channel">${[["stable","Stable"],["testing","Testing"]].map(([c,l])=>
+  // who each channel is for, all three shown so the choice is clear (the chosen one in bold)
+  h+=`<div style="margin-top:12px"><div class="sub" style="margin-bottom:4px">Channel</div><div class="seg" style="grid-template-columns:repeat(3,1fr)" role="radiogroup" aria-label="Update channel">${APP_CHANNELS.map(([c,l])=>
       `<button data-auch="${c}" role="radio" aria-checked="${a.channel===c}" class="${a.channel===c?"on":""}"${busy?" disabled":""}>${l}</button>`).join("")}</div>
-    <div class="sub" style="margin-top:4px">${a.channel==="testing"?"Test builds, from the home network only.":"Releases from GitHub."}</div></div>
+    ${APP_CHANNELS.map(([c,l,who])=>`<div class="sub" style="margin-top:4px${a.channel===c?";color:var(--text)":""}"><b>${l}</b> <span>${who}</span></div>`).join("")}</div>
     <div class="row srow" style="margin-top:10px"><div class="grow"><b>Update automatically</b><div class="sub">Downloads updates and installs them while Gobana is in the background, never during a game</div></div>
     <div class="ctl"><button class="sw${a.auto?" on":""}" id="auAuto" role="switch" aria-checked="${!!a.auto}" aria-label="Update automatically"></button></div></div></div>`;
   return h;
@@ -1137,13 +1143,13 @@ async function appUpd(what,body,label,okMsg){
 }
 function bindAppUpdate(){
   const chk=$("#auChk"), inst=$("#auInst"), allow=$("#auAllow"), auto=$("#auAuto");
-  if(chk) chk.onclick=()=>{ chk.disabled=true; appUpd("check",{},"Checking for updates",a=>a.status==="failed"?trT("Couldn't check: {0}",tr(a.error||"")):a.offer&&a.offer.versionCode>(a.installed?.code||0)?trT("Version {0} is available ✓",a.offer.version):tr("You're up to date ✓")); };
+  if(chk) chk.onclick=()=>{ chk.disabled=true; appUpd("check",{},"Checking for updates",a=>a.status==="failed"?trT("Couldn't check: {0}",tr(a.error||"")):a.status==="nothing"?tr("Checked ✓ Nothing on this channel yet"):a.offer&&a.offer.versionCode>(a.installed?.code||0)?trT("Version {0} is available ✓",a.offer.version):tr("You're up to date ✓")); };
   if(inst) inst.onclick=()=>{ inst.disabled=true; appUpd("install",{},"Starting the update",a=>a.status==="ready"&&a.waiting?trT("Waiting: {0}",tr(a.waiting)):tr("Update started ✓")); };
   if(allow) allow.onclick=()=>appUpd("allow",{},"Opening Android's settings","Turn on Allow from this source, then come back ✓");
   if(auto) auto.onclick=()=>{ const on=!auto.classList.contains("on"); auto.disabled=true;
     appUpd("settings",{auto:on},on?"Turning on automatic updates":"Turning off automatic updates",on?"Automatic updates on ✓":"Automatic updates off ✓"); };
   document.querySelectorAll("[data-auch]").forEach(b=>b.onclick=()=>{ const c=b.dataset.auch; if(b.classList.contains("on")) return;
-    appUpd("settings",{channel:c},c==="testing"?"Switching to the Testing channel":"Switching to the Stable channel",a=>a.status==="failed"?trT("Channel switched ✓ but couldn't check: {0}",tr(a.error||"")):tr("Channel switched ✓")); });
+    appUpd("settings",{channel:c},APP_CHANNEL_NAME[c]||APP_CHANNEL_NAME.stable,a=>a.status==="failed"?trT("Channel switched ✓ but couldn't check: {0}",tr(a.error||"")):a.status==="nothing"?tr("Channel switched ✓ Nothing on it yet"):tr("Channel switched ✓")); });
 }
 /* shown once: "Updated to X" with what's new, and "update ready: tap to install" (the core asks at most once a day) */
 function appUpdNotices(){
