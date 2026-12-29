@@ -2699,7 +2699,7 @@
 "the new version doesn't work on this phone": "la nueva versión no funciona en este teléfono",
 "the new version isn't signed with Gobana's key, so Android refused it": "la nueva versión no está firmada con la clave de Gobana, así que Android la rechazó",
 "the release has no checksum for the app": "la versión no incluye suma de verificación para la app",
-"the Testing channel is only reachable on the home network": "el canal de Pruebas solo es accesible desde la red de casa",
+"the Testing channel only works on the developer's home network": "el canal de Pruebas solo funciona en la red de casa del desarrollador",
 "the update list has no https address for the app": "la lista de actualizaciones no tiene dirección https para la app",
 "the update list has no sha256": "la lista de actualizaciones no tiene sha256",
 "the update list has no versionCode": "la lista de actualizaciones no tiene versionCode",

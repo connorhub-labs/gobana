@@ -2699,7 +2699,7 @@
 "the new version doesn't work on this phone": "nová verze v tomto telefonu nefunguje",
 "the new version isn't signed with Gobana's key, so Android refused it": "nová verze není podepsána klíčem aplikace Gobana, proto ji Android odmítl",
 "the release has no checksum for the app": "vydání nemá pro aplikaci kontrolní součet",
-"the Testing channel is only reachable on the home network": "testovací kanál je dostupný jen z domácí sítě",
+"the Testing channel only works on the developer's home network": "testovací kanál funguje jen v domácí síti vývojáře",
 "the update list has no https address for the app": "seznam aktualizací neobsahuje pro aplikaci adresu https",
 "the update list has no sha256": "seznam aktualizací neobsahuje sha256",
 "the update list has no versionCode": "seznam aktualizací neobsahuje versionCode",

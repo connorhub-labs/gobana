@@ -2699,7 +2699,7 @@
 "the new version doesn't work on this phone": "phiên bản mới không chạy được trên điện thoại này",
 "the new version isn't signed with Gobana's key, so Android refused it": "phiên bản mới không được ký bằng khóa của Gobana nên Android đã từ chối",
 "the release has no checksum for the app": "bản phát hành không có mã kiểm tra cho ứng dụng",
-"the Testing channel is only reachable on the home network": "kênh Thử nghiệm chỉ truy cập được từ mạng nhà",
+"the Testing channel only works on the developer's home network": "kênh Thử nghiệm chỉ dùng được trong mạng nhà của nhà phát triển",
 "the update list has no https address for the app": "danh sách cập nhật không có địa chỉ https cho ứng dụng",
 "the update list has no sha256": "danh sách cập nhật không có sha256",
 "the update list has no versionCode": "danh sách cập nhật không có versionCode",

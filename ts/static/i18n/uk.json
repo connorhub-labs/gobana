@@ -2699,7 +2699,7 @@
 "the new version doesn't work on this phone": "нова версія не працює на цьому телефоні",
 "the new version isn't signed with Gobana's key, so Android refused it": "нову версію не підписано ключем Gobana, тому Android її відхилив",
 "the release has no checksum for the app": "у релізі немає контрольної суми для застосунку",
-"the Testing channel is only reachable on the home network": "тестовий канал доступний лише в домашній мережі",
+"the Testing channel only works on the developer's home network": "тестовий канал працює лише в домашній мережі розробника",
 "the update list has no https address for the app": "у списку оновлень немає https-адреси застосунку",
 "the update list has no sha256": "у списку оновлень немає sha256",
 "the update list has no versionCode": "у списку оновлень немає versionCode",

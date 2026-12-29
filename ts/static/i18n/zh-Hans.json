@@ -2699,7 +2699,7 @@
 "the new version doesn't work on this phone": "新版本无法在这部手机上运行",
 "the new version isn't signed with Gobana's key, so Android refused it": "新版本没有使用 Gobana 的密钥签名,Android 拒绝安装",
 "the release has no checksum for the app": "该版本没有应用的校验和",
-"the Testing channel is only reachable on the home network": "测试版渠道仅限在家庭网络中访问",
+"the Testing channel only works on the developer's home network": "测试版渠道只能在开发者家里的网络中使用",
 "the update list has no https address for the app": "更新列表中没有该应用的 https 地址",
 "the update list has no sha256": "更新列表中没有 sha256",
 "the update list has no versionCode": "更新列表中没有 versionCode",

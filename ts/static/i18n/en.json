@@ -2595,7 +2595,7 @@
 "The sheet is optional. Make a Google Sheet, open Extensions → Apps Script, paste the script, then Deploy → New deployment → Web app, run as you, access: Anyone. Paste the web app address here. Club results and roster then go to the sheet, and meetings you add to its \"Meetings\" tab show in everyone's app. To post results to Discord too, put a Discord webhook address in the script's DISCORD_WEBHOOK line: it stays in your sheet, not in the app.",
 "The sheet link should be the script's web app address (https://script.google.com/macros/s/…/exec)",
 "The table closed before the game started",
-"the Testing channel is only reachable on the home network",
+"the Testing channel only works on the developer's home network",
 "The time added per move can't be more than the main time",
 "The two devices disagree about this game: start a new one",
 "The Tygem game in room",

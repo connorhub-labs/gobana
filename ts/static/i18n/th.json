@@ -2699,7 +2699,7 @@
 "the new version doesn't work on this phone": "เวอร์ชันใหม่ใช้ไม่ได้กับโทรศัพท์เครื่องนี้",
 "the new version isn't signed with Gobana's key, so Android refused it": "เวอร์ชันใหม่ไม่ได้ลงนามด้วยคีย์ของ Gobana Android จึงปฏิเสธ",
 "the release has no checksum for the app": "รุ่นนี้ไม่มีค่าเช็กซัมของแอป",
-"the Testing channel is only reachable on the home network": "ช่องทางทดสอบเข้าถึงได้เฉพาะในเครือข่ายที่บ้าน",
+"the Testing channel only works on the developer's home network": "ช่องทางทดสอบใช้ได้เฉพาะในเครือข่ายที่บ้านของนักพัฒนา",
 "the update list has no https address for the app": "รายการอัปเดตไม่มีที่อยู่ https ของแอป",
 "the update list has no sha256": "รายการอัปเดตไม่มี sha256",
 "the update list has no versionCode": "รายการอัปเดตไม่มี versionCode",

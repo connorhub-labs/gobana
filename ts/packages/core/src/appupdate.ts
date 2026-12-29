@@ -5,7 +5,7 @@
  *  - Beta: the same, pre-releases included (ts/tools/publish-beta.sh publishes them): the highest versionCode among the
  *    newest few releases that have Gobana.apk, so a beta tester also gets each full release when it's newer. The
  *    default for an install whose version name is a pre-release (1.0.0-beta.1, 1.0.0-test.238).
- *  - Testing: https://go.connorhub.com/download/latest.json, the test build on the home network (docs/android-updates.md).
+ *  - Testing: https://go.connorhub.com/download/latest.json, the test build on the developer's home network (docs/android-updates.md).
  * Checked at start, every 6 hours and on "Check now"; a newer versionCode is downloaded in the background (the native
  * side checks nothing but writes the file and hashes it: the sha256 is compared here), then installed with Android's
  * PackageInstaller, on its own never while a game is going (Install now, tapped by the person, installs at once). When Android wants the person to confirm, they're asked at most
@@ -47,7 +47,7 @@ export const APP_TEXT = {
   readyText: "Version {0} is downloaded.",
   doneTitle: "Gobana updated to {0}",
   doneText: "Tap to open Gobana.",
-  testingUnreachable: "the Testing channel is only reachable on the home network",
+  testingUnreachable: "the Testing channel only works on the developer's home network",
   noRelease: "no release with an Android app yet",
   noBeta: "no beta or release with an Android app yet",
   noChecksum: "the release has no checksum for the app",

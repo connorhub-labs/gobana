@@ -2699,7 +2699,7 @@
 "the new version doesn't work on this phone": "새 버전은 이 휴대폰에서 작동하지 않습니다",
 "the new version isn't signed with Gobana's key, so Android refused it": "새 버전이 Gobana의 키로 서명되지 않아 Android가 거부했습니다",
 "the release has no checksum for the app": "릴리스에 앱의 체크섬이 없습니다",
-"the Testing channel is only reachable on the home network": "테스트 채널은 홈 네트워크에서만 접속할 수 있습니다",
+"the Testing channel only works on the developer's home network": "테스트 채널은 개발자의 집 네트워크에서만 작동합니다",
 "the update list has no https address for the app": "업데이트 목록에 앱의 https 주소가 없습니다",
 "the update list has no sha256": "업데이트 목록에 sha256이 없습니다",
 "the update list has no versionCode": "업데이트 목록에 versionCode가 없습니다",

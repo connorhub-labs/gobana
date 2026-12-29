@@ -2699,7 +2699,7 @@
 "the new version doesn't work on this phone": "新しいバージョンはこのスマートフォンでは動作しません",
 "the new version isn't signed with Gobana's key, so Android refused it": "新しいバージョンがGobanaの鍵で署名されていないため、Androidが拒否しました",
 "the release has no checksum for the app": "このリリースにはアプリのチェックサムがありません",
-"the Testing channel is only reachable on the home network": "テスト版チャンネルは自宅ネットワークからのみ利用できます",
+"the Testing channel only works on the developer's home network": "テスト版チャンネルは開発者の自宅ネットワークでのみ使えます",
 "the update list has no https address for the app": "更新リストにアプリのhttpsアドレスがありません",
 "the update list has no sha256": "更新リストにsha256がありません",
 "the update list has no versionCode": "更新リストにversionCodeがありません",
