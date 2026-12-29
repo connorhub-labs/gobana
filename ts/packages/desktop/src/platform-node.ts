@@ -9,6 +9,19 @@ import { lanAddress } from "./lanip";
 import WebSocket from "ws";
 import { lanPeerOk, type Platform, type Storage, type Logger, type HttpResponse, type WebSocketConn, type SocketConn, type Lan, type LanListener, type LanUdp } from "@gobana/core";
 
+/** Files a stop in the middle of saving left behind: removed at the start, once they're a few minutes old. */
+export async function cleanTemps(home: string, olderMs = 5 * 60_000): Promise<void> {
+  const walk = async (dir: string): Promise<void> => {
+    for (const e of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) { if (e.name !== "katago" && e.name !== "update") await walk(p); continue; }
+      if (!e.isFile() || !/\.\d+-\d+\.tmp$/.test(e.name)) continue;
+      try { if (Date.now() - (await fsp.stat(p)).mtimeMs > olderMs) await fsp.rm(p, { force: true }); } catch { /* in use: next time */ }
+    }
+  };
+  await walk(home);
+}
+
 let writes = 0;
 export function fileStorage(home: string): Storage {
   const root = resolve(home);

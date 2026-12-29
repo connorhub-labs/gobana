@@ -155,6 +155,34 @@ test("a game against the computer: its move, mine, take back, two passes, its de
   assert.equal(stored[0].phase, "finished");
 });
 
+test("the computer stops in a game: started again by itself, then Try again, Take back or Download", async () => {
+  const e = fakeEngine({ files: ALL, moves: ["E5", "C3", "D3"] });
+  const { c, page } = await setup(e), start = e.engine.start.bind(e.engine);
+  let dies = 0;            // this many times it stops at its move
+  e.engine.start = async (o) => {
+    const p = await start(o), write = p.write.bind(p);
+    p.write = (cmd) => { if (cmd.startsWith("genmove") && dies > 0) { dies--; p.kill(); } else write(cmd); };
+    return p;
+  };
+  dies = 1;
+  const { game_id: id } = await c.act("new_game", { size: 9, level: "15k", color: "black" }), g = c.games.get(id)!;
+  await c.act("move", { game_id: id, x: 6, y: 2 });
+  await until(() => g.d.moves.length === 2 && !g.thinking); assert.equal(c.norm(g).stopped, undefined, "once: nobody notices");
+  dies = 2; await c.act("move", { game_id: id, x: 7, y: 2 });
+  await until(() => !!g.error && !g.thinking); assert.equal(c.norm(g).stopped, "engine");
+  await c.act("undo_request", { game_id: id }); assert.equal(g.d.moves.length, 2, "only my own move went"); assert.equal(c.norm(g).stopped, undefined);
+  dies = 2; await c.act("move", { game_id: id, x: 7, y: 2 }); await until(() => !!g.error && !g.thinking);
+  await c.act("retry", { game_id: id }); await until(() => g.d.moves.length === 4 && !g.thinking);
+  // its files are gone
+  dies = 1; delete e.files[NETWORKS.human.name]; e.engine.metered = async () => true;
+  await c.act("move", { game_id: id, x: 7, y: 3 }); await until(() => !!g.error && !g.thinking);
+  assert.equal(c.norm(g).stopped, "files"); assert.equal(dies, 0);
+  assert.deepEqual(await c.act("retry", { game_id: id }), { metered: true, mb: Math.round(NETWORKS.human.size / 1e6) }); assert.deepEqual(e.downloads, []);
+  await c.act("retry", { game_id: id, metered_ok: true }); await until(() => g.d.moves.length === 6 && !g.thinking);
+  assert.deepEqual(e.downloads, [NETWORKS.human.name]);
+  assert.ok(page.got.some((m) => m.ev === "game" && m.game.status_note === "Downloading the computer player…" && !m.game.stopped));
+});
+
 test("missing networks are downloaded first, with progress and ready; then the game starts", async () => {
   const e = fakeEngine({ files: { [NETWORKS.main.name]: true } });
   const { c, page } = await setup(e);

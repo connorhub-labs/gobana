@@ -44,7 +44,11 @@ function props(chunk: string): Node {
       let k = j + 1, v = "", closed = false;
       while (k < chunk.length) {
         const c = chunk[k];
-        if (c === "\\" && k + 1 < chunk.length) { v += c + chunk[k + 1]; k += 2; continue; }
+        if (c === "\\" && k + 1 < chunk.length) {      // the next character as it is; an escaped line break is none
+          const n = chunk[k + 1], two = (n === "\r" && chunk[k + 2] === "\n") || (n === "\n" && chunk[k + 2] === "\r");
+          if (n !== "\r" && n !== "\n") v += n;
+          k += two ? 3 : 2; continue;
+        }
         if (c === "]") { closed = true; break; }
         v += c; k++;
       }
@@ -52,7 +56,7 @@ function props(chunk: string): Node {
         if (vals.length) (node[name] ??= []).push(...vals);
         return node;
       }
-      vals.push(v.replaceAll("\\]", "]").replaceAll("\\\\", "\\"));
+      vals.push(v);
       i = k + 1;
     }
     if (vals.length) (node[name] ??= []).push(...vals);
@@ -142,14 +146,15 @@ export function toSnapshot(sgf: string, server: string, gid: Json, meName?: stri
   const info: Node = { ...root };
   for (const n of ns.slice(1)) for (const k of INFO) if (k in n && !(k in info)) info[k] = n[k];
   const g = (k: string, d = "") => ((info[k] && info[k].length ? info[k] : [d])[0]);
-  const dims = (g("SZ", "19").match(/\d+/g) || []).slice(0, 2).map(Number);
+  // (SGF coordinates go up to 52 lines; a size that can't be is read as 19)
+  const dims = (g("SZ", "19").match(/\d+/g) || []).slice(0, 2).map(Number).map((n) => (n >= 1 && n <= 52 ? n : 19));
   const width = dims.length ? dims[0] : 19, height = dims.length ? dims[dims.length - 1] : 19;
   const init = { black: pts(root.AB || [], width, height), white: pts(root.AW || [], width, height) };
   const moves: number[][] = [];
   let first: string | null = null;
   ns.forEach((n, i) => {
-    for (const col of ["B", "W"]) {
-      if (col in n) {
+    for (const col of Object.keys(n)) {      // (both in one node: in the order written)
+      if (col === "B" || col === "W") {
         if (first === null) first = col === "B" ? "black" : "white";
         moves.push(pt(n[col][0], width, height));
       }
@@ -179,7 +184,7 @@ export function toSnapshot(sgf: string, server: string, gid: Json, meName?: stri
     handicap: isDigits(g("HA", "0")) ? parseInt(g("HA", "0") || "0", 10) : 0, free_handicap: false,
     komi, rules: g("RU"), moves, phase: "finished", removed: [], outcome, winner,
     clock: { to_move: null, black: { main: 0 }, white: { main: 0 }, elapsed: 0, paused: true },
-    speed: "", time: isDigits(tm) ? `${Math.floor(parseInt(tm, 10) / 60)} min` : "", me, url: url ?? null, can_mark: false,
+    speed: "", time: /^\d+(\.\d*)?$/.test(tm.trim()) ? `${Math.floor(parseInt(tm, 10) / 60)} min` : "", me, url: url ?? null, can_mark: false,
     date: g("DT"), archived: true,
   };
 }

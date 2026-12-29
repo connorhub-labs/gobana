@@ -75,6 +75,19 @@ export function readLog(text: string, gid: Json = null): [string | null, string 
   return [first, lastIso, lastT, game];
 }
 
+/** When a log's first record was written (seconds), whatever the time zone was then. */
+function firstT(text: string): number | null {
+  for (const line of text.split("\n", 20)) { try { const t = JSON.parse(line)?.t; if (typeof t === "number") return t; } catch { /* the next one */ } }
+  return null;
+}
+
+/** Log files of one game id, oldest first: "<day>-…", "<day>.2-…", … "<day>.10-…". */
+const byName = (a: string, b: string) => {
+  const k = (n: string) => { const m = /^(\d+)(?:\.(\d+))?-/.exec(n); return m ? [Number(m[1]), Number(m[2] ?? 1)] : [0, 0]; };
+  const [x, y] = [k(a), k(b)];
+  return x[0] - y[0] || x[1] - y[1] || (a < b ? -1 : a > b ? 1 : 0);
+};
+
 export function summarize(text: string): Json {
   const [first, lastIso, lastT, g] = readLog(text);
   if (!g) return null;
@@ -165,7 +178,7 @@ export class StorageGameLog implements GameLog {
     let p = this.mine.get(key);
     if (!p) {
       const tail = `-${safeName(server)}-${safeName(gid)}.jsonl`;
-      const existing = [...this.names].filter((n) => n.endsWith(tail) && /^[^-]+-/.test(n) && !n.startsWith("actions-")).sort();
+      const existing = [...this.names].filter((n) => n.endsWith(tail) && /^[^-]+-/.test(n) && !n.startsWith("actions-")).sort(byName);
       p = existing.length ? existing[existing.length - 1] : `${localStamp(this.clock()).day}${tail}`;
       this.mine.set(key, p);
     }
@@ -340,7 +353,10 @@ export class StorageGameLog implements GameLog {
     for (const [mt, n] of files) {
       let c = this.hcache.get(n);
       if (!c || c[0] !== mt) {
-        try { c = [mt, summarize((await this.storage.get(DIR + n)) ?? "")]; }
+        try {
+          const text = (await this.storage.get(DIR + n)) ?? "", sum = summarize(text);
+          c = [mt, sum && { ...sum, started_t: firstT(text) }];
+        }
         catch (e) { this.log.warn(`history ${n}: ${errText(e)}`); continue; }
         this.hcache.set(n, c);
       }
@@ -367,7 +383,10 @@ export class StorageGameLog implements GameLog {
       if (!st) continue;
       let c = this.hcache.get(n);
       if (!c || c[0] !== st.mtime) {
-        try { c = [st.mtime, summarize((await this.storage.get(DIR + n)) ?? "")]; } catch { continue; }
+        try {
+          const text = (await this.storage.get(DIR + n)) ?? "", sum = summarize(text);
+          c = [st.mtime, sum && { ...sum, started_t: firstT(text) }];
+        } catch { continue; }
         this.hcache.set(n, c);
       }
       if (!c[1] || !c[1].phase || c[1].phase === "finished" || !c[1].color) continue;
@@ -397,7 +416,7 @@ export class StorageGameLog implements GameLog {
     await this.flush();
     const tail = `-${safeName(server)}-${safeName(gid)}.jsonl`;
     const name = this.isMine(server, gid) ? this.pathOf(server, gid)
-      : [...this.names].filter((n) => n.endsWith(tail) && !n.startsWith("actions-")).sort().pop();
+      : [...this.names].filter((n) => n.endsWith(tail) && !n.startsWith("actions-")).sort(byName).pop();
     const text = name ? await this.storage.get(DIR + name) : null;
     if (text === null || text === undefined) return [];
     const out: Json[] = [];
@@ -421,7 +440,7 @@ export class StorageGameLog implements GameLog {
     else if (this.isMine(server, gid)) name = this.pathOf(server, gid);
     else {
       const tail = `-${safeName(server)}-${safeName(gid)}.jsonl`;
-      name = [...this.names].filter((n) => n.endsWith(tail) && !n.startsWith("actions-")).sort()[0];
+      name = [...this.names].filter((n) => n.endsWith(tail) && !n.startsWith("actions-")).sort(byName).pop();   // (a number used again: the last game under it)
     }
     const text = name ? await this.storage.get(DIR + name) : null;
     if (text === null) throw new Error("No record of that game");

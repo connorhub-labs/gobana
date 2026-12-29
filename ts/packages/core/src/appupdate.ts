@@ -330,12 +330,13 @@ export class AppUpdater {
   /** Look for a newer build; with Update automatically on, download it and install when no game is going. */
   check(manual = false): Promise<void> {
     const channel = this.state.channel;
+    if (manual) this.wanted = true;
     if (this.checking && this.checkingFor === channel) return this.checking;
     // a downloaded build stays ready while Gobana looks again, and when that check fails or finds the same build
     const { status: was, error: wasError } = this.state, held = ["ready", "needs_user", "needs_permission"].includes(was);
     const run = (async () => {
       const busyWith = ["downloading", "installing"].includes(was);
-      if (!busyWith) this.set({ status: "checking", error: null });
+      if (!busyWith) { this.retry = false; this.set({ status: "checking", error: null }); }
       // (the channel changed, or Install now was tapped meanwhile: what this check found no longer counts)
       const gone = () => this.state.channel !== channel, mine = () => !gone() && !busyWith && this.state.status === "checking";
       const hold = () => { this.set({ status: was, error: wasError }); void this.maybeInstall(); };
@@ -344,21 +345,22 @@ export class AppUpdater {
         if (gone()) return;
         this.state.checked = Math.floor(this.now() / 1000);
         if (!mine()) return;                        // a download or install already under way finishes first
-        if (!isNewer(offer, this.state.installed.code)) { this.set({ status: "up_to_date", offer, waiting: null, banner: false }); return; }
+        if (!isNewer(offer, this.state.installed.code)) { this.wanted = false; this.set({ status: "up_to_date", offer, waiting: null, banner: false }); return; }
         const same = this.offered(offer);
         this.state.offer = offer;
         if (same && held) { hold(); return; }
         this.set({ status: "available", waiting: null });
-        if (this.state.auto || manual) void this.autoDownload();
+        if (this.state.auto || this.wanted) void this.autoDownload();
       } catch (e) {
         this.d.log.info(`app update check (${channel}): ${errText(e)}`);
         if (gone()) return;
         this.state.checked = Math.floor(this.now() / 1000);
         if (!mine()) return;
         const none = [APP_TEXT.noRelease, APP_TEXT.noBeta].includes(errText(e));
-        if (held && this.state.offer && !none) hold();
-        else this.set(none ? { status: "nothing", offer: null, error: errText(e), waiting: null, banner: false }
-                           : { status: "failed", error: errText(e) });
+        if (held && this.state.offer && !none) { hold(); return; }
+        this.retry = !none;
+        this.set(none ? { status: "nothing", offer: null, error: errText(e), waiting: null, banner: false }
+                      : { status: "failed", error: errText(e) });
       }
     })();
     this.checking = run; this.checkingFor = channel;
@@ -382,8 +384,17 @@ export class AppUpdater {
     });
   }
 
-  /** The connection changed: a new version that waited for Wi-Fi is downloaded now, if it can be. */
-  networkChanged() { if (this.state.auto && this.state.status === "available") void this.autoDownload(); }
+  /** the person asked for this check (with Update automatically off): what it found is downloaded once on Wi-Fi too */
+  private wanted = false;
+  /** the check or the download failed for want of a connection: tried again when there's one */
+  private retry = false;
+
+  /** The connection changed, or Gobana came to the front: a new version that waited for Wi-Fi is downloaded now, if it
+   *  can be, and a check or download that failed is tried again. */
+  networkChanged() {
+    if (this.state.status === "available" && (this.state.auto || this.wanted)) void this.autoDownload();
+    else if (this.state.status === "failed" && this.retry) void this.check(this.wanted);
+  }
 
   /** Download the offer (once at a time) and check its sha256. */
   download(): Promise<void> {
@@ -413,10 +424,11 @@ export class AppUpdater {
           this.set({ status: "failed", progress: null, error: bad });
           return;
         }
-        this.file = r.path; this.fileFor = offer.versionCode;
+        this.file = r.path; this.fileFor = offer.versionCode; this.wanted = false;
         this.set({ status: "ready", progress: null });
         await this.maybeInstall();
       } catch (e) {
+        if (this.offered(offer)) this.retry = true;
         if (this.offered(offer)) this.set({ status: "failed", progress: null, error: `the download didn't finish (${errText(e).slice(0, 80)})` });
       }
     })().finally(() => { this.downloading = null; });
@@ -516,7 +528,7 @@ export class AppUpdater {
     this.state.channelChosen = true;
     if (this.state.channel !== c) {
       this.state.channel = c as Channel;
-      this.state.offer = null; this.file = null;
+      this.state.offer = null; this.file = null; this.retry = false;
       if (this.state.status !== "installing") this.set({ status: "idle", progress: null, error: null, waiting: null, banner: false });
       await this.check(true);
     }
@@ -524,7 +536,9 @@ export class AppUpdater {
 
   async setAuto(on: boolean): Promise<void> {
     await this.change((st) => { st.app_auto = on; });
-    this.set({ auto: on });
+    if (!on) this.wanted = false;
+    // (off: nothing is downloaded by itself any more, so it doesn't say it waits for Wi-Fi)
+    this.set({ auto: on, ...(!on && this.state.waiting === APP_TEXT.mobileData ? { waiting: null } : {}) });
     if (on && this.state.status === "available") void this.autoDownload();
     else if (on && this.state.status === "ready") void this.maybeInstall();
   }

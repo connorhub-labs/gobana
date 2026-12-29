@@ -36,6 +36,15 @@ Files app isn't allowed to install apps, tap **Settings**, turn on **Allow from 
 
 Then add your logins under **Me → Servers** (tap a server, then **Save a login to play**).
 
+## Updating from an earlier beta
+
+1. **Windows, Update now says "couldn't unpack it":** download **Gobana-Setup.exe** and run it over the installed copy;
+   your logins and settings stay. From this version on Gobana unpacks its updates itself. [Leave out once nobody can
+   still be on beta 2.]
+2. **Windows, an account name with special letters:** if Gobana doesn't come back by itself after the update, open it
+   once from the Start menu; after that it starts by itself again. [As above.]
+3. **Android on mobile data:** a new version waits for Wi-Fi, or tap **Download and install** in Me → Updates.
+
 ## Report a bug
 
 Click or tap **🐞 Bug** at the top of the screen and say what went wrong. No GitHub account needed. **See everything**
@@ -45,11 +54,13 @@ shows what is sent before you send it. The screenshot can show other players' na
 ## Known limits
 
 1. No iPhone or iPad app yet.
-2. Experimental servers (PlayGo, Fox, Tygem) are off unless you turn them on, and those services may suspend an
-   account that signs in through an unofficial app.
-3. Uninstalling Gobana on a phone deletes the logins saved in it.
-4. To leave the beta, choose Me → Updates → Channel → Stable: you keep this version until a newer release comes.
-5. [Anything known to be broken in this build]
+2. Experimental servers (PlayGo, Fox, Tygem, PlayOK, Little Golem, Yike) are off unless you turn them on, and those
+   services may suspend an account that signs in through an unofficial app.
+3. Uninstalling Gobana on a phone deletes the logins saved in it, and Android's backup and phone-to-phone transfer don't
+   include them or your settings. To move them, use Me → Copy to another device.
+4. Copying to another device doesn't bring the update channel and update choices along: each device keeps its own.
+5. To leave the beta, choose Me → Updates → Channel → Stable: you keep this version until a newer release comes.
+6. [Anything known to be broken in this build]
 
 Build [version name, e.g. 1.0.0-test.312] (build [100000312]) [if the Android app came from another run: "computers;
 Android 1.0.0-test.310 (versionCode 100000310)"]. SHA256SUMS lists the files' checksums.

@@ -134,6 +134,8 @@ export const SEARCH_LOST = "The connection dropped, so your search for a game en
 export const COPY_PORT_TAKEN = "Another program is using the connection Gobana needs for copying — close that program and try again";
 // i18n: the page shows this
 export const DISK_FULL = "there isn't enough free space on this computer";
+// i18n: the page shows it when saving fails because the data folder is read-only
+export const CANT_WRITE = "Gobana can't write to its data folder: check that your account may change it";
 
 /** Ids of our own for things a server doesn't number (requests to play): never the same twice, also after a restart. */
 let lastStamp = 0;
@@ -161,8 +163,16 @@ export function netFailure(err: string): "offline" | "unreachable" | null {
   return NET_OFFLINE.test(err) ? "offline" : NET_UNREACHABLE.test(err) ? "unreachable" : null;
 }
 
+/** The connection broke after something was sent: the server may have had it. */
+export const NET_UNSURE = /ECONNRESET|Connection reset|ECONNABORTED|connection abort|EPIPE|Broken pipe|Read timed out|^timed out$/i;
+
+/** What only reads: an answer that got lost leaves nothing to check (the page has the same list, READS). */
+export const READ_OPS = new Set(["club_list","friends_list","game_notes","games","history","history_game","lg_lobby","lg_tournaments","ogs_public","open","ownership","player_info","pm_history","presence","profiles","ranks_overall","seeks","status","watchlist"]);
+
 /** A network failure in plain words for the page ("You're offline — the move wasn't sent"), or null for any other error. */
 export function plainNetError(err: string, op: string, label: string): string | null {
+  // i18n: the page shows this
+  if (!READ_OPS.has(op) && NET_UNSURE.test(err)) return `No answer from ${label} — check whether it went through`;
   const kind = netFailure(err);
   if (!kind) return null;
   const what = op === "move" || op === "pass" ? "move" : op === "chat" || op === "pm" ? "message" : op === "open" ? "open" : "other";

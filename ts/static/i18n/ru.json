@@ -3304,5 +3304,19 @@
 "The new version is a big download. On mobile data that uses your data allowance and can cost money.": "Новая версия — это большая загрузка. Через мобильный интернет она расходует трафик и может стоить денег.",
 "You're on mobile data: it downloads when you're on Wi-Fi, or tap Download and install": "Сейчас мобильный интернет: скачается по Wi-Fi, или нажми «Скачать и установить»",
 "Another program is using the connection Gobana needs for copying — close that program and try again": "Соединение, нужное Gobana для копирования, занято другой программой — закрой её и попробуй снова",
-"there isn't enough free space on this computer": "на этом компьютере недостаточно свободного места"
+"there isn't enough free space on this computer": "на этом компьютере недостаточно свободного места",
+"{0}, black stone": "{0}, чёрный камень",
+"{0}, white stone": "{0}, белый камень",
+"{0}, empty": "{0}, пусто",
+"{0}, last move": "{0}, последний ход",
+"{0}, marked dead": "{0}, отмечен мёртвым",
+"{0}: press Enter again to play it": "{0}: нажмите Enter ещё раз, чтобы сходить",
+"Download": "Скачать",
+"Go board: the arrow keys move, Enter plays": "Доска го: стрелки перемещают, Enter делает ход",
+"Gobana can't write to its data folder: check that your account may change it": "Gobana не может записывать в свою папку данных: проверьте, может ли ваша учётная запись её изменять",
+"No answer from {0} — check whether it went through": "Нет ответа от {0} — проверьте, дошло ли",
+"PlayOK can't sign you in right now — trying again": "PlayOK сейчас не может выполнить вход — пробуем снова",
+"Starting the computer again": "Компьютер запускается снова",
+"Wait for the download to finish first": "Сначала дождитесь окончания загрузки",
+"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "Ваш последний ход не дошёл до Tygem до обрыва связи — сделайте его ещё раз, когда партия продолжится"
 }

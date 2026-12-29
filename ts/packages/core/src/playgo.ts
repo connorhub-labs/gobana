@@ -57,6 +57,10 @@ export function playgoRank(elo: number): string {
   return n >= 3100 ? `${Math.min(9, floorDiv(n - 3100, 100) + 1)}d` : `${Math.max(1, Math.min(30, 30 - floorDiv(n - 100, 100)))}k`;
 }
 
+/** When this token runs out, by this device's clock (which may be wrong): from how long it's good for. */
+export function tokenEnd(cl: Json): number {
+  return cl.exp ? now() + (typeof cl.iat === "number" && cl.iat < cl.exp ? cl.exp - cl.iat : cl.exp - now()) : now() + 3000;
+}
 /** The payload of a JWT (no signature check: PlayGo's servers do that). */
 export function jwtClaims(tok: string): Json {
   try {
@@ -158,7 +162,7 @@ export class PlayGo implements Adapter {
     this.tokens = tokens;
     this.idToken = tokens.IdToken;
     const cl = jwtClaims(this.idToken);
-    this.tokenExp = cl.exp ?? now() + 3000;
+    this.tokenExp = tokenEnd(cl);
     this.user = { id: cl.sub ?? null,
                   username: cl.preferred_username || cl["cognito:username"] || (cred[0] !== "refresh-token" ? cred[0] : "") };
     this.error = null;
@@ -257,7 +261,7 @@ export class PlayGo implements Adapter {
       if (!this.tokens.RefreshToken) throw new Error("no refresh token");
       this.tokens = await refresh(this.hub.platform.http, POOL, this.tokens.RefreshToken);
       this.idToken = this.tokens.IdToken;
-      this.tokenExp = jwtClaims(this.idToken).exp ?? now() + 3000;
+      this.tokenExp = tokenEnd(jwtClaims(this.idToken));
     } catch (e) {
       this.hub.platform.log.warn(`PlayGo token refresh failed: ${errText(e)}`);
       if (temporary(errText(e))) {
@@ -482,6 +486,7 @@ export class PlayGo implements Adapter {
       if (ty === "gameResumed" && was && d.undoOutcome === "declined" && was.by === (this.user || {}).id)
         await this.hub.broadcast({ ev: "notice", server: this.name, text: "PlayGo: your opponent declined the undo" });
       await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
+      this.refreshOverviewSoon();
     } else if (ty === "emote" && gid) {
       const col = d.color === "black" || d.color === "white" ? d.color : null;
       if (col && typeof d.emoteId === "string" && d.emoteId)
@@ -500,6 +505,7 @@ export class PlayGo implements Adapter {
         g.turn = d.playerTurn ?? d.turn ?? g.turn;
         g._recv = now();
         await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
+        this.refreshOverviewSoon();           // (whose move it is on Home changed with it)
       } else void this.reload(gid);
     } else if (ty === "challengeReceived" && gid) {
       await this.onChallenge(d);

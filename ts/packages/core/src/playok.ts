@@ -398,8 +398,12 @@ export class PlayOK implements Adapter {
   rejoinWaitMs = 15000;
   private async checkTable(m: MyTable, ws: WebSocketConn) {
     this.tableSeen = false;
-    await sleep(this.rejoinWaitMs);
-    if (this.stopped || this.ws !== ws || ws !== this.ws || this.my !== m || this.tableSeen || !this.connected) return;
+    // (asked twice: one lost answer isn't "the table is gone")
+    for (const again of [true, false]) {
+      await sleep(this.rejoinWaitMs);
+      if (this.stopped || this.ws !== ws || this.my !== m || this.tableSeen || !this.connected) return;
+      if (again) ws.send(pokFrame([72, m.t]));
+    }
     this.hub.platform.log.info(`PlayOK: nothing from table ${m.t} after reconnecting: it's gone`);
     if ((m.z & 1) && m.seat >= 0) {
       const g = this.normMine();
@@ -424,6 +428,8 @@ export class PlayOK implements Adapter {
     if (cred) {
       const lr = await s.request("POST", LOGIN, { form: { username: cred[0], pw: cred[1] },
         headers: { Referer: "https://www.playok.com/en/login.phtml", Origin: "https://www.playok.com" } });
+      // PlayOK busy or broken for a moment isn't a refused password: try again shortly instead of staying a guest
+      if (lr.status === 429 || lr.status >= 500) throw new Error("PlayOK can't sign you in right now — trying again");
       let ks: Json = null;
       try { ks = JSON.parse(lr.text).ksession; } catch { /* not JSON: the login page again */ }
       if (typeof ks === "string" && ks) { session = ks; s.jar.take([`ksession=${ks}`]); this.hasLogin = true; }

@@ -44,16 +44,25 @@ export function appStorage(): Storage {
   };
   const parent = (k: string) => p(k).split("/").slice(0, -1).join("/");
   const ensure = async (k: string) => { try { await Filesystem.mkdir({ path: parent(k), directory: dir, recursive: true }); } catch { /* exists */ } };
+  const there = async (k: string) => { try { await Filesystem.stat({ path: p(k), directory: dir }); return true; } catch { return false; } };
+  // one thing at a time per record: two saves share the .tmp name, and while one is put in place the record isn't there
+  const turns = new Map<string, Promise<unknown>>();
+  const inTurn = <T>(k: string, fn: () => Promise<T>): Promise<T> => {
+    const t = (turns.get(k) ?? Promise.resolve()).then(fn, fn), done = () => { if (turns.get(k) === t) turns.delete(k); };
+    turns.set(k, t); t.then(done, done);
+    return t;
+  };
   return {
-    async get(k) {
-      try { return String((await Filesystem.readFile({ path: p(k), directory: dir, encoding: Encoding.UTF8 })).data); }
-      catch { return null; }
-    },
-    async set(k, v) {
+    get: (k) => inTurn(k, async () => {
+      const read = async () => String((await Filesystem.readFile({ path: p(k), directory: dir, encoding: Encoding.UTF8 })).data);
+      try { return await read(); } catch { /* no such record, or it couldn't be read */ }
+      return (await there(k)) ? read() : null;       // it's there: once more, then the error (never "nothing saved yet")
+    }),
+    set: (k, v) => inTurn(k, async () => {
       await ensure(k);
       await Filesystem.writeFile({ path: p(k) + ".tmp", directory: dir, data: v, encoding: Encoding.UTF8 });
       await Filesystem.rename({ from: p(k) + ".tmp", to: p(k), directory: dir, toDirectory: dir });
-    },
+    }),
     async remove(k) { try { await Filesystem.deleteFile({ path: p(k), directory: dir }); } catch { /* gone */ } },
     async list(prefix) {
       const out: string[] = [];
@@ -68,11 +77,11 @@ export function appStorage(): Storage {
       await walk(prefix.includes("/") ? prefix.slice(0, prefix.lastIndexOf("/")) : "");
       return out;
     },
-    async append(k, v) {
+    append: (k, v) => inTurn(k, async () => {
       await ensure(k);
       try { await Filesystem.appendFile({ path: p(k), directory: dir, data: v, encoding: Encoding.UTF8 }); }
-      catch { await Filesystem.writeFile({ path: p(k), directory: dir, data: v, encoding: Encoding.UTF8 }); }
-    },
+      catch (e) { if (await there(k)) throw e; await Filesystem.writeFile({ path: p(k), directory: dir, data: v, encoding: Encoding.UTF8 }); }
+    }),
     async stat(k) {
       try { const s = await Filesystem.stat({ path: p(k), directory: dir }); return { mtime: Number(s.mtime), size: Number(s.size) }; }
       catch { return null; }

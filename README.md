@@ -16,10 +16,13 @@ keeping track of your games on:
 | [PlayGo](https://www.playgo.gg) | ⚠️ Experimental | The website's own API. |
 | [Fox / 野狐](https://www.foxwq.com) | ⚠️ Experimental | Worked out from the Fox app. |
 | [Tygem](https://www.tygem.com) | ⚠️ Experimental | Worked out from the Tygem web client. |
+| [PlayOK](https://www.playok.com) | ⚠️ Experimental | Worked out from the website. |
+| [Little Golem](https://www.littlegolem.net) | ⚠️ Experimental | The website and its API (turn-based). |
+| [Yike / 弈客](https://home.yikeweiqi.com) | ⚠️ Experimental | The website's own API; watching only. |
 
 Gobana runs on **your own computer** (or an always-on box like a Raspberry Pi). Your server logins are saved only
 there and only ever sent to their own Go server. The only other things Gobana contacts: GitHub, about once a day, to
-see whether there's an update (two plain file downloads, no account, nothing about you), and the report service, only
+see whether there's an update (a few plain file downloads, no account, nothing about you), and the report service, only
 when you send a problem report after seeing it.
 
 ## Features
@@ -92,7 +95,8 @@ Everything runs on the phone; no computer is needed. A game keeps its connection
 The app updates itself: it checks for a new version at start and every few hours, downloads it, and installs it while
 Gobana is in the background, never during a game. The first time, Android asks you to allow Gobana to install apps
 and to confirm the update; after that, on Android 12 and newer, updates install without asking. **Me → Updates**
-shows what it's doing and has **Check now** and an **Update automatically** switch. It keeps your logins. To remove
+shows what it's doing and has **Check now** and an **Update automatically** switch. On mobile data a new version waits
+for Wi-Fi, or until you tap **Download and install**. It keeps your logins. To remove
 it, uninstall it like any app (this deletes the logins saved in it).
 
 ### The beta
@@ -113,8 +117,8 @@ Expect some rough edges, and send us what you find.
   addresses and your usernames removed.
   The screenshot can show other players' names, as on your screen; untick **Include the screenshot** if you'd rather
   not send it. **See everything** shows exactly what will be sent before you tap Send.
-- **Experimental servers** (PlayGo, Fox, Tygem) stay off unless you turn them on, and those services may suspend an
-  account that signs in through an unofficial app (see [Experimental servers](#experimental-servers)).
+- **Experimental servers** (PlayGo, Fox, Tygem, PlayOK, Little Golem, Yike) stay off unless you turn them on, and those
+  services may suspend an account that signs in through an unofficial app (see [Experimental servers](#experimental-servers)).
 - **Leaving the beta:** choose **Stable** under **Me → Updates → Channel**. Gobana never goes back to an older
   version, so you stay on the version you have until a newer normal release is out. (On Android, while every release
   is a beta, Stable still gets the newest one.)
@@ -139,6 +143,7 @@ All optional, as environment variables:
 | `GOBANA_PORT` | `8101` | Port to listen on |
 | `GOBANA_HOST` | `127.0.0.1` | Address to listen on. Keep it local; use the phone app for your phone. |
 | `GOBANA_HOME` | `~/.gobana` | Where logins, game logs and settings are kept |
+| `GOBANA_COPY_PORT` | Gobana's port + 2 (`8103`) | Port the other device collects a copy from, open only while a copy code is waiting |
 
 ## Signing in to each server
 
@@ -159,6 +164,9 @@ again in the page.
   set a password in the Fox app first. Watching works without an account.
 - **Tygem** *(experimental)*: user ID and password from Tygem's international site. Tygem allows one sign-in per
   account, so the Tygem app can't sign in while Gobana is online (Gobana signs out after 20 idle minutes).
+- **PlayOK** *(experimental)*: username and password. Watching works without an account.
+- **Little Golem** *(experimental)*: your email address and password (set one under *Account settings* on the website).
+- **Yike** *(experimental)*: watching only, no account.
 
 ## Copying your logins to another device
 
@@ -182,24 +190,24 @@ after 15 minutes.
 
 ## Experimental servers
 
-PlayGo, Fox and Tygem don't offer a public way for other apps to connect, so Gobana talks to them the way their own
-apps and websites do. They are **off by default**; turn them on under **Me → Experimental**. Before you do:
+PlayGo, Fox, Tygem, PlayOK and Yike don't offer a public way for other apps to connect, so Gobana talks to them the way
+their own apps and websites do; for Little Golem it reads the website where its API doesn't reach. They are **off by default**; turn them on under **Me → Servers**. Before you do:
 
 - They can stop working at any time when those services change their apps.
 - **Those services may suspend accounts that sign in through an unofficial client.** Use them only if you accept that
   risk for your account.
 - **Fox and Tygem connections aren't encrypted** (their own apps connect the same way). Your Tygem password and Fox's
   session token travel in readable form, so someone on the same network could see them. Use a password you don't use
-  anywhere else. PlayGo uses an encrypted connection. Watching as a guest sends no login at all.
+  anywhere else. PlayGo, PlayOK, Little Golem and Yike use encrypted connections. Watching as a guest sends no login at all.
 - Gobana never works around paid features or limits, and it doesn't automate play. Please keep it that way in forks.
 
 ## Updates
 
-Gobana checks GitHub once a day for a new version (just two file downloads, no account or tracking; you can turn it
-off in Me → Updates). When one is out, the Me tab shows a dot and **Me → Updates** lists what changed with an
+Gobana checks GitHub once a day for a new version (Stable: two small files; Beta: the list of releases and a small file
+from up to four of them; no account or tracking, and you can turn it off in Me → Updates). When one is out, the Me tab shows a dot and **Me → Updates** lists what changed with an
 **Update now** button. Updating downloads the new version, checks it, and restarts Gobana, which takes a few seconds.
 **Me → Updates → Channel** picks **Stable** (each normal version) or **Beta** (each beta too; see [The beta](#the-beta)).
-The phone app updates like any app; with Docker, pull the new image instead.
+The Android app updates itself (see [Android](#android)); with Docker, pull the new image instead.
 
 ## Reporting a problem
 

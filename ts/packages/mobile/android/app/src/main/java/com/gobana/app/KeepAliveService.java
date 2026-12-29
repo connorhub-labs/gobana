@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
@@ -14,6 +15,28 @@ import android.os.IBinder;
  *  notification that says so. It stops when Gobana comes back to the front. */
 public class KeepAliveService extends Service {
     private static final String CHANNEL = "connections";
+    /** Android ends an app whose service is stopped between startForegroundService and startForeground: a stop that comes
+     *  then is done by the service itself, once it's up. */
+    private static boolean starting = false, stopWhenUp = false;
+
+    static synchronized void start(Context c) {
+        starting = true; stopWhenUp = false;
+        Intent i = new Intent(c, KeepAliveService.class);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+        } catch (RuntimeException e) { starting = false; throw e; }
+    }
+
+    static synchronized void stop(Context c) {
+        if (starting) stopWhenUp = true; else c.stopService(new Intent(c, KeepAliveService.class));
+    }
+
+    /** startForeground was called: was a stop asked for meanwhile? */
+    private static synchronized boolean up() {
+        boolean stop = stopWhenUp;
+        starting = false; stopWhenUp = false;
+        return stop;
+    }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -31,6 +54,7 @@ public class KeepAliveService extends Service {
             android.util.Log.w("Gobana", "can't keep running in the background: " + e.getMessage());
             stopSelf();
         }
+        if (up()) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); }
         return START_NOT_STICKY;
     }
 

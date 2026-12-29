@@ -537,7 +537,7 @@ test("OGS player card from a game: the opponent's id from the game data, not the
 
 test("the page sends the player's id as player_id (call() keeps `id` for its request number)", () => {
   const page = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8");
-  assert.ok(/ws\.send\(JSON\.stringify\(Object\.assign\(\{server:S\.srv\},args,\{id,op\}\)\)\)/.test(page), "call() sets id last");
+  assert.ok(/JSON\.stringify\(Object\.assign\(\{server:S\.srv\},args,\{id,op\}\)\)/.test(page), "call() sets id last");
   assert.ok(page.includes('call("player_info",{server:k,name,player_id:id})'));
   assert.ok(page.includes("n.onclick=tap?()=>playerInfo(g.server,p.name,p.id):null;"), "a game's player bar passes the game data's id");
   for (const op of ["player_friend", "player_fan", "player_block"]) assert.ok(page.includes(`"${op}",{server:k,name,player_id:d.id??id,`), op);

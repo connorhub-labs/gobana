@@ -1,10 +1,10 @@
 /** `gobana serve`: run Gobana's desktop server. */
 import { join } from "node:path";
-import { mkdirSync, chmodSync } from "node:fs";
+import { mkdirSync, chmodSync, statSync, truncateSync } from "node:fs";
 import type { Server } from "node:http";
 import { createServer } from "node:net";
 import { startCore, update as upd, type Hub } from "@gobana/core";
-import { nodePlatform, fileLogger } from "./platform-node";
+import { cleanTemps, nodePlatform, fileLogger } from "./platform-node";
 import { nodeEngine } from "./engine-node";
 import { makeServer } from "./server";
 import { diagnostics, tail } from "./diag-node";
@@ -74,13 +74,23 @@ function updateLoop(hub: Hub) {
   setTimeout(() => { void tick(); setInterval(() => void tick(), upd.CHECK_EVERY_MS).unref(); }, 30000).unref();
 }
 
+/** Started by the Mac's login item: everything written to the terminal goes to gobana-stdout.log, which nothing keeps
+ *  short. The log is in gobana.log already, so it isn't written there too, and a file grown long is emptied. */
+export function underLoginItem(home: string, managed = restartMode() === "managed", platform = process.platform): boolean {
+  if (platform !== "darwin" || !managed) return false;
+  const f = join(home, "gobana-stdout.log");
+  try { if (statSync(f).size > 1_000_000) truncateSync(f, 0); } catch { /* none yet */ }
+  return true;
+}
+
 export async function main() {
   for (const d of [HOME, join(HOME, "logins")]) {
     mkdirSync(d, { recursive: true, mode: 0o700 });
     try { chmodSync(d, 0o700); } catch { /* Windows */ }
   }
   const host = process.env.GOBANA_HOST || "127.0.0.1";
-  const log = fileLogger(HOME);
+  const log = fileLogger(HOME, underLoginItem(HOME));
+  void cleanTemps(HOME);
   const v = version();
   const platform = nodePlatform(HOME, v, log);
   platform.build = build();

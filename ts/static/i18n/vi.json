@@ -3304,5 +3304,19 @@
 "The new version is a big download. On mobile data that uses your data allowance and can cost money.": "Phiên bản mới có dung lượng tải lớn. Dùng dữ liệu di động sẽ tốn dung lượng gói cước và có thể mất phí.",
 "You're on mobile data: it downloads when you're on Wi-Fi, or tap Download and install": "Bạn đang dùng dữ liệu di động: sẽ tải khi có Wi-Fi, hoặc nhấn Tải và cài đặt",
 "Another program is using the connection Gobana needs for copying — close that program and try again": "Một chương trình khác đang dùng kết nối mà Gobana cần để sao chép — hãy đóng chương trình đó rồi thử lại",
-"there isn't enough free space on this computer": "máy tính này không đủ dung lượng trống"
+"there isn't enough free space on this computer": "máy tính này không đủ dung lượng trống",
+"{0}, black stone": "{0}, quân đen",
+"{0}, white stone": "{0}, quân trắng",
+"{0}, empty": "{0}, trống",
+"{0}, last move": "{0}, nước cuối",
+"{0}, marked dead": "{0}, đánh dấu là chết",
+"{0}: press Enter again to play it": "{0}: nhấn Enter lần nữa để đi",
+"Download": "Tải xuống",
+"Go board: the arrow keys move, Enter plays": "Bàn cờ vây: phím mũi tên di chuyển, Enter đi quân",
+"Gobana can't write to its data folder: check that your account may change it": "Gobana không ghi được vào thư mục dữ liệu: hãy kiểm tra xem tài khoản của bạn có được thay đổi nó không",
+"No answer from {0} — check whether it went through": "{0} không trả lời — hãy kiểm tra xem đã tới chưa",
+"PlayOK can't sign you in right now — trying again": "Lúc này PlayOK không đăng nhập cho bạn được — đang thử lại",
+"Starting the computer again": "Đang khởi động lại máy",
+"Wait for the download to finish first": "Hãy đợi tải xong trước",
+"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "Nước đi cuối của bạn chưa tới Tygem trước khi mất kết nối — hãy đi lại khi ván cờ tiếp tục"
 }

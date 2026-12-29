@@ -3304,5 +3304,19 @@
 "The new version is a big download. On mobile data that uses your data allowance and can cost money.": "Die neue Version ist ein großer Download. Über mobile Daten verbraucht das dein Datenvolumen und kann Geld kosten.",
 "You're on mobile data: it downloads when you're on Wi-Fi, or tap Download and install": "Du nutzt mobile Daten: Der Download startet im WLAN, oder tippe auf Herunterladen und installieren",
 "Another program is using the connection Gobana needs for copying — close that program and try again": "Ein anderes Programm benutzt die Verbindung, die Gobana zum Kopieren braucht — schließ es und versuch es noch einmal",
-"there isn't enough free space on this computer": "auf diesem Computer ist nicht genug Speicherplatz frei"
+"there isn't enough free space on this computer": "auf diesem Computer ist nicht genug Speicherplatz frei",
+"{0}, black stone": "{0}, schwarzer Stein",
+"{0}, white stone": "{0}, weißer Stein",
+"{0}, empty": "{0}, leer",
+"{0}, last move": "{0}, letzter Zug",
+"{0}, marked dead": "{0}, als tot markiert",
+"{0}: press Enter again to play it": "{0}: noch einmal Enter drücken, um zu spielen",
+"Download": "Herunterladen",
+"Go board: the arrow keys move, Enter plays": "Go-Brett: Pfeiltasten bewegen, Enter spielt",
+"Gobana can't write to its data folder: check that your account may change it": "Gobana kann nicht in seinen Datenordner schreiben: Prüfe, ob dein Konto ihn ändern darf",
+"No answer from {0} — check whether it went through": "Keine Antwort von {0} — prüfe, ob es angekommen ist",
+"PlayOK can't sign you in right now — trying again": "PlayOK kann dich gerade nicht anmelden — neuer Versuch läuft",
+"Starting the computer again": "Der Computer wird neu gestartet",
+"Wait for the download to finish first": "Warte zuerst, bis der Download fertig ist",
+"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "Dein letzter Zug kam vor dem Verbindungsabbruch nicht bei Tygem an — spiele ihn noch einmal, sobald die Partie weitergeht"
 }

@@ -1,72 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Hub } from "../src/hub";
 import { lanPeerOk } from "../src/lan";
-import type { LanListener, LanUdp, SocketConn } from "../src/platform";
-import { fakePlatform, until } from "./fake";
-
-/** An in-memory home network: TCP listeners by ip:port, UDP broadcast to every device. */
-class FakeNet {
-  listeners = new Map<string, (c: SocketConn, from: string) => void>();
-  udps: { ip: string; port: number; fn: (t: string, from: string) => void; closed: boolean }[] = [];
-  down = new Set<string>();
-  private nextPort = 40000;
-  pair(ipA = "", ipB = ""): [SocketConn, SocketConn] {
-    const mk = () => ({ data: [] as ((d: Uint8Array) => void)[], close: [] as ((r: string) => void)[], closed: false });
-    const a = mk(), b = mk();
-    const end = (me: typeof a, other: typeof a): SocketConn => ({
-      write: (d) => { if (me.closed || this.down.has(ipA) || this.down.has(ipB)) return; const copy = d.slice(); setImmediate(() => { if (!other.closed) other.data.forEach((f) => f(copy)); }); },
-      close: () => { for (const s of [me, other]) if (!s.closed) { s.closed = true; const fs = s.close; setImmediate(() => fs.forEach((f) => f("closed"))); } },
-      onData: (fn) => { me.data.push(fn); },
-      onClose: (fn) => { me.close.push(fn); },
-    });
-    return [end(a, b), end(b, a)];
-  }
-  device(ip: string) {
-    const f = fakePlatform([]);
-    const net = this;
-    const conns: SocketConn[] = [];
-    f.platform.sockets = {
-      async connect(host, port) {
-        await new Promise((r) => setImmediate(r));
-        const l = net.listeners.get(`${host}:${port}`);
-        if (!l || net.down.has(host) || net.down.has(ip)) throw new Error("connection refused");
-        const [mine, theirs] = net.pair(ip, host);
-        conns.push(mine, theirs);
-        l(theirs, ip);
-        return mine;
-      },
-    };
-    f.platform.lan = {
-      async address() { return ip; },
-      async listen(): Promise<LanListener> {
-        const port = net.nextPort++;
-        return { port, onConnection: (fn) => { net.listeners.set(`${ip}:${port}`, fn); }, close: () => { net.listeners.delete(`${ip}:${port}`); } };
-      },
-      async udp(port): Promise<LanUdp> {
-        const me = { ip, port, fn: (_t: string, _f: string) => {}, closed: false };
-        net.udps.push(me);
-        return {
-          send: (t) => { if (net.down.has(ip)) return; for (const u of net.udps) if (!u.closed && u.port === port && !net.down.has(u.ip)) setImmediate(() => u.fn(t, ip)); },
-          onMessage: (fn) => { me.fn = fn; },
-          close: () => { me.closed = true; },
-        };
-      },
-    };
-    const hub = new Hub(f.platform);
-    const events: any[] = [];
-    void hub.connect({ send: (t: string) => { events.push(JSON.parse(t)); }, close() {}, closed: false });
-    const call = async (op: string, args: any = {}) => {
-      let out: any;
-      await hub.handle({ send: (t: string) => { out = JSON.parse(t); }, close() {}, closed: false }, { ...args, id: 1, op });   // like the page: args can't replace the request id
-      if (!out.ok) throw new Error(out.error);
-      return out.data;
-    };
-    /** pull the plug: this device vanishes from the network */
-    const unplug = () => { net.down.add(ip); for (const c of conns) c.close(); };
-    return { hub, events, call, unplug, ip };
-  }
-}
+import { until } from "./fake";
+import { FakeNet } from "./fake-net";
 
 test("only home-network addresses count", () => {
   for (const ip of ["192.168.1.5", "10.0.0.2", "172.20.1.1", "169.254.3.4", "::ffff:192.168.0.9"]) assert.ok(lanPeerOk(ip), ip);
@@ -155,6 +91,52 @@ test("Wi-Fi lobby: find, join, chat, match, play, and the host handing over when
   } finally {
     for (const d of [A, B, C]) await d.hub.lan?.stop();
   }
+});
+
+test("Wi-Fi lobby: a hello with an id that's already here", async () => {
+  const net = new FakeNet(), A = net.device("192.168.1.10"), B = net.device("192.168.1.11"), C = net.device("192.168.1.12");
+  const hello = async (from: typeof A, pid: string) => {
+    const L = A.hub.lan!, conn = await from.hub.platform.sockets!.connect(A.ip, L.port, {});
+    let text = "", closed = false; conn.onData((d) => { text += new TextDecoder().decode(d); }); conn.onClose(() => { closed = true; });
+    conn.write(new TextEncoder().encode(JSON.stringify({ t: "hi", v: 2, kind: "lobby", lobby: L.lobby!.id, pid, name: "Cy", port: 5 }) + "\n"));
+    await until(() => closed || text.includes("welcome"));
+    return { closed, conn };
+  };
+  try {
+    for (const [d, n] of [[A, "Ann"], [B, "Bo"], [C, "Cy"]] as const) await d.call("lan_start", { name: n, ids: {} });
+    await A.call("lan_host", { title: "Den" });
+    await until(() => B.hub.lan!.lobbies.size === 1, 5000);
+    await B.call("lan_join", { lobby: [...B.hub.lan!.lobbies.keys()][0] });
+    const L = A.hub.lan!, names = () => L.lobby!.members.map((m) => m.name).sort(), bo = B.hub.lan!.me.pid;
+    assert.ok((await hello(C, L.me.pid)).closed); assert.ok((await hello(C, bo)).closed);
+    assert.deepEqual(names(), ["Ann", "Bo"]);
+    await A.call("lan_chat", { text: "still here" }); await until(() => B.hub.lan!.chat.length === 1);
+    // the same device again (its line broke without a word), and one back on another address after a silence
+    (B.hub.lan as any).leaving = true;   // (this test speaks for Bo from here)
+    assert.equal((await hello(B, bo)).closed, false);
+    (L as any).members.get(bo).heard -= 60_000; assert.equal((await hello(C, bo)).closed, false);
+    assert.equal(L.lobby!.members.length, 2);
+  } finally { for (const d of [A, B, C]) await d.hub.lan!.stop(); }
+});
+
+test("Wi-Fi lobby: the connection drops while everyone is still there: the same host goes on, and leaving meanwhile stays left", async () => {
+  const net = new FakeNet(), [a, b, c] = ["10", "11", "12"].map((n) => net.device("192.168.7." + n));
+  const lan = (d: any) => d.hub.lan as any, wait = (f: () => boolean) => until(f, 5000);
+  try {
+    for (const [i, d] of [a, b, c].entries()) await d.call("lan_start", { name: "P" + i });
+    await a.call("lan_host", { title: "x" });
+    for (const d of [b, c]) await d.call("lan_join", { ip: a.ip, port: lan(a).port });
+    b.drop(); c.drop();
+    await wait(() => lan(a).members.size === 2 && [b, c].every((d) => lan(d).role === "member" && lan(d).lobby.members.length === 3));
+    assert.equal(lan(a).role, "host");
+    await b.call("lan_seek", { size: 9, color: "auto" });
+    await wait(() => [a, c].every((d) => lan(d).lobby.seeks.length === 1));
+    b.drop(); await new Promise((r) => setImmediate(r)); await b.call("lan_leave");
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(lan(b).lobby, null);
+    a.unplug(); c.drop();
+    await wait(() => lan(c).role === "host");
+  } finally { for (const d of [a, b, c]) await lan(d).stop(); }
 });
 
 test("clubs: founder-signed details, members join at a meetup, results count once both players sign", async () => {

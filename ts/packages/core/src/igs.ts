@@ -58,6 +58,7 @@ export function resultFromLookup(lines: string[], gid: number, white: string, bl
   }
   return null;
 }
+const LATE = "timed out";      // (what NET_UNSURE knows)
 /** after our own drop, IGS holds a game for us 5 minutes (and the opponent may 'load' it): a little more than that */
 const RECONNECT_HOLD_MS = 6 * 60_000;
 /** IGS's information lines (code 5, like its errors) around a match request that aren't failures */
@@ -284,6 +285,17 @@ const NOT_IN_GAME = "IGS says you're not in this game any more: it ended or was 
 interface IgsRequest { id: string; cmd: string; desc: string }
 const newGame = (): IgsGame => ({ moves: new Map(), removed: new Map(), phase: "play" });
 
+/** The move numbers in IGS's answer to "moves <gid>" (null: the answer has none of that game). */
+export function movesListed(out: string[], gid: number): Set<number> | null {
+  let cur = gid, any = false; const got = new Set<number>();
+  for (const line of out) {
+    const h = GAMEHDR.exec(line), m = h ? null : MOVELINE.exec(line);
+    if (h) { cur = parseInt(h[1], 10); if (cur === gid) any = true; }
+    else if (m && cur === gid) { any = true; got.add(parseInt(m[1], 10)); }
+  }
+  return any ? got : null;
+}
+
 export class IGS implements Adapter {
   readonly name = "igs";
   readonly label = "IGS";
@@ -344,6 +356,8 @@ export class IGS implements Adapter {
   /** games whose result was looked up once already (gobana-reports#71) */
   private lookedUp = new Set<number>();
   private drops: number[] = [];
+  /** how long a late answer is still waited for after a command's own time, before the connection is given up */
+  lateMs = 10000;
 
   constructor(private hub: Hub) {}
 
@@ -503,7 +517,10 @@ export class IGS implements Adapter {
         this.signedInAt = this.guest ? 0 : Date.now();
         attempt = 0;
         await this.hub.broadcast(this.hub.status());
-        for (const g of [...this.watching]) if (!this.mine.has(g)) await this.cmd(`observe ${g}`);
+        for (const g of [...this.watching]) if (!this.mine.has(g)) {
+          // ('observe' alone sends only what's played from now on)
+          if (this.errOf(await this.cmd(`observe ${g}`)) === null && this.games.has(g)) await this.fetchInfo(g);
+        }
         // our games: still going (picked up again), adjourned (Resume), or over while we were away
         if (!this.guest) void this.afterSignIn().catch((e) => this.hub.platform.log.warn(`IGS: checking games after signing in: ${errText(e)}`));
         let beat = 0;
@@ -552,7 +569,8 @@ export class IGS implements Adapter {
     }
   }
 
-  /** Send a command and return its output lines (up to the next prompt). gid: the game it's for, for the log. */
+  /** Send a command and return its output lines (up to the next prompt). gid: the game it's for, for the log. No prompt
+   *  (nothing came, or the connection went): an error, as an empty answer would read as "no such game". */
   cmd(text: string, timeoutMs = 12000, gid?: number): Promise<string[]> {
     if (gid !== undefined) this.hub.gamelog.raw(this.name, gid, "out", { cmd: text });
     else {
@@ -565,19 +583,21 @@ export class IGS implements Adapter {
       this.collect = [];
       const prompt = (this.prompt = new Deferred<boolean>());
       this.write(igsLine(text) + "\r\n");
+      let answered = false;
       try {
-        await withTimeout(prompt.promise, timeoutMs);
+        answered = await withTimeout(prompt.promise, timeoutMs);
       } catch {
         // keep the slot a little longer: the reply (and its prompt) may still come, and a late prompt would
         // otherwise end the NEXT command and hand it this one's output
-        try { await withTimeout(prompt.promise, 10000); } catch {
+        try { answered = await withTimeout(prompt.promise, this.lateMs); } catch {
           // still nothing: the connection is stuck. Drop it; the connection loop reconnects with a clean slate
-          this.hub.platform.log.warn(`IGS ${JSON.stringify(text.split(" ")[0] || "")} got no reply in ${(timeoutMs + 10000) / 1000}s: reconnecting`);
+          this.hub.platform.log.warn(`IGS ${JSON.stringify(text.split(" ")[0] || "")} got no reply in ${(timeoutMs + this.lateMs) / 1000}s: reconnecting`);
           this.conn?.close();
         }
       }
       const out = this.collect;
       this.collect = null;
+      if (!answered) throw new Error(LATE);
       return out;
     });
   }
@@ -963,6 +983,7 @@ export class IGS implements Adapter {
     if (m) {
       // our challenge was accepted (the game itself arrives with its first header line): keep the settings for a rematch
       const gid = parseInt(m[1], 10), p = this.offered.get(m[2]);
+      if (this.numberAgain(gid)) this.mine.delete(gid);   // (its first header line takes it up like any new game)
       if (p) this.params.set(gid, p);
       this.offered.delete(m[2]);
       return;
@@ -970,8 +991,7 @@ export class IGS implements Adapter {
     m = /^9 Creating match \[(\d+)\] with ([^\s.]+)/.exec(line);   // "with bob." : the name without the full stop
     if (m) {
       const gid = parseInt(m[1], 10);
-      // (IGS gives a finished game's number to the next one, with the same player too: that's a new game)
-      if (this.games.get(gid)?.phase === "finished") { this.games.set(gid, newGame()); this.info.delete(gid); }
+      this.numberAgain(gid);
       const p = this.offered.get(m[2]) ?? (this.requests.get(m[2]) ? matchParams(this.requests.get(m[2])!.cmd) : null);
       if (p) this.params.set(gid, p);
       this.offered.delete(m[2]);
@@ -986,6 +1006,13 @@ export class IGS implements Adapter {
     }
     if (line.startsWith("5 ") && this.collect === null)
       await this.hub.broadcast({ ev: "notice", server: this.name, text: "IGS: " + line.slice(2).trim() });
+  }
+
+  /** A new game starts under this number: IGS gives a finished game's number to the next one, with the same player too. */
+  private numberAgain(gid: number): boolean {
+    if (this.games.get(gid)?.phase !== "finished") return false;
+    this.games.set(gid, newGame()); this.info.delete(gid);
+    return true;
   }
 
   /** Our unfinished game with this player in it (or the current one if there are several). */
@@ -1128,8 +1155,12 @@ export class IGS implements Adapter {
       const e = gameline(line);
       if (e) this.ownSpelling(e.white, e.black);
       const me = this.user?.username;
-      if (e && (e.white === me || e.black === me) && !this.mine.has(e.id)) {
-        if (this.games.get(e.id)?.white && (this.games.get(e.id)!.white !== e.white || this.games.get(e.id)!.black !== e.black)) this.games.delete(e.id);
+      const had = e && this.games.get(e.id);
+      if (e && (e.white === me || e.black === me) && (!this.mine.has(e.id) || had?.phase === "finished")) {
+        if (had?.white && (had.white !== e.white || had.black !== e.black)) this.games.delete(e.id);
+        // IGS still has a game we took for over: it's going on. (One whose result we had: a new game under its number)
+        else if (had?.phase === "finished" && had.result !== IGS_UNKNOWN_RESULT) this.numberAgain(e.id);
+        else if (had?.phase === "finished") { had.phase = "play"; had.result = ""; had.final = null; had.adjourned = false; this.lookedUp.delete(e.id); }
         if (!this.games.has(e.id)) this.games.set(e.id, newGame());
         const g = this.games.get(e.id)!;
         g.white = e.white; g.black = e.black; g.seen = Date.now();
@@ -1189,9 +1220,10 @@ export class IGS implements Adapter {
       }
       if (g.phase === "finished") return;
       // gone under this number: the same two players' game under another number is this one, restarted ('load')
+      // (no answer to one of these: nothing is known, so it isn't over; looked at again later)
       if (await this.followGame(gid)) return;
       const opp = g.black === this.user?.username ? g.white : g.black;
-      await this.loadStored().catch(() => {});
+      await this.loadStored();
       if (opp && this.stored.has(opp)) {
         await this.adjourn(gid);
         // back from our own drop: continue it ourselves (as the Pandanet app does), if they're on; else Resume waits
@@ -1233,7 +1265,7 @@ export class IGS implements Adapter {
     const g = this.games.get(gid);
     if (!g?.white || !g.black) return null;
     let e: Json = null;
-    for (const line of await this.cmd("games", 20000).catch(() => [] as string[])) {
+    for (const line of await this.cmd("games", 20000)) {
       const x = gameline(line);
       if (x && x.id !== gid && x.white === g.white && x.black === g.black) e = x;
     }
@@ -1342,9 +1374,12 @@ export class IGS implements Adapter {
       return;
     }
     if (e) this.info.set(gid, e);
-    await this.cmd(`moves ${gid}`);
+    const before = [...(this.games.get(gid)?.moves.keys() ?? [])];
+    const listed = movesListed(await this.cmd(`moves ${gid}`), gid);
     const g = this.games.get(gid);
     if (g) {
+      // IGS's own list counts: a move of ours that isn't in it was undone while we were away
+      if (listed) for (const n of before) if (!listed.has(n)) g.moves.delete(n);
       g.loaded = true;
       if (own) this.noteTerms(gid);
       await this.pushGame(gid);
@@ -1615,7 +1650,7 @@ export class IGS implements Adapter {
       case "close": {
         const gid = pyInt(m.game_id);
         this.watching.delete(gid);
-        if (!this.mine.has(gid)) { await this.cmd(`unobserve ${gid}`); this.games.delete(gid); }
+        if (!this.mine.has(gid)) { await this.cmd(`unobserve ${gid}`).catch(() => {}); this.games.delete(gid); }
         return null;
       }
       case "move": case "pass": case "mark_dead": {
@@ -1748,7 +1783,8 @@ export class IGS implements Adapter {
             this.challengeSent(opp);
             return { sent: true };
           }
-          const color = ({ black: "B", white: "W" } as Json)[m.color] ?? "B";
+          // ('match' has no "either": automatic is drawn here. IGS still decides by rank when the ranks differ)
+          const color = ({ black: "B", white: "W", automatic: Math.random() < 0.5 ? "B" : "W" } as Json)[m.color] ?? "B";
           this.offered.set(opp, [color, size, mins, 10]);
           this.matchFail(opp, await this.cmd(`match ${opp} ${color} ${size} ${mins} 10`));
           this.challengeSent(opp);

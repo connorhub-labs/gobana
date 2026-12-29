@@ -8,11 +8,14 @@
  * - The host leaving: the earliest-joined remaining member takes over (everyone has the same ordered member list);
  *   the others reconnect to them. Chat, offers and the queue carry over.
  * - Games: once two people are matched, Black connects straight to White, so a game survives the host leaving.
+ * - The game itself: each device keeps the record of its games here (moves, a resignation), whatever its pages do. A page
+ *   that was closed, reloaded or is a second window is told the record; after a drop the two devices compare theirs.
  * Only private (home network) addresses are accepted, messages are small and nothing here touches logins.
  */
 import type { Hub } from "./hub";
 import type { LanListener, LanUdp, SocketConn } from "./platform";
 import { errText, type Json } from "./util";
+import { Board } from "./tygem_ai";
 import { Clubs, canon, cleanRanks, type ClubDoc, type ResultBody } from "./clubs";
 
 export const LAN_PORT = 37433;
@@ -47,6 +50,28 @@ interface Seek { id: string; pid: string; name: string; size: number; color: "bl
 interface ChatMsg { id: string; pid: string; name: string; text: string; at: number }
 interface LobbyState { id: string; title: string; host: string; club?: { id: string; name: string }; members: LanMember[]; seeks: Seek[]; queue: { pid: string; size: number }[] }
 interface GameInfo { gid: string; club?: string; at: number; size: number; komi: number; black: string; white: string; blackName: string; whiteName: string }
+
+/** What was played in a Wi-Fi game, as this device knows it. It outlives the game for a while: a page may come back later. */
+interface GameRecord { info: GameInfo; peer: string; moves: [number, number][]; resigned: 0 | 1 | 2; at: number }
+/** closing: over here, and kept until the other device has heard it too (when that began, and when it was last said) */
+interface LanGame { info: GameInfo; peer: string; addr: { ip: string; port: number } | null; line: Line | null; ended: boolean; tries: number;
+  closing: { since: number; said: number } | null }
+
+const passedOut = (m: readonly [number, number][]) => m.length >= 2 && m[m.length - 1][0] < 0 && m[m.length - 2][0] < 0;
+/** Is this a move the page would take after these (an empty point, no suicide, no ko, not after two passes)? */
+export function lanLegal(size: number, moves: readonly [number, number][], m: readonly [number, number]): boolean {
+  if (passedOut(moves)) return false;
+  if (m[0] < 0) return true;
+  const b = new Board(size);
+  moves.forEach(([x, y], i) => { if (x < 0) b.ko = null; else b.play(x, y, i % 2 ? 2 : 1); });
+  return b.play(m[0], m[1], moves.length % 2 ? 2 : 1) === null;
+}
+/** A point on the board, or [-1, -1] for a pass; anything else is null. */
+const point = (v: unknown, size: number): [number, number] | null => {
+  if (!Array.isArray(v)) return null;
+  const x = Number(v[0]), y = Number(v[1]);
+  return x === -1 && y === -1 ? [-1, -1] : Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < size && y < size ? [x, y] : null;
+};
 
 /** A connection that speaks JSON lines. */
 class Line {
@@ -101,7 +126,9 @@ export class LanLobby {
   /** host: direct challenges between members, waiting for an answer */
   private challenges = new Map<string, { from: string; to: string; size: number; color: "black" | "white" | "auto"; at: number }>();
   /** games: gid -> the peer and the connection */
-  games = new Map<string, { info: GameInfo; peer: string; line: Line | null; ended: boolean; tries: number }>();
+  games = new Map<string, LanGame>();
+  /** gid -> the game as played so far */
+  private records = new Map<string, GameRecord>();
   private pushT: ReturnType<typeof setTimeout> | null = null;
 
   /** results waiting for the other player's signature: gid -> our signed copy */
@@ -157,7 +184,13 @@ export class LanLobby {
                                    port: this.port, n: this.lobby.members.length, club: this.lobby.club });
       for (const to of this.broadcastAddrs()) { try { this.udp.send(msg, to, LAN_PORT); } catch { /* next */ } }
     }
-    for (const g of this.games.values()) if (!g.line && !g.ended && g.info.black === this.me.pid) void this.gameConnect(g.info.gid);
+    for (const g of [...this.games.values()]) {
+      if (!g.line && !g.ended && g.info.black === this.me.pid) void this.gameConnect(g.info.gid);
+      const r = this.records.get(g.info.gid);
+      if (r && !g.closing && !g.info.club && this.isOver(r) && now - r.at > 4000) this.gameEnd(g.info.gid);   // over, with no page here to say so
+      // the other device was still there well after the last word, so it has it (older versions don't answer)
+      if (g.closing && ((g.line && g.line.heard > g.closing.said + 3000) || now - g.closing.since > 600_000)) this.dropGame(g);
+    }
     // a device that vanished from the Wi-Fi never says goodbye: everyone pings, and silence ends the connection
     const lines = [this.hostLine, ...this.members.values(), ...[...this.games.values()].map((g) => g.line)];
     for (const l of lines) {
@@ -194,7 +227,7 @@ export class LanLobby {
       available: this.available, on: !!this.started, me: this.me, ip: this.ip, port: this.port, find: this.udpOk, error: this.error,
       lobbies: [...this.lobbies.values()].filter((l) => l.id !== this.lobby?.id).sort((a, b) => b.seen - a.seen),
       lobby: this.lobby ? { ...this.lobby, role: this.role, chat: this.chat.slice(-CHAT_KEEP) } : null,
-      games: [...this.games.values()].map((g) => ({ ...g.info, connected: !!g.line, ended: g.ended })),
+      games: [...this.games.values()].map((g) => ({ ...g.info, connected: !!g.line, ended: g.ended || !!g.closing })),
     };
   }
   private push(): void {
@@ -263,8 +296,11 @@ export class LanLobby {
     }
     if (this.role !== "host" || !this.lobby || (m.lobby && m.lobby !== this.lobby.id)) { l.send({ t: "no", why: "this lobby isn't here any more" }); l.close(); return; }
     if (this.lobby.members.length >= MAX_MEMBERS && !this.lobby.members.some((x) => x.pid === m.pid)) { l.send({ t: "no", why: "the lobby is full" }); l.close(); return; }
+    if (m.pid === this.me.pid) { l.close(); return; }
     const port = Number(m.port);
-    const old = this.members.get(m.pid); if (old) { old.onClose = () => {}; old.close("reconnected"); }
+    const old = this.members.get(m.pid);
+    if (old && !old.closed && old.from !== l.from && Date.now() - old.heard < BEACON_MS * 2.5) { l.close(); return; }   // that member is here
+    if (old) { old.onClose = () => {}; old.close("reconnected"); }
     let mem = this.lobby.members.find((x) => x.pid === m.pid);
     if (!mem) { mem = { pid: m.pid, name: "", ids: {}, ip: l.from, port: 0, joined: Number(m.joined) || Date.now() }; this.lobby.members.push(mem); }
     mem.name = clean(m.name, 24) || "Player"; mem.ids = cleanIds(m.ids); mem.ranks = cleanRanks(m.ranks); mem.ip = l.from; mem.port = port > 0 && port < 65536 ? port : 0;
@@ -388,7 +424,7 @@ export class LanLobby {
     return this.snapshot();
   }
 
-  private async connectHost(ip: string, port: number, lobbyId: string | undefined, gone: string | undefined): Promise<void> {
+  private async connectHost(ip: string, port: number, lobbyId: string | undefined, gone: string | undefined, still = () => true): Promise<void> {
     const conn = await this.hub.platform.sockets.connect(ip, port, { timeoutMs: 4000 });
     const l = new Line(conn, ip);
     await new Promise<void>((resolve, reject) => {
@@ -398,6 +434,7 @@ export class LanLobby {
         clearTimeout(timer);
         if (m.t === "no") { l.onClose = () => {}; l.close(); reject(new Error(clean(m.why, 120) || "The lobby said no")); return; }
         if (m.t !== "welcome" || !m.state) { l.close("bad answer"); reject(new Error("That isn't a Gobana lobby")); return; }
+        if (!still()) { l.onClose = () => {}; l.close("not needed"); reject(new Error("The lobby closed")); return; }   // (left, or hosting by now)
         this.hostLine = l; this.role = "member"; this.leaving = false; this.migrating = false;
         this.lobby = this.readState(m.state);
         if (Array.isArray(m.chat)) this.chat = m.chat.slice(-CHAT_KEEP).map((c: Json) => this.readChat(c)).filter(Boolean) as ChatMsg[];
@@ -461,20 +498,25 @@ export class LanLobby {
   private hostGone(): void {
     this.hostLine = null;
     if (this.leaving || !this.lobby) return;
-    void this.migrate(this.lobby.host);
+    void this.migrate(this.lobby.host, true);
   }
 
-  private async migrate(gone: string): Promise<void> {
+  /** The host is gone, or (again) only the connection to them: then they're asked once more before anyone takes over. */
+  private async migrate(gone: string, again = false): Promise<void> {
     if (this.migrating || !this.lobby) return;
     this.migrating = true;
-    const L = this.lobby;
-    const order = L.members.filter((m) => m.pid !== gone).sort((a, b) => a.joined - b.joined);
+    const L = this.lobby, still = () => this.lobby === L && this.role === "member" && !this.leaving;
+    const order = L.members.filter((m) => m.pid !== gone).sort((a, b) => a.joined - b.joined), host = L.members.find((m) => m.pid === gone);
+    if (again && host?.ip && host.port) {
+      try { await this.connectHost(host.ip, host.port, L.id, undefined, still); return; }
+      catch { if (!still()) { this.migrating = false; return; } }
+    }
     for (const cand of order) {
       if (this.leaving || this.lobby !== L) break;
       if (cand.pid === this.me.pid) { this.becomeHost(gone); this.migrating = false; return; }
       if (!cand.ip || !cand.port) continue;
       try {
-        await this.connectHost(cand.ip, cand.port, L.id, gone);
+        await this.connectHost(cand.ip, cand.port, L.id, gone, still);
         this.emit({ ev: "lan_notice", text: `The host left: ${cand.name} is hosting the lobby now` });
         this.migrating = false;
         return;
@@ -534,23 +576,42 @@ export class LanLobby {
   private gotMatch(info: GameInfo): void {
     if (!info.gid || this.games.has(info.gid)) return;
     const peer = info.black === this.me.pid ? info.white : info.black;
-    this.games.set(info.gid, { info, peer, line: null, ended: false, tries: 0 });
-    this.emit({ ev: "lan_match", game: { ...info, me: info.black === this.me.pid ? 1 : 2 } });
+    this.games.set(info.gid, { info, peer, addr: null, line: null, ended: false, tries: 0, closing: null });
+    this.records.set(info.gid, { info, peer, moves: [], resigned: 0, at: Date.now() });
+    if (this.records.size > 30) for (const k of this.records.keys()) if (!this.games.has(k)) { this.records.delete(k); break; }
+    this.emit({ ev: "lan_match", game: { ...info, me: this.myColor(info) } });
     if (info.black === this.me.pid) this.gameConnect(info.gid);
     this.push();
+  }
+
+  private myColor(info: GameInfo): 1 | 2 { return info.black === this.me.pid ? 1 : 2; }
+  private isOver(r: GameRecord): boolean { return !!r.resigned || passedOut(r.moves); }
+  /** The whole position, for every page of this device. */
+  private stateMsg(r: GameRecord): Json {
+    const g = this.games.get(r.info.gid);
+    return { ev: "lan_game_state", gid: r.info.gid, moves: r.moves, resigned: r.resigned, going: !!g && !g.ended && !g.closing && !this.isOver(r),
+             game: { ...r.info, me: this.myColor(r.info) } };
+  }
+  /** What a page that just connected needs: the lobby and the games' positions (nothing before Wi-Fi play was used). */
+  hello(): Json[] {
+    return this.started ? [{ ev: "lan", state: this.snapshot() }, ...[...this.records.values()].map((r) => this.stateMsg(r))] : [];
   }
 
   private connecting = new Set<string>();
   private async gameConnect(gid: string): Promise<void> {
     const g = this.games.get(gid);
     if (!g || g.line || g.ended || this.connecting.has(gid)) return;
-    const peer = this.lobby?.members.find((m) => m.pid === g.peer);
-    if (!peer || !peer.ip || !peer.port) return;
-    if (++g.tries > 40) { g.ended = true; this.emit({ ev: "lan_game_close", gid, reason: "couldn't reach your opponent" }); this.push(); return; }
+    const m = this.lobby?.members.find((x) => x.pid === g.peer);
+    if (m?.ip && m.port) g.addr = { ip: m.ip, port: m.port };          // (kept: the game goes on without the lobby)
+    if (!g.addr) return;
+    // every 2 s at first, then every 10 s; after half an hour without them the game is given up
+    if (++g.tries > 900) { g.ended = true; this.emit({ ev: "lan_game_close", gid, reason: "couldn't reach your opponent" }); this.push(); return; }
+    if (g.tries > 40 && g.tries % 5) return;
     this.connecting.add(gid);
     try {
-      const conn = await this.hub.platform.sockets.connect(peer.ip, peer.port, { timeoutMs: 4000 });
-      const l = new Line(conn, peer.ip);
+      const conn = await this.hub.platform.sockets.connect(g.addr.ip, g.addr.port, { timeoutMs: 4000 });
+      const l = new Line(conn, g.addr.ip);
+      if (g.ended || this.games.get(gid) !== g) { l.close("over"); return; }
       l.send({ t: "hi", v: 2, kind: "game", gid, pid: this.me.pid });
       this.gameLine(g, l);
     } catch { /* tried again on the next tick */ } finally { this.connecting.delete(gid); }
@@ -562,33 +623,85 @@ export class LanLobby {
     this.gameLine(g, l);
   }
 
-  private gameLine(g: { info: GameInfo; peer: string; line: Line | null; ended: boolean }, l: Line): void {
+  private gameLine(g: LanGame, l: Line): void {
     if (g.line && g.line !== l) { g.line.onClose = () => {}; g.line.close("replaced"); }
     g.line = l;
-    const gid = g.info.gid;
+    const gid = g.info.gid, r = this.records.get(gid)!;
+    let heard = false;
     l.onMsg = (x) => {
-      if (x.t === "g" && x.msg && typeof x.msg === "object") this.emit({ ev: "lan_game", gid, msg: x.msg });
+      heard = true; g.tries = 0;
+      if (x.t === "g" && x.msg && typeof x.msg === "object") this.heardGame(g, r, x.msg);
       else if (x.t === "res" && x.body && typeof x.sig === "string") { this.theirResult.set(gid, { body: x.body, sig: x.sig, sgf: typeof x.sgf === "string" ? x.sgf : undefined }); void this.tryResult(gid); }
-      else if (x.t === "end") { g.ended = true; this.games.delete(gid); this.push(); }   // they closed it: the game is over on both sides
+      else if (x.t === "end") { l.send({ t: "ended" }); this.dropGame(g); }   // they closed it: the game is over on both sides
+      else if (x.t === "ended" && g.closing) this.dropGame(g);
     };
-    l.onClose = (why) => { if (g.line !== l) return; g.line = null; if (!g.ended) this.emit({ ev: "lan_game_close", gid, reason: why }); this.push(); };
-    this.emit({ ev: "lan_game_open", gid });
+    l.onClose = (why) => {
+      if (g.line !== l) return;
+      g.line = null;
+      if (g.closing) { if (!heard) this.dropGame(g); }                 // (they don't know the game any more: they had the end of it)
+      else if (!g.ended) this.emit({ ev: "lan_game_close", gid, reason: why });
+      this.push();
+    };
+    if (!g.closing) this.emit({ ev: "lan_game_open", gid });
+    // both say where they are, and ask: a move numbered 0 never fits, so every version answers it with its position
+    this.tell(g, this.position(r)); this.tell(g, { t: "move", m: [-1, -1], n: 0 });
+    if (r.resigned === this.myColor(r.info)) this.tell(g, { t: "end", resigned: r.resigned });
+    if (g.closing) { g.closing.said = Date.now(); l.send({ t: "end" }); }
     this.push();
   }
 
-  gameSend(gid: unknown, msg: unknown): void {
-    const g = this.games.get(String(gid));
-    if (!g) throw new Error("That game isn't here any more");
-    if (!g.line) throw new Error("Not connected to your opponent right now");
-    const text = JSON.stringify(msg ?? null);
-    if (text.length > 8000 || !msg || typeof msg !== "object") throw new Error("message too big");
-    g.line.send({ t: "g", msg: msg as Json });
+  private tell(g: LanGame, msg: Json): void { g.line?.send({ t: "g", msg }); }
+  private position(r: GameRecord): Json { return { t: "have", n: r.moves.length, moves: r.moves }; }
+  private changed(r: GameRecord): void { r.at = Date.now(); this.emit(this.stateMsg(r)); }
+
+  /** From the other device: a move, its position ("have"), or its resignation. */
+  private heardGame(g: LanGame, r: GameRecord, x: Json): void {
+    const mine = this.myColor(r.info), size = r.info.size, n = r.moves.length;
+    if (x.t === "move") {
+      const m = point(x.m, size);
+      if (!m || (n % 2 ? 2 : 1) === mine || Number(x.n) !== n + 1 || !lanLegal(size, r.moves, m)) { this.tell(g, this.position(r)); return; }
+      r.moves.push(m);
+    } else if (x.t === "have" && Array.isArray(x.moves)) {
+      const got = (x.moves as unknown[]).slice(0, 4000).map((m) => point(m, size));
+      if (!r.moves.every((m, i) => i >= got.length || (got[i]?.[0] === m[0] && got[i]?.[1] === m[1]))) { this.emit({ ev: "lan_game_differs", gid: r.info.gid }); return; }
+      if (got.length < n) { this.tell(g, this.position(r)); return; }
+      for (const m of got.slice(n)) { if (!m || !lanLegal(size, r.moves, m)) break; r.moves.push(m); }
+      if (r.moves.length === n) return;
+    } else if (x.t === "end" && Number(x.resigned) === 3 - mine) {
+      if (r.resigned) return;
+      r.resigned = mine === 1 ? 2 : 1;
+    } else return;
+    this.emit({ ev: "lan_game", gid: r.info.gid, msg: x });
+    this.changed(r);
   }
+
+  /** From a page here. The record decides: a move that no longer fits (another window was first) isn't taken, and the
+   *  pages are shown the position. While the connection is down it's kept, and told when that's back. */
+  gameSend(gid: unknown, msg: unknown): void {
+    const g = this.games.get(String(gid)), r = this.records.get(String(gid));
+    if (!g || !r) throw new Error("That game isn't here any more");
+    if (!msg || typeof msg !== "object" || JSON.stringify(msg).length > 8000) throw new Error("message too big");
+    const x = msg as Json, mine = this.myColor(r.info), size = r.info.size, n = r.moves.length;
+    if (x.t === "move") {
+      const m = point(x.m, size);
+      if (!m || (n % 2 ? 2 : 1) !== mine || this.isOver(r) || Number(x.n) !== n + 1 || !lanLegal(size, r.moves, m)) { this.emit(this.stateMsg(r)); return; }
+      r.moves.push(m); this.tell(g, { t: "move", m, n: n + 1 }); this.changed(r);
+    } else if (x.t === "end" && Number(x.resigned) === mine) {
+      if (this.isOver(r)) { this.emit(this.stateMsg(r)); return; }
+      r.resigned = mine; this.tell(g, { t: "end", resigned: mine }); this.changed(r);
+    }
+  }
+  /** Over: the connection closes once the other device has the end of the game too. */
   gameEnd(gid: unknown): void {
-    const g = this.games.get(String(gid)); if (!g) return;
-    g.ended = true; g.line?.send({ t: "end" });
+    const g = this.games.get(String(gid)); if (!g || g.closing) return;
+    const now = Date.now();
+    g.closing = { since: now, said: now }; g.line?.send({ t: "end" });
+    this.push();
+  }
+  private dropGame(g: LanGame): void {
+    if (this.games.get(g.info.gid) !== g) return;
+    g.ended = true; this.games.delete(g.info.gid);
     const l = g.line; softTimeout(() => l?.close("game over"), 500);
-    this.games.delete(String(gid));
     this.push();
   }
 

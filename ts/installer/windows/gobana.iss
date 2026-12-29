@@ -56,6 +56,10 @@ Type: files; Name: "{app}\ConnorGo.url"
 ; from before the rename to Gobana (this installer keeps the same AppId, so it replaces a ConnorGo install in place)
 Type: files; Name: "{userprograms}\ConnorGo.lnk"
 Type: files; Name: "{app}\bin\connorgo.cmd"
+; an update that was cut off half way: this setup puts every file in place, so nothing of it may be taken back afterwards
+Type: files; Name: "{app}\app\.swapping"
+Type: filesandordirs; Name: "{app}\app\.old"
+Type: filesandordirs; Name: "{app}\app\.new"
 
 [Files]
 Source: "{#AppDir}\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -73,7 +77,7 @@ Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; Value
 Root: HKCU; Subkey: "Software\Classes\Gobana.sgf"; ValueType: string; ValueName: ""; ValueData: "Go game record (SGF)"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\Gobana.sgf\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\icon.ico"
 Root: HKCU; Subkey: "Software\Classes\Gobana.sgf\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{sys}\wscript.exe"" ""{app}\open.vbs"" ""%1"""
-Root: HKCU; Subkey: "Software\Classes\.sgf"; ValueType: string; ValueName: ""; ValueData: "Gobana.sgf"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.sgf"; ValueType: string; ValueName: ""; ValueData: "Gobana.sgf"
 Root: HKCU; Subkey: "Software\Classes\.sgf"; ValueType: string; ValueName: "Content Type"; ValueData: "application/x-go-sgf"; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Classes\.sgf\OpenWithProgids"; ValueType: none; ValueName: "Gobana.sgf"; Flags: uninsdeletevalue
 
@@ -101,7 +105,8 @@ begin
   Result := Pos(';' + Uppercase(Dir) + ';', ';' + Uppercase(Path) + ';') = 0;
 end;
 
-{ Uninstalling: the "gobana" command's folder leaves the Path again (only that entry; the rest stays as it is) }
+{ Uninstalling: .sgf files are nobody's again, unless another program has taken them since; and
+  the "gobana" command's folder leaves the Path again (only that entry; the rest stays as it is) }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Path, Dir, Rest, Part, Kept: String;
@@ -109,6 +114,8 @@ var
   Found: Boolean;
 begin
   if CurUninstallStep <> usUninstall then exit;
+  if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Classes\.sgf', '', Part) and (Part = 'Gobana.sgf') then
+    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Classes\.sgf', '');
   if not RegQueryStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Path) then exit;
   Dir := Uppercase(ExpandConstant('{app}\bin'));
   Rest := Path + ';';

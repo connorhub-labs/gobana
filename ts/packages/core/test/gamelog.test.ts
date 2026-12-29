@@ -25,7 +25,7 @@ test("game logs: the same lines, history and snapshots as the fixtures", async (
     files[name] = v.trim().split("\n").map((l) => { const r = JSON.parse(l); delete r.t; delete r.iso; return r; });
   }
   assert.deepEqual(files, fx.files);
-  const hist = (await g.history()).map((h) => { delete h.started; delete h.ended; delete h.t; delete h.log; return h; })
+  const hist = (await g.history()).map((h) => { delete h.started; delete h.started_t; delete h.ended; delete h.t; delete h.log; return h; })
     .sort((a, b) => String(a.id) < String(b.id) ? -1 : 1);
   assert.deepEqual(hist, fx.history);
   assert.deepEqual(await g.snapshot("ogs", 11), fx.snap);
@@ -36,6 +36,15 @@ test("game logs: the same lines, history and snapshots as the fixtures", async (
   g2.mark("ogs", 11, "again");
   await g2.flush();
   assert.equal([...f.files.keys()].filter((k) => k.includes("-ogs-11.")).length, 1);
+});
+
+test("a number used eleven times in a day: the last game's file counts, not the last by letters", async () => {
+  const f = fakePlatform([]), game = (n: number) => JSON.stringify({ t: 1000 + n, iso: "2026-12-05 10:00:00", kind: "event", ev: "game", game: { server: "igs", id: 16, me: "black", phase: "finished", moves: Array(n).fill([1, 1]), black: { name: "a" }, white: { name: "b" } } }) + "\n";
+  for (let n = 1; n <= 11; n++) await f.platform.storage.append(`gamelogs/20261205${n > 1 ? "." + n : ""}-igs-16.jsonl`, game(n));
+  const g = await StorageGameLog.open(f.platform.storage, f.platform.log);
+  assert.equal((await g.snapshot("igs", 16)).moves.length, 11);
+  g.mark("igs", 16, "again"); await g.flush(); assert.match(f.files.get("gamelogs/20261205.11-igs-16.jsonl")!, /started logging/);
+  assert.equal((await g.history()).find((h) => h.log.includes(".11-")).started_t, 1011);
 });
 
 test("old Tygem login lines are scrubbed once", async () => {

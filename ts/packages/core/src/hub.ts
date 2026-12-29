@@ -10,7 +10,7 @@ import { Clubs } from "./clubs";
 import { learnBias, overall, type ServerRank } from "./ranks";
 import type { Platform } from "./platform";
 import { Store } from "./store";
-import { errText, MARKS_CHANGED, netFailure, plainNetError, rankStr, sleep, withTimeout, type Json } from "./util";
+import { errText, MARKS_CHANGED, NET_UNSURE, netFailure, plainNetError, rankStr, READ_OPS, sleep, withTimeout, type Json } from "./util";
 import { CATALOG, SERVER_ORDER, type Mode } from "./servers";
 import { gameBusy, type AppUpdater } from "./appupdate";
 
@@ -131,7 +131,8 @@ function rowMs(s: unknown, utc: boolean): number | null {
 export function sameGame(row: Json, logged: Json): boolean {
   if (String(row.opponent ?? "").toLowerCase() !== String(logged.opponent ?? "").toLowerCase()) return false;
   const at = rowMs(row.ended, Boolean(row.utc));
-  const from = rowMs(logged.started, false) ?? rowMs(logged.ended, false);
+  // (started is written in the time zone of that day: the record's own time goes first)
+  const from = typeof logged.started_t === "number" ? logged.started_t * 1000 : rowMs(logged.started, false) ?? rowMs(logged.ended, false);
   const to = typeof logged.t === "number" ? logged.t * 1000 : rowMs(logged.ended, false);
   if (at === null || from === null || to === null) return true;       // can't tell: trust the server's list
   const slack = 15 * 60000;
@@ -302,7 +303,7 @@ export class Hub {
     const names = [...this.adapters.keys()];
     return gameBusy({
       live: names.some((n) => this.liveGameOn(n)),
-      lan: Boolean(this.lan?.games && [...this.lan.games.values()].some((g) => !g.ended)),
+      lan: Boolean(this.lan?.games && [...this.lan.games.values()].some((g) => !g.ended && !g.closing)),
       searching: [...this.adapters.values()].some((a) => Boolean((a.status() as Json).automatch)),
       lastPlayAt: this.lastPlayAt, now,
     });
@@ -459,6 +460,7 @@ export class Hub {
       await c.send(JSON.stringify({ ev: "games", server: a.name, games: a.overview }));
     }
     for (const inv of this.pendingInvites()) if (this.adapters.has(inv.server)) await c.send(JSON.stringify(inv));
+    for (const m of this.lan?.hello() ?? []) await c.send(JSON.stringify(m));
   }
 
   disconnect(c: Client): void {
@@ -470,7 +472,7 @@ export class Hub {
   async handle(c: Client, req: Json): Promise<void> {
     const rid = req?.id;
     const t0 = Date.now();
-    let res: Json = null, err: string | null = null;
+    let res: Json = null, err: string | null = null, lost = false;
     const op = req?.op;
     if (op === "move" || op === "pass" || op === "lan_game_send") this.lastPlayAt = t0;
     try {
@@ -565,9 +567,10 @@ export class Hub {
         await this.broadcast({ ev: "invite_gone", server: req.server, challenge_id: req.challenge_id });
       // "connection: UnknownHostException: Unable to resolve host…" -> "You're offline — the move wasn't sent"
       const label = this.adapters.get(req?.server ?? "ogs")?.label ?? String(req?.server ?? "the server");
+      lost = !READ_OPS.has(String(op)) && NET_UNSURE.test(err);                  // (it may have worked: the page doesn't call it failed)
       err = plainNetError(err, String(op), label) ?? err;
     }
-    const out = err === null ? { re: rid, ok: true, data: res ?? null } : { re: rid, ok: false, error: err };
+    const out = err === null ? { re: rid, ok: true, data: res ?? null } : { re: rid, ok: false, error: err, ...(lost ? { lost } : {}) };
     if (!["status", "clientlog", "history", "history_game", "connection_log", "profiles", "take_back", "visible", "player_info", "friends_list", "ownership"].includes(op) && !/^(lan|club)_/.test(String(op)) && op !== "pm" && op !== "presence") {
       try {
         this.gamelog.onAction({ ...req, server: req.server || "ogs" }, err === null, res, err, Date.now() - t0);

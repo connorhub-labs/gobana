@@ -692,7 +692,11 @@ export class Fox implements Adapter {
       const d = pd(data);
       g.moves.push([-1, -1]);
       if (d.has(1)) this.setClock(g, d.get(1));
-      if (live) await this.hub.broadcast({ ev: "move", server: this.name, game_id: gid, x: -1, y: -1 });
+      g.last_move = now();
+      if (live) {
+        await this.hub.broadcast({ ev: "move", server: this.name, game_id: gid, x: -1, y: -1 });
+        await this.hub.broadcast({ ev: "clock", server: this.name, game_id: gid, clock: this.clock(gid) });
+      }
       if (live && this.mine.has(gid)) await this.pushOverview();
     } else if (t === 213) {                    // undo
       const d = pd(data);
@@ -700,6 +704,7 @@ export class Fox implements Adapter {
       const step = opt(d, 2);
       g.moves.splice(Math.max(0, g.moves.length - (step !== null && step > 0 ? step : 1)));
       if (live) await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
+      if (live && this.mine.has(gid)) await this.pushOverview();
     } else if (t === 108) {                    // clock update
       this.setClock(g, data);
       if (live) await this.hub.broadcast({ ev: "clock", server: this.name, game_id: gid, clock: this.clock(gid) });

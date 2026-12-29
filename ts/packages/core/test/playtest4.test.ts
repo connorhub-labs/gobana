@@ -14,7 +14,8 @@ test("network failures read plainly: offline, or the server can't be reached", (
   assert.equal(plainNetError("TypeError: fetch failed", "open", "OGS"), "You're offline — the game couldn't be opened");
   assert.equal(plainNetError("getaddrinfo ENOTFOUND online-go.com", "resign", "OGS"), "You're offline — try again once you're connected");
   assert.equal(plainNetError("connect ECONNREFUSED 1.2.3.4:443", "chat", "OGS"), "Can't reach OGS — the message wasn't sent");
-  assert.equal(plainNetError("java.net.SocketTimeoutException: Read timed out", "move", "KGS"), "Can't reach KGS — the move wasn't sent");
+  assert.equal(plainNetError("java.net.SocketTimeoutException: Read timed out", "move", "KGS"), "No answer from KGS — check whether it went through");
+  assert.equal(plainNetError("java.net.SocketTimeoutException: connect timed out", "move", "KGS"), "Can't reach KGS — the move wasn't sent");
   assert.equal(plainNetError("That point is taken", "move", "OGS"), null);
   assert.equal(plainNetError("KGS didn't send that game — it may have ended or been adjourned", "open", "KGS"), null);
 });

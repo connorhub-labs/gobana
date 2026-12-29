@@ -3304,5 +3304,19 @@
 "The new version is a big download. On mobile data that uses your data allowance and can cost money.": "新しいバージョンはダウンロードのサイズが大きめです。モバイルデータ通信ではデータ容量を使い、料金がかかることがあります。",
 "You're on mobile data: it downloads when you're on Wi-Fi, or tap Download and install": "モバイルデータ通信中です。Wi-Fiにつながるとダウンロードされます。または「ダウンロードしてインストール」をタップしてください",
 "Another program is using the connection Gobana needs for copying — close that program and try again": "Gobanaのコピーに必要な接続をほかのプログラムが使っています — そのプログラムを閉じてから、もう一度お試しください",
-"there isn't enough free space on this computer": "このパソコンの空き容量が足りません"
+"there isn't enough free space on this computer": "このパソコンの空き容量が足りません",
+"{0}, black stone": "{0}、黒石",
+"{0}, white stone": "{0}、白石",
+"{0}, empty": "{0}、空き",
+"{0}, last move": "{0}、最後の手",
+"{0}, marked dead": "{0}、死に石の印",
+"{0}: press Enter again to play it": "{0}: もう一度Enterを押すと打ちます",
+"Download": "ダウンロード",
+"Go board: the arrow keys move, Enter plays": "碁盤: 矢印キーで移動、Enterで着手",
+"Gobana can't write to its data folder: check that your account may change it": "Gobanaがデータフォルダーに書き込めません: お使いのアカウントで変更できるか確認してください",
+"No answer from {0} — check whether it went through": "{0}から応答がありません — 届いたかどうか確認してください",
+"PlayOK can't sign you in right now — trying again": "PlayOKに今はログインできません — 再試行しています",
+"Starting the computer again": "コンピューターを再開しています",
+"Wait for the download to finish first": "先にダウンロードが終わるのを待ってください",
+"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "接続が切れる前に最後の手がTygemに届きませんでした — 対局が再開したらもう一度打ってください"
 }

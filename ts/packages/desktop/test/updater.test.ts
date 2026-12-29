@@ -5,10 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 test("an update downloads the release, checks it and swaps the app files", async () => {
   const work = mkdtempSync(join(tmpdir(), "cgup-"));
-  process.env.GOBANA_HOME = join(work, "home");
+  // (a folder name in several scripts, and no tar program to be found while it unpacks)
+  process.env.GOBANA_HOME = join(work, "home Łukasz 山田");
+  for (const m of ["../src/updater", "../src/paths"]) delete require.cache[require.resolve(m)];
   const { fetchRelease, swapIn } = require("../src/updater") as typeof import("../src/updater");
   // a release archive with a new gobana.js
   const src = join(work, "src");
@@ -17,9 +20,8 @@ test("an update downloads the release, checks it and swaps the app files", async
   writeFileSync(join(src, ".gobana-app"), "x");
   writeFileSync(join(src, "static", "index.html"), "new page");
   const tgz = join(work, "a.tar.gz");
-  execFileSync("tar", ["-czf", tgz, "-C", src, "."]);
-  const data = readFileSync(tgz);
-  const sum = createHash("sha256").update(data).digest("hex");
+  execFileSync("tar", ["-czf", "a.tar.gz", "-C", "src", "."], { cwd: work });
+  let data = readFileSync(tgz), sum = createHash("sha256").update(data).digest("hex");
   let sums = `${sum}  gobana-app.tar.gz\n`;
   const real = globalThis.fetch;
   globalThis.fetch = (async (url: string) => {
@@ -29,8 +31,10 @@ test("an update downloads the release, checks it and swaps the app files", async
       : u === "https://x/a" ? data : u === "https://x/s" ? sums : null;
     return body === null ? new Response("no", { status: 404 }) : new Response(body);
   }) as typeof fetch;
+  const path = process.env.PATH; process.env.PATH = "";
   try {
     const neu = await fetchRelease("9.9.9");
+    assert.ok(neu.includes("山田"));
     // the installed app: old files, plus the Node runtime that an update keeps
     const app = join(work, "app");
     mkdirSync(join(app, "static"), { recursive: true });
@@ -45,7 +49,10 @@ test("an update downloads the release, checks it and swaps the app files", async
     sums = `${"0".repeat(64)}  gobana-app.tar.gz\n`;
     await assert.rejects(fetchRelease("9.9.9"), /checksum/);
     await assert.rejects(fetchRelease("1.0.0"), /HTTP 404/);
-  } finally { globalThis.fetch = real; }
+    // a damaged archive with the right checksum
+    data = gzipSync(gunzipSync(data).subarray(0, 1100)); sum = createHash("sha256").update(data).digest("hex"); sums = `${sum}  gobana-app.tar.gz\n`;
+    await assert.rejects(fetchRelease("9.9.9"), /couldn't unpack it|isn't a Gobana app/);
+  } finally { globalThis.fetch = real; process.env.PATH = path; }
 });
 
 test("Beta: the update downloads the offered release by tag; its gobana-app.json must name the build offered and match", async () => {
@@ -57,7 +64,7 @@ test("Beta: the update downloads the offered release by tag; its gobana-app.json
   writeFileSync(join(src, "gobana.js"), "// build 313");
   writeFileSync(join(src, ".gobana-app"), "x");
   const tgz = join(work, "a.tar.gz");
-  execFileSync("tar", ["-czf", tgz, "-C", src, "."]);
+  execFileSync("tar", ["-czf", "a.tar.gz", "-C", "src", "."], { cwd: work });
   const data = readFileSync(tgz);
   const sum = createHash("sha256").update(data).digest("hex");
   let info: any = { version: "1.0.0-test.313", build: 100000313, sha256: sum };
