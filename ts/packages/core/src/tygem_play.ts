@@ -1013,6 +1013,7 @@ export class HumanGame {
     // BE_LOCALTIME -> SCMD_GameTimeInd; capture 2026-12-04: once a second through the app's own turn, none on the
     // other's). The other app sets our clock from it (RCMD_GameTimeInd -> SetDaekukTime). Not while a move is going out.
     if (this.toMove() === this.me && this.clocks[this.me].start && !this.sending && this.s.timeEverySecond) {
+      if (this.clocks[this.me].limited && this.clocks[this.me].left()[2]) return;        // (out: a TIME of 0 again and again would keep the other side's clock from running out)
       await this.sendTime().catch((e) => this.s.log(`Tygem game ${this.room}: TIME not sent: ${errText(e)}`));
       return;
     }
@@ -1092,6 +1093,8 @@ export class HumanGame {
       const [secs, periods, byo] = decTime(w);
       if (colour === this.me) continue;
       const c = this.clocks[colour];
+      // run out here already, and they say 0 too: it stays out since then. (Time left after all, or byo-yomi to come: that counts)
+      if (c.start && c.limited && c.left(t)[2] && secs <= 0 && (byo ? periods <= 1 : !c.per)) continue;
       if (byo) { c.main = 0; c.periods = Math.max(periods, 1); if (c.start) c.start = t - Math.max(0, c.per - secs); }
       else { c.main = secs; if (c.start) c.start = t; }
     }

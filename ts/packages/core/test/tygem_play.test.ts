@@ -289,6 +289,22 @@ test("Tygem clock words go little-endian on the wire, as the Tygem client writes
   assert.equal(gb.clocks.black.main, 300);
 });
 
+test("Tygem: a clock that ran out stays out while their app goes on saying 0, and time left after all counts", async (tc) => {
+  const { log, A, B, ga, gb, settle } = await gameWith(Array(9).fill("........."), [], tc);
+  A.timeEverySecond = B.timeEverySecond = true;
+  ga.moves.length = 0; gb.moves.length = 0;
+  const c = ga.clocks.white; for (const k of [c, gb.clocks.white]) { k.main = 5; k.per = 10; k.cnt = k.periods = 1; }
+  T += 1; await ga.play(2, 2); await settle(100);
+  const times = () => log.filter((e) => e[0] === "bob" && e[1] === 125).length;
+  T += 14; await gb.clockTick(); await settle(20); const n = times(); assert.ok(!c.left()[2]);
+  T += 2; await gb.clockTick(); T += 1; await gb.clockTick(); await settle(20); assert.equal(times(), n, "ours is out: no TIME any more");
+  // an app that goes on sending 0 all the same
+  const word = encTime(300, 3, false, true);
+  for (let i = 0; i < 5; i++) { T += 1; ga.onTime(word, encTime(0, 0, true, false)); }
+  assert.ok(c.left(T - 3)[2], "out for longer than the 3 s of grace");
+  ga.onTime(word, encTime(4, 1, true, false)); assert.equal(c.left()[2], false); assert.ok(Math.abs(c.left()[0] - 4) < 0.1);
+});
+
 test("Gobana never refuses a move because of its own clock (Tygem decides time losses)", async (tc) => {
   const { log, ga, gb, settle } = await gameWith(Array(9).fill("........."), [], tc);
   ga.moves.length = 0; gb.moves.length = 0;
