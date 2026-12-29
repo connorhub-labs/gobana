@@ -370,6 +370,7 @@ jobs:
       - name: Install it the one-line way (from this build)
         run: |
           mkdir -p "$RUNNER_TEMP/dl" && cp "$RUNNER_TEMP/out/gobana-linux-${{ matrix.arch }}.tar.gz" "$RUNNER_TEMP/dl/"
+          (cd "$RUNNER_TEMP/dl" && sha256sum gobana-linux-*.tar.gz > SHA256SUMS)
           (cd "$RUNNER_TEMP/dl" && python3 -m http.server 8199 >/dev/null 2>&1 &) ; sleep 1
           GOBANA_DOWNLOAD=http://127.0.0.1:8199 sh ts/installer/linux/get-gobana.sh
       - name: Check it
