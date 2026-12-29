@@ -36,7 +36,7 @@ function page(signed: string[] = []) {
   };
   vm.createContext(ctx);
   const names = ["PL", "PRESENCE", "FRIEND_LISTS", "FRIEND_EDIT", "signedIn", "readObj", "ACCT", "acctNow", "friendList", "friends", "saveFriends", "people", "savePeople", "friendRows", "friendState",
-                 "serverNote", "pmsAll", "pmHere", "pms", "savePms", "pmAdd", "pmCleared", "pmSig", "pmTo", "pmWasCleared", "pmClear", "pmKnown", "onPm"];
+                 "serverNote", "PMM", "pmsAll", "pmHere", "pms", "savePms", "pmAdd", "pmCleared", "pmSig", "pmTo", "pmWasCleared", "pmClear", "pmKnown", "onPm"];
   vm.runInContext(names.map(piece).join("\n") + `\nthis.api={PL,friendRows,friendState,serverNote,pms,savePms,pmClear,pmWasCleared,onPm};`, ctx);
   return { api: ctx.api, store, toasts };
 }

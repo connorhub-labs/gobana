@@ -3375,5 +3375,7 @@
 "the download stalled: check the internet connection and try again": "загрузка остановилась: проверь подключение к интернету и попробуй ещё раз",
 "Your challenge to {0} is off: the lobby has a new host": "Твой вызов ({0}) больше не действует: у лобби новый хост",
 "Your challenge to": "Твой вызов:",
-"is off: the lobby has a new host": "больше не действует: у лобби новый хост"
+"is off: the lobby has a new host": "больше не действует: у лобби новый хост",
+"Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "Хранилище Gobana на этом устройстве заполнено: новые сообщения останутся только до закрытия этой страницы. Удали старые сообщения, чтобы освободить место.",
+"1 bot online now.": "Сейчас онлайн 1 бот."
 }

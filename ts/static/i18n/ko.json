@@ -3375,5 +3375,7 @@
 "the download stalled: check the internet connection and try again": "다운로드가 멈췄습니다. 인터넷 연결을 확인하고 다시 시도하세요",
 "Your challenge to {0} is off: the lobby has a new host": "{0}님에게 보낸 대국 신청이 취소됐어요: 로비 호스트가 바뀌었어요",
 "Your challenge to": "내가 보낸 대국 신청:",
-"is off: the lobby has a new host": "취소됨: 로비 호스트가 바뀌었어요"
+"is off: the lobby has a new host": "취소됨: 로비 호스트가 바뀌었어요",
+"Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "이 기기의 Gobana 저장 공간이 가득 찼어요. 새 메시지는 이 페이지를 닫을 때까지만 남아 있어요. 오래된 메시지를 지워 공간을 만들어 주세요.",
+"1 bot online now.": "지금 봇 1개가 온라인이에요."
 }

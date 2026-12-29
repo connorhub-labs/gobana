@@ -844,7 +844,7 @@ function chatKeep(was,g){
 const sameChatLine=(a,b)=>a.id!=null&&b.id!=null?a.id===b.id:(a.user===b.user&&a.text===b.text&&a.t!=null&&b.t!=null&&Math.abs(a.t-b.t)<1000);
 function onEvent(m){
   if(typeof m.ev==="string"&&(m.ev.startsWith("lan")||m.ev==="club")){ try{ lanEv(m); if(S.tab==="players"&&(m.ev==="lan"||m.ev==="club")) renderPlayersTab(); }catch(e){ console.error(e); } return; }
-  if(m.ev==="pm"&&Object.prototype.hasOwnProperty.call(LABEL,m.server)&&typeof m.from==="string"){ try{ onPm(m); if(m.mailbox) mailboxDone(m.server,[m.id]); if(m.keep!=null&&(pmKnown(m)||pmWasCleared(m))) call("pm_got",{keep:[m.keep]}).catch(()=>{}); }catch(e){ console.error(e); } return; }
+  if(m.ev==="pm"&&Object.prototype.hasOwnProperty.call(LABEL,m.server)&&typeof m.from==="string"){ try{ onPm(m); if(PMM.v) return; if(m.mailbox) mailboxDone(m.server,[m.id]); if(m.keep!=null&&(pmKnown(m)||pmWasCleared(m))) call("pm_got",{keep:[m.keep]}).catch(()=>{}); }catch(e){ console.error(e); } return; }
   // only known server names are used as keys (no "__proto__" from a stray message)
   if(m.server!==undefined && !Object.prototype.hasOwnProperty.call(LABEL,m.server)) return;
   if(S.bgw) bgEv(m);                    // the watched game kept open in the background (gobana-reports#41)
@@ -867,7 +867,7 @@ function onEvent(m){
       // messages left in a server's mailbox while this page wasn't open (KGS): shown like any private message
       for(const [k,v] of Object.entries(m.servers||{})) if(v&&Array.isArray(v.mailbox)&&Object.prototype.hasOwnProperty.call(LABEL,k)){
         const got=v.mailbox.filter(x=>x&&typeof x.from==="string"&&typeof x.id==="string");
-        got.forEach(x=>{ try{ onPm({me:v.user?.username,...x,ev:"pm",server:k}); }catch(e){ console.error(e); } }); mailboxDone(k,got.map(x=>x.id)); }
+        got.forEach(x=>{ try{ onPm({me:v.user?.username,...x,ev:"pm",server:k}); }catch(e){ console.error(e); } }); if(!PMM.v) mailboxDone(k,got.map(x=>x.id)); }
       if(S.tab==="watch"&&!S.game&&W.srv&&W.srv!=="all"&&W.srv===S.srv&&srvState(W.srv)[0]!==W.st) renderWatch();
       renderStatus(); updDot(); renderOffline(); appUpdNotices(); refreshActiveCard();
       // the open game's server dropped (or came back): say so in the game view at once, not "Waiting for opponent…"
@@ -2627,7 +2627,7 @@ function renderSrvBots(){
   }
   const opts=bots.map(b=>`<option value="${b.id}">${esc(b.name)} (${esc(rankShow(b.rank))})</option>`).join("");
   const prev=$("#bot")?.value;
-  el.innerHTML=srvNote(k,true)+`<div class="card"><b>Play a bot on OGS</b><div class="sub" style="margin-bottom:8px">${bots.length} bots online now. Stronger bots are at the top.</div>
+  el.innerHTML=srvNote(k,true)+`<div class="card"><b>Play a bot on OGS</b><div class="sub" style="margin-bottom:8px">${bots.length===1?"1 bot online now.":bots.length+" bots online now. Stronger bots are at the top."}</div>
     <label class="f" style="margin-bottom:8px">Bot<select id="bot">${opts}</select></label>${formHTML("b_")}
     <div class="actions"><button class="b pri" id="chal" ${bots.length?"":"disabled"}>Challenge</button></div><div id="chalst" role="status" aria-live="polite">${chalLine(k)}</div><div class="sub" id="botinfo"></div></div>`;
   if(prev) $("#bot").value=prev;
@@ -6204,12 +6204,15 @@ function acctGone(k){
 }
 
 /* ---------- private messages: kept on this device; a conversation (or all of them) can be cleared ---------- */
-const pmsAll=()=>{ try{ const v=JSON.parse(localStorage.getItem("cg_pms")||"[]"); return Array.isArray(v)?v:[]; }catch(e){ return []; } };
+const PMM={v:null};                                       // (the messages, when they couldn't be stored: storage full)
+const pmsAll=()=>{ if(PMM.v) return PMM.v.slice(); try{ const v=JSON.parse(localStorage.getItem("cg_pms")||"[]"); return Array.isArray(v)?v:[]; }catch(e){ return []; } };
 const pmHere=m=>!!m.acct&&m.acct===acctNow(m.server);
 const pms=()=>pmsAll().filter(pmHere);
 /** Keeps every account's (each one's newest 400) */
 function savePms(v){ const n={}, keep=[]; for(const m of [...v].reverse()){ const a=(m.acct??"")+"|"+m.server; if((n[a]=(n[a]||0)+1)<=400) keep.push(m); }
-  try{ localStorage.setItem("cg_pms",JSON.stringify(keep.reverse())); }catch(e){} }
+  keep.reverse();
+  try{ localStorage.setItem("cg_pms",JSON.stringify(keep)); PMM.v=null; }
+  catch(e){ if(!PMM.v) setTimeout(()=>toast("Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.","bad",12000),2500); PMM.v=keep; } }
 function pmUnread(){ return pms().filter(m=>!m.mine&&!m.read).length; }
 /* The Players tab's dot: messages that came in since the tab was last open (gobana-reports#33). Opening the tab marks
    them seen, so the dot goes; a conversation keeps its "n new" until it's opened. (Unread messages in a conversation
@@ -6246,8 +6249,9 @@ function pmClear(server,who){
   if(!server){ for(const key of Object.keys(c.at)) c.at[key]=now; c.at["*"]=now; } else c.at[server+"|"+w]=now;
   for(const m of gone){ if(typeof m.id==="string"&&m.id) c.ids.push(pmTo(m.server+"|"+m.id,m.acct)); else c.sigs.push(pmTo(pmSig(m.server,m.with,m.text,m.mine),m.acct)); }
   c.ids=[...new Set(c.ids)].slice(-3000); c.sigs=[...new Set(c.sigs)].slice(-3000);
+  savePms(kept);                              // (first: it makes room for the next)
   try{ localStorage.setItem("cg_pms_cleared",JSON.stringify(c)); }catch(e){}
-  savePms(kept); pmBadge();
+  pmBadge();
   return gone.length;
 }
 async function pmClearAll(){
@@ -6270,6 +6274,14 @@ function pmKnown(m){
 /* a message on its way when the page was closed or loaded again: its answer never comes, so nobody knows. (On its way from
    another window: that one still puts it right, by its lid.) */
 (function pmOldPending(){ const all=pmsAll().filter(m=>m&&typeof m==="object"); let n=0; for(const m of all) if(m.pending){ delete m.pending; m.lost=true; n++; } if(n) savePms(all); })();
+/* another window got, read, sent or cleared messages */
+function pmOther(was,now){
+  const [,k,n]=/^(\w+)\|([^]*)$/.exec($("#pmdlg")?.dataset.k||"")||[];
+  const conv=v=>{ try{ return JSON.stringify(JSON.parse(v||"[]").filter(m=>m.server===k&&String(m.with).toLowerCase()===n).map(m=>({...m,seen:0}))); }catch(e){ return ""; } };
+  if(k&&conv(was)!==conv(now)) pmShow(k,n);
+  pmBadge(); if(S.tab==="players") renderPlayersTab();
+}
+window.addEventListener("storage",e=>{ if(e.key==="cg_pms") pmOther(e.oldValue,e.newValue); });
 /* mailbox messages now stored on this device: the server can drop them from its mailbox (KGS keeps a full one from taking more) */
 function mailboxDone(server,ids){ ids=(ids||[]).filter(x=>typeof x==="string"&&x); if(ids.length) call("mailbox_done",{server,ids}).catch(()=>{}); }
 function onPm(m){
@@ -6478,6 +6490,7 @@ function pmShow(k,name){
   el.querySelector("#pmclear").hidden=!thread.length;
   const t=el.querySelector("#pmthread"), toEnd=()=>{ t.scrollTop=t.scrollHeight; };
   t.innerHTML=thread.map(m=>`<div style="margin:4px 0;text-align:${m.mine?"right":"left"}"><div style="display:inline-block;max-width:85%;padding:6px 10px;border-radius:12px;background:${m.mine?"var(--accent)":"#2a3039"};color:${m.mine?"#0c1a17":"inherit"};white-space:pre-wrap;word-break:break-word;text-align:left">${esc(m.text)}</div><div class="sub" style="font-size:11px">${new Date(m.at).toLocaleString(uiLoc(), {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}${m.pending?" · "+esc(tr("Sending…")):m.failed?" · "+esc(tr("failed — not sent"))+` <button class="b" data-pmre="${esc(m.lid)}" style="min-height:30px;padding:1px 8px">${esc(tr("Try again"))}</button>`:m.lost?" · "+esc(tr("not confirmed")):""}</div></div>`).join("")||`<div class="sub">No messages yet. ${k==="igs"?"IGS delivers messages only while they're online.":k==="kgs"?"KGS delivers messages only while they're online.":"OGS keeps messages for them if they're away."}</div>`;
+  if(PMM.v) t.innerHTML+=`<div class="sub" style="color:var(--bad)">Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.</div>`;
   // one that wasn't sent goes back into the field, to send it again
   t.querySelectorAll("[data-pmre]").forEach(b=>b.onclick=()=>{ const m=pmsAll().find(x=>x.lid===b.dataset.pmre), i=$("#pmtext"); if(!m||!i) return;
     i.value=(i.value.trim()?i.value+" ":"")+m.text; i.oninput(); pmSet(m.lid,null); pmShow(k,name); i.focus(); });

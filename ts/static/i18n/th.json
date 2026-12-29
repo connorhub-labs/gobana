@@ -3375,5 +3375,7 @@
 "the download stalled: check the internet connection and try again": "การดาวน์โหลดหยุดชะงัก: ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง",
 "Your challenge to {0} is off: the lobby has a new host": "คำท้าของคุณถึง {0} ถูกยกเลิก: ล็อบบี้มีเจ้าของใหม่",
 "Your challenge to": "คำท้าของคุณถึง",
-"is off: the lobby has a new host": "ถูกยกเลิก: ล็อบบี้มีเจ้าของใหม่"
+"is off: the lobby has a new host": "ถูกยกเลิก: ล็อบบี้มีเจ้าของใหม่",
+"Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "พื้นที่เก็บข้อมูลของ Gobana ในเครื่องนี้เต็มแล้ว: ข้อความใหม่จะอยู่จนกว่าจะปิดหน้านี้เท่านั้น ล้างข้อความเก่าเพื่อให้มีที่ว่าง",
+"1 bot online now.": "ตอนนี้มีบอตออนไลน์ 1 ตัว"
 }

@@ -3375,5 +3375,7 @@
 "the download stalled: check the internet connection and try again": "下载停住了：请检查网络连接后重试",
 "Your challenge to {0} is off: the lobby has a new host": "你向 {0} 发起的挑战已失效：大厅换了房主",
 "Your challenge to": "你发起的挑战：",
-"is off: the lobby has a new host": "已失效：大厅换了房主"
+"is off: the lobby has a new host": "已失效：大厅换了房主",
+"Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "Gobana 在这台设备上的存储空间已满：新消息只保留到此页面关闭为止。请清除旧消息以腾出空间。",
+"1 bot online now.": "现在有 1 个机器人在线。"
 }

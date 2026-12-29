@@ -7,7 +7,7 @@ import { login } from "../src/api";
 import { fakeClient, fakePlatform } from "./fake";
 import { plain, run } from "./page";
 
-const FNS = ["readObj", "ACCT", "acctNow", "acctNews", "acctFirst", "acctGone", "pmsAll", "pmHere", "pms", "savePms", "pmAdd", "pmCleared", "pmSig", "pmTo", "pmWasCleared", "pmClear", "pmKnown", "onPm",
+const FNS = ["readObj", "ACCT", "acctNow", "acctNews", "acctFirst", "acctGone", "PMM", "pmsAll", "pmHere", "pms", "savePms", "pmAdd", "pmCleared", "pmSig", "pmTo", "pmWasCleared", "pmClear", "pmKnown", "onPm",
   "PL", "FRIEND_LISTS", "saveLists", "friendList"];
 function page(store: Record<string, unknown> = {}) {
   const st = new Map(Object.entries(store).map(([k, v]) => [k, JSON.stringify(v)])), closed: string[] = [];
@@ -41,6 +41,22 @@ test("what was kept without a name goes to whoever is signed in at the first sta
   assert.deepEqual(p.texts(), []); p.c.acctNews({ kgs: "ann", ogs: null }); assert.deepEqual(p.texts(), ["k"]);
   p.c.acctNews({ kgs: "bo", ogs: "ann", igs: "ann" }); assert.deepEqual(p.texts(), ["i"]);
   p.c.acctNews({ kgs: "ann" }); assert.deepEqual(p.texts(), ["k", "i"]);
+});
+
+test("storage full: messages are kept while the page is open, and it's said once; clearing makes room", () => {
+  const p = page({ cg_accts: { kgs: "ann" } }), ls = p.c.localStorage, put = ls.setItem; let full = true;
+  ls.setItem = (k: string, v: string) => { if (full) throw new Error("QuotaExceededError"); put(k, v); };
+  for (const text of ["one", "two"]) p.c.onPm({ server: "kgs", from: "cy", text, me: "ann" }); assert.deepEqual(p.texts(), ["one", "two"]);
+  p.c.pmAdd({ server: "kgs", with: "cy", text: "mine", mine: true, read: true }); assert.deepEqual(p.texts(), ["one", "two", "mine"]); assert.ok(p.c.PMM.v);
+  assert.equal(p.c.toasts.filter((t: string) => /storage on this device is full/.test(t)).length, 1);
+  full = false; p.c.pmAdd({ server: "kgs", with: "cy", text: "last", mine: true, read: true }); assert.equal(p.c.PMM.v, null); assert.equal(JSON.parse(p.st.get("cg_pms")!).length, 4);
+});
+
+test("messages another window read, or got, are read here too when their conversation is open; the dot goes", () => {
+  const p = page({ cg_accts: { kgs: "ann" } }), shown: string[] = [], c: any = run(["pmOther"], { S: { tab: "games" }, $: () => ({ dataset: { k: "kgs|cy|x" } }), pmShow: (k: string, n: string) => shown.push(k + " " + n), pmBadge: () => shown.push("badge") });
+  const of = (...l: object[]) => JSON.stringify(l.map((m) => ({ server: "kgs", with: "Cy|x", ...m })));
+  c.pmOther(of({ text: "a" }), of({ text: "a" }, { text: "b" })); c.pmOther(of({ text: "a" }), of({ text: "a", seen: true })); c.pmOther(null, of({ text: "a", with: "bo" }));
+  assert.deepEqual(shown, ["kgs cy|x", "badge", "badge", "badge"]); assert.equal(p.texts().length, 0);
 });
 
 test("each account keeps its newest messages, whatever another one gets", () => {

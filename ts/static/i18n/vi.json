@@ -3375,5 +3375,7 @@
 "the download stalled: check the internet connection and try again": "quá trình tải xuống bị dừng: hãy kiểm tra kết nối internet rồi thử lại",
 "Your challenge to {0} is off: the lobby has a new host": "Lời thách đấu của bạn với {0} không còn hiệu lực: sảnh đã có chủ mới",
 "Your challenge to": "Lời thách đấu của bạn với",
-"is off: the lobby has a new host": "không còn hiệu lực: sảnh đã có chủ mới"
+"is off: the lobby has a new host": "không còn hiệu lực: sảnh đã có chủ mới",
+"Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "Bộ nhớ của Gobana trên thiết bị này đã đầy: tin nhắn mới chỉ được giữ đến khi trang này đóng. Hãy xóa tin nhắn cũ để có chỗ trống.",
+"1 bot online now.": "Hiện có 1 bot trực tuyến."
 }

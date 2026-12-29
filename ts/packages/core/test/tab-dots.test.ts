@@ -22,7 +22,7 @@ function load() {
     JSON,
   };
   vm.createContext(ctx);
-  vm.runInContext("const acctNow=()=>\"me\";\n" + cut("const pmsAll=()=>", "/** Change (fn) or remove") + cut("/* Me's dot: an update", "function updateCard(){")
+  vm.runInContext("const acctNow=()=>\"me\";\n" + cut("const PMM=", "/** Change (fn) or remove") + cut("/* Me's dot: an update", "function updateCard(){")
     + cut("const APP_DOT=", "const appWhen="), ctx);
   const dot = (t: string) => nav[t].kids.length > 0;
   return { ctx, dot };

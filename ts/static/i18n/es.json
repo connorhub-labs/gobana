@@ -3375,5 +3375,7 @@
 "the download stalled: check the internet connection and try again": "la descarga se ha detenido: comprueba la conexión a internet e inténtalo de nuevo",
 "Your challenge to {0} is off: the lobby has a new host": "Tu reto a {0} ya no vale: la sala tiene otro anfitrión",
 "Your challenge to": "Tu reto a",
-"is off: the lobby has a new host": "ya no vale: la sala tiene otro anfitrión"
+"is off: the lobby has a new host": "ya no vale: la sala tiene otro anfitrión",
+"Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "El almacenamiento de Gobana en este dispositivo está lleno: los mensajes nuevos solo se guardan hasta que se cierre esta página. Borra mensajes antiguos para hacer sitio.",
+"1 bot online now.": "1 bot en línea ahora."
 }
