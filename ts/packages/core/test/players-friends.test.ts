@@ -118,7 +118,7 @@ test("the Players page: friends by server with Add friend and Remove, messages w
   assert.match(body, /id="pmclearall"[^>]*>Clear all</);
   assert.ok(!/profile file|scan or paste/.test(body));
   assert.match(piece("friendRow"), /data-frdel=/);
-  assert.match(piece("pmDialog"), /id="pmclear">Clear</);
+  assert.match(piece("pmDialog"), /id="pmclear" hidden>Clear</);
   // adding: a server and a username; on OGS and KGS it goes on the server's own list, elsewhere it's kept here (and says so)
   const add = piece("addFriendDialog");
   assert.match(add, /call\("player_friend",\{server:k,name,on:true\}\)/);

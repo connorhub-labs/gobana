@@ -23,8 +23,8 @@ keeping track of your games on:
 Gobana runs on **your own computer** (or an always-on box like a Raspberry Pi). Your server logins are saved only
 there and only ever sent to their own Go server. Gobana also contacts GitHub for updates (computers once a day, phones
 every few hours: a few plain file downloads, no account, nothing about you) and for the computer player's program;
-katagotraining.org for the computer player's networks, only when you first play it; and the report service, only when
-you send a report.
+katagotraining.org for the computer player's networks, only when you first play it; the report service, only when you
+send a report; and a club's own Google Sheet, only in a club whose organizer set one up: your club games' results go there.
 
 ## Features
 
@@ -121,8 +121,8 @@ Expect some rough edges, and send us what you find.
 - **Experimental servers** (PlayGo, Fox, Tygem, PlayOK, Little Golem, Yike) stay off unless you turn them on, and those
   services may suspend an account that signs in through an unofficial app (see [Experimental servers](#experimental-servers)).
 - **Leaving the beta:** choose **Stable** under **Me → Updates → Channel**. Gobana never goes back to an older
-  version, so you stay on the version you have until a newer normal release is out. (On Android, while every release
-  is a beta, Stable still gets the newest one.)
+  version, so you stay on the version you have until a newer one is out. Until Gobana 1.0 itself is out, Stable gets
+  the new betas too.
 
 ### iPhone and iPad
 
@@ -203,10 +203,10 @@ their own apps and websites do; for Little Golem it reads the website where its 
 
 ## Updates
 
-Gobana checks GitHub once a day for a new version, and again after half an hour when a check fails (Stable: two small files; Beta: the list of releases and a small file
+Gobana checks GitHub once a day for a new version, and again after half an hour when a check fails (a few small files: the version and what changed, the list of releases, and a small file
 from up to four of them; no account or tracking, and you can turn it off in Me → Updates). When one is out, the Me tab shows a dot and **Me → Updates** lists what changed with an
 **Update now** button. Updating downloads the new version, checks it, and restarts Gobana, which takes a few seconds.
-**Me → Updates → Channel** picks **Stable** (each normal version) or **Beta** (each beta too; see [The beta](#the-beta)).
+**Me → Updates → Channel** picks **Stable** (each normal version; until 1.0 is out, the betas) or **Beta** (each beta too; see [The beta](#the-beta)).
 The Android app updates itself (see [Android](#android)); with Docker, pull the new image instead.
 
 ## Reporting a problem

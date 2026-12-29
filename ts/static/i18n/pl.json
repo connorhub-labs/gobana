@@ -2548,7 +2548,6 @@
 "Puts your saved logins and settings on another device, or into another Gobana app on this phone, without a computer: make a code here, paste or scan it on the other one (Me → Receive from another device), and type the passphrase shown here. It works for 15 minutes.": "Przenosi zapisane logowania i ustawienia na inne urządzenie albo do innej aplikacji Gobana na tym telefonie, bez komputera: utwórz tu kod, wklej go lub zeskanuj na drugim urządzeniu (Ja → Odbierz z innego urządzenia) i wpisz pokazane tu hasło. Działa przez 15 minut.",
 "Received ✓": "Odebrano ✓",
 "that copy code is damaged (check it was copied whole)": "ten kod kopii jest uszkodzony (sprawdź, czy skopiowano go w całości)",
-"That copy code is older than 15 minutes: make a new one": "Ten kod kopii ma ponad 15 minut: utwórz nowy",
 "That passphrase doesn't match": "To hasło nie pasuje",
 "Then scan its code here, or paste it.": "Potem zeskanuj tutaj jego kod albo go wklej.",
 "Type the passphrase shown with the code": "Wpisz hasło pokazane przy kodzie",
@@ -3350,5 +3349,14 @@
 "Nothing was copied: {0}. Make a new code and try again": "Nic nie skopiowano: {0}. Utwórz nowy kod i spróbuj ponownie",
 "The copy stopped half way:": "Kopiowanie zatrzymało się w połowie:",
 "The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "Kopiowanie zatrzymało się w połowie: {0}. Sprawdź swoje konta, potem utwórz nowy kod i spróbuj ponownie",
-"This game isn't saved: {0}": "Ta partia nie jest zapisana: {0}"
+"This game isn't saved: {0}": "Ta partia nie jest zapisana: {0}",
+"{0} didn't answer your challenge": "{0} nie odpowiada na twoje wyzwanie",
+"didn't answer your challenge": "nie odpowiada na twoje wyzwanie",
+"another program has the file open": "inny program ma otwarty ten plik",
+"The network answered with something else: is there a sign-in page or a proxy in between?": "Sieć odpowiedziała czymś innym: czy po drodze jest strona logowania lub serwer proxy?",
+"The secure connection was refused: check the date and time on this device (a proxy can cause this too)": "Bezpieczne połączenie zostało odrzucone: sprawdź datę i godzinę na tym urządzeniu (przyczyną może być też serwer proxy)",
+"The download was cut off — try again": "Pobieranie zostało przerwane — spróbuj ponownie",
+"Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "Niektóre pliki są nadal używane, więc aktualizacji nie udało się jeszcze zainstalować ani cofnąć. Uruchom Gobana ponownie i spróbuj jeszcze raz",
+"The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "Zegary obu urządzeń różnią się o ponad 15 minut: sprawdź datę i godzinę na obu, a potem utwórz nowy kod",
+"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "Ten kod kopii ma ponad 15 minut: utwórz nowy. Jeśli jest nowy, sprawdź datę i godzinę na obu urządzeniach"
 }

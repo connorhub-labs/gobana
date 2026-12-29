@@ -394,6 +394,7 @@ function trExact(core){
   return undefined;
 }
 function trPattern(core){
+  if(core.length>1000) return undefined;            // (none of ours is near as long, and trying them all on such a line takes seconds)
   const words=new Set(core.toLowerCase().match(/[a-z’']{2,}/g)||[]);
   let best=null, bestN=-1;
   for(const w of words) for(const p of I18N.pats.get(w)||[]) if(p.n>bestN&&p.re.test(core)){ best=p; bestN=p.n; }
@@ -618,7 +619,7 @@ const signupLink=(k,txt)=>SIGNUP[k]?`<a href="${SIGNUP[k][0]}" target="_blank" r
 /* ---------- logins ---------- */
 function openLogins(k){
   if(k) S.meOpen=k;
-  if(S.tab!=="profile"){ S.tab="profile"; showTab("profile"); } else renderProfile();
+  if(S.tab!=="profile"){ S.tab="profile"; showTab("profile"); } else meDraw();
   setTimeout(()=>{ const c=k?document.querySelector(`[data-card="${k}"]`):$("#mesrv"); if(c) c.scrollIntoView({block:"start",behavior:"smooth"}); },60);
 }
 async function loadSaved(){
@@ -634,17 +635,16 @@ const noLogins=()=>!!S.saved&&!Object.keys(S.saved).some(hasLogin);
 /** No login for this server yet, so its forms on Play are no use: Play says what's needed instead. */
 const needsLogin=k=>!!S.saved&&!!SIGNUP[k]&&!hasLogin(k)&&srvState(k)[0]!=="ok"&&!S.status?.servers?.[k]?.elsewhere;
 function altLogin(k){
-  if(k==="ogs") return `<details style="margin-top:8px"><summary class="sub" style="cursor:pointer">Signed up with Google, GitHub or Facebook? Connect with OGS instead</summary>
+  if(k==="ogs") return `<details id="alt_ogs" style="margin-top:8px"><summary class="sub" style="cursor:pointer">Signed up with Google, GitHub or Facebook? Connect with OGS instead</summary>
     <div class="sub" id="ogsoa" style="margin-top:6px">Loading…</div></details>`;
-  if(k==="playgo") return `<details style="margin-top:8px"><summary class="sub" style="cursor:pointer">Signed up with Google? Use your PlayGo session</summary>
+  if(k==="playgo") return `<details id="alt_playgo" style="margin-top:8px"><summary class="sub" style="cursor:pointer">Signed up with Google? Use your PlayGo session</summary>
     <div class="sub" style="margin-top:6px">PlayGo Google accounts have no password. On a computer: sign in at playgo.gg, open the browser's developer tools (F12) → Application (Storage in Firefox) → Local Storage → playgo.gg, find the key ending in <b>.refreshToken</b> and copy its value. Paste it here. It lets Gobana stay signed in as you; anyone with it can too, so keep it private.</div>
     <label class="f" style="margin-top:6px">PlayGo refresh token<input id="pg_tok" type="password" autocomplete="off" spellcheck="false"></label>
     <div class="actions"><button class="b pri" id="pg_save">Save PlayGo session</button></div></details>`;
   return "";
 }
 function bindAltLogins(){
-  const box=$("#ogsoa");
-  if(box) fetch("/api/ogs-oauth",{cache:"no-store"}).then(r=>r.json()).then(d=>{
+  const draw=d=>{ const box=$("#ogsoa"); if(!box) return;
     box.innerHTML = (d.connected?`<div style="margin-bottom:6px"><b>Connected with OGS OAuth ✓</b> <button class="b danger" id="oa_rm" style="min-height:34px;padding:4px 10px">Disconnect</button></div>`:"")+
       `1. On OGS, open <a href="https://online-go.com/oauth2/applications/" target="_blank" rel="noopener" style="color:var(--accent)">your OAuth applications</a> and register one: any name, Client type <b>Public</b>, Authorization grant type <b>Authorization code</b>, Redirect URI exactly:
       <div style="margin:6px 0;font-weight:600;word-break:break-all;color:var(--text)">${esc(d.redirect_uri)}</div>
@@ -659,7 +659,11 @@ function bindAltLogins(){
     if($("#oa_rm")) $("#oa_rm").onclick=async()=>{ toast("Disconnecting…","wait",0);
       try{ const r=await fetch("/api/ogs-oauth/remove",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}); const d=await r.json().catch(()=>({}));
         if(!r.ok||d.ok===false) throw new Error(d.error||("HTTP "+r.status)); toast("Disconnected ✓","ok"); loadSaved(); }catch(x){ toast("Failed: "+x.message,"bad"); } };
-  }).catch(()=>{ box.textContent="Couldn't load."; });
+  };
+  // (as last read at once, so a redraw of Me keeps what's being typed there)
+  if($("#ogsoa")){ if(S.oaInfo) draw(S.oaInfo);
+    fetch("/api/ogs-oauth",{cache:"no-store"}).then(r=>r.json()).then(d=>{ if(JSON.stringify(d)===JSON.stringify(S.oaInfo)) return; S.oaInfo=d; keepForm("#ogsoa",()=>draw(d)); })
+      .catch(()=>{ const box=$("#ogsoa"); if(box&&!S.oaInfo) box.textContent="Couldn't load."; }); }
   const pg=$("#pg_save");
   if(pg) pg.onclick=async()=>{ const t=$("#pg_tok").value.trim(); if(t.length<100){ toast("That doesn't look like a refresh token — copy the whole value","bad",6000); return; }
     $("#u_playgo").value="refresh-token"; $("#p_playgo").value=t; saveLogin("playgo",false,pg); };
@@ -831,7 +835,7 @@ function chatKeep(was,g){
 const sameChatLine=(a,b)=>a.id!=null&&b.id!=null?a.id===b.id:(a.user===b.user&&a.text===b.text&&a.t!=null&&b.t!=null&&Math.abs(a.t-b.t)<1000);
 function onEvent(m){
   if(typeof m.ev==="string"&&(m.ev.startsWith("lan")||m.ev==="club")){ try{ lanEv(m); if(S.tab==="players"&&(m.ev==="lan"||m.ev==="club")) renderPlayersTab(); }catch(e){ console.error(e); } return; }
-  if(m.ev==="pm"&&Object.prototype.hasOwnProperty.call(LABEL,m.server)&&typeof m.from==="string"){ try{ onPm(m); if(m.mailbox) mailboxDone(m.server,[m.id]); }catch(e){ console.error(e); } return; }
+  if(m.ev==="pm"&&Object.prototype.hasOwnProperty.call(LABEL,m.server)&&typeof m.from==="string"){ try{ onPm(m); if(m.mailbox) mailboxDone(m.server,[m.id]); if(m.keep!=null&&(pmKnown(m)||pmWasCleared(m))) call("pm_got",{keep:[m.keep]}).catch(()=>{}); }catch(e){ console.error(e); } return; }
   // only known server names are used as keys (no "__proto__" from a stray message)
   if(m.server!==undefined && !Object.prototype.hasOwnProperty.call(LABEL,m.server)) return;
   if(S.bgw) bgEv(m);                    // the watched game kept open in the background (gobana-reports#41)
@@ -855,7 +859,7 @@ function onEvent(m){
       for(const [k,v] of Object.entries(m.servers||{})) if(v&&Array.isArray(v.mailbox)&&Object.prototype.hasOwnProperty.call(LABEL,k)){
         const got=v.mailbox.filter(x=>x&&typeof x.from==="string"&&typeof x.id==="string");
         got.forEach(x=>{ try{ onPm({me:v.user?.username,...x,ev:"pm",server:k}); }catch(e){ console.error(e); } }); mailboxDone(k,got.map(x=>x.id)); }
-      if(S.tab==="watch"&&!S.game&&W.srv&&W.srv!=="all"&&W.srv===S.srv&&srvState(W.srv)[0]!==W.st){ W.srv=null; renderWatch(); }
+      if(S.tab==="watch"&&!S.game&&W.srv&&W.srv!=="all"&&W.srv===S.srv&&srvState(W.srv)[0]!==W.st) keepForm("#v-watch",()=>{ W.srv=null; renderWatch(); });
       renderStatus(); updDot(); renderOffline(); appUpdNotices(); refreshActiveCard();
       // the open game's server dropped (or came back): say so in the game view at once, not "Waiting for opponent…"
       if(S.game&&!S.game.archived&&S.game.server&&ready(S.game)&&S.game.phase!=="finished"){ const off=srvState(S.game.server)[0]==="off";
@@ -927,7 +931,7 @@ function onEvent(m){
     case "invite_gone": S.invites=(S.invites||[]).filter(i=>!(i.server===m.server&&i.challenge_id===m.challenge_id)); renderInvites(); redrawHome(); renderOffer(); break;
     case "automatch": { const sv=Object.entries(S.status?.servers||{}).find(([k])=>k===m.server)?.[1]; if(sv) sv.automatch=m.on;
       if(m.on) delete (S.amFound||{})[m.server]; else if(m.found||m.game_id!=null) amFound(m);
-      if(S.tab==="play"&&S.srv===m.server&&!S.game&&$("#amcard")){ $("#amcard").outerHTML=automatchHTML(m.server); wireAutomatch(m.server); } } break;
+      if(S.tab==="play"&&S.srv===m.server&&!S.game&&$("#amcard")) keepForm("#amcard",()=>{ $("#amcard").outerHTML=automatchHTML(m.server); wireAutomatch(m.server); }); } break;
     case "history_stale": markHistStale(); break;   // games that ended while Gobana was closed went to Completed
     case "game":
       if(m.game) rvOnGame(m);
@@ -1087,7 +1091,7 @@ function showTab(t){
 function renderProfile(){
   const draft=$("#rwhat")?$("#rwhat").value:"";
   renderProfileNow();
-  if(draft && $("#rwhat") && !$("#rwhat").value) $("#rwhat").value=draft;
+  if(draft && $("#rwhat") && !$("#rwhat").value){ $("#rwhat").value=draft; reportShow(); }
 }
 function renderProfileNow(){
   const el=$("#v-profile");
@@ -1116,12 +1120,14 @@ function imeDone(){ IME.on=false; const l=IME.late; IME.late=null; if(l) setTime
 document.addEventListener("compositionstart",()=>{ IME.on=true; });
 document.addEventListener("compositionend",imeDone);
 document.addEventListener("focusout",()=>{ if(IME.on) imeDone(); });
+/** Enter as "send this": not the one that ends such a word (229: some browsers say so only by the old number) */
+const isEnter=e=>e.key==="Enter"&&!e.isComposing&&e.keyCode!==229;
 /** These fields are done with (sent, or another club's): a redraw doesn't keep them */
 function formDone(...ids){ for(const id of ids){ const e=$("#"+id); if(e) e.value=e.defaultValue||""; } }
 /** Me, redrawn because something came in or was changed */
 const meDraw=()=>keepForm("#v-profile",renderProfile);
 /** Redraw part of the page because something came in, keeping what was typed or chosen in its fields meanwhile (each by
- *  its id; only what differs from what the page itself put there) */
+ *  its id, so every field and tick needs one; only what differs from what the page itself put there) */
 function keepForm(root,draw){
   const box=$(root), was=[], at=document.activeElement;
   if(IME.on&&box&&at&&box.contains(at)){ IME.late=[root,draw]; return; }
@@ -1134,7 +1140,9 @@ function keepForm(root,draw){
   const focus=box&&at&&at.id&&box.contains(at)?at.id:null, sel=focus&&typeof at.selectionStart==="number"?[at.selectionStart,at.selectionEnd]:null;
   draw();
   for(const [id,k,v] of was){ const e=$("#"+id); if(!e||(e.tagName==="SELECT"&&![...e.options].some(o=>o.value===v))) continue;
-    if(e[k]===v) continue; e[k]=v; if(k==="value"&&e.tagName==="SELECT"&&/^(bot|s_|b_|chd_)/.test(id)) try{ e.onchange?.({target:e}); }catch(x){} }
+    if(e[k]===v) continue; e[k]=v; if(k!=="value") continue;       // (and what follows the field: a button's words, a part that shows)
+    try{ if(e.tagName!=="SELECT") e.oninput?.({target:e}); else if(/^(bot|s_|b_|dg_|chd_)/.test(id)) e.onchange?.({target:e}); }catch(x){} }
+  if(was.length) $("#amcard")?.dispatchEvent(new Event("change"));
   if(focus&&document.activeElement?.id!==focus){ const e=$("#"+focus); if(e){ e.focus({preventScroll:true}); if(sel) try{ e.setSelectionRange(...sel); }catch(x){} } }
 }
 /* someone is typing a login on Me: status updates mustn't redraw it away */
@@ -1423,25 +1431,31 @@ function reportCard(){
     <div class="actions"><button class="b" id="rpreview">Preview</button><button class="b pri" id="rsend" hidden>Send report</button></div>
     <div class="sub" id="rres" style="margin-top:6px"></div></div>`;
 }
+/** The report being made (for which description), and what became of it: kept outside its card, which is drawn again with Me */
+const RPT={rep:null,what:"",busy:"",res:""};
+function reportShow(){
+  const pv=$("#rpreview"), sd=$("#rsend"), r=RPT.rep&&$("#rwhat")?.value===RPT.what?RPT.rep:null; if(!pv) return;
+  $("#rprev").hidden=!r; if(r) $("#rbody").textContent="# "+r.title+"\n\n"+r.body;
+  pv.disabled=!!RPT.busy; sd.hidden=!r?.configured; sd.disabled=!!RPT.busy; sd.textContent=RPT.busy==="send"?"Sending…":"Send report";
+  $("#rres").innerHTML=r&&!r.configured?"This copy of Gobana has no report address set up. Copy the text above into an email or issue instead.":RPT.res;
+}
 function bindReport(){
-  const pv=$("#rpreview"), sd=$("#rsend"); if(!pv) return; let rep=null;
-  $("#rwhat").oninput=()=>{ rep=null; $("#rprev").hidden=true; sd.hidden=true; };
-  pv.onclick=async()=>{ pv.disabled=true; toast("Building the report…","wait",0); const asked=$("#rwhat").value;
+  const pv=$("#rpreview"), sd=$("#rsend"); if(!pv) return;
+  $("#rwhat").oninput=reportShow; reportShow();
+  pv.onclick=async()=>{ if(RPT.busy) return; const asked=$("#rwhat").value; Object.assign(RPT,{rep:null,busy:"preview",res:""}); reportShow(); toast("Building the report…","wait",0);
     try{ const r=await (await fetch("/api/report/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({what:asked})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
-      if(!$("#rwhat") || $("#rwhat").value!==asked){ pv.disabled=false; toast("The description changed — tap Preview again","wait",4000); return; }
-      rep=r; $("#rbody").textContent="# "+r.title+"\n\n"+r.body; $("#rprev").hidden=false;
-      sd.hidden=!r.configured; $("#rres").textContent=r.configured?"":"This copy of Gobana has no report address set up. Copy the text above into an email or issue instead.";
-      toast("Check the report, then tap Send ✓","ok"); }
+      if($("#rwhat")&&$("#rwhat").value!==asked) toast("The description changed — tap Preview again","wait",4000);
+      else { RPT.rep=r; RPT.what=asked; toast("Check the report, then tap Send ✓","ok"); } }
     catch(x){ toast("Couldn't build the report: "+x.message,"bad",7000); }
-    pv.disabled=false; };
-  sd.onclick=async()=>{ if(!rep) return; sd.disabled=true; sd.textContent="Sending…"; toast("Sending the report…","wait",0);
+    RPT.busy=""; reportShow(); };
+  sd.onclick=async()=>{ const rep=RPT.rep, asked=RPT.what; if(!rep||RPT.busy||$("#rwhat").value!==asked) return; RPT.busy="send"; reportShow(); toast("Sending the report…","wait",0);
     try{ const r=await (await fetch("/api/report/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:rep.title,body:rep.body})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
-      toast("Report sent ✓ Thank you","ok",5000); $("#rwhat").value=""; $("#rprev").hidden=true; sd.hidden=true; rep=null;
-      $("#rres").innerHTML="Sent. "+(r.url?`Reference: <a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(r.url.split("/").pop())}</a> (only the developers can open it)`:""); }
-    catch(x){ toast("Report not sent: "+x.message,"bad",9000); $("#rres").textContent="Not sent: "+x.message; }
-    sd.disabled=false; sd.textContent="Send report"; };
+      toast("Report sent ✓ Thank you","ok",5000); RPT.rep=null; if($("#rwhat")?.value===asked) $("#rwhat").value="";
+      RPT.res="Sent. "+(r.url?`Reference: <a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(r.url.split("/").pop())}</a> (only the developers can open it)`:""); }
+    catch(x){ toast("Report not sent: "+x.message,"bad",9000); RPT.res=esc("Not sent: "+x.message); }
+    RPT.busy=""; reportShow(); };
 }
 const KIND_LABEL={live:"Live",correspondence:"Correspondence"};
 const MODE_LABEL={play:"Signed in",watch:"Signed out",hidden:"Hidden"};
@@ -1490,7 +1504,7 @@ document.addEventListener("click",e=>{ if(e.target.closest("[data-golog]")) open
 function refreshActiveCard(){
   const a=$("#v-play #activecard"); if(!a||S.tab!=="play"||S.game) return;
   if(S.playLocked!==needsLogin(S.srv)) return keepForm("#v-play",renderPlay);       // a login was saved, or the logins are read now: its forms come or go
-  const was=S.actLast, h=activeCard(); if(h!==was) a.outerHTML=h||"<div id=\"activecard\" hidden></div>";
+  const was=S.actLast, h=activeCard(); if(h!==was) keepForm("#activecard",()=>{ $("#activecard").outerHTML=h||"<div id=\"activecard\" hidden></div>"; });
 }
 function activeCard(){
   if(!S.status||!CAT.size) return "";
@@ -1510,7 +1524,7 @@ function activeCard(){
       <span class="sd ${on?"ok":"off"}"></span>${on?"Active: taking games":"Watching: not taking games"}</button>
     <div class="sub" style="margin-top:6px">${sub}</div>
     <details style="margin-top:6px"${S.accOpen?" open":""} ontoggle="S.accOpen=this.open"><summary class="sub" style="cursor:pointer">Take games on…</summary>
-      <div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px">${srvs.map(c=>`<label class="f" style="flex-direction:row;gap:6px;align-items:center;margin:0"><input type="checkbox" data-acc="${esc(c.key)}" ${!acc||acc.has(c.key)?"checked":""} style="width:auto"> ${esc(c.label)}${c.mode==="watch"?' <span class="sub">(signed out)</span>':""}</label>`).join("")}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px">${srvs.map(c=>`<label class="f" style="flex-direction:row;gap:6px;align-items:center;margin:0"><input type="checkbox" id="acc_${esc(c.key)}" data-acc="${esc(c.key)}" ${!acc||acc.has(c.key)?"checked":""} style="width:auto"> ${esc(c.label)}${c.mode==="watch"?' <span class="sub">(signed out)</span>':""}</label>`).join("")}</div>
       <div class="sub" style="margin-top:4px">Active takes games on the ticked servers and watches on the rest. Correspondence invitations always come through.</div></details>
     ${dec.length?`<div class="sub" style="margin-top:6px"><span>Declined while watching:</span> ${listJoin(dec.slice(0,3).map(d=>`<span>${esc(d.from)} on ${esc(LABEL[d.server]||d.server)}</span>`))}${dec.length>3?` <span>and ${dec.length-3} more</span>`:""}</div>`:""}</div>`;
 }
@@ -1520,7 +1534,7 @@ async function setTaking(body,msg){
     if(!r.ok) throw new Error(r.error||"failed");
     if(S.status){ S.status.active=r.active; S.status.accept=r.accept; }
     toast(msg+" ✓","ok",3000); }
-  catch(x){ toast("Not changed: "+x.message,"bad",8000); }
+  catch(x){ toast("Not changed: "+x.message,"bad",8000); document.querySelectorAll("[data-acc]").forEach(i=>{ i.checked=i.defaultChecked; }); }
   if(S.tab==="profile"&&!S.game) meDraw(); else if(S.tab==="play"&&!S.game) keepForm("#v-play",renderPlay);
 }
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-actsw]"); if(!b) return;
@@ -1627,9 +1641,9 @@ function bindProf(){ const b=$("#pref"); if(b) b.onclick=()=>loadProfiles(true);
   bindCopy(); bindReport(); bindUpdate();
   if(S.updChecks===undefined){ S.updChecks=null; fetch("/api/settings",{cache:"no-store"}).then(r=>r.json()).then(d=>{ S.updChecks=d.update_check!==false; const a=$("#uAuto"); if(a){ a.classList.toggle("on",S.updChecks); a.setAttribute("aria-checked",S.updChecks); } }).catch(()=>{}); }
   bindServers();
-  document.querySelectorAll("[data-mo]").forEach(b=>b.onclick=()=>{ const k=b.dataset.mo; S.meOpen=S.meOpen===k?null:k; renderProfile(); });
+  document.querySelectorAll("[data-mo]").forEach(b=>b.onclick=()=>{ const k=b.dataset.mo; S.meOpen=S.meOpen===k?null:k; meDraw(); });
   const mai=$("#maich"); if(mai) mai.onclick=()=>aiChooser(null);
-  const mh=$("#mehid"); if(mh) mh.onclick=()=>{ S.meHidden=!S.meHidden; renderProfile(); };
+  const mh=$("#mehid"); if(mh) mh.onclick=()=>{ S.meHidden=!S.meHidden; meDraw(); };
   document.querySelectorAll("#v-profile [data-save]").forEach(b=>b.onclick=()=>saveLogin(b.dataset.save,false,b));
   document.querySelectorAll("#v-profile [data-del]").forEach(b=>b.onclick=async()=>{ if(await askConfirm(`Remove the saved ${LABEL[b.dataset.del]} login?`,"Remove")) saveLogin(b.dataset.del,true,b); });
   bindAltLogins();
@@ -1747,7 +1761,7 @@ function formHTML(prefix,k){
     ${c.komi?`<label class="f">Komi<input id="${prefix}komi" inputmode="decimal" data-dec data-min="-100" data-max="100" autocomplete="off" placeholder="6.5"></label>`:""}
     ${c.rules?`<label class="f">Rules<select id="${prefix}rules">${c.rules.map(r=>`<option value="${r}">${({japanese:"Japanese",chinese:"Chinese",aga:"AGA",new_zealand:"New Zealand"})[r]||r}</option>`).join("")}</select></label>`:""}
     ${c.custom_time?`<label class="f">Main time (min)<input id="${prefix}main" inputmode="decimal" data-dec data-min="0" data-max="600" autocomplete="off" placeholder="as Time"></label>
-      <label class="f">Byo-yomi (s × periods)<span class="row" style="gap:4px"><input id="${prefix}byo" type="number" min="0" max="600" placeholder="30" style="width:50%"><input id="${prefix}per" type="number" min="1" max="25" placeholder="5" style="width:50%"></span></label>`:""}
+      <label class="f">Byo-yomi (s × periods)<span class="row" style="gap:4px"><input id="${prefix}byo" inputmode="numeric" data-dec data-int data-min="0" data-max="600" autocomplete="off" placeholder="30" style="width:50%"><input id="${prefix}per" inputmode="numeric" data-dec data-int data-min="1" data-max="25" autocomplete="off" placeholder="5" style="width:50%"></span></label>`:""}
     </div>
     ${c.invite?`<label class="f" style="margin-top:8px">Invite a player (optional)<input id="${prefix}opp" placeholder="their ${esc(LABEL[k])} name" autocomplete="off" autocapitalize="off"></label>`:""}
     ${c.private?`<label class="sub"><input type="checkbox" id="${prefix}private"> Private (not listed; private games can't be ranked)</label>`:""}
@@ -1761,10 +1775,13 @@ function formHTML(prefix,k){
     <label class="f">Your colour<select id="${prefix}color"><option value="automatic">Automatic</option><option value="black">Black</option><option value="white">White</option></select></label>
     <label class="f">Ranked<select id="${prefix}ranked"><option value="0">No</option><option value="1">Yes</option></select></label></div>${more}`;
 }
-/* Fields that take fractions (data-dec): a comma is a decimal sign too, in every language. What's typed is put as it will
-   be used when the field is left: a number within its limits, or what was there before. */
-const decimal=s=>{ const t=String(s??"").trim().replace(/^[−–]/,"-").replace(/[,٫]/,"."); return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)?+t:NaN; };
-const decIn=e=>{ const v=decimal(e&&e.value); return Number.isNaN(v)?v:Math.max(+(e.dataset.min??-Infinity),Math.min(+(e.dataset.max??Infinity),v)); };
+/* Number fields (data-dec; data-int: whole numbers). A comma is a decimal sign too, in every language, and full-width
+   digits and signs are ordinary ones: text fields, as a number field gives nothing back for those in some browsers.
+   What's typed is put as it will be used when the field is left: a number within its limits, or what was there before. */
+const decimal=s=>{ const t=String(s??"").normalize("NFKC").trim().replace(/^[−–]/,"-").replace(/[,٫、。]/,"."); return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)?+t:NaN; };
+const decIn=e=>{ let v=decimal(e&&e.value); if(Number.isNaN(v)) return v; if(e.dataset.int!==undefined) v=Math.round(v); return Math.max(+(e.dataset.min??-Infinity),Math.min(+(e.dataset.max??Infinity),v)); };
+/** The number in the field with this id, or d when there's none in it */
+const numOf=(id,d)=>{ const v=decIn($("#"+id)); return Number.isNaN(v)?d:v; };
 document.addEventListener("change",e=>{ const i=e.target; if(!i.matches?.("input[data-dec]")||!i.value.trim()) return;
   const v=decIn(i); i.value=Number.isNaN(v)?i.defaultValue:String(v); },true);
 function formVals(prefix){
@@ -1774,7 +1791,9 @@ function formVals(prefix){
   const km=decIn($("#"+prefix+"komi")), mn=decIn($("#"+prefix+"main"));
   if(!Number.isNaN(km)) v.komi=km;
   if($("#"+prefix+"rules")) v.rules=val("rules");
-  if(!Number.isNaN(mn)||val("byo")!==""){ if(!Number.isNaN(mn)) v.main_time=Math.round(mn*60); v.byo_time=+(val("byo")||0); v.byo_periods=+(val("per")||5); }
+  // (a part left empty is what its box shows in grey: 30 s, 5 periods, the main time of the time chosen)
+  const by=numOf(prefix+"byo",null), pe=numOf(prefix+"per",null);
+  if(!Number.isNaN(mn)||by!=null||pe!=null){ if(!Number.isNaN(mn)) v.main_time=Math.round(mn*60); v.byo_time=by??30; v.byo_periods=pe??5; }
   if(val("opp")) v.opponent=val("opp");
   if($("#"+prefix+"private")) v.private=chk("private");
   if($("#"+prefix+"choose")) v.auto_accept=!chk("choose");
@@ -1786,10 +1805,10 @@ function dgsFormHTML(p,offer){
   return `<div class="grid2">
     <label class="f">Board<select id="${p}size">${[...Array(21)].map((_,i)=>i+5).map(n=>opt(n,`${n}×${n}`,n===19)).join("")}</select></label>
     <label class="f">You play<select id="${p}color">${opt("nigiri","Nigiri (random)",1)}${opt("black","Black")}${opt("white","White")}${offer?opt("double","Two games, one of each colour"):""}</select></label>
-    <label class="f">Main time (days)<input id="${p}main" type="number" min="1" max="90" value="30"></label>
+    <label class="f">Main time (days)<input id="${p}main" inputmode="numeric" data-dec data-int data-min="1" data-max="90" autocomplete="off" value="30"></label>
     <label class="f">After the main time<select id="${p}byo">${opt("fischer","Days added per move",1)}${opt("japanese","Japanese byo-yomi")}${opt("canadian","Canadian byo-yomi")}</select></label>
-    <label class="f"><span id="${p}byol">Days added per move</span><input id="${p}byod" type="number" min="0" max="30" value="1"></label>
-    <label class="f" id="${p}perw" hidden><span id="${p}perl">Periods</span><input id="${p}per" type="number" min="1" max="200" value="10"></label>
+    <label class="f"><span id="${p}byol">Days added per move</span><input id="${p}byod" inputmode="numeric" data-dec data-int data-min="0" data-max="30" autocomplete="off" value="1"></label>
+    <label class="f" id="${p}perw" hidden><span id="${p}perl">Periods</span><input id="${p}per" inputmode="numeric" data-dec data-int data-min="1" data-max="200" autocomplete="off" value="10"></label>
     <label class="f">Handicap<select id="${p}htype">${opt("manual","Even, or set below",1)}${opt("conventional","Conventional (by rank)")}${opt("proper","Proper (by rank)")}</select></label>
     <label class="f">Rules<select id="${p}rules">${opt("japanese","Japanese",1)}${opt("chinese","Chinese")}</select></label>
     <label class="f" id="${p}hcw">Handicap stones<select id="${p}hc">${[0,2,3,4,5,6,7,8,9].map(n=>opt(n,n?`${n} stones`:"None",!n)).join("")}</select></label>
@@ -1805,15 +1824,14 @@ function dgsFormWire(p){
   const sync=()=>{ const t=byo.value; $("#"+p+"perw").hidden=t==="fischer";
     $("#"+p+"byol").textContent=t==="fischer"?"Days added per move":t==="japanese"?"Days per period":"Days per block of stones";
     $("#"+p+"perl").textContent=t==="canadian"?"Stones per block":"Periods";
-    if(t==="canadian"&&$("#"+p+"per").value==="10") $("#"+p+"per").value="15";
     const man=ht.value==="manual"; $("#"+p+"hcw").hidden=!man; $("#"+p+"komiw").hidden=!man; $("#"+p+"hnote").hidden=man; };
-  byo.onchange=sync; ht.onchange=sync; sync();
+  byo.onchange=()=>{ if(byo.value==="canadian"&&$("#"+p+"per").value==="10") $("#"+p+"per").value="15"; sync(); }; ht.onchange=sync; sync();
 }
 function dgsFormVals(p){
   const val=id=>{ const e=$("#"+p+id); return e?e.value.trim():""; };
-  const v={size:+val("size"),color:val("color"),main_days:+val("main"),byo_type:val("byo"),byo_days:+(val("byod")||0),
+  const v={size:+val("size"),color:val("color"),main_days:numOf(p+"main",0),byo_type:val("byo"),byo_days:numOf(p+"byod",0),
     handicap_type:val("htype"),rules:val("rules"),rated:!!$("#"+p+"rated").checked};
-  if(v.byo_type!=="fischer") v.byo_periods=+val("per");
+  if(v.byo_type!=="fischer") v.byo_periods=numOf(p+"per",0);
   if(v.handicap_type==="manual"){ v.handicap=+val("hc"); const k=decIn($("#"+p+"komi")); v.komi=Number.isNaN(k)?6.5:k; }
   if(!Number.isInteger(v.main_days)||v.main_days<1||v.main_days>90){ toast("Main time on DGS is 1 to 90 days","bad",4000); return null; }
   if(val("comment")) v.comment=val("comment");
@@ -1857,7 +1875,7 @@ function pfLoad(k){ try{ const v=JSON.parse(localStorage.getItem(pfKey(k))||"nul
 /** The controls whose value is kept: lists, numbers and ticks of the forms on Play (and its two filters) */
 function pfControls(el){
   return [...el.querySelectorAll("select[id],input[id]")].filter(c=>(PF_ID.test(c.id)&&!PF_SKIP.test(c.id)||c.id==="fs"||c.id==="fsp")
-    &&(c.tagName==="SELECT"||["number","checkbox","radio","range"].includes(c.type)));
+    &&(c.tagName==="SELECT"||c.dataset?.dec!==undefined||["number","checkbox","radio","range"].includes(c.type)));
 }
 function pfNoteHTML(k){
   return Object.keys(pfLoad(k)).length?`<div class="row" style="gap:8px;align-items:center;margin:0 2px 8px"><span class="sub grow">${esc(trT("Your last settings on {0} are kept.",LABEL[k]||k))}</span><button class="b" id="pfreset" style="min-height:36px;padding:3px 10px">Back to defaults</button></div>`:"";
@@ -1869,6 +1887,7 @@ function pfWire(k,el){
     const v=saved[c.id];
     if(c.type==="checkbox"||c.type==="radio"){ if(typeof v!=="boolean"||c.checked===v) continue; c.checked=v; }
     else if(c.tagName==="SELECT"){ if(typeof v!=="string"||c.value===v||![...c.options].some(o=>o.value===v)) continue; c.value=v; }
+    else if(c.dataset?.dec!==undefined){ const n=decIn({value:v,dataset:c.dataset}); if(Number.isNaN(n)||c.value===String(n)) continue; c.value=String(n); }
     else { const n=+v; if(v===""||!isFinite(n)||c.value===String(v)||(c.min!==""&&n<+c.min)||(c.max!==""&&n>+c.max)) continue; c.value=String(n); }
     c.dispatchEvent(new Event("change"));       // (the form's own parts that follow it, e.g. DGS's byo-yomi fields, update)
   }
@@ -1891,7 +1910,7 @@ function renderPlay(){
       <div class="grid2"><label class="f">Their Fox name<input id="fi_opp" autocomplete="off" autocapitalize="off"></label>
       <label class="f">Board<select id="fi_size">${[19,13,9].map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select></label>
       <label class="f">Main time (min)<input id="fi_main" inputmode="decimal" data-dec data-min="0" data-max="120" autocomplete="off" value="5"></label>
-      <label class="f">Byo-yomi (s × periods)<span class="row" style="gap:4px"><input id="fi_byo" type="number" min="10" max="120" value="30" style="width:50%"><input id="fi_per" type="number" min="1" max="10" value="3" style="width:50%"></span></label>
+      <label class="f">Byo-yomi (s × periods)<span class="row" style="gap:4px"><input id="fi_byo" inputmode="numeric" data-dec data-int data-min="10" data-max="120" autocomplete="off" value="30" style="width:50%"><input id="fi_per" inputmode="numeric" data-dec data-int data-min="1" data-max="10" autocomplete="off" value="3" style="width:50%"></span></label>
       <label class="f">Your colour<select id="fi_color"><option value="automatic">Random</option><option value="black">Black</option><option value="white">White</option></select></label>
       <label class="f">Handicap<select id="fi_hc">${[0,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}">${n?`${n} stones`:"None"}</option>`).join("")}</select></label></div>
       <div class="actions"><button class="b pri" id="finv">Send invitation</button></div></div>`;
@@ -1903,7 +1922,7 @@ function renderPlay(){
       <div class="grid2"><label class="f">Their PlayGo name<input id="fi_opp" autocomplete="off" autocapitalize="off"></label>
       <label class="f">Board<select id="fi_size">${[19,13,9].map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select></label>
       <label class="f">Main time (min)<input id="fi_main" inputmode="decimal" data-dec data-min="1" data-max="120" autocomplete="off" value="5"></label>
-      <label class="f">Added per move (s)<input id="fi_inc" type="number" min="0" max="120" value="20"></label>
+      <label class="f">Added per move (s)<input id="fi_inc" inputmode="numeric" data-dec data-int data-min="0" data-max="120" autocomplete="off" value="20"></label>
       <label class="f">Your colour<select id="fi_color"><option value="automatic">Random</option><option value="black">Black</option><option value="white">White</option></select></label>
       <label class="f">Handicap<select id="fi_hc">${[0,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}">${n?`${n} stones`:"None"}</option>`).join("")}</select></label></div>
       <div class="actions"><button class="b pri" id="finv">Send challenge</button></div></div>`;
@@ -1963,8 +1982,8 @@ function renderPlay(){
         // (a public table: anyone who sits down starts a game with you — the table's card on Play has Cancel until then)
         opp?`Table open ✓ — ${opp} is invited; the game opens when they sit down`:"Table open ✓ — anyone who sits down starts a game with you (Cancel on Play closes the table)").catch(()=>{}); };
   if($("#finv")) $("#finv").onclick=()=>{ const opp=$("#fi_opp").value.trim(); if(!opp){ toast(`Enter their ${l} name`,"bad",4000); return; }
-      const v={opponent:opp,size:+$("#fi_size").value,main_time:Math.round((Number.isNaN(decIn($("#fi_main")))?5:decIn($("#fi_main")))*60),color:$("#fi_color").value,handicap:+$("#fi_hc").value};
-      if($("#fi_inc")) v.increment=+($("#fi_inc").value||0); else { v.byo_time=+($("#fi_byo").value||30); v.byo_periods=+($("#fi_per").value||3); }
+      const v={opponent:opp,size:+$("#fi_size").value,main_time:Math.round(numOf("fi_main",5)*60),color:$("#fi_color").value,handicap:+$("#fi_hc").value};
+      if($("#fi_inc")) v.increment=numOf("fi_inc",0); else { v.byo_time=numOf("fi_byo",30); v.byo_periods=numOf("fi_per",3); }
       submit(k==="playgo"?"Sending challenge":"Sending invitation","create_seek",v,
         `${k==="playgo"?"Challenge":"Invitation"} sent ✓ — the game opens on Home if ${opp} accepts`).then(()=>PULL.has(k)&&pullSeeks(false)).catch(()=>{}); };
   $("#fs").onchange=e=>{playFilter.size=e.target.value; renderSeeks()};
@@ -2056,7 +2075,7 @@ function drawLgTournaments(d){
 const LGO={size:19,games:1,range:10000,rated:1};
 async function loadLgLobby(){
   if(!$("#lgwrb")) return;
-  try{ drawLgLobby(await call("lg_lobby",{server:"littlegolem"})); }
+  try{ const d=await call("lg_lobby",{server:"littlegolem"}); keepForm("#lgwrb",()=>drawLgLobby(d)); }
   catch(e){ const el=$("#lgwrb"); if(el) el.innerHTML=esc(/login/i.test(e.message)?tr("Save a Little Golem login (Me → Servers) to see and answer the offers here."):trT("Couldn't load the Waiting Room: {0}",tr(e.message))); }
 }
 function drawLgLobby(d){
@@ -2281,8 +2300,8 @@ function automatchCard(k){
   let saved={}; try{ saved=JSON.parse(localStorage.getItem("cg_am_"+k)||"{}"); }catch(e){}
   if(k==="ogs") return `<div class="card" id="amcard"><b>Automatch</b> ${on?'<span class="pill ok">searching</span>':""}<!--found-->
     <div class="sub" style="margin-bottom:8px">OGS pairs you with someone near your rank. The game opens here when it starts; keep this page open.</div>
-    <div class="row" style="gap:10px;flex-wrap:wrap">${["9x9","13x13","19x19"].map(v=>`<label class="sub"><input type="checkbox" class="am_sz" value="${v}" ${(saved.sizes||["19x19"]).includes(v)?"checked":""}> ${v.replace("x","×")}</label>`).join("")}</div>
-    <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:6px">${[["blitz","Blitz"],["rapid","Rapid"],["live","Live"],["correspondence","Correspondence"]].map(([v,l])=>`<label class="sub"><input type="checkbox" class="am_sp" value="${v}" ${(saved.speeds||["rapid"]).includes(v)?"checked":""}> ${l}</label>`).join("")}</div>
+    <div class="row" style="gap:10px;flex-wrap:wrap">${["9x9","13x13","19x19"].map(v=>`<label class="sub"><input type="checkbox" class="am_sz" id="am_sz_${v}" value="${v}" ${(saved.sizes||["19x19"]).includes(v)?"checked":""}> ${v.replace("x","×")}</label>`).join("")}</div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:6px">${[["blitz","Blitz"],["rapid","Rapid"],["live","Live"],["correspondence","Correspondence"]].map(([v,l])=>`<label class="sub"><input type="checkbox" class="am_sp" id="am_sp_${v}" value="${v}" ${(saved.speeds||["rapid"]).includes(v)?"checked":""}> ${l}</label>`).join("")}</div>
     <div class="grid2" style="margin-top:6px"><label class="f">Opponent within<select id="am_rr">${[1,2,3,5,9].map(n=>`<option value="${n}"${n===(saved.rank_range??3)?" selected":""}>±${n} ranks</option>`).join("")}</select></label>
     <label class="f">Handicap<select id="am_hc"><option value="1">Allowed</option><option value="0"${saved.handicap===false?" selected":""}>Even games only</option></select></label></div>
     <div class="actions"><button class="b ${on?"danger":"pri"}" id="am_go">${on?"Stop searching":"Start automatch"}</button>${amUpd(on)}</div></div>`;
@@ -2299,7 +2318,7 @@ function automatchCard(k){
     <div class="grid2"><label class="f">Your rank<select id="am_rank">${[...Array(30)].map((_,i)=>(30-i)+"k").map(r=>`<option value="${r}"${r===rk?" selected":""}>${esc(rankShow(r))}</option>`).join("")}</select></label>
     <label class="f">Most handicap<select id="am_hc">${[0,1,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}"${n===(saved.max_handicap??3)?" selected":""}>${n}</option>`).join("")}</select></label></div>
     <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:6px">
-    ${[["blitz","Blitz"],["fast","Fast"],["medium","Medium"]].map(([v,l])=>`<label class="sub"><input type="checkbox" class="am_sp" value="${v}" ${(saved.speeds||["fast","medium"]).includes(v)?"checked":""}> ${l}</label>`).join("")}
+    ${[["blitz","Blitz"],["fast","Fast"],["medium","Medium"]].map(([v,l])=>`<label class="sub"><input type="checkbox" class="am_sp" id="am_sp_${v}" value="${v}" ${(saved.speeds||["fast","medium"]).includes(v)?"checked":""}> ${l}</label>`).join("")}
     <label class="sub"><input type="checkbox" id="am_rk" ${saved.ranked!==false?"checked":""}> Ranked OK</label>
     <label class="sub"><input type="checkbox" id="am_fr" ${saved.free!==false?"checked":""}> Free OK</label>
     <label class="sub"><input type="checkbox" id="am_bot" ${saved.robots?"checked":""}> Bots OK</label></div>
@@ -2492,7 +2511,7 @@ function bindComputerCard(){
   on("c_komi","komi"); on("c_rules","rules");
   const b=$("#c_play"); if(b) b.onclick=()=>compStart();
 }
-function redrawComputerCard(){ const c=$("#ccard"); if(!c) return; c.outerHTML=computerCardHTML(); bindComputerCard(); }
+function redrawComputerCard(){ if($("#ccard")) keepForm("#ccard",()=>{ $("#ccard").outerHTML=computerCardHTML(); bindComputerCard(); }); }
 /* Mobile data: the human-like strengths' network is about 99 MB, so on a metered connection it waits for a yes first
    (Strong and Strongest need only the small one: no question). The app asks Android (the core answers {metered});
    a browser goes by navigator.connection where it has one, else it doesn't ask. */
@@ -2515,6 +2534,7 @@ async function compStart(meteredOk){
   const f=compForm(), b=$("#c_play");
   if(!meteredOk&&compNeedsHuman(f.level)&&browserMetered()){ compMeteredAsk(compNeedMB(f.level)); return; }
   if(b){ b.disabled=true; b.textContent="Sending…"; }
+  if($("#c_komi")) f.komi=$("#c_komi").value;                        // (as it stands there, also when a redraw put it back)
   f.komi=compKomi(f); if($("#c_komi")) $("#c_komi").value=f.komi;
   const args={server:"computer",level:f.level,size:+f.size,color:f.color,handicap:+f.hc,komi:+f.komi,rules:f.rules};
   S.cwant=null;
@@ -3246,11 +3266,13 @@ function moveColor(g,i){
 /** A pass: every server reports it as a move with a negative point */
 const isPassMove=m=>!!m&&(m[0]<0||m[1]<0);
 /* Time that goes on evenly (ms), for clocks and waits: setting the device's clock doesn't move it. A browser's own counter
-   may stand still while the device sleeps, so a jump ahead of the clock counts as sleep; "jumped" then asks for the game
-   on screen again, as it may also have been set. */
-const MONO={at:null,wall:0,slept:0,jumped:()=>{ const g=S.game; if(ready(g)&&!g.archived&&g.clock&&ws&&ws.readyState===1) reopened(g); }};
+   may stand still while the device sleeps, so a jump ahead of the clock counts as sleep (not one that only undoes a jump
+   back: clock.ts has the same); "jumped" then asks for the game on screen again, as it may also have been set. */
+const MONO={at:null,wall:0,slept:0,back:0,jumped:()=>{ const g=S.game; if(ready(g)&&!g.archived&&g.clock&&ws&&ws.readyState===1) reopened(g); }};
 function mono(){ const p=performance.now(), w=Date.now();
-  if(MONO.at!=null){ const ahead=(w-MONO.wall)-(p-MONO.at); if(ahead>2000){ MONO.slept+=ahead; if(MONO.jumped) setTimeout(MONO.jumped,0); } }
+  if(MONO.at!=null){ const ahead=(w-MONO.wall)-(p-MONO.at), b=MONO.back;
+    if(ahead<-2000) MONO.back-=ahead;
+    else if(ahead>2000){ if(b>0&&Math.abs(ahead-b)<Math.min(120000,b/4)) MONO.back=0; else MONO.slept+=ahead; if(MONO.jumped) setTimeout(MONO.jumped,0); } }
   MONO.at=p; MONO.wall=w; return 1e9+p+MONO.slept; }      // (1e9: "never", which is 0, is long ago for a page just opened too)
 /** "Black passed" / "White passed", for the one who played the move (1 black, 2 white) */
 const passText=by=>by===2?tr("White passed"):tr("Black passed");
@@ -3702,6 +3724,8 @@ function renderActions(){
     if(rmAns) h+=`<button class="b pri" id="a-rmplay">Play</button><button class="b" id="a-rmdec">Decline</button>`;
     else if(g.me && (g.caps||{}).rematch && !g.archived && !(rematchFor(g)&&["sending","sent"].includes(rematchFor(g).state))) h+=`<button class="b" id="a-rematch">Rematch</button>`;
   }
+  // (a game against the computer that isn't saved says so to the end)
+  if(g.phase!=="play"&&g.server==="computer"&&!g.archived&&g.status_note) stt.innerHTML+=`<div class="sub">${esc(trT(g.status_note,...(g.status_vars||[])))}</div>`;
   // (the same buttons: left in place, or a press just as the clock updates would hit nothing)
   if(a._h!==h||!a.firstChild){ a.innerHTML=h; a._h=h; } a.classList.toggle("g2", g.phase==="play" && !!g.me);
   // two equal columns; an odd one out at the end takes the whole row instead of leaving a gap (gobana-reports#55)
@@ -4124,9 +4148,9 @@ function aiChooser(src,o){
   $("#aiset").onclick=async()=>{ const url=((await askText("The website's address (where you upload games):",aiPref().url||"https://"))||"").trim(); if(!url) return;
     if(!/^https:\/\/[^\s/]+\.[^\s]+/.test(url)){ toast("Use a full https:// address","bad",5000); return; }
     const name=((await askText("A short name for it:",aiPref().name||new URL(url).hostname))||new URL(url).hostname).slice(0,30);
-    aiSetPref({...aiPref(),svc:"custom",url,name}); close(); toast(`Saved: ${name} ✓`,"ok"); if(src) analyzeWith("custom",src); else if(S.tab==="profile") renderProfile(); };
+    aiSetPref({...aiPref(),svc:"custom",url,name}); close(); toast(`Saved: ${name} ✓`,"ok"); if(src) analyzeWith("custom",src); else if(S.tab==="profile") meDraw(); };
   el.querySelectorAll("[data-ai]").forEach(b=>b.onclick=()=>{ const k=b.dataset.ai; if($("#airem").checked||!k) aiSetPref({...aiPref(),svc:k||null}); close();
-    if(src) analyzeWith(k,src); else { toast(`AI analysis: ${aiLabel(aiPref())} ✓`,"ok"); if(S.tab==="profile") renderProfile(); } });
+    if(src) analyzeWith(k,src); else { toast(`AI analysis: ${aiLabel(aiPref())} ✓`,"ok"); if(S.tab==="profile") meDraw(); } });
 }
 const gameAiSrc=g=>({name:sgfName(g.server,g.id,g.black?.name,g.white?.name),text:()=>gameSgf(g),url:g.url||"",server:g.server});
 
@@ -4144,7 +4168,7 @@ function rvMerge(){
     const t=theirs.get(r.id);
     if(!t){ if(r.id!==RV.cur){ RV.list.splice(RV.list.indexOf(r),1); rvKnown.delete(r.id); changed=true; } continue; }
     const tj=rvJson(t); if(tj===k) continue;
-    const path=r.path; for(const p of Object.keys(r)) delete r[p]; Object.assign(r,t); r.path=path; if(r.local||!rvNode(r,path)) r.path=t.path;   // (a game played here: its place is its moves)
+    const path=r.path, ms=rvMoves(r,path); for(const p of Object.keys(r)) delete r[p]; Object.assign(r,t); r.path=(!r.local&&rvFind(r,path,ms))||t.path;   // (a game played here: its place is its moves)
     rvKnown.set(r.id,tj); changed=true; }
   for(const [id,t] of theirs) if(!rvKnown.has(id)&&!RV.list.some(r=>r.id===id)){ RV.list.push(t); rvKnown.set(id,rvJson(t)); changed=true; }
   if(changed) RV.list.sort((a,b)=>(a.created||0)-(b.created||0));
@@ -4163,6 +4187,13 @@ window.addEventListener("pagehide",rvSaveLast);
 document.addEventListener("visibilitychange",()=>{ if(document.hidden) rvSaveLast(); });
 const rvNow=()=>RV.list.find(r=>r.id===RV.cur)||null;
 function rvNode(rv,path){ let n=rv.root; for(const i of path||rv.path){ n=n.ch[i]; if(!n) return null; } return n; }
+/* A place in a review by its moves: another window may have deleted a variation beside it, and then the numbers in its
+   path are others. rvFind: that place's path now, or null when the move itself is gone. */
+const rvKey=n=>n.c+":"+n.m;
+const rvMoves=(rv,path)=>{ const out=[]; let n=rv.root; for(const i of path){ n=n.ch[i]; if(!n) break; out.push(rvKey(n)); } return out; };
+function rvFind(rv,path,ms){ const out=[]; let n=rv.root;
+  for(let k=0;k<path.length;k++){ const is=c=>!!c&&rvKey(c)===ms[k], i=is(n.ch[path[k]])?path[k]:n.ch.findIndex(is); if(i<0) return null; out.push(i); n=n.ch[i]; }
+  return out; }
 function rvPos(rv,path){
   const W=rv.W,H=rv.H,b=Array.from({length:H},()=>Array(W).fill(0)),caps={1:0,2:0},on=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<W&&y<H;
   for(const [x,y] of rv.initial.black||[]) if(on(x,y)) b[+y|0][+x|0]=1;
@@ -4246,7 +4277,7 @@ function rvUnsub(){ if(RV.sub){ const [server,id]=RV.sub; RV.sub=null; call("clo
 function rvLiveSub(rv){
   const want=rv&&rv.src&&rv.src.live?[rv.src.server,rv.src.id]:null;
   if(RV.sub&&(!want||RV.sub[0]!==want[0]||String(RV.sub[1])!==String(want[1]))) rvUnsub();
-  if(want&&!RV.sub){ RV.sub=want; call("open",{server:want[0],game_id:want[1]}).then(g=>{ if(g&&RV.sub===want){ rvSync(rv,g); rvSave(); if(S.tab==="review") renderReview(); } }).catch(()=>{}); }
+  if(want&&!RV.sub){ RV.sub=want; call("open",{server:want[0],game_id:want[1]}).then(g=>{ if(g&&RV.sub===want){ rvSync(rv,g); rvSave(); rvNews(); } }).catch(()=>{}); }
 }
 function rvOnGame(m){
   let hit=false;
@@ -5337,7 +5368,7 @@ function bindNotify(){
   b.onclick=async()=>{ const on=LOOK.notify===false; setLook("notify",on); turnBackground();
     if(on&&!window.GobanaNotify&&"Notification" in window&&Notification.permission==="default"){ try{ await Notification.requestPermission(); }catch(e){} }
     if(on&&window.GobanaNotify) window.GobanaNotify(999,"Alerts are on","Gobana will tell you when it's your move").catch(e=>toast(e&&e.code==="NO_PERMISSION"?"Allow notifications for Gobana, then turn this on again":"Couldn't show a notification: "+(e.message||e),"wait",6000));
-    renderProfile(); };
+    meDraw(); };
 }
 
 
@@ -5562,22 +5593,38 @@ function profileCard(){
   return `<div class="sect">Wi-Fi lobbies and clubs</div><div class="card" id="profcard">
     <label class="f">Lobby name<input id="pfname" maxlength="24" autocomplete="nickname" value="${esc(PROF.name)}" placeholder="How you show up in Wi-Fi lobbies and clubs"></label>
     <div class="sub" style="margin:8px 0 4px">Usernames people in your lobbies and clubs see (from your saved logins; emails are never shared)</div>
-    ${servers.length?servers.map(([k,v])=>`<label class="f" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" data-pfs="${esc(k)}" ${PROF.share[k]!==false?"checked":""} style="width:auto"> ${esc(LABEL[k]||k)}: <b>${esc(v.username)}</b></label>`).join(""):`<div class="sub">Save a login under Servers to share it.</div>`}
+    ${servers.length?servers.map(([k,v])=>`<label class="f" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="pfs_${esc(k)}" data-pfs="${esc(k)}" ${PROF.share[k]!==false?"checked":""} style="width:auto"> ${esc(LABEL[k]||k)}: <b>${esc(v.username)}</b></label>`).join(""):`<div class="sub">Save a login under Servers to share it.</div>`}
     <div class="actions"><button class="b pri" id="pfsave">Save</button></div></div>
     ${overallCard()}`;
 }
 function bindProfile(){
   const sv=$("#pfsave"); if(!sv) return;
   sv.onclick=()=>{ const n=($("#pfname").value||"").trim().slice(0,24); PROF.name=n;
-    document.querySelectorAll("[data-pfs]").forEach(c=>PROF.share[c.dataset.pfs]=c.checked); saveProf(); toast("Profile saved ✓","ok"); renderProfile(); };
+    document.querySelectorAll("[data-pfs]").forEach(c=>PROF.share[c.dataset.pfs]=c.checked); saveProf(); toast("Profile saved ✓","ok"); formDone("pfname"); meDraw(); };
 }
 
 /* ---------- the Wi-Fi & clubs view ---------- */
 function renderLocal(){
   keepForm("#v-local",renderLocalNow);
-  const c=IME.late&&$("#lchat"); if(c){ c.innerHTML=lobbyChat(LANS.st?.lobby); c.scrollTop=c.scrollHeight; }      // (a word being typed: the lines still come in)
+  if(IME.late) lchatShow();      // (a word being typed: the lines still come in)
 }
-const lobbyChat=L=>(L?.chat||[]).map(c=>`<div><b>${esc(c.name)}</b> <span class="sub">${new Date(c.at).toLocaleTimeString(uiLoc(), {hour:"numeric",minute:"2-digit"})}</span><div style="white-space:pre-wrap;word-break:break-word">${esc(c.text)}</div></div>`).join("")||`<div class="sub">${esc(tr("No messages yet."))}</div>`;
+function lchatShow(){ const c=$("#lchat"); if(c){ c.innerHTML=lobbyChat(LANS.st?.lobby); c.scrollTop=c.scrollHeight; } }
+/* Our own lines on their way to the lobby: under the others until they come back among them. {text, lobby, n: how many of
+   ours said the same before it, st: "" / "lost" (nobody knows) / "failed"} */
+const LOUT=[], lsaid=(L,t)=>(L?.chat||[]).filter(c=>c.pid===LANS.st?.me?.pid&&c.text===t).length;
+function lsend(text){
+  const L=LANS.st?.lobby, same=LOUT.filter(o=>o.text===text&&o.lobby===L?.id&&o.st!=="failed").length, o={text,lobby:L?.id,n:lsaid(L,text)+same,st:""}; LOUT.push(o); lchatShow(); toast("Sending message…","wait",0);
+  setTimeout(()=>{ if(!o.st){ o.st="lost"; lchatShow(); } },15000);
+  return call("lan_chat",{text}).then(()=>{ if(!LOUT.includes(o)) return; lgot(LANS.st?.lobby); lchatShow(); },e=>{
+    const i=$("#lmsg"); if(e.lost){ o.st="lost"; toast(tr(e.message),"wait",9000); }
+    else { toast("Message not sent: "+e.message,"bad",7000); if(i&&!i.value){ i.value=text; if(LOUT.includes(o)) LOUT.splice(LOUT.indexOf(o),1); } else o.st="failed"; }      // (the next one is being written there, or the page is elsewhere: it stays below the others)
+    lchatShow(); });
+}
+/** The lobby's lines came: ours among them aren't on their way any more; those of another lobby go */
+function lgot(L){ for(const o of LOUT.slice()) if(L&&(o.lobby!==L.id||(o.st!=="failed"&&lsaid(L,o.text)>o.n))){ LOUT.splice(LOUT.indexOf(o),1); if(o.lobby===L.id&&S.tab==="local") toast("Message sent ✓","ok"); } }
+const lout=L=>LOUT.map((o,i)=>o.lobby!==L?.id?"":`<div><div style="white-space:pre-wrap;word-break:break-word">${esc(o.text)}</div><span class="sub">${esc(tr(o.st==="failed"?"failed — not sent":o.st?"not confirmed":"sending…"))}</span>${o.st==="failed"?` <button class="b" data-lre="${i}" style="min-height:30px;padding:1px 8px">${esc(tr("Try again"))}</button>`:""}</div>`).join("");
+const lobbyChat=L=>lchatLines(L)+lout(L)||`<div class="sub">${esc(tr("No messages yet."))}</div>`;
+const lchatLines=L=>(L?.chat||[]).map(c=>`<div><b>${esc(c.name)}</b> <span class="sub">${new Date(c.at).toLocaleTimeString(uiLoc(), {hour:"numeric",minute:"2-digit"})}</span><div style="white-space:pre-wrap;word-break:break-word">${esc(c.text)}</div></div>`).join("");
 function renderLocalNow(){
   const el=$("#v-local"); if(!el) return;
   if(!LANS.started&&!LANS.err){ el.innerHTML=`<div class="empty">Starting Wi-Fi play…</div>`; lanStart(); return; }
@@ -5675,8 +5722,9 @@ function bindLocal(){
   on("lunseek",()=>submit("Withdrawing","lan_unseek",{},"Offer withdrawn").catch(()=>{}));
   qa("[data-lacc]",b=>submit("Accepting","lan_accept",{seek:b.dataset.lacc},"Accepted ✓ Starting the game").catch(()=>{}));
   qa("[data-lopen]",b=>{ const rv=RV.list.find(r=>r.local?.gid===b.dataset.lopen); if(rv){ RV.cur=rv.id; RV.mode="reviews"; showTab("review"); } });
-  const send=()=>{ const i=$("#lmsg"), t=(i.value||"").trim(); if(!t) return; i.value=""; call("lan_chat",{text:t}).catch(e=>{ i.value=t; toast("Couldn't send: "+e.message,"bad",4000); }); };
-  on("lsend",send); const mi=$("#lmsg"); if(mi) mi.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); send(); } };
+  const send=()=>{ const i=$("#lmsg"), t=(i.value||"").trim(); if(!t) return; i.value=""; lsend(t); };
+  on("lsend",send); const mi=$("#lmsg"); if(mi) mi.onkeydown=e=>{ if(isEnter(e)){ e.preventDefault(); send(); } };
+  const lc=$("#lchat"); if(lc) lc.onclick=e=>{ const b=e.target.closest("[data-lre]"), o=b&&LOUT[+b.dataset.lre]; if(!o) return; LOUT.splice(LOUT.indexOf(o),1); lsend(o.text); };
   qa("[data-lch]",b=>{ const m=(LANS.st?.lobby?.members||[]).find(x=>x.pid===b.dataset.lch); if(m) challengeDialog("wifi",m.name,m.pid); });
   qa("[data-lsave]",b=>{ const m=(LANS.st?.lobby?.members||[]).find(x=>x.pid===b.dataset.lsave); if(m&&updatePerson({...m,at:Date.now()},true)){ toast(trT("Added {0} as a friend on {1} ✓",m.name,srvList(Object.keys(m.ids||{}).map(k=>LABEL[k]||k))),"ok"); renderLocal(); } });
   // clubs
@@ -5707,7 +5755,7 @@ function clubSheet(){ if(!LANS.clubOpen) return; toast("Reading the club sheet�
 
 /* ---------- events from the core ---------- */
 function lanEv(m){
-  if(m.ev==="lan"){ const before=JSON.stringify((LANS.st?.lobby?.members||[]).map(x=>[x.pid,x.ranks])); LANS.st=m.state; const L=m.state?.lobby;
+  if(m.ev==="lan"){ const before=JSON.stringify((LANS.st?.lobby?.members||[]).map(x=>[x.pid,x.ranks])); LANS.st=m.state; const L=m.state?.lobby; lgot(L); if(WCH.length) wifiAsk();
     if(JSON.stringify((L?.members||[]).map(x=>[x.pid,x.ranks]))!==before) rkSoon();
     for(const mem of L?.members||[]) updatePerson({...mem,at:Date.now()},false);       // saved people met here: their latest usernames
     if(S.tab==="local") renderLocal(); redrawHome();                                   // (Home lists the Wi-Fi games)
@@ -5719,7 +5767,7 @@ function lanEv(m){
   if(m.ev==="club"){ const cl=LANS.clubs?.clubs; if(cl){ const i=cl.findIndex(c=>c.id===m.club.id); if(i>=0) cl[i]=m.club; else cl.push(m.club); }
     for(const mem of m.club.members||[]) updatePerson(mem,false);
     if(S.tab==="local") renderLocal(); return; }
-  if(m.ev==="lan_match"){ const g=m.game;
+  if(m.ev==="lan_match"){ const g=m.game; wifiMatched();
     if(netRv(g.gid)) return;
     const on=myGameOn(), rv=netReview(g), show=()=>netOpen(g.gid);
     rvAdd(rv,on); if(on) goChip("wifi:"+g.gid,tr("Your Wi-Fi game has started"),show,60000,{start:true,still:()=>!netRv(g.gid)?.local.over}); else show();
@@ -6004,7 +6052,7 @@ function renderPlayersTab(){
     ${lob.length?`<div class="sect">Here on Wi-Fi</div><div class="card" style="padding:4px 12px">${lob.map(m=>`<div class="row" style="gap:6px;padding:6px 0"><b class="grow" data-noi18n>${esc(m.name)}</b><button class="b pri" data-plwifi="${esc(m.pid)}" style="min-height:34px;padding:2px 12px">Challenge on Wi-Fi</button></div>`).join("")}</div>`:""}
     ${groups.map(({k,list})=>`<div class="sect">${esc(LABEL[k]||k)}</div><div class="card" style="padding:6px 12px"><div class="sub" style="margin-bottom:4px">${esc(serverNote(k))}</div>${list.map(r=>friendRow(k,r.f)).join("")}</div>`).join("")}
     ${by.any&&by.any.size?`<div class="sect">Any server</div><div class="card" style="padding:6px 12px"><div class="sub" style="margin-bottom:4px">Added before friends were kept per server. Add them again under their server, then remove them here.</div>${[...by.any.values()].map(f=>`<div class="row" style="gap:6px;padding:6px 0;border-top:1px solid var(--line)"><b class="grow" data-noi18n>${esc(f.name)}</b><button class="b" data-frdel="any|${esc(f.name)}" style="min-height:34px;padding:2px 12px" aria-label="${esc(trT("Remove {0}",f.name))}">Remove</button></div>`).join("")}</div>`:""}
-    ${groups.length||by.any?.size?"":`<div class="card"><div class="sub">No friends yet. Tap Add friend, pick a server and type their username.</div></div>`}`;
+    ${groups.length||by.any?.size?"":`<div class="card"><div class="sub">${PL.at?"No friends yet. Tap Add friend, pick a server and type their username.":"Loading…"}</div></div>`}`;
   bindPlayers(lob);
   checkPresence(false);
 }
@@ -6018,7 +6066,7 @@ async function checkPresence(force){
     try{ const r=await call("presence",{server:k,names:names.slice(0,40)}); for(const [n,v] of Object.entries(r||{})) PL.status[k+"|"+n.toLowerCase()]={...v,at:Date.now()}; }
     catch(e){ for(const n of names) PL.status[k+"|"+n.toLowerCase()]={online:null,error:e.message,at:Date.now()}; }
   }));
-  PL.busy=false; PL.checked=Date.now(); PL.at=mono(); rkSoon();
+  PL.busy=false; PL.checked=Date.now(); PL.at=PL.again?0:mono(); PL.again=false; rkSoon();       // (0: somebody else signed in meanwhile: looked at again)
   if(S.tab==="players") renderPlayersTab();
 }
 /* Add a friend: a server and a username. On a server with its own list it goes there (OGS: a friend request, so it's
@@ -6054,7 +6102,7 @@ function addFriendDialog(){
       renderPlayersTab(); checkPresence(true);
     }catch(e){ say(trT("Couldn't add {0}: {1}",name,tr(e.message||String(e))),"bad"); go.disabled=false; }
   };
-  go.onclick=add; inp.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); add(); } };
+  go.onclick=add; inp.onkeydown=e=>{ if(isEnter(e)){ e.preventDefault(); add(); } };
   setTimeout(()=>inp.focus(),50);
 }
 /** Remove a friend from one server: its own list (when it's there and you're signed in), names added here, and a saved
@@ -6114,6 +6162,7 @@ function acctNews(now){
     ch=true; if(name) ACCT[k]=name; else delete ACCT[k]; if(was) gone.push(k); }
   if(!ch) return;
   try{ localStorage.setItem("cg_accts",JSON.stringify(ACCT)); localStorage.setItem("cg_accts_from",JSON.stringify(first)); }catch(e){}
+  PL.at=0; PL.again=PL.busy;                  // (their friends: looked up now, not at the next minute)
   gone.forEach(acctGone); pmBadge(); if(S.tab==="players"&&!S.game) renderPlayersTab();
 }
 /** What was kept before it said whose: it goes to whoever is signed in there now, or to nobody */
@@ -6127,6 +6176,7 @@ function acctGone(k){
   if(S.chal&&S.chal.server===k){ S.chal=null; const c=$("#chalst"); if(c) c.innerHTML=""; }
   for(const c of CHIPS.filter(c=>c.key.startsWith(k+":"))) chipOff(c.key);
   if($("#pmdlg")?.dataset.k?.startsWith(k+"|")) $("#pmdlg").remove();
+  if($("#chdlg")?.dataset.k===k) $("#chdlg").remove();
   if(S.game&&S.game.server===k&&(S.game.me||S.game.mine)) closeGame(false);
   S.hist=null; S.histStale=true; if(S.tab==="games"&&S.gtab==="done"&&!S.game) renderGames();
 }
@@ -6195,15 +6245,19 @@ function pmKnown(m){
 (function pmDedupOnce(){ try{ if(localStorage.getItem("cg_pms_dedup1")) return; const seen=new Set(), out=[];
   for(const x of pmsAll()){ const k=x.server==="ogs"&&!x.mine?x.with.toLowerCase()+"\u0001"+x.text:null; if(k&&seen.has(k)) continue; if(k) seen.add(k); out.push(x); }
   savePms(out); localStorage.setItem("cg_pms_dedup1","1"); }catch(e){} })();
+/* a message on its way when the page was closed or loaded again: its answer never comes, so nobody knows. (On its way from
+   another window: that one still puts it right, by its lid.) */
+(function pmOldPending(){ const all=pmsAll().filter(m=>m&&typeof m==="object"); let n=0; for(const m of all) if(m.pending){ delete m.pending; m.lost=true; n++; } if(n) savePms(all); })();
 /* mailbox messages now stored on this device: the server can drop them from its mailbox (KGS keeps a full one from taking more) */
 function mailboxDone(server,ids){ ids=(ids||[]).filter(x=>typeof x==="string"&&x); if(ids.length) call("mailbox_done",{server,ids}).catch(()=>{}); }
 function onPm(m){
   if(m.mine) return;                                          // our own message coming back: already listed
   if(pmKnown(m)||pmWasCleared(m)) return;                     // (a cleared one: still done with in the server's mailbox)
   const who=m.from;
-  const open=$("#pmdlg")&&$("#pmdlg").dataset.k===m.server+"|"+who.toLowerCase();
+  const here=!m.me||String(m.me).toLowerCase()===acctNow(m.server);      // (kept for another account of this server: it shows when that one is back)
+  const open=here&&$("#pmdlg")&&$("#pmdlg").dataset.k===m.server+"|"+who.toLowerCase();
   pmAdd({server:m.server,...(m.me?{acct:String(m.me).toLowerCase()}:{}),with:who,text:String(m.text||"").slice(0,1000),at:m.at||Date.now(),mine:false,read:!!open,...(typeof m.id==="string"&&m.id?{id:m.id}:{})});
-  if(open) pmDialog(m.server,who); else toast(`${who} on ${LABEL[m.server]||m.server}: ${m.text}`.slice(0,140),"info",6000);   // news, not waiting
+  if(open) pmShow(m.server,who); else if(here) toast(`${who} on ${LABEL[m.server]||m.server}: ${m.text}`.slice(0,140),"info",6000);   // news, not waiting
   if(S.tab==="players") renderPlayersTab();
 }
 
@@ -6312,12 +6366,12 @@ function askGame(g,text,yes,no,move){
   return p.then(v=>v&&askFits(el._ask));
 }
 function askText(label,value=""){
-  const p=askBox("askdlg",label,`<label style="display:block;margin:2px 0 8px">${esc(label)}</label>
+  const p=askBox("askdlg",label,`<label style="display:block;margin:2px 0 8px" for="askin">${esc(label)}</label>
     <input id="askin" style="width:100%;box-sizing:border-box" value="${esc(value)}">
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="b" data-a="0">Cancel</button><button class="b pri" data-a="1">Save</button></div>`,"#askin");
   const el=$("#askdlg"), inp=el.querySelector("#askin");
   el.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>el._fin(b.dataset.a==="1"?inp.value:null));
-  inp.addEventListener("keydown",e=>{ if(e.key==="Enter") el._fin(inp.value); });
+  inp.addEventListener("keydown",e=>{ if(isEnter(e)) el._fin(inp.value); });
   return p; }
 /* for "copy this" when the clipboard isn't allowed: the text, selected, to copy by hand */
 function showCopy(label,text){
@@ -6337,13 +6391,16 @@ function challengeDialog(k,name,pid){
       <label class="f">Komi<input id="chkomi" inputmode="decimal" data-dec data-min="-100" data-max="100" autocomplete="off" value="6.5"></label>`:""}</div>`}
     ${k==="littlegolem"?`<label class="f">Message (optional)<input id="chmsg" maxlength="200"></label>`:""}
     <div class="actions"><button class="b pri" id="chgo">Send challenge</button><button class="b" id="chx">Cancel</button></div>`);
+  el.dataset.k=k; const acct=acctNow(k);
+  // it didn't go out, and a message was typed for it: the box comes back as it was
+  const back=e=>{ if(!e.lost&&[...el.querySelectorAll("#chmsg,#chd_msg")].some(i=>i.value.trim())&&!$("#chdlg")&&acctNow(k)===acct&&!myGameOn()) document.body.appendChild(el); };
   el.querySelector("#chx").onclick=()=>el.remove();
   if(k==="dgs") dgsFormWire("chd_");
   // KGS: a handicap game usually has komi 0.5 (KGS's own client suggests it); the person can still change it
   if($("#chhc")) $("#chhc").onchange=e=>{ const ki=$("#chkomi"); if(+e.target.value>0&&ki.value==="6.5") ki.value="0.5"; else if(+e.target.value===0&&ki.value==="0.5") ki.value="6.5"; };
   el.querySelector("#chgo").onclick=()=>{
     if(k==="dgs"){ const v=dgsFormVals("chd_"); if(!v) return; el.remove();
-      submit(`Inviting ${name}`,"create_seek",{server:k,...v,opponent:name},`Invitation sent ✓ — the game appears on Home once ${name} accepts`).catch(()=>{}); return; }
+      submit(`Inviting ${name}`,"create_seek",{server:k,...v,opponent:name},`Invitation sent ✓ — the game appears on Home once ${name} accepts`).catch(back); return; }
     const size=+$("#chsize").value, color=$("#chcolor").value, time=$("#chtime")?.value||"live";
     let op="create_seek", args={opponent:name,size}, ok=`Challenge sent ✓ The game opens in Home if ${name} accepts`;
     if(k==="wifi"){ op="lan_challenge"; args={to:pid,size,color:color==="automatic"?"auto":color}; ok=`Challenge sent to ${name} ✓`; }
@@ -6356,52 +6413,85 @@ function challengeDialog(k,name,pid){
     else if(k==="igs"){ op="accept_seek"; args={challenge_id:"player:"+name,size,time,color}; }
     else if(k==="tygem"){ op="accept_seek"; args={challenge_id:name,size,time,color,ranked:false}; }
     el.remove();
-    submit(`Challenging ${name}`,op,k==="wifi"?args:{server:k,...args},ok).catch(()=>{});
+    submit(`Challenging ${name}`,op,k==="wifi"?args:{server:k,...args},ok).catch(back);
   };
 }
-/** A challenge from someone in the Wi-Fi lobby. */
+/* Challenges from people in the Wi-Fi lobby: one is asked about at a time, the others wait their turn. Each is good for two
+   minutes (lan.ts, which then tells the challenger), so it's asked about a little less long. */
+const WCH=[]; let wchYes=-1e9;                    // (when the last one was accepted: its game may be starting)
 function wifiChallenged(c){
-  const el=sheet("chin","Challenge",`<b>${esc(c.name)} challenges you</b><div class="sub" style="margin:4px 0 8px">${c.size}×${c.size} on this Wi-Fi · ${c.color==="auto"?"either colour":`they play ${c.color}`}</div>
+  const n={...c,till:mono()+115000}, i=WCH.findIndex(x=>x.from&&x.from===c.from);
+  if(i<0) WCH.push(n); else WCH[i]=n;             // (their new one is instead of their last)
+  setTimeout(wifiAsk,115100); wifiAsk();
+}
+function wifiAsk(){
+  const now=mono(), here=LANS.st?.lobby?.members;
+  for(const c of WCH.slice()) if(now>c.till||(c.from&&LANS.st&&!here?.some(m=>m.pid===c.from))) WCH.splice(WCH.indexOf(c),1);
+  const old=$("#chin"), c=WCH[0]; if(old){ if(old.dataset.id===c?.id) return; old._fin(null); }
+  if(c&&now-wchYes>=3000) wifiShow(c);
+}
+/** A Wi-Fi game started. Just after accepting one: the other challengers hear no */
+function wifiMatched(){ if(mono()-wchYes>10000) return; for(const c of WCH.splice(0)) call("lan_answer",{challenge:c.id,yes:false}).catch(()=>{}); wifiAsk(); }
+function wifiShow(c){
+  const asked=askBox("chin","Challenge",`<b>${esc(c.name)} challenges you</b><div class="sub" style="margin:4px 0 8px">${c.size}×${c.size} on this Wi-Fi · ${c.color==="auto"?"either colour":`they play ${c.color}`}</div>
     <div class="actions"><button class="b pri" id="chyes">Play</button><button class="b" id="chno">No thanks</button></div>`);
-  el.querySelector("#chyes").onclick=()=>{ el.remove(); submit("Accepting","lan_answer",{challenge:c.id,yes:true},"Accepted ✓ Starting the game").catch(()=>{}); };
-  el.querySelector("#chno").onclick=()=>{ el.remove(); call("lan_answer",{challenge:c.id,yes:false}).catch(()=>{}); };
+  const el=$("#chin"); el.dataset.id=c.id;
+  el.querySelector("#chyes").onclick=()=>el._fin(true); el.querySelector("#chno").onclick=()=>el._fin(false);
+  asked.then(yes=>{                                // (null: closed without an answer)
+    if(WCH.includes(c)) WCH.splice(WCH.indexOf(c),1);
+    if(yes){ wchYes=mono(); setTimeout(wifiAsk,3100); submit("Accepting","lan_answer",{challenge:c.id,yes:true},"Accepted ✓ Starting the game").catch(()=>{}); }
+    else if(yes===false) call("lan_answer",{challenge:c.id,yes:false}).catch(()=>{});
+    wifiAsk(); });
 }
 
 setInterval(()=>{ if(S.tab==="players"&&!document.hidden) checkPresence(false); },60000);
 setTimeout(pmBadge,500);
 
 /* ---------- private messages on a server ---------- */
-function pmDialog(k,name){
-  const key=k+"|"+name.toLowerCase();
-  const all=pmsAll(); let changed=false; for(const m of all) if(pmHere(m)&&m.server===k&&m.with.toLowerCase()===name.toLowerCase()&&!m.read&&!m.mine){ m.read=true; changed=true; } if(changed){ savePms(all); pmBadge(); }
+const PMD={};                                 // what's being written, by conversation and account: kept when the box is closed
+/** The conversation itself, drawn again when something in it changes: the field below it is left alone */
+function pmShow(k,name){
+  const el=$("#pmdlg"), all=pmsAll(); let changed=false; if(!el) return; for(const m of all) if(pmHere(m)&&m.server===k&&m.with.toLowerCase()===name.toLowerCase()&&!m.read&&!m.mine){ m.read=true; changed=true; } if(changed){ savePms(all); pmBadge(); }
   const thread=all.filter(m=>pmHere(m)&&m.server===k&&m.with.toLowerCase()===name.toLowerCase()).map((m,i)=>[m,i]).sort((a,b)=>((a[0].at||0)-(b[0].at||0))||a[1]-b[1]).map(x=>x[0]).slice(-80);
-  const draft=$("#pmtext")?.value||"";
-  const el=sheet("pmdlg","Messages",`<div class="row" style="gap:8px"><b class="grow">${esc(name)} <span class="sub">on ${esc(LABEL[k]||k)}</span></b>${thread.length?`<button class="b" id="pmclear">Clear</button>`:""}<button class="b" id="pmx">Close</button></div>
-    <div id="pmthread" style="max-height:50vh;overflow:auto;margin:8px 0;padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:10px">${thread.map(m=>`<div style="margin:4px 0;text-align:${m.mine?"right":"left"}"><div style="display:inline-block;max-width:85%;padding:6px 10px;border-radius:12px;background:${m.mine?"var(--accent)":"#2a3039"};color:${m.mine?"#0c1a17":"inherit"};white-space:pre-wrap;word-break:break-word;text-align:left">${esc(m.text)}</div><div class="sub" style="font-size:11px">${new Date(m.at).toLocaleString(uiLoc(), {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}${m.pending?" · "+esc(tr("Sending…")):""}</div></div>`).join("")||`<div class="sub">No messages yet. ${k==="igs"?"IGS delivers messages only while they're online.":k==="kgs"?"KGS delivers messages only while they're online.":"OGS keeps messages for them if they're away."}</div>`}</div>
-    <div class="row" style="gap:6px"><input id="pmtext" maxlength="${k==="igs"?240:500}" placeholder="Message" style="flex:1" autocomplete="off"><button class="b pri" id="pmsend">Send</button></div>`);
-  el.dataset.k=key;
+  el.querySelector("#pmclear").hidden=!thread.length;
+  const t=el.querySelector("#pmthread"), toEnd=()=>{ t.scrollTop=t.scrollHeight; };
+  t.innerHTML=thread.map(m=>`<div style="margin:4px 0;text-align:${m.mine?"right":"left"}"><div style="display:inline-block;max-width:85%;padding:6px 10px;border-radius:12px;background:${m.mine?"var(--accent)":"#2a3039"};color:${m.mine?"#0c1a17":"inherit"};white-space:pre-wrap;word-break:break-word;text-align:left">${esc(m.text)}</div><div class="sub" style="font-size:11px">${new Date(m.at).toLocaleString(uiLoc(), {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}${m.pending?" · "+esc(tr("Sending…")):m.failed?" · "+esc(tr("failed — not sent"))+` <button class="b" data-pmre="${esc(m.lid)}" style="min-height:30px;padding:1px 8px">${esc(tr("Try again"))}</button>`:m.lost?" · "+esc(tr("not confirmed")):""}</div></div>`).join("")||`<div class="sub">No messages yet. ${k==="igs"?"IGS delivers messages only while they're online.":k==="kgs"?"KGS delivers messages only while they're online.":"OGS keeps messages for them if they're away."}</div>`;
+  // one that wasn't sent goes back into the field, to send it again
+  t.querySelectorAll("[data-pmre]").forEach(b=>b.onclick=()=>{ const m=pmsAll().find(x=>x.lid===b.dataset.pmre), i=$("#pmtext"); if(!m||!i) return;
+    i.value=(i.value.trim()?i.value+" ":"")+m.text; i.oninput(); pmSet(m.lid,null); pmShow(k,name); i.focus(); });
   // the newest message in view: now, after layout, and again once a phone's keyboard has opened or closed (the
   // panel is redrawn while it does, and a message just sent sat below the visible part)
-  const t=el.querySelector("#pmthread"), toEnd=()=>{ t.scrollTop=t.scrollHeight; };
   toEnd(); if(typeof requestAnimationFrame==="function") requestAnimationFrame(toEnd); setTimeout(toEnd,350);
-  const inp=el.querySelector("#pmtext"); inp.value=draft;
+}
+function pmDialog(k,name){
+  const key=k+"|"+name.toLowerCase(), acct=acctNow(k), dk=key+"|"+(acct||"");
+  if($("#pmdlg")?.dataset.k===key) return pmShow(k,name);
+  const el=sheet("pmdlg","Messages",`<div class="row" style="gap:8px"><b class="grow">${esc(name)} <span class="sub">on ${esc(LABEL[k]||k)}</span></b><button class="b" id="pmclear" hidden>Clear</button><button class="b" id="pmx">Close</button></div>
+    <div id="pmthread" style="max-height:50vh;overflow:auto;margin:8px 0;padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:10px"></div>
+    <div class="row" style="gap:6px"><input id="pmtext" maxlength="${k==="igs"?240:500}" placeholder="Message" style="flex:1" autocomplete="off"><button class="b pri" id="pmsend">Send</button></div>`);
+  el.dataset.k=key;
+  const inp=el.querySelector("#pmtext"); inp.value=PMD[dk]||""; inp.oninput=()=>{ PMD[dk]=inp.value; };
   el.querySelector("#pmx").onclick=()=>{ el.remove(); if(S.tab==="players") renderPlayersTab(); };
-  const clr=el.querySelector("#pmclear");
-  if(clr) clr.onclick=async()=>{ if(!await askConfirm(trT("Clear your conversation with {0}? It's removed from this device and won't come back here. {1} keeps its own copy.",name,LABEL[k]||k),"Clear")) return;
+  el.querySelector("#pmclear").onclick=async()=>{ if(!await askConfirm(trT("Clear your conversation with {0}? It's removed from this device and won't come back here. {1} keeps its own copy.",name,LABEL[k]||k),"Clear")) return;
     toast("Clearing messages…","wait",0);
     try{ pmClear(k,name); toast("Conversation cleared ✓","ok"); }catch(e){ toast(trT("Couldn't clear messages: {0}",e.message||e),"bad",6000); }
-    if($("#pmdlg")) pmDialog(k,name); if(S.tab==="players") renderPlayersTab(); };
-  const send=()=>{ const text=(inp.value||"").trim(); if(!text) return; inp.disabled=true;
+    if(shown()) pmShow(k,name); if(S.tab==="players") renderPlayersTab(); };
+  const shown=()=>$("#pmdlg")?.dataset.k===key&&acctNow(k)===acct;
+  const send=()=>{ const text=(inp.value||"").trim(); if(!text) return;
     toast("Sending…","wait",0);
     // in the thread at once (marked "sending…"); the server's answer can take a while (IGS's 'tell')
     const lid="l"+Date.now()+Math.random().toString(36).slice(2,6);
-    pmAdd({server:k,with:name,text,at:Date.now(),mine:true,read:true,pending:true,lid}); inp.value=""; pmDialog(k,name);
+    pmAdd({server:k,with:name,text,at:Date.now(),mine:true,read:true,pending:true,lid}); inp.value=PMD[dk]=""; pmShow(k,name); inp.focus();
     // a server that can't carry every character (IGS: plain ASCII) says what it sent instead
     call("pm",{server:k,name,text}).then(r=>{ const sent=r&&typeof r.sent==="string"?r.sent:text; if(sent!==text) toast(trT("{0} only carries plain English letters — sent: {1}",LABEL[k]||k,sent),"wait",7000); else if(r&&r.mailbox) toast(trT("{0} isn't on {1} right now — left in their mailbox ✓",name,LABEL[k]||k),"ok",5000); else toast("Sent ✓","ok",1500);
-        pmSet(lid,x=>{ x.text=sent; delete x.pending; delete x.lid; }); if($("#pmdlg")&&$("#pmdlg").dataset.k===key) pmDialog(k,name); })
-      .catch(e=>{ pmSet(lid,null); if(e.lost) toast(tr(e.message),"wait",9000); else toast("Couldn't send: "+(e.message||e),"bad",6000);
-        if($("#pmdlg")&&$("#pmdlg").dataset.k===key){ pmDialog(k,name); const i=$("#pmtext"); if(i&&!i.value) i.value=text; } }); };
-  el.querySelector("#pmsend").onclick=send; inp.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); send(); } };
+        pmSet(lid,x=>{ x.text=sent; delete x.pending; delete x.lost; delete x.lid; }); if(shown()) pmShow(k,name); })
+      .catch(e=>{ if(e.lost) toast(tr(e.message),"wait",9000); else toast("Couldn't send: "+(e.message||e),"bad",6000);
+        // not sent: back in its field, or (closed meanwhile, or the next one is being written there) marked in the conversation
+        const i=shown()&&$("#pmtext");
+        if(!e.lost&&i&&!i.value){ pmSet(lid,null); i.value=PMD[dk]=text; } else pmSet(lid,x=>{ delete x.pending; delete x.lost; x[e.lost?"lost":"failed"]=true; });
+        if(shown()) pmShow(k,name); }); };
+  el.querySelector("#pmsend").onclick=send; inp.onkeydown=e=>{ if(isEnter(e)){ e.preventDefault(); send(); } };
+  pmShow(k,name);
   setTimeout(()=>inp.focus(),50);
   pmHistory(k,name);
 }
@@ -6417,10 +6507,11 @@ function pmHistory(k,name){
       if(pmWasCleared({server:k,id,text,at:+m.at||0,mine},name)) continue;     // cleared here: OGS still has it, this device doesn't
 
       // already here: the same id, or (ours, stored without one) the same text at about the same time
-      if(all.some(x=>pmHere(x)&&x.server===k&&x.with.toLowerCase()===name.toLowerCase()&&(id&&x.id?x.id===id:x.text===text&&!!x.mine===mine&&Math.abs((x.at||0)-at)<600000))) continue;
+      const had=all.find(x=>pmHere(x)&&x.server===k&&x.with.toLowerCase()===name.toLowerCase()&&(id&&x.id?x.id===id:x.text===text&&!!x.mine===mine&&Math.abs((x.at||0)-at)<600000));
+      if(had){ if(had.lost){ delete had.lost; delete had.lid; n++; } continue; }                       // (it did go through)
       all.push({server:k,acct,with:name,text,at,mine,read:true,...(id?{id}:{})}); n++;
     }
-    if(n){ savePms(all); if($("#pmdlg")&&$("#pmdlg").dataset.k===key) pmDialog(k,name); }
+    if(n){ savePms(all); if($("#pmdlg")&&$("#pmdlg").dataset.k===key) pmShow(k,name); }
   }).catch(e=>{ PMH.delete(had); toast("Couldn't load earlier messages: "+(e.message||e),"bad",5000); });
 }
 
@@ -6475,7 +6566,8 @@ function renderReviewInner(head){
   $("#rvpic").onclick=()=>saveBoardPicture($("#rsvg"),`${(rv.title||`${rv.black.name} ${rv.white.name}`).replace(/[^A-Za-z0-9]+/g,"-")}-move${pos.n}.png`,"save");
   const cur=$("#rtree [stroke-width='3']"), box=$("#rvtree"); if(cur&&box){ const cx=+cur.getAttribute("cx"); if(cx<box.scrollLeft+20||cx>box.scrollLeft+box.clientWidth-20) box.scrollLeft=Math.max(0,cx-box.clientWidth/2); }
 }
-function rvGo(rv,path){ rv.path=path; rvSave(); renderReview(); }
+function rvGo(rv,path){ while(!rvNode(rv,path)) path=path.slice(0,-1);         // (a move another window deleted meanwhile)
+  rv.path=path; rvSave(); renderReview(); }
 function rvBind(rv,pos){
   document.querySelectorAll("[data-rv]").forEach(b=>b.onclick=()=>{ RV.cur=b.dataset.rv; RV.est=false; rvSave(); renderReview(); });
   document.querySelectorAll("[data-rvx]").forEach(b=>b.onclick=async()=>{ const r=RV.list.find(x=>x.id===b.dataset.rvx); if(!r) return;
@@ -6519,9 +6611,9 @@ function rvBind(rv,pos){
   $("#rvest").onclick=()=>{ RV.est=!RV.est; renderReview(); };
   $("#rvdel").onclick=async()=>{ if(!rv.path.length){ toast("Nothing to delete at the start","wait"); return; }
     if((node.main||node.ch.length)&&!await askConfirm(node.main?"Delete this move of the actual game and everything after it, here in the review?":"Delete this move and everything after it?")) return;
-    const par=rvNode(rv,rv.path.slice(0,-1)); par.ch.splice(rv.path[rv.path.length-1],1); rvGo(rv,rv.path.slice(0,-1)); toast("Deleted ✓","ok"); };
-  // (by its place, not by the object: another window's change to this review puts new ones there)
-  const at=rv.path.slice(), here=()=>{ const n=rvNode(rv,at); return n&&(n===node||String(n.m)===String(node.m))?n:null; }; let told=false;
+    const p=rvFind(rv,at,ms); if(p){ rvNode(rv,p.slice(0,-1)).ch.splice(p[p.length-1],1); rvGo(rv,p.slice(0,-1)); } else renderReview(); toast("Deleted ✓","ok"); };
+  // (by its moves, not by the object: another window's change to this review puts new ones there)
+  const at=rv.path.slice(), ms=rvMoves(rv,at), here=()=>{ const p=rvFind(rv,at,ms); return p&&rvNode(rv,p); }; let told=false;
   $("#rvcm").oninput=e=>{ const n=here(); if(n){ n.cm=e.target.value.slice(0,5000); rvSave(); }
     else if(!told){ told=true; toast("This move was deleted in another window: the note can't be saved","bad",7000); } };
   $("#rvcm").onblur=()=>setTimeout(()=>{ if(RV.late) rvNews(); },300);   // (after the click that took the focus)
@@ -6595,6 +6687,8 @@ function renderUndo(){
   const u=g&&!g.loading&&g.phase==="play"?g.undo:null;
   if(u&&u.state==="unsure"){ el.innerHTML=`<div class="undo-ask sub">An undo has been asked for, but the server doesn't say by whom. Playing on declines it.</div>`; return; }   // (seen after a reconnect)
   if(!u||u.state!=="asked"){ el.innerHTML=""; return; }
+  // somebody else's game: who asked, and nothing to answer
+  if(!g.me){ el.innerHTML=u.by?`<div class="undo-ask sub">${esc(u.by)} asks to undo their last move.</div>`:""; return; }
   if(u.role===g.me){ el.innerHTML=`<div class="undo-ask sub">You asked to undo your last move — waiting for your opponent.${(g.caps||{}).undo_cancel?` <button class="b" id="u-cancel">Withdraw</button>`:""}</div>`;
     if($("#u-cancel")) $("#u-cancel").onclick=()=>{ $("#u-cancel").disabled=true; gsubmit("Withdrawing the undo request","undo_cancel",{},"Undo request withdrawn ✓").catch(()=>renderUndo()); };
     return; }

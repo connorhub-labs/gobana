@@ -7,6 +7,7 @@ import type { Adapter, Hub } from "./hub";
 import { steady } from "./clock";
 import { HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
+import { readData } from "./store";
 import { Deferred, errText, isObj, MARKS_CHANGED, pyInt, pyStr, pyTitle, same, SEARCH_LOST, Signal, sleep, withTimeout, type Json } from "./util";
 
 export const KGS_URL = "https://www.gokgs.com/json/access";
@@ -18,6 +19,8 @@ export const KGS_OPEN_MS = 12000;
 const KGS_CREATE_REFUSALS = new Set(["CHALLENGE_NOT_CREATED", "CHALLENGE_CANT_PLAY_RANKED", "CANT_PLAY_TWICE"]);
 /** A real result in an archive entry (a score, or "B+…" / "W+…"), not "UNFINISHED" (a game KGS dropped). */
 const kgsHasResult = (score: Json) => typeof score === "number" || /^[BW]\+/i.test(String(score ?? ""));
+/** ...or over without one (not UNFINISHED: that one was only put away) */
+const kgsOver = (score: Json) => kgsHasResult(score) || /^(NO_RESULT|NO_RES|VOID)$/i.test(String(score ?? ""));
 /** storage key: adjourned KGS games removed from Home */
 const KGS_DISMISSED = "kgs-dismissed-adjourned.json";
 /** storage key: adjourned KGS games this device saw, kept on Home until KGS's archive shows them over */
@@ -339,6 +342,8 @@ export class KGS implements Adapter {
   private createKey = 0;
   private stopped = false;
   private loginChanged = false;
+  /** counts the logins saved or removed: a sign-in begun with an earlier one ends without a session */
+  private loginGen = 0;
   private signedInAt = 0;
   /** a session that lasted this long was a good one: after it, reconnecting starts from the short wait again */
   steadyMs = 20000;
@@ -374,6 +379,8 @@ export class KGS implements Adapter {
   async takeBack() { this.elsewhere = false; await this.relogin(); }
 
   async relogin() {
+    this.loginGen++;
+    if (((await this.hub.loginFor(this.name))?.[0].toLowerCase() ?? null) !== this.account) this.dropGames();
     this.loginChanged = true;          // reconnect straight away when this session ends, without the usual 5 s wait
     this.kick.set();
     if (this.connected && this.session) {
@@ -467,6 +474,7 @@ export class KGS implements Adapter {
 
   async history(): Promise<Json[]> {
     if (!this.user) return [];
+    const signIn = this.signedInAt;
     await this.loadDismissed();
     // our own archive, not another player's opened at the same moment (a player card)
     const m = await this.askArchive(String(this.user.username));
@@ -506,7 +514,7 @@ export class KGS implements Adapter {
       } else if (typeof score === "string") {
         const s = score.toUpperCase();
         winner = s.startsWith("B+") ? "black" : s.startsWith("W+") ? "white" : null;
-        outcome = ({ RESIGN: "Resignation", TIME: "Time", FORFEIT: "Forfeit" } as Json)[s.slice(2)] ?? pyTitle(s);
+        outcome = !winner && kgsOver(s) ? "no result" : ({ RESIGN: "Resignation", TIME: "Time", FORFEIT: "Forfeit" } as Json)[s.slice(2)] ?? pyTitle(s);
       }
       const ts = g.timestamp || "";
       const hid = `${ts}|${w.name}|${b.name}`;
@@ -520,16 +528,27 @@ export class KGS implements Adapter {
     out.sort((a, b) => (a.ended < b.ended ? 1 : a.ended > b.ended ? -1 : 0));
     // adjourned games this device saw: listed until KGS's archive shows them finished (it may not list them yet)
     await this.loadRemembered();
-    const finishedTs = new Set((m.games || []).filter((g: Json) => !g.inPlay && g.timestamp && kgsHasResult(g.score)).map((g: Json) => String(g.timestamp)));
+    const finishedTs = new Set((m.games || []).filter((g: Json) => !g.inPlay && g.timestamp && kgsOver(g.score)).map((g: Json) => String(g.timestamp)));
     for (const [k, e] of [...this.remembered]) {
       if (e.timestamp && finishedTs.has(String(e.timestamp))) { await this.forgetAdjourned(k); continue; }
       // (what this device kept wins over the archive's summary of the same game: it has the move number — round 43)
       if (!this.dismissed.has(k)) unfinished.set(k, { ...(unfinished.get(k) || {}), ...e });
     }
     this.adjourned = unfinished;
-    this.adjournedAt = steady();
+    this.adjournedAt = steady(); this.archiveOf = signIn;
     this.refreshOverview();
     return out;
+  }
+
+  /** the sign-in the archive was last read in, and the one gameOver asked for it in */
+  private archiveOf = 0;
+  private overAsked = 0;
+  /** KGS's own list of our games (the archive, read once for this after signing in) has come, and has no game between these two still going */
+  async gameOver(game: Json): Promise<boolean> {
+    if (this.archiveOf !== this.signedInAt && this.overAsked !== this.signedInAt) { this.overAsked = this.signedInAt; await this.history().catch(() => {}); }
+    if (!this.connected || this.archiveOf !== this.signedInAt) return false;
+    const two = (p: Json) => [p?.black?.name, p?.white?.name].map((n) => String(n ?? "").toLowerCase()).join("|");
+    return ![...this.adjourned.values()].some((a) => two(a.players) === two(game));
   }
 
   /** adjourned games the person removed from Home (KGS couldn't resume them): their archive timestamps, kept */
@@ -537,9 +556,12 @@ export class KGS implements Adapter {
   private dismissedLoaded = false;
   private async loadDismissed() {
     if (this.dismissedLoaded) return;
-    this.dismissedLoaded = true;
-    try { for (const t of JSON.parse((await this.hub.platform.storage.get(KGS_DISMISSED)) ?? "[]")) this.dismissed.add(String(t)); } catch { /* none */ }
+    const waiting = this.dismissed.size > 0;         // (removed while the file couldn't be read)
+    try { for (const t of (await readData(this.hub.platform.storage, KGS_DISMISSED, this.hub.platform.log, Array.isArray)) ?? []) this.dismissed.add(String(t)); this.dismissedLoaded = true; }
+    catch (e) { this.hub.platform.log.info(`KGS adjourned games: ${errText(e)}`); return; }        // (not now: read at the next look, and not saved over)
+    if (waiting) await this.saveDismissed().catch((e) => this.hub.platform.log.info(`KGS adjourned games: ${errText(e)}`));
   }
+  private async saveDismissed() { await this.hub.platform.storage.set(KGS_DISMISSED, JSON.stringify([...this.dismissed].slice(-200))); }
 
   /** games this session saw end (their archive keys): KGS's archive keeps listing a game as still going ("inPlay") for a
    *  while after it ends, which put finished games back on Home as "Adjourned" after a Refresh (round 43) */
@@ -552,17 +574,18 @@ export class KGS implements Adapter {
   private async loadRemembered() {
     await this.loadDismissed();
     if (!this.rememberedLoaded) {
-      this.rememberedLoaded = true;
       try {
-        for (const e of JSON.parse((await this.hub.platform.storage.get(KGS_REMEMBERED)) ?? "[]"))
-          if (isObj(e) && e.key && Date.now() - Number(e.at || 0) < KGS_REMEMBER_DAYS * 86400000) this.remembered.set(String(e.key), e);
-      } catch { /* none */ }
+        for (const e of (await readData(this.hub.platform.storage, KGS_REMEMBERED, this.hub.platform.log, Array.isArray)) ?? [])
+          if (isObj(e) && e.key && !this.remembered.has(String(e.key)) && Date.now() - Number(e.at || 0) < KGS_REMEMBER_DAYS * 86400000) this.remembered.set(String(e.key), e);
+        this.rememberedLoaded = true;
+      } catch (e) { this.hub.platform.log.info(`KGS adjourned games: ${errText(e)}`); }
     }
     for (const [k, e] of this.remembered) if (!this.adjourned.has(k) && !this.dismissed.has(k)) this.adjourned.set(k, e);
     this.refreshOverview();
   }
   private async saveRemembered() {
-    await this.hub.platform.storage.set(KGS_REMEMBERED, JSON.stringify([...this.remembered.values()].slice(-50))).catch(() => {});
+    if (!this.rememberedLoaded) await this.loadRemembered();
+    if (this.rememberedLoaded) await this.hub.platform.storage.set(KGS_REMEMBERED, JSON.stringify([...this.remembered.values()].slice(-50))).catch(() => {});
   }
   /** The key a game of ours is kept under while adjourned: KGS's archive timestamp, or its channel. */
   adjournKey(cid: number): string {
@@ -784,19 +807,21 @@ export class KGS implements Adapter {
 
   /** the login name the games here belong to, in lower case */
   private account: string | null = null;
+  /** Another account, or none: the last one's games leave Home. */
+  private dropGames(): void {
+    for (const [cid, g] of this.games) if (Object.values<Json>(g.summary.players || {}).some((p) => String(p?.name ?? "").toLowerCase() === this.account)) this.watching.delete(cid);
+    this.games.clear(); this.adjourned.clear(); this.adjournedAt = 0; this.mailbox = [];
+    this.refreshOverview();
+  }
 
   async run() {
     let backoff = 5;
     while (!this.stopped) {
+      const gen = this.loginGen, old = () => !this.connected && (this.stopped || gen !== this.loginGen);
       const cred = await this.hub.loginFor(this.name);
+      if (old()) continue;
       const name = cred?.[0].toLowerCase() ?? null;
-      if (this.account !== name) {
-        // another account, or none: the last one's games leave Home
-        const was = this.account; this.account = name;
-        for (const [cid, g] of this.games) if (Object.values<Json>(g.summary.players || {}).some((p) => String(p?.name ?? "").toLowerCase() === was)) this.watching.delete(cid);
-        this.games.clear(); this.adjourned.clear(); this.adjournedAt = 0; this.mailbox = [];
-        this.refreshOverview();
-      }
+      if (name !== this.account) { this.dropGames(); this.account = name; }
       if (!cred) {
         this.error = "no KGS login saved yet";
         this.connected = false;
@@ -817,8 +842,10 @@ export class KGS implements Adapter {
         // from KGS about 15 s after Gobana signed in again — this shows whether anything we send is the cause)
         this.outTraceUntil = steady() + 30000;
         await this.post({ type: "LOGIN", name: cred[0], password: cred[1], locale: "en_US" });
-        while (!this.stopped) {
+        while (!this.stopped || old()) {
+          if (old()) { await this.post({ type: "LOGOUT" }).catch(() => {}); break; }       // (changed or removed meanwhile: not this one)
           const r = await this.session.request("GET", KGS_URL, { timeoutMs: 90000 });
+          if (old()) continue;
           if (r.status !== 200) break;
           const d = r.text.trim() ? parseJson(r.text) : {};
           if (!isObj(d)) throw new Error("KGS sent something unexpected");
@@ -912,6 +939,7 @@ export class KGS implements Adapter {
   async onMessage(m: Json): Promise<string | void> {
     const ty: string = m.type || "";
     const cid = m.channelId ?? null;
+    if (this.loginChanged && this.connected && ty !== "LOGOUT" && ty !== "RECONNECT") return;      // signing out: what still comes was for the last login
     if (cid !== null && this.hub.gamelog.isMine(this.name, cid)) this.hub.gamelog.raw(this.name, cid, "in", { msg: m });
     const ws = this.waiters.get(ty);
     if (ws) { this.waiters.delete(ty); for (const f of ws) f.resolve(m); }
@@ -1810,7 +1838,7 @@ export class KGS implements Adapter {
               // games, finished ones too, weren't in it — so a game it doesn't list may still be loadable)
               // over only with a real result; "UNFINISHED" is a game KGS dropped (round 46: a dropped 12-move game got
               // "This game is over on KGS" and a Completed row "Unfinished … Ended")
-              if (entry && !entry.inPlay && kgsHasResult(entry.score)) { this.finishedKeys.add(ts); await this.forgetAdjourned(ts); throw new Error(KGS_RESUME_OVER); }
+              if (entry && !entry.inPlay && kgsOver(entry.score)) { this.finishedKeys.add(ts); await this.forgetAdjourned(ts); throw new Error(KGS_RESUME_OVER); }
               if (entry && !entry.inPlay) { this.hub.platform.log.info(`KGS resume ${ts}: the archive has it unfinished (${entry.score}) — KGS dropped it`); throw new Error(KGS_GONE); }
             }
           } catch (e) {
@@ -1868,7 +1896,7 @@ export class KGS implements Adapter {
         this.dismissed.add(ts);
         this.adjourned.delete(ts);
         await this.forgetAdjourned(ts);
-        await this.hub.platform.storage.set(KGS_DISMISSED, JSON.stringify([...this.dismissed].slice(-200)));
+        if (this.dismissedLoaded) await this.saveDismissed();
         this.refreshOverview();
         return { ok: true };
       }
@@ -1904,7 +1932,7 @@ export class KGS implements Adapter {
       }
       case "undo_accept": {
         const gid = pyInt(gidRaw), g = this.games.get(gid);
-        if (!g?.undo || g.undo.by === this.user?.username) throw new Error("No undo request to answer");
+        if (!g?.undo || g.undo.by === this.user?.username || !this.meRole(g.summary.players)) throw new Error("No undo request to answer");
         // mark it first: KGS can deliver the take-back before post() returns, and that clears the request
         const was = g.undo;
         g.undo = { ...g.undo, state: "accepted" };
@@ -1916,6 +1944,7 @@ export class KGS implements Adapter {
         // KGS has no "no": not accepting is declining. Tell the opponent in the chat so they aren't left waiting.
         const gid = pyInt(gidRaw), g = this.games.get(gid);
         if (!g?.undo) return null;
+        if (!this.meRole(g.summary.players)) throw new Error("No undo request to answer");
         g.undo = null;
         await this.post({ type: "CHAT", channelId: gid, text: "(declined the undo request)" });
         await this.hub.broadcast({ ev: "undo", server: this.name, game_id: gid, undo: null });

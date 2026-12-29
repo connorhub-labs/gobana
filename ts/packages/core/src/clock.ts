@@ -5,11 +5,11 @@
  *
  * A jump forward of Date.now over the counter is a sleep or a clock set ahead. Where the device knows how long it has been
  * on (Platform.uptime: the computers), that decides; elsewhere (phones, whose clock the network keeps) it counts as sleep.
- * A jump back is never a sleep.
+ * A jump back is never a sleep, and neither is the jump ahead that only puts the clock right again after one.
  */
 const JUMP = 2500, FRESH = 600000;
 let uptime: (() => number) | null = null;
-let at = 0, ref = 0, total = 0;
+let at = 0, ref = 0, total = 0, back = 0;
 const counter = () => globalThis.performance.now();
 const outside = () => (uptime ? uptime() * 1000 : Date.now());
 
@@ -19,7 +19,9 @@ export function steady(): number {
   if (!total) { total = Date.now(); at = c; ref = o; return total; }
   const ahead = (o - ref) - (c - at);
   if (Math.abs(ahead) > JUMP || c - at > FRESH) {                  // (small differences are left alone: the two never run quite alike)
-    total += c - at + (ahead > JUMP ? ahead : 0);
+    const undone = ahead > JUMP && back > 0 && Math.abs(ahead - back) < Math.min(120000, back / 4);
+    total += c - at + (ahead > JUMP && !undone ? ahead : 0);
+    if (undone) back = 0; else if (ahead < -JUMP) back -= ahead;
     at = c; ref = o;
   }
   return total + (c - at);
@@ -28,4 +30,4 @@ export function steady(): number {
 export const steadyS = () => steady() / 1000;
 
 /** Seconds the device has been on, sleep included (Platform.uptime). */
-export function useUptime(f: (() => number) | null): void { const t = steady(); uptime = f; total = t; at = counter(); ref = outside(); }
+export function useUptime(f: (() => number) | null): void { const t = steady(); uptime = f; total = t; at = counter(); ref = outside(); back = 0; }

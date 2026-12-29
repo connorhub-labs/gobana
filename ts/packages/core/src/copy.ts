@@ -119,8 +119,9 @@ export async function openOffline(code: string, pass: string, now = Date.now()):
   try { data = JSON.parse(new TextDecoder().decode(await gz(new Uint8Array(pt), "decompress"))); }
   catch { throw new Error("that copy code is damaged (check it was copied whole)"); }
   const at = Number(data?.at);
-  if (!Number.isFinite(at) || now - at > OFFLINE_TTL_MS || at - now > OFFLINE_TTL_MS)
-    throw new Error("That copy code is older than 15 minutes: make a new one");
+  if (at - now > OFFLINE_TTL_MS) throw new Error("The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code");
+  if (!Number.isFinite(at) || now - at > OFFLINE_TTL_MS)
+    throw new Error("That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices");
   return data;
 }
 

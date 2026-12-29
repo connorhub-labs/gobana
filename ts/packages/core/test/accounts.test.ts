@@ -16,6 +16,12 @@ function page(store: Record<string, unknown> = {}) {
   return { c, st, closed, texts: () => plain(c.pms().map((m: any) => m.text)) };
 }
 
+test("another account: its friends are looked up at once, and a challenge being made to somebody there is put away", () => {
+  const p = page(); let shut = 0; p.c.PL.at = 5; p.c.PL.busy = true; p.c.$ = (s: string) => (s === "#chdlg" ? { dataset: { k: "kgs" }, remove() { shut++; } } : null);
+  p.c.acctNews({ kgs: "ann" }); assert.equal(p.c.PL.at, 0); assert.equal(p.c.PL.again, true); assert.equal(shut, 0);
+  p.c.acctNews({ ogs: "x" }); p.c.acctNews({ ogs: null }); assert.equal(shut, 0, "another server's"); p.c.acctNews({ kgs: null }); assert.equal(shut, 1);
+});
+
 test("messages are shown to their account, and come back with it", () => {
   const p = page(); p.c.acctNews({ kgs: "Ann", ogs: null });
   p.c.onPm({ server: "kgs", from: "cy", text: "one", at: 1, me: "Ann" }); assert.deepEqual(p.texts(), ["one"]);
@@ -41,6 +47,20 @@ test("each account keeps its newest messages, whatever another one gets", () => 
   const p = page(); p.c.acctNews({ kgs: "ann" }); p.c.pmAdd({ server: "kgs", with: "cy", text: "mine", at: 1 });
   p.c.acctNews({ kgs: "bo" }); const all = p.c.pmsAll(); for (let i = 0; i < 500; i++) all.push({ server: "kgs", acct: "bo", with: "x", text: "t" + i, at: i }); p.c.savePms(all);
   assert.equal(p.texts().length, 400); assert.equal(p.texts().at(-1), "t499"); p.c.acctNews({ kgs: "ann" }); assert.deepEqual(p.texts(), ["mine"]);
+});
+
+test("a private message waits for a page, and goes to one only", async () => {
+  const f = fakePlatform([]), hub = new Hub(f.platform), pms = (c: any) => c.got.filter((m: any) => m.ev === "pm");
+  hub.accounts.set("kgs", "ann");
+  await hub.broadcast({ ev: "pm", server: "kgs", from: "cy", text: "while away" });
+  await hub.broadcast({ ev: "pm", server: "kgs", from: "cy", text: "own", mine: true });
+  const a = fakeClient(); await hub.connect(a); assert.deepEqual(pms(a).map((m: any) => [m.text, m.me]), [["while away", "ann"]]);
+  assert.ok(pms(a)[0].at > 0);
+  const b = fakeClient(); await hub.connect(b); assert.equal(pms(b).length, 1, "not taken yet: offered again");
+  await hub.handle(a, { op: "pm_got", id: 1, keep: [pms(a)[0].keep] });
+  const c = fakeClient(); await hub.connect(c); assert.equal(pms(c).length, 0);
+  for (let i = 0; i < 230; i++) await hub.broadcast({ ev: "pm", server: "kgs", from: "cy", text: "n" + i });
+  const d = fakeClient(); await hub.connect(d); assert.equal(pms(d).length, 200); assert.equal(pms(d)[0].text, "n30");
 });
 
 test("the server says whose each login is: kept while offline, nobody's once it's changed", async () => {

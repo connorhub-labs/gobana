@@ -42,6 +42,9 @@ export interface Adapter {
   act(op: string, m: Json): Promise<Json>;
   /** A game of ours as it stands here now, without asking the server (null: not here), for Hub.checkSeen. */
   gameNow?(gid: Json): Json;
+  /** A game that isn't on Home any more and has been quiet for a while: is it over? Only yes when the server's own list of
+   *  our games has come since signing in and doesn't have it: a list that's late or missing says nothing. */
+  gameOver?(game: Json, quietS: number): boolean | Promise<boolean>;
   seeksMsg?(): Json;
   botsMsg?(): Json;
   history?(): Promise<Json[]>;
@@ -239,6 +242,20 @@ export class Hub {
     } else if (msg?.ev === "invite_gone") this.dropInvite(msg.server, msg.challenge_id);
   }
 
+  /** Private messages no page has said it has yet (pm_got): one that came while no page was open, or as its connection
+   *  went, goes to the next page that connects. With their account (me), the newest 200, in memory only: never in a log
+   *  or a report. (KGS's own mailbox has its own way: status.) */
+  private pmsKept: Json[] = [];
+  private pmN = 0;
+  private keepPm(msg: Json): Json {
+    const me = this.adapters.get(msg.server)?.status().user?.username ?? this.accounts.get(msg.server);
+    if (msg.mine || msg.mailbox) return me ? { ...msg, me } : msg;
+    const m = { ...msg, at: msg.at ?? Date.now(), keep: ++this.pmN, ...(me ? { me } : {}) };
+    this.pmsKept.push(m);
+    if (this.pmsKept.length > 200) this.pmsKept.shift();
+    return m;
+  }
+
   dropInvite(server: unknown, cid: unknown): void { this.invites.delete(`${server}|${cid}`); }
 
   /** The open invitations as the page gets them on connecting: quiet (no toast or sound), with the seconds left (an
@@ -305,6 +322,10 @@ export class Hub {
   appUpdater: AppUpdater | null = null;
   /** The person's own usernames, as the servers write them (a problem report leaves them out: report.ts). */
   readonly ownNames = new Set<string>();
+  /** One of them (a server may know the person by another name than the login's) */
+  ownName(own: unknown): void {
+    if (typeof own === "string" && own && !this.ownNames.has(own)) { this.ownNames.add(own); void this.store.addName(own); }
+  }
   /** The account each server's login is for, as last signed in here (null: none; not in it: not known yet), so the page
    *  keeps what belongs to one account with it. */
   readonly accounts = new Map<string, string | null>();
@@ -362,8 +383,8 @@ export class Hub {
    * after a restart it was in neither Active nor Completed). For a server signed in now, each such game whose log has
    * been quiet a while is settled: where the game's id is its own, the server is asked and its result kept (a game it
    * still has going is left alone; one it can't tell about is asked again later, a live one given up on after hours);
-   * elsewhere the id may be another game by now, so it's closed as "Ended while Gobana was closed", dated at its last
-   * news. Either way it goes to Completed. Returns how many were settled.
+   * elsewhere the id may be another game by now, so once the server's list of our games has come without it (gameOver) it's
+   * closed as "Ended while Gobana was closed", dated at its last news. Either way it goes to Completed. Returns how many were settled.
    */
   async settleUnfinished(server: string): Promise<number> {
     const a = this.adapters.get(server), gl = this.gamelog;
@@ -401,7 +422,7 @@ export class Hub {
         if (!seen) try { await a.act("close", { game_id: u.game.id }); } catch { /* not open */ }
         if (still) continue;                                          // still going there, just not listed: leave it
         if (!end && (corr || quiet < GIVE_UP_S)) continue;            // ask again next time
-      }
+      } else if (a.gameOver && (!(await a.gameOver(u.game, quiet)) || (a.overview || []).some((g) => String(g?.id) === u.id))) continue;
       if (!end) end = { ...u.game, phase: "finished", winner: null, outcome: ENDED_AWAY, undo: null };
       gl.closeLogged(u.log, end, at);
       this.platform.log.info(`${server} game ${u.id}: ended while Gobana was away — ${end.outcome || "finished"} (in Completed)`);
@@ -437,8 +458,7 @@ export class Hub {
         && !CORRESPONDENCE_ONLY.has(msg.server)) { void this.declineAway(msg); return; }
     this.noteInvite(msg);
     try { this.gamelog.onBroadcast(msg); } catch (e) { this.platform.log.error("game log", e); }
-    const me = msg?.ev === "pm" ? this.adapters.get(msg.server)?.status().user?.username : undefined;
-    const data = JSON.stringify(me ? { ...msg, me } : msg);
+    const data = JSON.stringify(msg?.ev === "pm" ? this.keepPm(msg) : msg);
     await Promise.all([...this.clients].map(async (c) => {
       try {
         // a page that stopped reading must not hold up everyone else
@@ -456,7 +476,7 @@ export class Hub {
       const st = a.status();
       if (k in EXPERIMENTAL) st.experimental = true;
       const own = st.user?.username;
-      if (typeof own === "string" && own && !this.ownNames.has(own)) { this.ownNames.add(own); void this.store.addName(own); }
+      this.ownName(own);
       // Signed out is a choice, not a missing login: say so instead of asking for one
       if (this.modes[k] === "watch" && !st.signed_in && !st.elsewhere && (st.connected || !CATALOG[k]?.guest)) {
         st.note = st.connected ? "watching as a guest" : "signed out";
@@ -492,6 +512,7 @@ export class Hub {
       await c.send(JSON.stringify({ ev: "games", server: a.name, games: a.overview }));
     }
     for (const inv of this.pendingInvites()) if (this.adapters.has(inv.server)) await c.send(JSON.stringify(inv));
+    for (const m of [...this.pmsKept]) await c.send(JSON.stringify(m));
     for (const m of this.lan?.hello() ?? []) await c.send(JSON.stringify(m));
   }
 
@@ -528,6 +549,10 @@ export class Hub {
         res = { bias, seen, results: Object.fromEntries(list.map((p) => [p.key, overall(p.ranks, bias)])) };
       } else if (op === "ogs_public") {
         res = await ogsPublic(this, req.path);
+      } else if (op === "pm_got") {
+        // a page has these private messages: no other gets them again
+        const got = new Set(Array.isArray(req.keep) ? req.keep : []);
+        this.pmsKept = this.pmsKept.filter((m) => !got.has(m.keep));
       } else if (op === "visible") {
         // the page is still on screen: this device stays the one in use (IGS doesn't step aside while it is)
         this.foregroundAt = steady();
@@ -603,7 +628,7 @@ export class Hub {
       err = diskError(e, this.platform.kind === "mobile") ?? plainNetError(err, String(op), label) ?? err;
     }
     const out = err === null ? { re: rid, ok: true, data: res ?? null } : { re: rid, ok: false, error: err, ...(lost ? { lost } : {}) };
-    if (!["status", "clientlog", "history", "history_game", "connection_log", "profiles", "take_back", "visible", "player_info", "friends_list", "ownership"].includes(op) && !/^(lan|club)_/.test(String(op)) && op !== "pm" && op !== "presence") {
+    if (!["status", "clientlog", "history", "history_game", "connection_log", "profiles", "take_back", "visible", "player_info", "friends_list", "ownership"].includes(op) && !/^(lan|club)_/.test(String(op)) && op !== "pm" && op !== "pm_got" && op !== "presence") {
       try {
         this.gamelog.onAction({ ...req, server: req.server || "ogs" }, err === null, res, err, Date.now() - t0);
       } catch (e) { this.platform.log.error("game log action", e); }

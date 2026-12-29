@@ -21,6 +21,8 @@ test("the clock set ahead or back doesn't count, a sleep does", () => {
     useUptime(null); assert.equal(since(), 0, "no jump at the change");
     wall -= 3600000; go(1000); assert.equal(since(), 1000, "a phone: set back");
     wall += 60000; go(1000); assert.equal(since(), 61000, "a phone: slept");
+    wall += 3600000; go(1000); assert.equal(since(), 1000, "a phone: put right again after it was set back");
+    wall += 3600000; go(1000); assert.equal(since(), 3601000, "a phone: slept an hour");
   } finally { Date.now = real; globalThis.performance.now = perf; useUptime(null); }
 });
 

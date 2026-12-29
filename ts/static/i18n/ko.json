@@ -2548,7 +2548,6 @@
 "Puts your saved logins and settings on another device, or into another Gobana app on this phone, without a computer: make a code here, paste or scan it on the other one (Me → Receive from another device), and type the passphrase shown here. It works for 15 minutes.": "저장한 로그인 정보와 설정을 컴퓨터 없이 다른 기기나 이 휴대폰의 다른 Gobana 앱으로 옮겨요. 여기서 코드를 만들고, 다른 쪽에서 붙여 넣거나 스캔한 다음 (나 → 다른 기기에서 받기), 여기 표시된 암호 문구를 입력하세요. 15분 동안 작동해요.",
 "Received ✓": "받았어요 ✓",
 "that copy code is damaged (check it was copied whole)": "이 복사 코드가 손상됐어요 (전부 복사됐는지 확인하세요)",
-"That copy code is older than 15 minutes: make a new one": "이 복사 코드는 15분이 지났어요. 새로 만드세요",
 "That passphrase doesn't match": "암호 문구가 맞지 않아요",
 "Then scan its code here, or paste it.": "그다음 그 코드를 여기서 스캔하거나 붙여 넣으세요.",
 "Type the passphrase shown with the code": "코드와 함께 표시된 암호 문구를 입력하세요",
@@ -3350,5 +3349,14 @@
 "Nothing was copied: {0}. Make a new code and try again": "아무것도 복사되지 않았습니다: {0}. 새 코드를 만들어 다시 시도하세요",
 "The copy stopped half way:": "복사가 중간에 멈췄습니다:",
 "The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "복사가 중간에 멈췄습니다: {0}. 계정을 확인한 다음 새 코드를 만들어 다시 시도하세요",
-"This game isn't saved: {0}": "이 대국은 저장되지 않았습니다: {0}"
+"This game isn't saved: {0}": "이 대국은 저장되지 않았습니다: {0}",
+"{0} didn't answer your challenge": "{0} 님이 도전에 응답하지 않았어요",
+"didn't answer your challenge": "님이 도전에 응답하지 않았어요",
+"another program has the file open": "다른 프로그램이 파일을 열어 두고 있어요",
+"The network answered with something else: is there a sign-in page or a proxy in between?": "네트워크가 다른 내용을 보내왔어요. 중간에 로그인 페이지나 프록시가 있나요?",
+"The secure connection was refused: check the date and time on this device (a proxy can cause this too)": "보안 연결이 거부됐어요. 이 기기의 날짜와 시간을 확인하세요(프록시 때문일 수도 있어요)",
+"The download was cut off — try again": "다운로드가 중간에 끊겼어요. 다시 시도하세요",
+"Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "아직 사용 중인 파일이 있어서 업데이트를 적용하거나 되돌리지 못했어요. Gobana를 다시 시작한 뒤 다시 시도하세요",
+"The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "두 기기의 시계가 15분 넘게 차이 나요. 두 기기의 날짜와 시간을 확인한 뒤 새 코드를 만드세요",
+"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "이 복사 코드는 15분이 지났어요. 새로 만드세요. 방금 만든 코드라면 두 기기의 날짜와 시간을 확인하세요"
 }

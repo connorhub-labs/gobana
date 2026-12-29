@@ -25,7 +25,7 @@ function piece(name: string): string {
 /** Elements: an element's children are made from the ids in the HTML it's given. */
 class El {
   id = ""; tag = "div"; style: any = { cssText: "" }; dataset: any = {}; attrs: any = {}; kids: El[] = [];
-  value = ""; disabled = false; scrollTop = 0; scrollHeight = 500; onclick: any = null; onkeydown: any = null;
+  value = ""; disabled = false; hidden = false; scrollTop = 0; scrollHeight = 500; onclick: any = null; onkeydown: any = null; oninput: any = null;
   private html = ""; removed = false;
   get innerHTML() { return this.html; }
   set innerHTML(h: string) { this.html = h; this.kids = [...h.matchAll(/id="([^"]+)"/g)].map((x) => { const e = new El(); e.id = x[1]; return e; }); }
@@ -33,11 +33,13 @@ class El {
   addEventListener() {}
   focus() {}
   remove() { this.removed = true; }
+  querySelectorAll(sel: string): El[] { return [...this.html.matchAll(new RegExp(sel.slice(1, -1) + '="([^"]*)"', "g"))].map((x) => { const e = this.btns[x[1]] ??= new El(); e.dataset = { pmre: x[1] }; return e; }); }
+  btns: Record<string, El> = {};
   querySelector(sel: string): El | null { return sel.startsWith("#") ? this.kids.find((k) => k.id === sel.slice(1)) ?? null : null; }
 }
 
-function page() {
-  const store = new Map<string, string>([["cg_accts", JSON.stringify({ igs: "me" })]]);
+function page(pms: any[] = []) {
+  const store = new Map<string, string>([["cg_accts", JSON.stringify({ igs: "me" })], ["cg_pms", JSON.stringify(pms)]]);
   const body: El[] = [];
   const document = {
     createElement: () => new El(),
@@ -48,24 +50,56 @@ function page() {
     },
   };
   const calls: any[] = [];
-  let answer: ((v: any) => void) | null = null;
+  let answer: ((v: any) => void) | null = null, refuse: ((e: any) => void) | null = null;
   const ctx: any = {
     document, localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, String(v)); } },
     I18N: { lang: "en" }, S: { tab: "players" }, LABEL: { igs: "IGS" },
     esc: (s: unknown) => String(s), tr: (s: string) => s,
     trT: (k: string, ...v: unknown[]) => k.replace(/\{(\d+)\}/g, (_: string, i: string) => String(v[+i])),
     toast: () => {}, renderPlayersTab: () => {}, setTimeout: (f: () => void) => f(),
-    call: (op: string, args: any) => { calls.push([op, args]); return new Promise((r) => { answer = r; }); },
+    call: (op: string, args: any) => { calls.push([op, args]); return new Promise((r, no) => { answer = r; refuse = no; }); },
     Date, JSON, Math, Array,
   };
   vm.createContext(ctx);
   ctx.$ = (s: string) => document.querySelector(s);      // the page's $ (const $ = s => document.querySelector(s))
-  const code = ["uiLoc", "readObj", "ACCT", "acctNow", "pmsAll", "pmHere", "pms", "savePms", "pmUnread", "pmBadge", "pmAdd", "pmSet", "sheet", "PMH", "pmHistory", "pmDialog"].map(piece).join("\n");
-  vm.runInContext(code + "\nthis.api={pmDialog,pmAdd,pms};", ctx);
-  return { ctx, document, calls, reply: (v: any) => answer!(v) };
+  const code = ["uiLoc", "readObj", "ACCT", "acctNow", "pmsAll", "pmHere", "pms", "savePms", "pmUnread", "pmBadge", "pmAdd", "pmSet", "sheet", "PMH", "pmHistory", "PMD", "pmShow", "pmDialog", "isEnter", "mono", "MONO", "pmSig", "pmTo", "pmCleared", "pmWasCleared", "pmKnown", "onPm"].filter((n) => !/^mono$/i.test(n)).map(piece).join("\n");
+  const old = /^\(function pmOldPending[^]*?\}\)\(\);$/m.exec(PAGE);
+  vm.runInContext(code + "\n" + (old?.[0] ?? "") + "\nthis.api={pmDialog,pmAdd,pms,onPm};", ctx);
+  return { ctx, document, calls, reply: (v: any) => answer!(v), refuse: (e: any) => refuse!(e) };
 }
 
-const shown = (p: ReturnType<typeof page>) => p.document.querySelector("#pmdlg")!.innerHTML;
+const shown = (p: ReturnType<typeof page>) => p.document.querySelector("#pmthread")!.innerHTML;
+const later = () => new Promise((r) => setImmediate(r));
+const line = (o = {}) => ({ server: "igs", with: "acorn1", text: "old one", at: 1e12, mine: true, read: true, acct: "me", ...o });
+const write = (p: ReturnType<typeof page>, text: string) => { const i = p.document.querySelector("#pmtext")!; i.value = text; i.oninput?.(); p.document.querySelector("#pmsend")!.onclick(); };
+
+test("a message coming in leaves the one being written alone", () => {
+  const p = page(); p.ctx.api.pmDialog("igs", "acorn1");
+  const field = p.document.querySelector("#pmtext")!; field.value = "half a li";
+  p.ctx.api.onPm({ ev: "pm", server: "igs", from: "acorn1", text: "hello", at: 5, me: "me" });
+  assert.match(shown(p), /hello/); assert.equal(p.document.querySelector("#pmtext"), field); assert.equal(field.value, "half a li");
+  p.ctx.api.onPm({ ev: "pm", server: "igs", from: "acorn1", text: "for another account", at: 6, me: "someone" });
+  assert.doesNotMatch(shown(p), /another account/);
+});
+
+test("a message that wasn't sent is never lost: back in the field, or marked in the conversation to try again", async () => {
+  const p = page(); p.ctx.api.pmDialog("igs", "acorn1");
+  write(p, "one"); p.refuse(new Error("no")); await later();
+  assert.equal(p.document.querySelector("#pmtext")!.value, "one"); assert.doesNotMatch(shown(p), /one/);
+  write(p, "two"); p.document.querySelector("#pmx")!.onclick(); p.refuse(new Error("no")); await later();
+  p.ctx.api.pmDialog("igs", "acorn1"); assert.match(shown(p), /two[^]*failed — not sent/);
+  const t = p.document.querySelector("#pmthread")!; Object.values(t.btns)[0].onclick();
+  assert.equal(p.document.querySelector("#pmtext")!.value, "two"); assert.equal(p.ctx.api.pms().length, 0);
+  write(p, "three"); p.refuse(Object.assign(new Error("no answer"), { lost: true })); await later();
+  assert.match(shown(p), /three[^]*not confirmed/); assert.equal(p.document.querySelector("#pmtext")!.value, "");
+});
+
+test("what was on its way when the page was closed doesn't say Sending for ever, and half a message is there when its box is opened again", () => {
+  const p = page([line({ pending: true, lid: "l1" })]); p.ctx.api.pmDialog("igs", "acorn1");
+  assert.doesNotMatch(shown(p), /Sending/); assert.match(shown(p), /old one[^]*not confirmed/);
+  const i = p.document.querySelector("#pmtext")!; i.value = "half"; i.oninput(); p.document.querySelector("#pmx")!.onclick();
+  p.ctx.api.pmDialog("igs", "acorn1"); assert.equal(p.document.querySelector("#pmtext")!.value, "half");
+});
 
 test("a message sent from the open panel shows there at once, and stays after the server's answer", async () => {
   const p = page();

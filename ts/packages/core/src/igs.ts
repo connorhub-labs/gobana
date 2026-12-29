@@ -126,11 +126,16 @@ export function handicapPoints(size: number, n: number): number[][] {
 const isDigits = (s: string) => /^\d+$/.test(s);
 
 /** Seconds before reconnect attempt n (0 = the first). IGS forfeits a game whose player is away for 5 minutes, so
- *  while a game of ours is in play the tries stay short (2, 5, 10, 20, then every 30 s); otherwise 5 s doubling to 5 min. */
-export function retryDelay(attempt: number, live: boolean): number {
+ *  while a game of ours is in play the tries stay short (2, 5, 10, 20, then every 30 s), and nearly so while the page is
+ *  on screen (5, 10, 20, 30); otherwise 5 s doubling to 5 min. */
+export function retryDelay(attempt: number, live: boolean, seen = false): number {
   if (live) return [2, 5, 10, 20, 30][Math.min(Math.max(attempt, 0), 4)];
+  if (seen) return [5, 10, 20, 30][Math.min(Math.max(attempt, 0), 3)];
   return Math.min(5 * 2 ** Math.min(Math.max(attempt, 0), 10), 300);
 }
+
+/** A connection that lasted longer than this wasn't ended by another device's next try (those come after 30 s at most). */
+const QUICK_MS = 45_000;
 
 class LoginFailed extends Error {}
 
@@ -392,19 +397,36 @@ export class IGS implements Adapter {
     return st;
   }
 
-  async takeBack() { this.elsewhere = false; this.drops = []; this.takenAt = steady(); await this.relogin(); }
+  async takeBack() { this.elsewhere = false; this.drops = []; this.lasted = []; this.takenAt = steady(); await this.relogin(); }
   /** when the person took the connection back here ("Use it here") */
   private takenAt = 0;
 
-  /** Dropped soon after signing in, again and again within 10 minutes: another device is using this account. Step aside
-   *  instead of throwing it off in turn: at the second time, or, if this device's page was on screen lately, at the third.
-   *  Where the person just chose "Use it here" it takes five, so the other device is the one that gives way. */
+  /** how long the last connections lasted, one after the other, while each was a short one (ms) */
+  private lasted: number[] = [];
+  /** we closed this connection ourselves, as IGS didn't answer */
+  private gaveUp = false;
+
+  /** Has another device taken the account? IGS doesn't say so, it only drops the older session, just as a poor network
+   *  does. So:
+   *  - Nobody uses this device (no game of ours in play, page not on screen lately): it steps aside at the second drop
+   *    soon after signing in.
+   *  - With a game of ours in play or the page on screen, drops alone never make it step aside, however many: it signs
+   *    in again, or the game would be lost on time. Two such devices throw each other off in turn, though, and that
+   *    shows: each connection lasts just as long as the other device waits before it signs in again, so several in a
+   *    row last equally long. A network doesn't do that. The one that sees it first steps aside; the account, and the
+   *    game with it, is then in use on the other. The device nobody looks at sees it first (5 in a row), then one with
+   *    its page on screen (7), last the one where the person just chose "Use it here" (9). Very short
+   *    ones can be alike by chance: three more of those. */
   private displaced(): boolean {
-    const t = steady();
-    if (this.guest || !this.signedInAt || t - this.signedInAt > 120_000) return false;
+    const t = steady(), len = t - this.signedInAt;
+    if (this.guest || !this.signedInAt || len > 120_000) { this.lasted = []; return false; }
     this.drops = this.drops.filter((d) => t - d < 600_000);
     this.drops.push(t);
-    return this.drops.length >= (this.takenAt && t - this.takenAt < 600_000 ? 5 : this.hub.inUse() ? 3 : 2);
+    if (this.gaveUp || len > QUICK_MS) this.lasted = []; else this.lasted.push(len);
+    const seen = this.hub.inUse(), taken = Boolean(this.takenAt) && t - this.takenAt < 600_000;
+    if (!seen && !taken && !this.liveGame()) return this.drops.length >= 2;
+    const need = (taken ? 9 : seen ? 7 : 5) + (len < 15_000 ? 3 : 0), last = this.lasted.slice(-need), most = Math.max(...last);
+    return last.length === need && most - Math.min(...last) <= Math.max(1000, most / 10);
   }
 
   async start() { this.stopped = false; void this.run(); }
@@ -415,6 +437,8 @@ export class IGS implements Adapter {
     // games still going are looked at again once signed in (same account: picked up, or shown as over)
     for (const gid of this.mine) if (this.games.get(gid)?.phase !== "finished") this.recheck.add(gid);
     this.mine.clear(); this.requests.clear(); this.overview = []; this.stored.clear();
+    // (another login, or none: while there's no connection, nothing else would take the last one's name away)
+    if (((await this.hub.loginFor(this.name))?.[0] ?? null) !== (this.user?.username ?? null)) this.user = null;
     this.loginChanged = true;         // reconnect straight away, without waiting out the backoff
     this.conn?.close();
     this.kick.set();
@@ -506,7 +530,7 @@ export class IGS implements Adapter {
       let keep: ReturnType<typeof setInterval> | null = null;
       let refused: [string, string] | null = null;
       try {
-        this.raw = ""; this.pending = ""; this.lineMode = false; this.closedWhy = null; this.loginChanged = false;
+        this.raw = ""; this.pending = ""; this.lineMode = false; this.closedWhy = null; this.loginChanged = false; this.gaveUp = false; this.gamesKnown = false;
         const conn = await this.hub.platform.sockets.connect(IGS_HOST, IGS_PORT, { timeoutMs: 20000 });
         if (this.stopped) { conn.close(); break; }           // hidden while it was connecting
         this.conn = conn;
@@ -573,7 +597,7 @@ export class IGS implements Adapter {
       if (searching && !this.stopped) await this.hub.broadcast({ ev: "notice", server: this.name, text: SEARCH_LOST });
       if (this.displaced()) {
         // wait until this device is used again (take_back) or the login is saved, not a timer
-        this.elsewhere = true; this.drops = [];
+        this.elsewhere = true; this.drops = []; this.lasted = [];
         this.error = "In use on another device (IGS allows one sign-in at a time)";
         await this.hub.broadcast(this.hub.status());
         this.kick.clear();
@@ -581,12 +605,18 @@ export class IGS implements Adapter {
         this.elsewhere = false;
         continue;
       }
-      if (this.signedInAt && steady() - this.signedInAt > 120_000) attempt = 0;      // (one that lasted: the delay starts over)
+      // (one that lasted: the delay starts over)
+      if (this.signedInAt && steady() - this.signedInAt > (this.liveGame() || this.hub.inUse() ? QUICK_MS : 120_000)) attempt = 0;
       this.signedInAt = 0;
       // our connection dropped with a game of ours going: IGS holds it for us for 5 minutes once we're back
       this.dropBefore = this.liveGame();
       this.kick.clear();
-      await this.kick.wait(retryDelay(attempt++, this.liveGame()) * 1000);
+      // (looked at again every 5 s: the wait gets shorter when the page comes on screen meanwhile)
+      for (const t = steady(); !this.stopped;) {
+        const left = t + retryDelay(attempt, this.liveGame(), this.hub.inUse()) * 1000 - steady();
+        if (left <= 0 || await this.kick.wait(Math.min(left, 5000))) break;
+      }
+      attempt++;
     }
   }
 
@@ -613,7 +643,7 @@ export class IGS implements Adapter {
         try { answered = await withTimeout(prompt.promise, this.lateMs); } catch {
           // still nothing: the connection is stuck. Drop it; the connection loop reconnects with a clean slate
           this.hub.platform.log.warn(`IGS ${JSON.stringify(text.split(" ")[0] || "")} got no reply in ${(timeoutMs + this.lateMs) / 1000}s: reconnecting`);
-          this.conn?.close();
+          this.gaveUp = true; this.conn?.close();
         }
       }
       const out = this.collect;
@@ -842,7 +872,10 @@ export class IGS implements Adapter {
     m = /^20 (\S+) \(W:O\):\s*(-?[\d.]+) to (\S+) \(B:#\):\s*(-?[\d.]+)/.exec(line);
     if (m) {
       const [wn, ws, bn, bs] = [m[1], parseFloat(m[2]), m[3], parseFloat(m[4])];
-      const gid = [...this.mine].find((id) => { const g = this.games.get(id); return g && g.white === wn && g.black === bn && this.resultOpen(id); });
+      // (one that's still going, the newest, before one that's over without its result)
+      const cands = [...this.mine].filter((id) => { const g = this.games.get(id); return g && g.white === wn && g.black === bn && this.resultOpen(id); });
+      const going = cands.filter((id) => this.games.get(id)!.phase !== "finished");
+      const gid = this.current !== null && going.includes(this.current) ? this.current : going.at(-1) ?? cands.at(-1);
       if (gid !== undefined) {
         const g = this.games.get(gid)!;
         const d = Math.round((ws - bs) * 10) / 10;
@@ -1162,6 +1195,12 @@ export class IGS implements Adapter {
 
   /** After signing in (a restart, or back from a dropped connection): find our games again. Still going: picked up
    *  (moves and all). Adjourned: Resume. Over while we were away: shown as over, not as "Your move". */
+  /** IGS has told us its games and our adjourned ones since we signed in */
+  private gamesKnown = false;
+  gameOver(game: Json): boolean {
+    return this.gamesKnown && ![game?.black?.name, game?.white?.name].some((n) => this.stored.has(n));
+  }
+
   async afterSignIn() {
     if (!this.user || this.guest) return;
     for (const gid of this.recheck) {
@@ -1191,7 +1230,7 @@ export class IGS implements Adapter {
         await this.fetchInfo(e.id).catch(() => {});
       }
     }
-    await this.loadStored().catch(() => {});
+    await this.loadStored().then(() => { this.gamesKnown = this.connected; }, () => {});
     for (const gid of [...this.mine]) {
       const g = this.games.get(gid);
       if (g && g.phase !== "finished") await this.verify(gid, true).catch(() => {});
@@ -1731,13 +1770,14 @@ export class IGS implements Adapter {
       }
       case "undo_accept": {
         const gid = pyInt(m.game_id), g = this.games.get(gid);
-        if (!g?.undo || g.undo.by === this.user?.username) throw new Error("No undo request to answer");
+        if (!g?.undo || g.undo.by === this.user?.username || !this.mine.has(gid)) throw new Error("No undo request to answer");
         fail(await this.cmd("undo", 12000, gid));
         return null;
       }
       case "undo_decline": {
         const gid = pyInt(m.game_id), g = this.games.get(gid);
         if (!g?.undo) return null;
+        if (!this.mine.has(gid)) throw new Error("No undo request to answer");
         fail(await this.cmd("noundo", 12000, gid));
         // answered: the request is over here (else the Allow / Decline card stays, and Ask for undo never comes back)
         g.undo = null;

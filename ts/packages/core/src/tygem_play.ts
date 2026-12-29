@@ -1013,6 +1013,7 @@ export class HumanGame {
     // BE_LOCALTIME -> SCMD_GameTimeInd; capture 2026-12-04: once a second through the app's own turn, none on the
     // other's). The other app sets our clock from it (RCMD_GameTimeInd -> SetDaekukTime). Not while a move is going out.
     if (this.toMove() === this.me && this.clocks[this.me].start && !this.sending && this.s.timeEverySecond) {
+      if (this.clocks[this.me].limited && this.clocks[this.me].left()[2]) return;        // (out: a TIME of 0 again and again would keep the other side's clock from running out)
       await this.sendTime().catch((e) => this.s.log(`Tygem game ${this.room}: TIME not sent: ${errText(e)}`));
       return;
     }
@@ -1092,6 +1093,8 @@ export class HumanGame {
       const [secs, periods, byo] = decTime(w);
       if (colour === this.me) continue;
       const c = this.clocks[colour];
+      // run out here already, and they say 0 too: it stays out since then. (Time left after all, or byo-yomi to come: that counts)
+      if (c.start && c.limited && c.left(t)[2] && secs <= 0 && (byo ? periods <= 1 : !c.per)) continue;
       if (byo) { c.main = 0; c.periods = Math.max(periods, 1); if (c.start) c.start = t - Math.max(0, c.per - secs); }
       else { c.main = secs; if (c.start) c.start = t; }
     }
@@ -1799,6 +1802,7 @@ export class PlaySession {
       if (this.me === null) {
         this.me = new Person(d.slice(4, 19), d[19], nick, d[31]);
         this.meId = tygemText(d.slice(4, 19));
+        this.o.hub.ownName?.(nick); this.o.hub.ownName?.(this.meId);
         await this.send(P.WHO_REQ);
         // type 1 = a grade range (the plain WHO list only has the first 100 people)
         await this.send(P.USER_WHO_REQ, Uint8Array.from([0, 1, Math.max(0, this.me.geuk - 6), Math.min(40, this.me.geuk + 6)]));

@@ -160,6 +160,8 @@ const UNKNOWN_GAME = "Fox doesn't know that game (it may have ended)";
 /** the messages that end a game */
 const GAME_END = new Set([402, 403, 405]);
 
+const LOGIN_CHANGED = "the login changed";      // (never shown)
+
 export class Fox implements Adapter {
   readonly name = "fox";
   readonly label = "Fox";
@@ -224,7 +226,10 @@ export class Fox implements Adapter {
   async start() { this.stopped = false; await this.deviceId(); void this.run(); }
   async stop() { this.stopped = true; this.conn?.close(); this.kick.set(); }
 
+  /** counts the logins saved or removed: a sign-in begun with an earlier one ends without a session */
+  private loginGen = 0;
   async relogin() {
+    this.loginGen++;
     this.user = null;
     if (((await this.hub.loginFor(this.name))?.[0] ?? null) !== this.account) this.forgetAccount();     // (or signed out)
     this.conn?.close();
@@ -242,10 +247,11 @@ export class Fox implements Adapter {
   // ---------- HTTP login ----------
   async httpLogin(session: HttpSession): Promise<Json> {
     const base = { client_type: CLIENT_TYPE, client_version: CLIENT_VERSION, device_id_md5: this.dev, channel_id: "0" };
-    const cred = await this.hub.loginFor(this.name);
+    const gen = this.loginGen, cred = await this.hub.loginFor(this.name);
     this.error = null;
     if (cred) {
       const r = await session.request("POST", FOX_HTTP + "/cgi/LoginByPassword", { json: { ...base, user_identifier: cred[0], password: md5(cred[1]) } });
+      if (gen !== this.loginGen) throw new Error(LOGIN_CHANGED);     // (run() begins again with the new one)
       const d = parseJson(r.text) as Json;
       if (!isObj(d)) throw new Error("Fox sent something unexpected");
       if (d.result === 0) {
@@ -325,10 +331,12 @@ export class Fox implements Adapter {
   async run() {
     let backoff = 5;
     while (!this.stopped) {
+      const gen = this.loginGen;
       let beat: ReturnType<typeof setInterval> | null = null, gbeat: ReturnType<typeof setInterval> | null = null;
       let pulse: Liveness | null = null;
       try {
         const d = await this.httpLogin(new HttpSession(this.hub.platform.http, { "User-Agent": "UnityPlayer" }));
+        if (gen !== this.loginGen) continue;
         const uid = pyInt(d.uid);
         if (this.uid !== null && this.uid !== uid) this.forgetAccount();
         this.uid = uid;
@@ -338,6 +346,7 @@ export class Fox implements Adapter {
         const reader = new ByteReader();
         const conn = await this.hub.platform.sockets.connect(d.fgw_ip, pyInt(d.fgw_port), { timeoutMs: 15000 });
         if (this.stopped) { conn.close(); break; }             // hidden while it was connecting
+        if (gen !== this.loginGen) { conn.close(); continue; }
         this.conn = conn;
         conn.onData((b) => reader.push(b));
         conn.onClose((why) => reader.close(why));
@@ -391,6 +400,7 @@ export class Fox implements Adapter {
       this.pending.clear();
       await this.hub.broadcast(this.hub.status());
       if (this.stopped) break;
+      if (gen !== this.loginGen) { this.kicked = false; this.error = null; backoff = 5; continue; }        // another login: at once
       this.kick.clear();
       if (this.kicked) {
         // another device (or the Fox app) took the account: wait until this one is used again, not a timer

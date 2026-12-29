@@ -2548,7 +2548,6 @@
 "Puts your saved logins and settings on another device, or into another Gobana app on this phone, without a computer: make a code here, paste or scan it on the other one (Me → Receive from another device), and type the passphrase shown here. It works for 15 minutes.": "Переносит сохранённые данные для входа и настройки на другое устройство или в другое приложение Gobana на этом телефоне, без компьютера: создай здесь код, вставь или отсканируй его на другом («Я» → «Получить с другого устройства») и введи показанную здесь парольную фразу. Код действует 15 минут.",
 "Received ✓": "Получено ✓",
 "that copy code is damaged (check it was copied whole)": "этот код копии повреждён (проверь, что он скопирован целиком)",
-"That copy code is older than 15 minutes: make a new one": "Этому коду копии больше 15 минут: создай новый",
 "That passphrase doesn't match": "Эта парольная фраза не подходит",
 "Then scan its code here, or paste it.": "Затем отсканируй его код здесь или вставь его.",
 "Type the passphrase shown with the code": "Введи парольную фразу, показанную вместе с кодом",
@@ -3350,5 +3349,14 @@
 "Nothing was copied: {0}. Make a new code and try again": "Ничего не скопировано: {0}. Создай новый код и попробуй ещё раз",
 "The copy stopped half way:": "Копирование остановилось на полпути:",
 "The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "Копирование остановилось на полпути: {0}. Проверь свои аккаунты, затем создай новый код и попробуй ещё раз",
-"This game isn't saved: {0}": "Эта партия не сохранена: {0}"
+"This game isn't saved: {0}": "Эта партия не сохранена: {0}",
+"{0} didn't answer your challenge": "{0} не отвечает на твой вызов",
+"didn't answer your challenge": "не отвечает на твой вызов",
+"another program has the file open": "файл открыт другой программой",
+"The network answered with something else: is there a sign-in page or a proxy in between?": "Сеть ответила чем-то другим: нет ли по пути страницы входа или прокси?",
+"The secure connection was refused: check the date and time on this device (a proxy can cause this too)": "Безопасное соединение отклонено: проверь дату и время на этом устройстве (причиной может быть и прокси)",
+"The download was cut off — try again": "Загрузка прервалась — попробуй ещё раз",
+"Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "Некоторые файлы ещё используются, поэтому обновление пока не удалось ни установить, ни отменить. Перезапусти Gobana и попробуй ещё раз",
+"The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "Часы двух устройств расходятся более чем на 15 минут: проверь дату и время на обоих и создай новый код",
+"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "Этому коду копии больше 15 минут: создай новый. Если он новый, проверь дату и время на обоих устройствах"
 }

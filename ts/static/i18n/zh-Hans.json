@@ -2548,7 +2548,6 @@
 "Puts your saved logins and settings on another device, or into another Gobana app on this phone, without a computer: make a code here, paste or scan it on the other one (Me → Receive from another device), and type the passphrase shown here. It works for 15 minutes.": "无需电脑，就能把你保存的登录信息和设置传到另一台设备，或这部手机上的另一个 Gobana 应用：在这里生成代码，在另一端粘贴或扫描（我的 → 从其他设备接收），然后输入这里显示的口令。有效期 15 分钟。",
 "Received ✓": "已接收 ✓",
 "that copy code is damaged (check it was copied whole)": "这个复制码已损坏（请检查是否完整复制）",
-"That copy code is older than 15 minutes: make a new one": "这个复制码已超过 15 分钟：请重新生成",
 "That passphrase doesn't match": "口令不匹配",
 "Then scan its code here, or paste it.": "然后在这里扫描它的代码，或粘贴进来。",
 "Type the passphrase shown with the code": "输入与代码一起显示的口令",
@@ -3350,5 +3349,14 @@
 "Nothing was copied: {0}. Make a new code and try again": "没有复制任何内容：{0}。请生成新的代码再试一次",
 "The copy stopped half way:": "复制中途停止：",
 "The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "复制中途停止：{0}。请检查你的账号，然后生成新的代码再试一次",
-"This game isn't saved: {0}": "本局尚未保存：{0}"
+"This game isn't saved: {0}": "本局尚未保存：{0}",
+"{0} didn't answer your challenge": "{0} 没有回应你的挑战",
+"didn't answer your challenge": "没有回应你的挑战",
+"another program has the file open": "另一个程序正在使用该文件",
+"The network answered with something else: is there a sign-in page or a proxy in between?": "网络返回了其他内容：中间是否有登录页面或代理？",
+"The secure connection was refused: check the date and time on this device (a proxy can cause this too)": "安全连接被拒绝：请检查此设备的日期和时间（代理也可能导致此问题）",
+"The download was cut off — try again": "下载中断，请重试",
+"Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "部分文件仍在使用中，更新暂时无法安装或撤销。请重新启动 Gobana 后再试",
+"The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "两台设备的时钟相差超过 15 分钟：请检查两台设备的日期和时间，然后重新生成复制码",
+"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "这个复制码已超过 15 分钟：请重新生成。如果是刚生成的，请检查两台设备的日期和时间"
 }

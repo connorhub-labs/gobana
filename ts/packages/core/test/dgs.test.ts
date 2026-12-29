@@ -426,6 +426,30 @@ test("DGS: a game cancelled here is over in its log and on the page, and isn't a
   assert.deepEqual((await hub.gamelog.history!()).map((r: any) => r.outcome), ["Cancellation"]);
 });
 
+test("DGS: whose turn it is reaches the page when it changed without a new move in the record", async () => {
+  const { d, page } = oneGame(); await d.login();
+  await d.act("open", { game_id: 77 });
+  const g = d.games.get(77)!, turned = { ...structuredClone(g), info: { ...g.info, move_color: g.info.move_color === "B" ? "W" : "B" } };
+  page.got.length = 0;
+  await (d as any).keep(77, turned, true); await until(() => page.got.length > 0);
+  const c = page.got.find((e: any) => e.ev === "clock" && String(e.game_id) === "77");
+  assert.ok(c, JSON.stringify(page.got.map((e: any) => e.ev)));
+  page.got.length = 0;
+  await (d as any).keep(77, structuredClone(turned), true); await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(page.got, [], "once");
+});
+
+test("DGS: lists asked for by the last account aren't shown to the next one", async () => {
+  const { d } = oneGame(); d.user = { username: "one" }; d.connected = true; d.overview = [];
+  let go: (v: any) => void = () => {}; (d as any).q = () => new Promise((r) => { go = r; });
+  const asks: [string, any][] = [["games", { list_size: 1, list_result: [structuredClone(INFO)] }], ["contacts", { list_result: [{ contact_user: { handle: "amy", id: 5 } }] }], ["history", { list_result: [structuredClone(INFO)] }]];
+  for (const [what, answer] of asks) {
+    const p = (what === "games" ? d.refreshOverview() : (d as any)[what]()).catch(() => null); await d.relogin(); d.user = { username: "two" }; d.connected = true;
+    go(answer); const r = await p;
+    assert.deepEqual(d.overview, [], what); assert.ok(!r || r.length === 0, what);
+  }
+});
+
 test("DGS: the last account's friends aren't shown to the next one", async () => {
   const { d } = oneGame(); d.user = { username: "one" }; d.connected = true;
   (d as any).q = async () => ({ list_result: [{ contact_user: { handle: "amy", id: 5 } }] });

@@ -16,10 +16,10 @@
  */
 import type { Http, Logger } from "./platform";
 import { REPO } from "./update";
-import { cleanNotes, codeFromVersion, defaultChannel, isCode, isHttps, isSha, releaseNotes, releasesWith, shaFromSums, type Release } from "./releases";
+import { cleanNotes, codeFromVersion, defaultChannel, isCode, isHttps, isSha, releaseNotes, releasesWith, shaFromSums, stableReleases, type Release } from "./releases";
 // (shared with the computers' updater and the engine download: releases.ts)
 export { codeFromVersion, defaultChannel, releaseNotes, shaFromSums } from "./releases";
-import { diskError, errText, type Json } from "./util";
+import { diskError, errText, netOdd, type Json } from "./util";
 
 export type Channel = "stable" | "beta" | "testing";
 export const CHANNELS: readonly Channel[] = ["stable", "beta", "testing"];
@@ -94,10 +94,9 @@ export function apkReleases(list: Json, prereleases: boolean): Release[] {
 }
 
 /** The newest GitHub release (not a draft or pre-release) that has Gobana.apk, with its assets by name (Stable). Until
- *  the first full release that may be a beta; from then on only full releases count. */
+ *  a full release is out that may be a beta (endsBetas); from then on only full releases count. */
 export function pickRelease(list: Json): Release | null {
-  const full = Array.isArray(list) && list.some((r: Json) => r && !r.draft && !r.prerelease && /^v?\d+(\.\d+)+$/.test(String(r.tag_name || "")));
-  return apkReleases(list, false).find((r) => !full || defaultChannel(r.tag) === "stable") ?? null;
+  return stableReleases(list, APK_NAME)[0] ?? null;
 }
 
 /** Of the offers read from several releases (Beta), the one with the highest versionCode. */
@@ -302,7 +301,7 @@ export class AppUpdater {
       return parseManifest(j, "testing");
     }
     let list: Json;
-    try { list = JSON.parse(await get(RELEASES_API)); } catch (e) { throw new Error(`couldn't reach GitHub (${errText(e).slice(0, 60)})`); }
+    try { list = JSON.parse(await get(RELEASES_API)); } catch (e) { throw new Error(netOdd(e) ?? `couldn't reach GitHub (${errText(e).slice(0, 60)})`); }
     // what one release offers: Gobana.apk.json gives the versionCode and sha256 (else SHA256SUMS); no sha256, no offer
     let unread = "";                        // why one of its files couldn't be read: "up to date" isn't known then
     const read = async (url: string) => { try { return await get(url); } catch (e) { unread ||= errText(e); throw e; } };
@@ -322,7 +321,12 @@ export class AppUpdater {
       return { channel, version, versionCode: code, url: rel.assets[APK_NAME], sha256: sha, notes: releaseNotes(rel.body) };
     };
     if (channel === "stable") {
-      const rel = pickRelease(list);
+      let rel = pickRelease(list);
+      // (many pre-releases since the last full release: that one is further down the list)
+      for (let page = 2; !rel && page <= 5 && Array.isArray(list) && list.length >= 20; page++) {
+        try { list = JSON.parse(await get(`${RELEASES_API}&page=${page}`)); } catch (e) { throw new Error(netOdd(e) ?? `couldn't reach GitHub (${errText(e).slice(0, 60)})`); }
+        rel = pickRelease(list);
+      }
       if (!rel) throw new Error(APP_TEXT.noRelease);
       return sure(await offerOf(rel).catch((e) => { this.d.log.info(`stable channel: ${rel.tag}: ${errText(e)}`); return null; }));
     }

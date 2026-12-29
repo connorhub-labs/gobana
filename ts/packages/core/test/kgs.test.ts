@@ -498,6 +498,23 @@ test("gobana-reports#73 KGS: counting is our turn on Home until we've pressed Do
   assert.deepEqual([card().my_turn, card().score_turn], [true, true], "re-marked: ours again");
 });
 
+test("KGS: a game over without a result says so in Completed and isn't kept as adjourned; an unfinished one is", async () => {
+  const { k } = await signedIn(), P = (w: string) => ({ black: { name: "chris" }, white: { name: w } });
+  const at = (n: number) => `2026-12-0${n}T10:00:00.000Z`;
+  (k as any).post = async (msg: any) => { if (msg.type === "JOIN_ARCHIVE_REQUEST") setImmediate(() => void k.onMessage({ type: "ARCHIVE_JOIN", channelId: 60, games: [
+    { timestamp: at(1), score: "NO_RESULT", size: 9, gameType: "free", players: P("ann") }, { timestamp: at(2), score: "UNFINISHED", size: 9, gameType: "free", players: P("bob") }] })); };
+  await (k as any).loadRemembered();
+  for (const [n, w] of [[1, "ann"], [2, "bob"]] as const) (k as any).remembered.set(`t${n}`, { timestamp: at(n), players: P(w), size: 9 });
+  const h = await k.history();
+  assert.equal(h.find((r: any) => r.opponent === "ann")!.outcome, "no result");
+  assert.deepEqual([...(k as any).remembered.keys()], ["t2"]);
+  // and only a game the archive (read since signing in) doesn't have going is over
+  assert.equal(await k.gameOver(P("bob")), false);
+  assert.equal(await k.gameOver(P("ann")), true);
+  (k as any).signedInAt += 1000; (k as any).post = async () => { throw new Error("no answer"); };
+  assert.equal(await k.gameOver(P("ann")), false, "not known yet in this session");
+});
+
 test("KGS: an adjourned game from the archive is on Home with Resume, and resuming loads it again", async () => {
   const { k, posted } = await signedIn();
   k.roomId = 5;

@@ -83,15 +83,24 @@ export async function autostart(action: "on" | "off" | "status", say = (m: strin
   return linux(action, say);
 }
 
-function mac(action: string, say: (m: string) => void): number {
+/** Turned off: a copy that's still running (started by hand, or the service manager doesn't work here) is stopped too. */
+async function offAndStopped(say: (m: string) => void): Promise<number> {
+  if ((await running()) && !(await stopRunning())) {
+    say("Gobana will no longer start at login, but the running copy couldn't be stopped: end it yourself.");
+    return 1;
+  }
+  say("Gobana will no longer start at login, and the running copy was stopped.");
+  return 0;
+}
+
+async function mac(action: string, say: (m: string) => void): Promise<number> {
   const p = macPlist(), tp = macTrayPlist();
   if (action === "status") { say(existsSync(p) || existsSync(LEGACY.plist()) ? "on" : "off"); return 0; }
   if (action === "on" && underLegacyItem()) { say(`Gobana is running and will start at login. Open ${URL_}`); return 0; }
   for (const f of [LEGACY.trayPlist(), LEGACY.plist()]) if (existsSync(f)) { spawnSync("launchctl", ["unload", "-w", f]); rmSync(f, { force: true }); }
   if (action === "off") {
     for (const f of [tp, p]) { spawnSync("launchctl", ["unload", "-w", f]); rmSync(f, { force: true }); }
-    say("Gobana will no longer start at login.");
-    return 0;
+    return offAndStopped(say);
   }
   const log = join(HOME, "gobana-stdout.log");
   mkdirSync(HOME, { recursive: true });
@@ -192,13 +201,7 @@ async function linux(action: string, say: (m: string) => void): Promise<number> 
     spawnSync("systemctl", ["--user", "disable", "--now", "gobana"]);
     rmSync(unit, { force: true });
     spawnSync("systemctl", ["--user", "daemon-reload"]);
-    // (a copy started by hand, or systemctl doesn't work here: in some containers, WSL or after su)
-    if ((await running()) && !(await stopRunning())) {
-      say("Gobana will no longer start at login, but the running copy couldn't be stopped: end it yourself.");
-      return 1;
-    }
-    say("Gobana will no longer start at login, and the running copy was stopped.");
-    return 0;
+    return offAndStopped(say);        // (systemctl doesn't work in some containers, WSL or after su)
   }
   // quoted, so a value with spaces stays whole; systemd also reads % and \ specially
   const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%");

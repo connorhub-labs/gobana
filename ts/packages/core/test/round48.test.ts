@@ -67,7 +67,7 @@ test("a wrong passphrase is said plainly and nothing is saved", async () => {
 test("a code older than 15 minutes is refused", async () => {
   const [code, pass] = await copy.sealOffline({ v: 1, files }, undefined, Date.now() - 16 * 60_000);
   const r = await copy.receive(phone(false).hub, code, pass);
-  assert.deepEqual(r.body, { ok: false, error: "That copy code is older than 15 minutes: make a new one" });
+  assert.deepEqual(r.body, { ok: false, error: "That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices" });
   const [fresh, p2] = await copy.sealOffline({ v: 1, files }, undefined, Date.now() - 14 * 60_000);
   assert.equal((await copy.receive(phone(false).hub, fresh, p2)).body.ok, true);
 });

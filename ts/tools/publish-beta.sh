@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Publish a beta of Gobana for every platform from CI builds: a normal GitHub release v<version>-beta.<n> of
 # connorhub-labs/gobana, marked Latest, so every https://github.com/connorhub-labs/gobana/releases/latest/download/<file>
-# link (README, get-gobana.sh) gives it. Once there is a full release (v1.0.0), a beta is published as a pre-release:
+# link (README, get-gobana.sh) gives it. Once a full release is out (1.0.0; the old 0.9.9 doesn't count), a beta is a pre-release:
 # Latest, and Stable, stay with the full release. It carries:
 #   android   Gobana.apk, Gobana.apk.json                                   (CI job "Android app")
 #   windows   Gobana-Setup.exe, katago-<v>-windows-x64.tar.gz               ("Windows installer", "KataGo windows-x64")
@@ -268,10 +268,17 @@ gh api "repos/$REPO/releases?per_page=100" --paginate --jq \
   '.[] | select(.draft | not) | "\(.tag_name) \(if any(.assets[]; .name == "Gobana.apk") then (if any(.assets[]; .name == "Gobana.apk.json") then "json" else "none" end) else "-" end) \(if any(.assets[]; .name == "gobana-app.tar.gz") then (if any(.assets[]; .name == "gobana-app.json") then "json" else "none" end) else "-" end) \(if .prerelease then "pre" else "" end)"' \
   > "$WORK/releases.txt" || die "couldn't list the releases"
 formula() { echo "\"$1\"" | jget '(p=>p[0]*1e6+p[1]*1e3+p[2])(j.replace(/^v/,"").split(/[.-]/).slice(0,3).map(x=>/^\d+$/.test(x)?+x:0).concat([0,0,0]))'; }
+# does the full release $1 end the betas of $BASE being normal releases? From 1.0.0 on every one does, before that one not
+# older than the beta (the old v0.9.9 doesn't). The app's rule too: endsBetas in packages/core/src/releases.ts
+ends_betas() {
+  [[ "$1" =~ ^v?[0-9]+(\.[0-9]+)+$ ]] || return 1
+  local a b c x y z; IFS=. read -r a b c _ <<< "${1#v}"; IFS=. read -r x y z _ <<< "$BASE"
+  [ "$((10#$a))" -ge 1 ] || [ "$((10#$a * 1000000 + 10#${b:-0} * 1000 + 10#${c:-0}))" -ge "$((10#$x * 1000000 + 10#${y:-0} * 1000 + 10#${z:-0}))" ]
+}
 HI_APK=0; HI_APK_TAG="(none)"; HI_APP=0; HI_APP_TAG="(none)"; FULL=""
 while read -r rtag apk app pre; do
   [ -n "${rtag:-}" ] || continue
-  if [ "${pre:-}" != pre ] && [[ "$rtag" =~ ^v?[0-9]+(\.[0-9]+)+$ ]]; then FULL="${FULL:-$rtag}"; fi
+  if [ "${pre:-}" != pre ] && ends_betas "$rtag"; then FULL="${FULL:-$rtag}"; fi
   [ "$rtag" != "$ADD_TO" ] || continue
   mkdir -p "$WORK/rel/$rtag"
   if [ -n "$ANDROID_CODE" ] && [ "$apk" != "-" ]; then

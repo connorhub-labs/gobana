@@ -13,9 +13,9 @@ import { join } from "node:path";
 import WebSocket from "ws";
 import { Hub, api } from "@gobana/core";
 import { pickLan, routeAddress } from "../src/lanip";
-import { cleanTemps, nodePlatform, fileLogger } from "../src/platform-node";
+import { cleanTemps, fileStorage, nodePlatform, fileLogger } from "../src/platform-node";
 import { makeServer } from "../src/server";
-import { findStatic, makeHome, underLoginItem, updateLoop } from "../src/main";
+import { cantRead, findStatic, makeHome, underLoginItem, updateLoop } from "../src/main";
 import { nodeEngine } from "../src/engine-node";
 import { migrateHome } from "../src/paths";
 import { detached } from "../src/appwindow";
@@ -279,6 +279,31 @@ test("an update that fails while it's put in place: the old files are back, now 
     assert.deepEqual(x.read(), ["old", "old", "old", "runtime"]);
     assert.equal(finishSwap(x.a), null);
   }
+});
+
+test("an update that couldn't be taken back yet: Update now again puts the old files back first, whatever happens then", () => {
+  const fs = require("node:fs") as typeof import("node:fs"), real = fs.renameSync, x = app();
+  const stuck = (a: string, b: string) => { if (/static$/.test(a) && /\.(new|old)./.test(a)) throw Object.assign(new Error("EPERM"), { code: "EPERM", syscall: "rename", path: a, dest: b }); real(a, b); };
+  const again = () => { const n = join(x.a, "..", "again"); mkdirSync(join(n, "static"), { recursive: true }); for (const f of ["gobana.js", "VERSION", join("static", "index.html")]) writeFileSync(join(n, f), "newer"); return n; };
+  (fs as any).renameSync = stuck;
+  try {
+    let e: unknown; try { swapIn(x.n, x.a); } catch (y) { e = y; } assert.match(updateFailure(e, x.a), /Restart Gobana/);
+    assert.throws(() => swapIn(again(), x.a), /EPERM/); assert.match(updateFailure(new Error("x"), x.a), /Restart Gobana/);
+  } finally { (fs as any).renameSync = real; }
+  assert.equal(readFileSync(join(x.a, ".old", "static", "index.html"), "utf8"), "old", "the only copy is still there");
+  swapIn(again(), x.a); assert.deepEqual(x.read(), ["newer", "newer", "newer", "runtime"]);
+});
+
+test("a file another program has open at the start is waited for; then it's said which one", async () => {
+  const home = tmp(), fsp = (require("node:fs") as typeof import("node:fs")).promises, real = fsp.readFile, said: string[] = []; let until = performance.now() + 2500;
+  writeFileSync(join(home, "settings.json"), "{}");
+  (fsp as any).readFile = async (p: string, ...a: unknown[]) => { if (performance.now() < until) throw Object.assign(new Error("EBUSY"), { code: "EBUSY", path: p }); return (real as any)(p, ...a); };
+  try {
+    assert.equal(await fileStorage(home, { until: performance.now() + 30000, say: (m) => said.push(m) }).get("settings.json"), "{}");
+    assert.equal(said.length, 1); assert.match(said[0], /settings\.json/);
+    until = Infinity; const e = await fileStorage(home).get("settings.json").then(() => null, (x) => x);
+    assert.match(cantRead(e).message, /^Gobana can't start: settings\.json in its data folder can't be read \(another program has it open/);
+  } finally { (fsp as any).readFile = real; }
 });
 
 test("why an update failed is said without the names of folders", () => {

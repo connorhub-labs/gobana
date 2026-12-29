@@ -1,5 +1,5 @@
 /** `gobana serve`: run Gobana's desktop server. */
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { mkdirSync, chmodSync, statSync, truncateSync } from "node:fs";
 import type { Server } from "node:http";
 import { createServer } from "node:net";
@@ -107,13 +107,20 @@ export function makeHome(home: string) {
   }
 }
 
+/** A file the start can't do without, in plain words (a start at login has no window to say it in: it goes into the log too) */
+export function cantRead(e: unknown): Error {
+  const x = e as NodeJS.ErrnoException;
+  if (!x?.path || !["EBUSY", "EPERM", "EACCES"].includes(x.code ?? "")) return e as Error;
+  return new Error(`Gobana can't start: ${basename(x.path)} in its data folder can't be read (${x.code === "EBUSY" ? "another program has it open: a virus scanner or a backup, for example" : "this account isn't allowed to, or another program has it open"}). Try again in a moment.`);
+}
+
 export async function main() {
   makeHome(HOME);
   const host = process.env.GOBANA_HOST || "127.0.0.1";
   const log = fileLogger(HOME, underLoginItem(HOME));
   void cleanTemps(HOME);
   const v = version();
-  const platform = nodePlatform(HOME, v, log);
+  const platform = nodePlatform(HOME, v, log, 30_000);
   platform.build = build();
   platform.diagnostics = async () => {
     let state = "";
@@ -122,7 +129,7 @@ export async function main() {
   };
   platform.recentLog = async (maxBytes) => tail(join(HOME, "gobana.log"), Infinity, maxBytes);
   platform.engine = nodeEngine(HOME);             // Play the computer (KataGo), where there's a build for this computer
-  const hub = await startCore(platform);
+  const hub = await startCore(platform).catch((e) => { const why = cantRead(e); log.error(why.message); throw why; });
   [hub.update.can_update, hub.update.why_not] = howInstalled();
   // the update channel shows on the Updates card before the first check (Beta for a beta or test build)
   try { const ch = await upd.desktopChannel(hub); Object.assign(hub.update, { channel: ch.channel, channel_chosen: ch.chosen }); }

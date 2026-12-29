@@ -126,8 +126,8 @@ test("from a beta to the full release of the same number: its notes are shown", 
 
 test("Beta: the person's choice is kept; Stable after a beta waits for a newer version, and never a downgrade", async () => {
   const main = (v: string): Route => (q) => (q.url === `${RAW}/pyproject.toml` ? { text: `version = "${v}"\n` } : undefined);
-  // left the beta: main still says 0.9.9, so this copy stays on its beta
-  let { f, hub } = betaHub([{ tag: "v1.0.0-beta.2", at: "2026-12-10T10:00:00Z", build: 100000310 }], undefined, [main("0.9.9")]);
+  // left the beta, and there's nothing newer on Stable: this copy stays on its beta
+  let { f, hub } = betaHub([{ tag: "v1.0.0-beta.2", at: "2026-12-10T10:00:00Z", build: 100000300 }], undefined, [main("0.9.9")]);
   await setDesktopChannel(hub, "stable");
   await checkUpdate(hub);
   assert.deepEqual([hub.update.channel, hub.update.channel_chosen, hub.update.available], ["stable", true, false]);
@@ -143,6 +143,21 @@ test("Beta: the person's choice is kept; Stable after a beta waits for a newer v
   await checkUpdate(hub);
   assert.equal(hub.update.available, false);
   await assert.rejects(setDesktopChannel(hub, "testing"), /stable or beta/);
+});
+
+test("until a full release is out Stable is offered the newest beta; the old 0.9.9 isn't one, 1.0.0 is", async () => {
+  const main = (v: string): Route => (q) => (q.url === `${RAW}/pyproject.toml` ? { text: `version = "${v}"\n` } : undefined);
+  const real: Rel[] = [{ tag: "v1.0.0-beta.3", at: "2026-12-30T00:00:00Z", build: 100000400, body: "- Better" }, { tag: "v1.0.0-beta.2", at: "2026-12-20T00:00:00Z", build: 100000300 },
+    { tag: "v1.0.0-beta.1", at: "2026-12-10T00:00:00Z", app: false, apk: true }, { tag: "v0.9.9", at: "2026-11-02T00:00:00Z", app: false }, { tag: "v0.9.8", at: "2026-11-01T00:00:00Z", app: false }];
+  for (const channel of ["stable", "beta"]) {
+    const { hub } = betaHub(real, undefined, [main("0.9.9")]);
+    await setDesktopChannel(hub, channel); await checkUpdate(hub);
+    assert.deepEqual([hub.update.available, hub.update.latest_build, hub.update.tag, hub.update.notes], [true, 100000400, "v1.0.0-beta.3", ["Better"]], channel);
+  }
+  // 1.0.0 is out (and installed): no beta of 1.0.1 on Stable
+  const { hub } = betaHub([{ tag: "v1.0.1-beta.1", at: "2027-02-01T00:00:00Z", build: 100000600 }, { tag: "v1.0.0", at: "2027-01-10T10:00:00Z", build: 100000500 }], { name: "1.0.0", code: 100000500 }, [main("1.0.0")]);
+  await setDesktopChannel(hub, "stable"); await checkUpdate(hub);
+  assert.equal(hub.update.available, false);
 });
 
 test("versions: a release is newer than a beta of the same number; the old formula for builds without a number", () => {

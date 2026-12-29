@@ -140,6 +140,16 @@ export const DISK_FULL = "there isn't enough free space on this computer";
 export const CANT_WRITE = "Gobana can't write to its data folder: check that your account may change it";
 // i18n: the same on a phone
 const PHONE_FULL = "there isn't enough free space on the phone";
+// i18n: the page shows it when another program has one of Gobana's files open
+export const FILE_BUSY = "another program has the file open";
+// i18n: the page shows these when an update can't be looked for or downloaded
+export const NET_CHANGED = "The network answered with something else: is there a sign-in page or a proxy in between?";
+// i18n
+export const NET_CERT = "The secure connection was refused: check the date and time on this device (a proxy can cause this too)";
+// i18n
+export const NET_CUT = "The download was cut off — try again";
+// i18n: the page shows it after Update now
+export const HALF_SWAPPED = "Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again";
 // i18n: the page shows it when Update now can't change the program's own folder
 export const CANT_CHANGE_APP = "Gobana can't change its own files: another program may have them open, or your account isn't allowed to";
 
@@ -149,7 +159,18 @@ export function diskError(e: unknown, phone = false): string | null {
   if (x?.code === "ENOSPC" || /ENOSPC|No space left on device/i.test(String(x?.message ?? ""))) return phone ? PHONE_FULL : DISK_FULL;
   // (a firewall refuses a connection with the same codes)
   if (/connect|bind|listen|send|recv/.test(String(x?.syscall ?? ""))) return null;
+  if (x?.code === "EBUSY") return FILE_BUSY;
   return ["EPERM", "EACCES", "EROFS"].includes(String(x?.code)) ? CANT_WRITE : null;
+}
+
+/** A download that something in between changed, refused or cut off, in plain words; null for any other error. */
+export function netOdd(e: unknown): string | null {
+  const c = (e as { cause?: { code?: unknown; message?: unknown } } | null)?.cause, own = errText(e), s = `${own} ${c?.code ?? ""} ${c?.message ?? ""}`;
+  if ([NET_CHANGED, NET_CERT, NET_CUT].includes(own)) return own;
+  // (Node's fetch gives no reason at all for a proxy that wants a login: 407)
+  if (e instanceof SyntaxError || /HTTP (407|511)\b|proxy auth/i.test(s) || (own === "fetch failed" && c && !c.code && !c.message)) return NET_CHANGED;
+  if (/CERT_|certificate|SELF_SIGNED|CertPath/i.test(s)) return NET_CERT;
+  return /^terminated$|other side closed|unexpected end of stream/i.test(own) ? NET_CUT : null;
 }
 
 /** Ids of our own for things a server doesn't number (requests to play): never the same twice, also after a restart. */

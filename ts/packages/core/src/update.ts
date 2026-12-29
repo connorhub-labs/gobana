@@ -2,7 +2,9 @@
  * Update check. Two channels on a computer (Me → Updates → Channel):
  *  - Stable: a release is a version bump in pyproject.toml on main (the file keeps that name because installed copies
  *    read it), with notes under a matching "## x.y.z" heading in CHANGELOG.md; the copy then installs release
- *    v<that version>. Two plain HTTPS GETs to GitHub about once a day: nothing about the person is sent.
+ *    v<that version>. Until a full release is out (releases.ts: endsBetas) the betas are normal releases, so a CI-built
+ *    copy is offered the newest one of those. A few plain HTTPS GETs to GitHub about once a day: nothing about the
+ *    person is sent.
  *  - Beta: the newest published GitHub release (betas are normal releases, pre-releases count too) that has
  *    gobana-app.tar.gz with a higher build number than this copy's, read from its gobana-app.json (written by CI:
  *    {version, build, sha256}). Of the newest few such releases the highest build wins, so a beta copy gets each new
@@ -13,8 +15,8 @@
  * no channel here.
  */
 import type { Hub } from "./hub";
-import { codeFromVersion, defaultChannel, isCode, isSha, releaseNotes, releasesWith, shaFromSums, type Release } from "./releases";
-import { errText, type Json } from "./util";
+import { codeFromVersion, defaultChannel, isCode, isSha, releaseNotes, releasesWith, shaFromSums, stableReleases, type Release } from "./releases";
+import { errText, NET_CHANGED, netOdd, type Json } from "./util";
 
 export const REPO = "connorhub-labs/gobana";
 export const RAW = `https://raw.githubusercontent.com/${REPO}/main`;
@@ -137,14 +139,14 @@ export async function checkUpdate(hub: Hub, raw: string | CheckOptions = RAW): P
   const allowLocal = /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(list);
   // the releases with the computer app, and what each offers (read in parallel; one that can't be read is skipped)
   let unread = "";                                    // why one of them couldn't be read: "up to date" isn't known then
-  const offers = async (): Promise<AppOffer[]> => {
+  const offers = async (stable = false): Promise<AppOffer[]> => {
     let all: Json;
-    try { all = JSON.parse(await get(list, true)); } catch (e) { throw new Error(`couldn't reach GitHub (${errText(e).slice(0, 60)})`); }
-    const rels = releasesWith(all, APP_ASSET, true, allowLocal).slice(0, BETA_LOOK);
+    try { all = JSON.parse(await get(list, true)); } catch (e) { throw new Error(netOdd(e) ?? `couldn't reach GitHub (${errText(e).slice(0, 60)})`); }
+    const rels = stable ? stableReleases(all, APP_ASSET, allowLocal).slice(0, 1) : releasesWith(all, APP_ASSET, true, allowLocal).slice(0, BETA_LOOK);
     const got = await Promise.all(rels.map(async (rel) => {
       try {
         let info: Json = null, sums: string | null = null;
-        const read = async (url: string) => { try { return await get(url); } catch (e) { unread ||= errText(e) || "no answer"; throw e; } };
+        const read = async (url: string) => { try { return await get(url); } catch (e) { unread ||= netOdd(e) ?? errText(e); throw e; } };
         if (rel.assets[APP_INFO]) { try { info = JSON.parse(await read(rel.assets[APP_INFO])); } catch { info = null; } }
         if (!isSha(info?.sha256) && rel.assets.SHA256SUMS) sums = await read(rel.assets.SHA256SUMS);
         return appOffer(rel, info, sums);
@@ -168,7 +170,7 @@ export async function checkUpdate(hub: Hub, raw: string | CheckOptions = RAW): P
     } else {
       const r = await get(`${base}/pyproject.toml`);
       const latest = remoteVersion(r);
-      if (!latest) throw new Error("no version in pyproject.toml");
+      if (!latest) throw new Error(/^\s*</.test(r) ? NET_CHANGED : "no version in pyproject.toml");
       let notes = "";
       try { notes = await get(`${base}/CHANGELOG.md`); } catch { /* notes are optional */ }
       const current = hub.platform.build?.name || hub.platform.version;
@@ -180,12 +182,22 @@ export async function checkUpdate(hub: Hub, raw: string | CheckOptions = RAW): P
           if (rel && rel.build <= mine) { available = false; hub.platform.log.info(`update ${latest} skipped: its build ${rel.build} isn't newer than ${mine}`); }
         } catch { /* the list is only for this check: the version decides */ }
       }
+      if (!available && desktop && hub.platform.build?.code) {
+        let next: AppOffer | null = null;
+        try { next = (await offers(true))[0] ?? null; } catch (e) { hub.platform.log.info(`update check: ${errText(e)}`); }
+        if (next && defaultChannel(next.tag) === "beta" && next.build > mine) {
+          Object.assign(u, { latest: next.version, latest_build: next.build, tag: next.tag, error: null, checked: Math.floor(Date.now() / 1000), available: true, notes: next.notes });
+          hub.platform.log.info(`update available: ${current} (${mine}) -> ${next.version} (${next.build}, ${next.tag})`);
+          await hub.broadcast(hub.status());
+          return;
+        }
+      }
       Object.assign(u, { latest, error: null, checked: Math.floor(Date.now() / 1000), available, tag: null, latest_build: null,
                          notes: notesBetween(notes, hub.platform.version, latest, 12, defaultChannel(hub.platform.build?.name || "") === "beta") });
       if (u.available) hub.platform.log.info(`update available: ${current} -> ${latest}`);
     }
   } catch (e) {
-    Object.assign(u, { error: `couldn't check (${errText(e).slice(0, 60)})`, checked: Math.floor(Date.now() / 1000) });
+    Object.assign(u, { error: netOdd(e) ?? `couldn't check (${errText(e).slice(0, 60)})`, checked: Math.floor(Date.now() / 1000) });
   }
   await hub.broadcast(hub.status());
 }

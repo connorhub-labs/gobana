@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Hub } from "../src/hub";
-import { IGS } from "../src/igs";
+import { IGS, retryDelay } from "../src/igs";
 import { steady } from "../src/clock";
 import { latin1 } from "../src/util";
 import type { SocketConn } from "../src/platform";
@@ -23,11 +23,26 @@ function igs(answers: Record<string, string[] | null>) {
 const play = async (g: IGS, id: number, ...moves: string[]) => { await g.onLine(HDR(id)); for (const m of moves) await g.onLine("15   " + m); g.games.get(id)!.loaded = true; g.watching.add(id); await ticks(); };
 
 test("two devices with their pages on screen: one steps aside, the one just chosen last", () => {
-  const { hub, g } = igs({}); const drop = () => { (g as any).signedInAt = steady() - 5000; return (g as any).displaced(); };
-  hub.foregroundAt = 0; assert.deepEqual([drop(), drop()], [false, true], "nobody looks at this one");
-  (g as any).drops = []; hub.foregroundAt = Date.now(); assert.deepEqual([drop(), drop(), drop()], [false, false, true]);
-  (g as any).drops = []; (g as any).takenAt = steady(); assert.deepEqual([drop(), drop(), drop(), drop(), drop()], [false, false, false, false, true]);
-  (g as any).signedInAt = steady() - 300000; (g as any).drops = []; assert.equal((g as any).displaced(), false, "a connection that lasted"); assert.equal((g as any).drops.length, 0);
+  const { hub, g } = igs({}), drop = (s = 5) => { (g as any).signedInAt = steady() - s * 1000; return (g as any).displaced(); };
+  const at = (...s: number[]) => { (g as any).drops = []; (g as any).lasted = []; return s.map((x) => drop(x)).indexOf(true) + 1; };
+  const same = [3, 6, 11, 21, 31, 31, 32, 31, 31, 31, 31, 31, 31];      // (how long each connection lasts: the other one's waits)
+  hub.foregroundAt = steady() - 3600_000; assert.equal(at(5, 5), 2, "nobody looks at this one");
+  hub.foregroundAt = steady(); assert.equal(at(...same), 11, "on screen");
+  (g as any).takenAt = steady(); assert.equal(at(...same), 13, "just chosen here");
+  (g as any).takenAt = 0; hub.foregroundAt = steady() - 3600_000; g.mine.add(16); g.games.set(16, { moves: new Map(), removed: new Map(), phase: "play" } as any);
+  assert.equal(at(...same), 9, "a game of ours, nobody looks");
+  assert.equal(drop(300), false, "a connection that lasted"); assert.equal((g as any).lasted.length, 0);
+});
+
+test("a poor network doesn't make the device in use step aside, however often the connection drops", () => {
+  const { hub, g } = igs({}), drops = (...s: number[]) => { (g as any).drops = []; (g as any).lasted = []; return s.map((x) => { (g as any).signedInAt = steady() - x * 1000; return (g as any).displaced(); }).includes(true); };
+  const poor = [40, 12, 90, 3, 25, 8, 60, 17, 33, 5];
+  hub.foregroundAt = steady(); assert.equal(drops(...poor), false, "page on screen");
+  hub.foregroundAt = steady() - 3600_000; g.mine.add(16); g.games.set(16, { moves: new Map(), removed: new Map(), phase: "play" } as any);
+  assert.equal(drops(...poor), false, "a game in play");
+  // connections we gave up ourselves say nothing about another device
+  hub.foregroundAt = steady(); (g as any).gaveUp = true; assert.equal(drops(...Array(12).fill(20)), false);
+  assert.deepEqual([0, 1, 2, 3, 9].map((n) => retryDelay(n, false, true)), [5, 10, 20, 30, 30], "the wait stays short on screen");
 });
 
 test("a command without an answer fails; the connection is given up", async () => {

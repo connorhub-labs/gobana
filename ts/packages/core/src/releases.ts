@@ -46,6 +46,19 @@ export function defaultChannel(versionName: string): "stable" | "beta" {
   return /^v?\d+(\.\d+)*-[0-9A-Za-z]/.test(String(versionName || "").trim()) ? "beta" : "stable";
 }
 
+/** Does the full release `full` end the time in which the beta `beta` is a normal release, marked Latest and offered on
+ *  Stable too? Every one from 1.0.0 on does, and before that one that isn't older than the beta (the old 0.9.9 says
+ *  nothing about 1.0.0-beta.3). The one rule for phones, computers and tools/publish-beta.sh (ends_betas there). */
+export function endsBetas(full: string, beta: string): boolean {
+  return /^v?\d+(\.\d+)+$/.test(full) && codeFromVersion(full) >= Math.min(1_000_000, codeFromVersion(beta.replace(/-.*$/, "")));
+}
+
+/** What Stable may offer: the normal releases with the asset `need`, newest first; betas only until a full release is out. */
+export function stableReleases(list: Json, need: string, allowLocal = false): Release[] {
+  const full: string[] = Array.isArray(list) ? list.filter((r: Json) => r && !r.draft && !r.prerelease).map((r: Json) => String(r.tag_name || "")) : [];
+  return releasesWith(list, need, false, allowLocal).filter((r) => defaultChannel(r.tag) === "stable" || !full.some((f) => endsBetas(f, r.tag)));
+}
+
 export interface Release { tag: string; body: string; prerelease: boolean; assets: Record<string, string> }
 
 /** The published GitHub releases (from the API's list) that have the asset `need`, newest first by publishing date

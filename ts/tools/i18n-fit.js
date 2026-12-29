@@ -28,7 +28,7 @@
  *   split    a word broken in the middle at a line end (Latin, Cyrillic, Vietnamese; Thai, Chinese, Japanese and
  *            Korean wrap between letters by design)
  *   glyph    a character the browser has no glyph for (drawn as an empty box)
- *   frozen   the page stopped answering on that screen (the check goes on in a new tab)
+ *   frozen   the browser didn't answer in time on that screen: which call, and where the page was (the check goes on in a new tab)
  *   error    the screen couldn't be opened
  * Each fault is compared with English on the same screen and size: one English has too is listed once, under English.
  * Faults in ALLOW (below) were looked at and accepted; they are listed but don't fail the check.
@@ -585,8 +585,8 @@ async function main() {
         } catch (e) {
           // the page stopped answering (its script is busy for good): a fault in itself; go on in a new tab
           let where = ""; if (process.env.FIT_DEBUG) where = await Promise.race([stuckAt(), sleep(6000).then(() => "?")]).catch(() => "?");
-          results.push({ lang, size: sz, screen: sc.name, issues: [{ kind: "frozen", path: "", text: e.message.slice(0, 200) + (where ? " at " + where : ""), detail: "the page stopped answering" }] });
-          process.stdout.write(`(${lang} ${sc.name}: the page froze) `);
+          results.push({ lang, size: sz, screen: sc.name, issues: [{ kind: "frozen", path: "", text: e.message.slice(0, 200) + (where ? " at " + where : ""), detail: "no answer in time to " + e.message.replace(/^timeout: /, "") + " (the page, or the browser itself)" }] });
+          process.stdout.write(`(${lang} ${sc.name}: no answer in time to ${e.message.replace(/^timeout: /, "")}) `);
           await newTab(); if (!(await load(lang))) { fail("the page didn't load again after freezing", "rest of this language not measured"); break; }
         }
       }

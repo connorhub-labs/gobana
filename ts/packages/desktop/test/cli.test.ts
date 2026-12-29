@@ -118,21 +118,21 @@ test("`gobana open` with a data folder that isn't there yet makes it and starts"
   assert.ok(existsSync(join(home, "logins")));
 });
 
-test("Linux where systemctl doesn't work: `autostart off` and `uninstall` really stop the running copy", { timeout: 60000 }, async () => {
-  for (const args of [["autostart", "off"], ["uninstall"]]) {
-    const port = await freePort(), s = standIn("linux");
+test("Linux where systemctl doesn't work, and a Mac with a copy no login item started: `autostart off` and `uninstall` really stop the running copy", { timeout: 60000 }, async () => {
+  await Promise.all(["linux", "darwin"].flatMap((os) => [["autostart", "off"], ["uninstall"]].map(async (args) => {
+    const port = await freePort(), s = standIn(os);
     mkdirSync(join(s.dir, ".config", "systemd", "user"), { recursive: true });
     const a = start(port, ["serve"]);
     await up(a.o);
     const b = start(port, args, { NODE_OPTIONS: s.NODE_OPTIONS, HOME: s.dir, USERPROFILE: s.dir, XDG_DATA_HOME: s.dir });
     await b.ended;
     const c = start(port, ["status"]); await c.ended;
-    assert.match(s.ran(), /systemctl --user disable --now gobana/);
+    assert.match(s.ran(), os === "linux" ? /systemctl --user disable --now gobana/ : /launchctl unload -w .*com\.gobana\.plist/);
     assert.match(b.o.out, /the running copy was stopped/);
-    assert.match(c.o.out, /Gobana is not running/, args.join(" "));
+    assert.match(c.o.out, /Gobana is not running/, `${os} ${args.join(" ")}`);
     assert.equal(b.o.code, 0);
     await a.ended;
-  }
+  })));
 });
 
 test("an unknown command isn't started as the server: it says so and shows the help, exit 2", async () => {

@@ -139,6 +139,23 @@ test("Wi-Fi lobby: the connection drops while everyone is still there: the same 
   } finally { for (const d of [a, b, c]) await lan(d).stop(); }
 });
 
+test("Wi-Fi lobby: a challenge nobody answers is told to the challenger, once, and a new one is instead of the last", async () => {
+  const net = new FakeNet(), A = net.device("192.168.1.10"), B = net.device("192.168.1.11"), C = net.device("192.168.1.12");
+  try {
+    for (const [d, n] of [[A, "Ann"], [B, "Bo"], [C, "Cy"]] as const) await d.call("lan_start", { name: n, ids: {} });
+    await A.call("lan_host", { title: "Living room" }); await until(() => B.hub.lan!.lobbies.size === 1 && C.hub.lan!.lobbies.size === 1, 5000);
+    for (const d of [B, C]) await d.call("lan_join", { lobby: [...d.hub.lan!.lobbies.keys()][0] });
+    await until(() => [A, B, C].every((d) => d.hub.lan!.lobby?.members.length === 3));
+    const said = (d: any) => d.events.filter((e: any) => e.ev === "lan_notice").map((e: any) => e.text), got = () => C.events.filter((e) => e.ev === "lan_challenge").length;
+    const to = C.hub.lan!.me.pid;
+    await B.call("lan_challenge", { to, size: 9, color: "auto" }); await B.call("lan_challenge", { to, size: 13, color: "auto" }); await A.call("lan_challenge", { to, size: 19, color: "auto" });
+    await until(() => got() === 3); (A.hub.lan as any).tick(); assert.deepEqual(said(B), []);
+    A.hub.lan!.challengeMs = -1; (A.hub.lan as any).tick(); (A.hub.lan as any).tick();
+    await until(() => said(B).length > 0); await new Promise((r) => setTimeout(r, 30));
+    assert.deepEqual(said(B), ["Cy didn't answer your challenge"]); assert.deepEqual(said(A), ["Cy didn't answer your challenge"]); assert.deepEqual(said(C), []);
+  } finally { for (const d of [A, B, C]) await d.hub.lan?.stop(); }
+});
+
 test("clubs: founder-signed details, members join at a meetup, results count once both players sign", async () => {
   const net = new FakeNet();
   const A = net.device("192.168.1.20"), B = net.device("192.168.1.21"), C = net.device("192.168.1.22");

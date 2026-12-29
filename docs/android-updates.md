@@ -10,7 +10,7 @@ minutes). The code: `ts/packages/core/src/appupdate.ts` (the rules, tested in `c
 
 | Channel | Where it looks | Who it's for |
 |---|---|---|
-| **Stable** | the newest GitHub release of connorhub-labs/gobana that has `Gobana.apk` (drafts and pre-releases are skipped; until the first full release betas are normal releases, so during the 1.0 beta Stable gets them too; once a full release is out, a `-beta.` one is never offered here). `Gobana.apk.json` in the same release gives the versionCode and sha256 (else `SHA256SUMS`). | everyone |
+| **Stable** | the newest GitHub release of connorhub-labs/gobana that has `Gobana.apk` (drafts and pre-releases are skipped; until the first full release betas are normal releases, so during the 1.0 beta Stable gets them too; the full releases from before it, 0.9.9 and older, don't count; once 1.0.0 is out, a `-beta.` one is never offered here). `Gobana.apk.json` in the same release gives the versionCode and sha256 (else `SHA256SUMS`). | everyone |
 | **Beta** | the published releases **and pre-releases** that have `Gobana.apk` (drafts skipped): of the newest 4 (by publishing date), the one whose `Gobana.apk.json` has the highest versionCode. Not the list order or the tag name. One request for the list plus one per release looked at, every 6 hours. A release with no sha256 (in `Gobana.apk.json` or `SHA256SUMS`) is skipped. | beta testers; they also get each full release when it's newer |
 | **Testing** | `https://go.connorhub.com/download/latest.json` | the developer's test builds; reachable on the home network / tailnet only. Elsewhere the card says so and nothing changes. |
 
@@ -65,7 +65,7 @@ A release from `main` attaches both to the GitHub release (only when the APK is 
 ## Shipping a beta (every platform, public)
 
 A beta is a **normal** GitHub release `v<version>-beta.<n>` (not a pre-release), marked **Latest**, so every
-`releases/latest/download/<file>` link (README, `get-gobana.sh`) gives it. Once a full release (`v1.0.0`) is out, the
+`releases/latest/download/<file>` link (README, `get-gobana.sh`) gives it. Once a full release is out (`v1.0.0`; one older than the beta, like `v0.9.9`, doesn't count), the
 script publishes betas as **pre-releases** instead, and Latest stays the full release. It carries `Gobana.apk`, `Gobana.apk.json`,
 `Gobana-Setup.exe`, `Gobana.pkg`, `gobana-linux-x64.tar.gz`, `gobana-linux-arm64.tar.gz`, `get-gobana.sh`,
 `gobana-app.tar.gz`, `gobana-app.json`, the `katago-<v>-<target>.tar.gz` engines with `katago-SHA256SUMS`, and one
@@ -100,9 +100,10 @@ The beta's version name stays the build's own (`1.0.0-test.312`); the release ti
 build from `main` is named like a full release (`1.0.0`): a fresh install of it defaults to Stable, and the script
 warns about it.
 
-**Who gets a beta:** new downloads while it's Latest; phones on Beta, and on Stable while every release is a beta
-(`pickRelease`: the newest normal release with the APK, only full ones once there is one); computers on Beta (below). Computers on Stable don't:
-they follow `pyproject.toml` on `main` and download release `v<that version>` by tag. 0.9.x copies read
+**Who gets a beta:** new downloads while it's Latest; phones and computers on Beta, and on Stable until a full
+release is out (`stableReleases` in `core/src/releases.ts`: the newest normal release, only full ones once 1.0.0 is
+out). After that computers on Stable follow `pyproject.toml` on `main` and download release `v<that version>` by tag.
+0.9.x copies read
 `pyproject.toml` on `main` and install from `main`'s source archive, never a release.
 
 ## Computers (Windows, Mac, Linux)
@@ -117,7 +118,8 @@ checksum, swap, rollback).
   `gobana-app.tar.gz`, the one whose `gobana-app.json` has the highest build, offered only when higher than the
   installed build. Android-only releases are skipped. A full release from `main` is offered the same way.
 - **Stable**: the version in `pyproject.toml` on `main`, when newer than the installed one (`1.0.0` is newer than
-  `1.0.0-test.N`), and never a release whose `gobana-app.json` build is lower than the installed build.
+  `1.0.0-test.N`), and never a release whose `gobana-app.json` build is lower than the installed build. Until a full
+  release is out, a copy built by CI is also offered the newest beta with a higher build.
 - A copy from before build numbers has no channel and keeps using Stable.
 - The computer player's engine downloads from the release this copy came from, else the newest release that has it
   (`core/src/katago.ts`, checked against that release's `katago-SHA256SUMS`).

@@ -217,7 +217,7 @@ export class StorageGameLog implements GameLog {
     if (!this.begun.has(name)) {
       this.begun.add(name);
       if ((await this.storage.stat(DIR + name).catch(() => null))?.size) {
-        const text = await this.storage.get(DIR + name).catch(() => null);
+        const text = await this.storage.get(DIR + name).catch(() => "?");    // (can't be read just now: an empty line does no harm)
         if (text && !text.endsWith("\n")) line = "\n" + line;
       }
     }
@@ -251,7 +251,7 @@ export class StorageGameLog implements GameLog {
           this.names.add(fresh);
           this.log.info(`game log: ${key} is a new game under a used id — its own file ${fresh}`);
         }
-      }).catch((e) => this.log.warn(`game log: ${errText(e)}`));
+      }).catch((e) => { this.checked.delete(key); this.log.warn(`game log: ${errText(e)}`); });      // (looked at again with its next news)
     } else if (isObj(game) && game.phase === "finished") {
       this.checked.delete(key);            // (the id may come back for another game later in this run)
     }

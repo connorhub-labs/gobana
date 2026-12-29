@@ -68,6 +68,57 @@ test("KGS: after signing out Home is empty, and no live game is going there", as
   } finally { await k.stop(); }
 });
 
+// ---------- a login changed while a sign-in with the last one is under way ----------
+const later = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** The sign-in as ann is held at `at` (its HTTP answer, or the connection); then bo's login is saved, or none; then it goes on */
+async function during(k: string, routes: (sent: string[]) => Route[], make: (hub: Hub, f: ReturnType<typeof setup>["f"], gate: (w: string) => Promise<void>) => Adapter, at: RegExp, to: string | null) {
+  const sent: string[] = [], { f, hub } = setup(routes(sent)); let go = () => {}, held = false;
+  const gate = async (what: string) => { if (!held && at.test(what)) { held = true; await new Promise<void>((r) => { go = r; }); } };
+  const http = f.platform.http.request; f.platform.http.request = async (r) => { const a = await http(r); await gate(`${r.method} ${r.url} ${r.body ?? ""} ${JSON.stringify((r as any).json ?? "")}`); return a; };
+  const con = f.platform.ws.connect; f.platform.ws.connect = async (u, h) => { await gate("socket"); return con(u, h); };
+  f.files.set(`logins/${k}.cred`, `${k === "littlegolem" ? "ann@example.org" : "ann"}\npw\n`);
+  const a = make(hub, f, gate); hub.adapters.set(k, a);
+  try {
+    void a.start(); await until(() => held); const ed = api.login(hub, to ? { server: k, username: k === "littlegolem" ? to + "@example.org" : to, password: "pw" } : { server: k, remove: true });
+    await later(20); go(); await ed; await until(() => (to ? a.status().user?.username === to : true), 3000); await later(60);
+    return { a: a as any, f, sent, who: a.status().user?.username ?? null };
+  } finally { await a.stop(); }
+}
+
+test("KGS, Fox, PlayOK, Little Golem: a login changed or removed while signing in is the one that counts", async () => {
+  // KGS: the server's idea of who is on
+  for (const at of [/LOGIN/, /^GET/]) for (const to of ["bo", null]) {
+    const q: any[] = []; let on: string | null = null;
+    const r = await during("kgs", (sent) => [(x) => { if (x.method !== "POST") return undefined; const m = JSON.parse(x.body!); sent.push(m.type);
+      if (m.type === "LOGIN") { on = m.name; q.length = 0; q.push({ type: "LOGIN_SUCCESS", you: { name: m.name, rank: "5k" }, rooms: [] }); } if (m.type === "LOGOUT") { on = null; q.push({ type: "LOGOUT" }); } return {}; },
+      (x) => x.method === "GET" ? { text: JSON.stringify({ messages: q.splice(0) }) } : undefined], (h) => new KGS(h), at, to);
+    assert.equal(r.who, to, `KGS ${at} ${to}`); if (!to) assert.equal(on, null, "no session left there");
+  }
+  const okay = (o: object) => ({ text: JSON.stringify(o) });
+  for (const at of [/LoginByPassword/, /fox socket/]) for (const to of ["bo", null]) {
+    const r = await during("fox", () => [(x) => /LoginByPassword/.test(x.url) ? okay({ result: 0, uid: 1, username: (x as any).json?.user_identifier ?? JSON.parse(x.body!).user_identifier, token: "eA==", fgw_ip: "10.0.0.1", fgw_port: 1 })
+      : /LoginByAccessToken/.test(x.url) ? okay({ result: 0, uid: 9, username: "guest1", token: "eA==", fgw_ip: "10.0.0.1", fgw_port: 1 }) : undefined], (h, f, gate) => { const a: any = new Fox(h); a.request = async () => new Uint8Array();
+      f.platform.sockets = { async connect() { await gate("fox socket"); let data = (_: Uint8Array) => {}, shut = (_: string) => {}, said = false, off = false;
+        return { write() { if (!said) { said = true; setTimeout(() => data(a.fgwPacket(1, 1, new Uint8Array())), 1); } }, close() { if (!off) { off = true; shut("closed"); } }, onData(g: any) { data = g; }, onClose(g: any) { shut = g; } }; } } as any; return a; }, at, to);
+    assert.equal(r.who, to, `Fox ${at} ${to}`);
+  }
+  for (const at of [/login\.phtml/, /socket/]) for (const to of ["bo", null]) {
+    const r = await during("playok", () => [(x) => /login\.phtml/.test(x.url) && x.method === "POST" ? okay({ ksession: "s-" + new URLSearchParams(x.body!).get("username") }) : { text: "window.ge = 1; window.ap = 2;" }], (h, f) => {
+      const con = f.platform.ws.connect; f.platform.ws.connect = async (u, hd) => { const s: any = await con(u, hd), as = /ksession=s-(\w+)/.exec(hd!.Cookie || "")?.[1] ?? "+guest"; setTimeout(() => s.push({ i: [18, 0], s: [as] }), 5); return s; }; return new PlayOK(h); }, at, to);
+    assert.equal(r.who, to, `PlayOK ${at} ${to}`);
+  }
+  for (const to of ["bo", null]) {
+    const r = await during("littlegolem", () => [(x) => { if (!/loginPassword/.test(x.url)) return undefined; const e = ((x as any).json ?? JSON.parse(x.body!)).email.split("@")[0]; return okay({ token: "t-" + e, player: { plid: 1, real_name: e } }); }], (h) => new LittleGolem(h), /loginPassword/, to);
+    assert.equal(r.who, to, `Little Golem ${to}`); assert.equal(r.a.token, to ? "t-bo" : "");
+  }
+});
+
+test("IGS: signing out while there's no connection takes the name away", async () => {
+  const { f, hub } = setup(), a = new IGS(hub); hub.adapters.set("igs", a); a.user = { id: "ann", username: "ann" }; f.files.set("logins/igs.cred", "ann\npw\n");
+  await a.relogin(); assert.equal(a.status().user?.username, "ann", "the same login saved again");
+  await api.login(hub, { server: "igs", remove: true }); assert.equal(a.status().user ?? null, null);
+});
+
 // ---------- OGS: counting and undo ----------
 function ogs() {
   const s = setup(), a = new OGS(s.hub); s.hub.adapters.set("ogs", a); a.user = { id: 7, username: "tester" }; a.connected = true; a.send = async () => {};

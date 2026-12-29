@@ -156,6 +156,7 @@ test("Play on Little Golem: the Waiting Room card lists offers, and each press s
     async function call(op,a){ this.lastCall=[op,a]; if(fail) throw new Error(fail); return answer; }
     async function submit(label,op,args,ok){ toasts.push(label+"…"); try{ const d=await call(op,args); toasts.push(ok); return d; }catch(e){ toasts.push(label+" failed: "+e.message); throw e; } }
     function openGame(s,id){ opened.push([s,id]); }
+    const keepForm=(root,draw)=>draw();
     const LGO={size:19,games:1,range:10000,rated:1};
     ${fnSrc("loadLgLobby")}${fnSrc("drawLgLobby")} this.load=loadLgLobby; this.draw=drawLgLobby;`, ctx);
   const l = lgLobby(LOBBY);
