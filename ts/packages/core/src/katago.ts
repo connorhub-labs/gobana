@@ -183,7 +183,7 @@ function ownershipBoard(b: Json): number {
 const now = () => Date.now();
 const fmt = (x: number) => String(Number(x.toPrecision(6)));
 // i18n: the game page shows these (status_note with status_vars; score_note while counting)
-const NOTES = { thinking: "The computer is thinking…", stopped: "The computer stopped: {0}", count: "Gobana's count: {0}", draw: "Gobana's count: a draw" };
+const NOTES = { thinking: "The computer is thinking…", fetching: "Downloading the computer player…", stopped: "The computer stopped: {0}", count: "Gobana's count: {0}", draw: "Gobana's count: a draw" };
 
 /** One game against the computer. */
 export interface GameData {
@@ -196,6 +196,9 @@ export class CGame {
   board: Board;
   thinking = false;
   error: string | null = null;
+  /** with an error: is it that the computer player's files aren't here (any more)? and are they being downloaded? */
+  noFiles = false;
+  fetching = false;
   constructor(public d: GameData) { this.board = CGame.replay(d); }
 
   static replay(d: GameData): Board {
@@ -250,7 +253,7 @@ class Runner {
     const program = e.target === "bundled" ? null : programUrls(e.target, this.c.hub.platform.version).name;
     const p = await e.start({ program, model: NETWORKS.main.name, humanModel: human ? NETWORKS.human.name : undefined, config });
     this.proc = p; this.key = key; this.sync = null; this.exitWhy = "";
-    p.onLine((l) => this.onLine(l));
+    p.onLine((l) => { if (this.proc === p) this.onLine(l); });      // (not a late answer of one that was stopped)
     p.onExit((why) => {
       if (this.proc !== p) return;
       this.proc = null; this.sync = null; this.exitWhy = why;
@@ -376,6 +379,12 @@ export class Computer implements Adapter {
     } catch (e2) { this.hub.platform.log.warn(`computer files: ${errText(e2)}`); }
   }
 
+  /** Is everything a strength needs on this device? */
+  private async ready(level: string): Promise<boolean> {
+    await this.refreshHave();
+    return !!this.have.program && needs(level).every((k) => this.have[k]);
+  }
+
   /** What a strength still needs downloaded: [file, label] pairs. */
   async missing(level: string): Promise<EngineFile[]> {
     await this.refreshHave();
@@ -479,7 +488,7 @@ export class Computer implements Adapter {
     const L = levelOf(d.level);
     const players: Json = { [d.me]: { id: "me", name: "You", rank: "" }, [g.ai]: { id: "katago", name: "KataGo", rank: L.rank } };
     const tm = d.phase === "play" ? g.toMove() : null;
-    const note = d.phase !== "play" ? null : g.error ? NOTES.stopped : tm === g.ai ? NOTES.thinking : null;
+    const note = d.phase !== "play" ? null : g.fetching ? NOTES.fetching : g.error ? NOTES.stopped : tm === g.ai ? NOTES.thinking : null;
     return { server: this.name, id: d.id, name: null, width: d.n, height: d.n, black: players.black, white: players.white,
              initial: { black: handicapPoints(d.n, d.handicap), white: [] }, initial_player: d.handicap > 1 ? "white" : "black",
              handicap: d.handicap > 1 ? d.handicap : 0, free_handicap: false, komi: d.komi, rules: d.rules === "chinese" ? "Chinese" : "Japanese",
@@ -487,7 +496,8 @@ export class Computer implements Adapter {
              outcome: resultCode(d.winner, d.outcome), winner: d.winner, clock: { to_move: tm }, time: "", me: d.me, url: "",
              level: d.level, can_mark: d.phase === "stone removal",
              caps: { undo: true, undo_my_turn: true, undo_now: true, keep_playing: true },
-             ...(note ? { status_note: note, status_vars: g.error ? [g.error] : [] } : {}),
+             ...(note ? { status_note: note, status_vars: g.error && !g.fetching ? [g.error] : [] } : {}),
+             ...(d.phase === "play" && g.error && !g.fetching ? { stopped: g.noFiles ? "files" : "engine" } : {}),
              ...(d.phase === "stone removal" ? { score_note: this.scoreNote(g) } : {}) };
   }
 
@@ -563,11 +573,10 @@ export class Computer implements Adapter {
   /** The computer's move, when it's its turn. */
   async aiTurn(g: CGame): Promise<void> {
     if (g.thinking || g.d.phase !== "play" || g.toMove() !== g.ai) return;
-    g.thinking = true; g.error = null;
+    g.thinking = true; g.error = null; g.noFiles = false;
     await this.pushGame(g);
     const at = g.d.moves.length;
-    try {
-      await this.runner.lock.run(async () => {
+    const move = () => this.runner.lock.run(async () => {
         this.runner.touch();
         await this.runner.position(g);
         const r = await this.runner.send(`genmove ${g.ai[0]}`, 300000);
@@ -583,14 +592,42 @@ export class Computer implements Adapter {
         if (this.runner.sync?.gid === g.id) this.runner.sync.moves = g.d.moves.length;
         if (x < 0 && g.lastPassed(2)) await this.scoring(g);
       });
+    try {
+      try { await move(); }
+      catch (e) {             // it stopped: once more by itself, when its files are here (not after minutes without an answer)
+        if (g.d.phase !== "play" || g.d.moves.length !== at || /in time$/.test(errText(e)) || !(await this.ready(g.d.level))) throw e;
+        this.hub.platform.log.warn(`computer game ${g.id}: ${errText(e)} (starting it again)`);
+        await move();
+      }
     } catch (e) {
       g.error = errText(e);
+      g.noFiles = !(await this.ready(g.d.level));
       this.hub.platform.log.warn(`computer game ${g.id}: ${g.error}`);
     } finally {
       g.thinking = false;
       await this.save();
       if ((g.d.phase as string) !== "finished") await this.pushGame(g);     // (finish() already sent a finished one)
     }
+  }
+
+  /** Try again, after the computer stopped: its missing files are downloaded first (on mobile data only with a yes). */
+  async retry(g: CGame, meteredOk: boolean): Promise<Json> {
+    if (g.fetching || g.thinking || g.d.phase !== "play" || g.toMove() !== g.ai) return null;
+    if (!(await this.ready(g.d.level))) {
+      if (this.dl.busy) throw new Error("Wait for the download to finish first");
+      if (!meteredOk && needs(g.d.level).includes("human") && !this.have.human && (await this.meteredNow()))
+        return { metered: true, mb: Math.round(needs(g.d.level).reduce((n, k) => n + (this.have[k] ? 0 : NETWORKS[k].size ?? 0), 0) / 1e6) };
+      g.fetching = true;
+      void (async () => {
+        await this.pushGame(g);
+        await this.download(g.d.level);
+        g.fetching = false;
+        if (this.dl.error) { g.error = this.dl.error; await this.pushGame(g); } else await this.aiTurn(g);
+      })();
+      return null;
+    }
+    void this.aiTurn(g);
+    return null;
   }
 
   async playMine(g: CGame, x: number, y: number): Promise<void> {
@@ -629,9 +666,10 @@ export class Computer implements Adapter {
   async undo(g: CGame): Promise<void> {
     const d = g.d;
     if (d.phase !== "play") throw new Error("The game isn't in play");
-    if (g.thinking || g.toMove() !== d.me) throw new Error("Wait for the computer's move first");
-    if (d.moves.length < 2) throw new Error("Nothing to take back yet");
-    d.moves.splice(-2, 2);
+    const mine = !!g.error && !g.fetching && g.toMove() !== d.me;       // it stopped without an answer: only my own move goes
+    if (g.thinking || (g.toMove() !== d.me && !mine)) throw new Error("Wait for the computer's move first");
+    if (d.moves.length < (mine ? 1 : 2)) throw new Error("Nothing to take back yet");
+    d.moves.splice(mine ? -1 : -2);
     g.board = CGame.replay(d);
     g.error = null;
     if (this.runner.sync?.gid === d.id) this.runner.sync = null;    // the engine's board goes back at the next move
@@ -698,6 +736,7 @@ export class Computer implements Adapter {
     if (op === "close") return null;
     if (op === "move") await this.playMine(g, pyInt(m.x), pyInt(m.y));
     else if (op === "pass") await this.playMine(g, -1, -1);
+    else if (op === "retry") return this.retry(g, !!m.metered_ok);
     else if (op === "undo_request") await this.undo(g);
     else if (op === "resign") {
       if (g.d.phase === "finished") throw new Error("The game is over");
