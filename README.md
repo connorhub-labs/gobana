@@ -175,7 +175,7 @@ after 15 minutes.
 ## Experimental servers
 
 PlayGo, Fox and Tygem don't offer a public way for other apps to connect, so Gobana talks to them the way their own
-apps and websites do. They are **off by default**; turn them on under **Me → Experimental servers**. Before you do:
+apps and websites do. They are **off by default**; turn them on under **Me → Experimental**. Before you do:
 
 - They can stop working at any time when those services change their apps.
 - **Those services may suspend accounts that sign in through an unofficial client.** Use them only if you accept that

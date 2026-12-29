@@ -1824,7 +1824,7 @@ function drawLgTournaments(d){
       <div class="row" style="gap:6px">${out(c.url,"↗")}</div></div>`:"";
     return lad+champ; }).join("");
   el.innerHTML=`<div style="margin-bottom:6px">A ladder: Little Golem pairs you with players a little above you and starts the games when you join, a few at a time. A championship: leagues, with a new one for each board size about twice a year; you sign up for it on Little Golem's website.</div>${rows}
-    ${d.signed_in?"":`<div style="margin-top:6px">Save a Little Golem login (Me → Manage logins) to join a ladder from here.</div>`}
+    ${d.signed_in?"":`<div style="margin-top:6px">Save a Little Golem login (Me → Servers) to join a ladder from here.</div>`}
     <div class="actions">${out(d.ladders_url,tr("Ladders on Little Golem ↗"))}${out(d.championships_url,tr("Championships on Little Golem ↗"))}</div>`;
   el.querySelectorAll("[data-lglad]").forEach(b=>b.onclick=()=>{ const size=+b.dataset.lglad, join=b.dataset.join==="1", sz=`${size}×${size}`;
     el.querySelectorAll("[data-lglad]").forEach(x=>x.disabled=true);
@@ -1840,7 +1840,7 @@ const LGO={size:19,games:1,range:10000,rated:1};
 async function loadLgLobby(){
   if(!$("#lgwrb")) return;
   try{ drawLgLobby(await call("lg_lobby",{server:"littlegolem"})); }
-  catch(e){ const el=$("#lgwrb"); if(el) el.innerHTML=esc(/login/i.test(e.message)?tr("Save a Little Golem login (Me → Manage logins) to see and answer the offers here."):trT("Couldn't load the Waiting Room: {0}",tr(e.message))); }
+  catch(e){ const el=$("#lgwrb"); if(el) el.innerHTML=esc(/login/i.test(e.message)?tr("Save a Little Golem login (Me → Servers) to see and answer the offers here."):trT("Couldn't load the Waiting Room: {0}",tr(e.message))); }
 }
 function drawLgLobby(d){
   const el=$("#lgwrb"); if(!el||!d) return;

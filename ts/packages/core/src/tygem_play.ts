@@ -1204,7 +1204,7 @@ export class PlaySession {
     this.running = true;
     const cred = await this.o.readCred();
     try {
-      if (!cred) throw new Error("Save your Tygem login first (Me → Manage logins)");
+      if (!cred) throw new Error("Save your Tygem login first (Me → Servers)");
       const ws = await withTimeout(this.o.hub.platform.ws.connect(this.o.playUrl?.() ?? PLAY_URL, { Origin: "http://localhost" }), 10000, "Tygem didn't answer");
       if (!ws.onBinary || !ws.sendBinary) throw new Error("this device can't send binary WebSocket messages");
       this.ws = ws; this.key = 0;

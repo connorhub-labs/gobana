@@ -204,7 +204,7 @@ test("Play on Little Golem: the Waiting Room card lists offers, and each press s
   assert.equal(els.lgwrs.textContent, "Offer posted ✓ — it's in the Waiting Room until someone accepts it");
 
   // no login: the card says how to add one
-  ctx.setCall(null, "Save a Little Golem login first (Me → Manage logins)");
+  ctx.setCall(null, "Save a Little Golem login first (Me → Servers)");
   await ctx.load();
-  assert.match(els.lgwrb.innerHTML, /Save a Little Golem login \(Me → Manage logins\) to see and answer the offers here/);
+  assert.match(els.lgwrb.innerHTML, /Save a Little Golem login \(Me → Servers\) to see and answer the offers here/);
 });

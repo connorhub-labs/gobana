@@ -265,7 +265,7 @@ export class PlayGo implements Adapter {
     const headers: Record<string, string> = {};
     if (auth && this.idToken) {
       await this.refreshToken();
-      if (!this.idToken) throw new Error("PlayGo: signed out — check the PlayGo login under Me → Manage logins");
+      if (!this.idToken) throw new Error("PlayGo: signed out — check the PlayGo login under Me → Servers");
       headers.Authorization = `Bearer ${this.idToken}`;
     }
     const s = this.session ?? new HttpSession(this.hub.platform.http, { ...HEADERS });
@@ -845,7 +845,7 @@ export class PlayGo implements Adapter {
       throw new Error(this.error && !/^connection:/.test(this.error) ? this.error : "PlayGo is reconnecting — try again in a moment");
     if (["move", "pass", "resign", "challenge_bot", "create_seek", "cancel_seek", "accept_score", "accept_seek", "decline_invite",
          "undo_request", "undo_accept", "undo_decline", "pause", "resume", "cancel_game", "force_count", "emote"].includes(op) && !this.user)
-      throw new Error("Save a PlayGo login first (Me → Manage logins)");
+      throw new Error("Save a PlayGo login first (Me → Servers)");
     switch (op) {
       case "open": {
         const gid = String(m.game_id);
