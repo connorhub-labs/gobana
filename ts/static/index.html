@@ -692,15 +692,18 @@ async function saveLogin(k,remove,btn){
     toast(d.mode==="play"?`Saved ✓ — ${LABEL[k]} switched from Watch to Play, signing in to ${LABEL[k]}…`:`Saved ✓ — signing in to ${LABEL[k]}…`,"wait",0);
     const ok=await waitSignIn(k,25000);
     if(ok) toast(`Signed in to ${LABEL[k]} as ${srvState(k)[1]} ✓`,"ok",5000);
-    else toast(`${LABEL[k]} didn't sign in: ${tr(S.status?.servers?.[k]?.error||"no answer yet — check the username and password")}`,"bad",9000);
+    else { const st=S.status?.servers?.[k]; toast(`${LABEL[k]} didn't sign in: ${tr(st?.error||(st?.refused&&st.note)||"no answer yet — check the username and password")}`,"bad",9000); }
     back();
   }catch(e){ toast(remove?`Removing failed: ${e.message}`:`Saving failed: ${e.message}`,"bad",7000); btn.disabled=false; btn.textContent=lbl; }
 }
+/** Signed in (true), or refused or no answer in time (false). The status says "refused" only for the login just saved;
+ *  "signed in" may still be the last one's for a moment. */
 async function waitSignIn(k,ms){
-  const end=mono()+ms;
-  while(mono()<end){ await new Promise(r=>setTimeout(r,1500));
-    try{ const st=await call("status",{}); S.status=st; renderStatus(); }catch(e){}
-    if(srvState(k)[0]==="ok") return true; }
+  const from=mono(), end=from+ms; let wait=400;
+  while(mono()<end){ await new Promise(r=>setTimeout(r,wait)); wait=Math.min(1500,wait*1.5);
+    let st=null; try{ st=await call("status",{}); S.status=st; renderStatus(); }catch(e){}
+    if(srvState(k)[0]==="ok"&&mono()-from>=1400) return true;
+    if(st?.servers?.[k]?.refused) return false; }
   return false;
 }
 let savedSrv="ogs"; try{ savedSrv=localStorage.getItem("cg_srv")||"ogs"; }catch(e){}

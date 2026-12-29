@@ -63,6 +63,16 @@ test("a private message waits for a page, and goes to one only", async () => {
   const d = fakeClient(); await hub.connect(d); assert.equal(pms(d).length, 200); assert.equal(pms(d)[0].text, "n30");
 });
 
+test("a login the server refuses is marked refused; the last one's refusal, a busy server and no internet aren't", async () => {
+  const f = fakePlatform([]), hub = new Hub(f.platform), of = () => (hub.status() as any).servers.kgs, a: any = { name: "kgs", label: "KGS", overview: [], error: "KGS login failed: wrong password", act: async () => null,
+    status() { return { signed_in: false, connected: false, user: null, error: this.error, note: this.note }; }, relogin: async () => { during = of(); } };
+  let during: any; hub.modes.kgs = "play"; hub.adapters.set("kgs", a); assert.equal(of().refused, true);
+  await login(hub, { server: "kgs", username: "ann", password: "new" }); assert.equal(during.refused, undefined); assert.equal(of().refused, undefined);
+  for (const [error, no] of [["KGS login failed: no such user", true], ["login failed (401): OGS didn't accept it", true], ["DGS login failed: wrong password", true], ["Little Golem didn't accept the email or password — check the saved login (Me → Servers)", true],
+    ["PlayGo login failed: UnknownHostException: Unable to resolve host", undefined], ["PlayGo login failed: TooManyRequestsException", undefined], ["login failed (503): busy", undefined], ["connection: read ECONNRESET", undefined], ["In use on another device (KGS allows one sign-in at a time)", undefined]] as const) { a.error = error; assert.equal(of().refused, no, error); }
+  a.error = null; a.note = "watching as guest — Tygem refused your saved login (wrong password)"; assert.equal(of().refused, true);
+});
+
 test("the server says whose each login is: kept while offline, nobody's once it's changed", async () => {
   const f = fakePlatform([]), hub = new Hub(f.platform), of = () => (hub.status() as any).accounts, page = fakeClient();
   await hub.store.saveCred("kgs", "ann", "pw"); await hub.store.changeSettings((s: any) => { s.server_modes = { ogs: "hidden", kgs: "hidden", igs: "hidden", dgs: "hidden" }; });
