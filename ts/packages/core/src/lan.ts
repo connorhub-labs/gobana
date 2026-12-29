@@ -424,7 +424,7 @@ export class LanLobby {
     return this.snapshot();
   }
 
-  private async connectHost(ip: string, port: number, lobbyId: string | undefined, gone: string | undefined): Promise<void> {
+  private async connectHost(ip: string, port: number, lobbyId: string | undefined, gone: string | undefined, still = () => true): Promise<void> {
     const conn = await this.hub.platform.sockets.connect(ip, port, { timeoutMs: 4000 });
     const l = new Line(conn, ip);
     await new Promise<void>((resolve, reject) => {
@@ -434,6 +434,7 @@ export class LanLobby {
         clearTimeout(timer);
         if (m.t === "no") { l.onClose = () => {}; l.close(); reject(new Error(clean(m.why, 120) || "The lobby said no")); return; }
         if (m.t !== "welcome" || !m.state) { l.close("bad answer"); reject(new Error("That isn't a Gobana lobby")); return; }
+        if (!still()) { l.onClose = () => {}; l.close("not needed"); reject(new Error("The lobby closed")); return; }   // (left, or hosting by now)
         this.hostLine = l; this.role = "member"; this.leaving = false; this.migrating = false;
         this.lobby = this.readState(m.state);
         if (Array.isArray(m.chat)) this.chat = m.chat.slice(-CHAT_KEEP).map((c: Json) => this.readChat(c)).filter(Boolean) as ChatMsg[];
@@ -497,20 +498,25 @@ export class LanLobby {
   private hostGone(): void {
     this.hostLine = null;
     if (this.leaving || !this.lobby) return;
-    void this.migrate(this.lobby.host);
+    void this.migrate(this.lobby.host, true);
   }
 
-  private async migrate(gone: string): Promise<void> {
+  /** The host is gone, or (again) only the connection to them: then they're asked once more before anyone takes over. */
+  private async migrate(gone: string, again = false): Promise<void> {
     if (this.migrating || !this.lobby) return;
     this.migrating = true;
-    const L = this.lobby;
-    const order = L.members.filter((m) => m.pid !== gone).sort((a, b) => a.joined - b.joined);
+    const L = this.lobby, still = () => this.lobby === L && this.role === "member" && !this.leaving;
+    const order = L.members.filter((m) => m.pid !== gone).sort((a, b) => a.joined - b.joined), host = L.members.find((m) => m.pid === gone);
+    if (again && host?.ip && host.port) {
+      try { await this.connectHost(host.ip, host.port, L.id, undefined, still); return; }
+      catch { if (!still()) { this.migrating = false; return; } }
+    }
     for (const cand of order) {
       if (this.leaving || this.lobby !== L) break;
       if (cand.pid === this.me.pid) { this.becomeHost(gone); this.migrating = false; return; }
       if (!cand.ip || !cand.port) continue;
       try {
-        await this.connectHost(cand.ip, cand.port, L.id, gone);
+        await this.connectHost(cand.ip, cand.port, L.id, gone, still);
         this.emit({ ev: "lan_notice", text: `The host left: ${cand.name} is hosting the lobby now` });
         this.migrating = false;
         return;

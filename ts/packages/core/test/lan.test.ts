@@ -112,10 +112,31 @@ test("Wi-Fi lobby: a hello with an id that's already here", async () => {
     assert.deepEqual(names(), ["Ann", "Bo"]);
     await A.call("lan_chat", { text: "still here" }); await until(() => B.hub.lan!.chat.length === 1);
     // the same device again (its line broke without a word), and one back on another address after a silence
+    (B.hub.lan as any).leaving = true;   // (this test speaks for Bo from here)
     assert.equal((await hello(B, bo)).closed, false);
     (L as any).members.get(bo).heard -= 60_000; assert.equal((await hello(C, bo)).closed, false);
     assert.equal(L.lobby!.members.length, 2);
   } finally { for (const d of [A, B, C]) await d.hub.lan!.stop(); }
+});
+
+test("Wi-Fi lobby: the connection drops while everyone is still there: the same host goes on, and leaving meanwhile stays left", async () => {
+  const net = new FakeNet(), [a, b, c] = ["10", "11", "12"].map((n) => net.device("192.168.7." + n));
+  const lan = (d: any) => d.hub.lan as any, wait = (f: () => boolean) => until(f, 5000);
+  try {
+    for (const [i, d] of [a, b, c].entries()) await d.call("lan_start", { name: "P" + i });
+    await a.call("lan_host", { title: "x" });
+    for (const d of [b, c]) await d.call("lan_join", { ip: a.ip, port: lan(a).port });
+    b.drop(); c.drop();
+    await wait(() => lan(a).members.size === 2 && [b, c].every((d) => lan(d).role === "member" && lan(d).lobby.members.length === 3));
+    assert.equal(lan(a).role, "host");
+    await b.call("lan_seek", { size: 9, color: "auto" });
+    await wait(() => [a, c].every((d) => lan(d).lobby.seeks.length === 1));
+    b.drop(); await new Promise((r) => setImmediate(r)); await b.call("lan_leave");
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(lan(b).lobby, null);
+    a.unplug(); c.drop();
+    await wait(() => lan(c).role === "host");
+  } finally { for (const d of [a, b, c]) await lan(d).stop(); }
 });
 
 test("clubs: founder-signed details, members join at a meetup, results count once both players sign", async () => {
