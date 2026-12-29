@@ -237,7 +237,11 @@ export class LittleGolem implements Adapter {
   async start() { this.stopped = false; void this.loop(); }
   async stop() { this.stopped = true; if (this.timer) clearTimeout(this.timer); }
   async relogin() {
+    if (this.refreshing) await this.refreshing.catch(() => {});       // (one under way is still the last account's)
     this.token = ""; this.user = null; this.refused = null; this.limitedUntil = 0; this.limitStep = 0;
+    // (the login may be another account's, or gone: the last one's games and invitations aren't shown for it)
+    this.games.clear(); this.seen.clear(); this.mine.clear(); this.invitations = [];
+    this.refreshOverview();
     await this.hub.store.removeSession(this.name);
     await this.refresh().catch(() => {});
   }
@@ -511,6 +515,7 @@ export class LittleGolem implements Adapter {
     return this.refreshing;
   }
   private refreshing: Promise<void> | null = null;
+  private missingAsked = new Map<number, number>();
 
   private async doRefresh() {
     if (!this.token && !(await this.login())) return;
@@ -546,6 +551,15 @@ export class LittleGolem implements Adapter {
         this.announced.add(gid);           // a game that just started from an invitation
         await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
       }
+    }
+    // a game still going here that's in none of the lists any more has ended (or was taken back): ask how (now and then)
+    for (const [gid, g] of [...this.games]) {
+      if (g.status !== 0 || entries.has(gid) || Date.now() - (this.missingAsked.get(gid) ?? 0) < 30 * 60_000 || !(g.players || []).some((e: Json) => e?.player?.plid === this.user?.id)) continue;
+      const d = await this.call("GET", `/games/gamedetail/${gid}`).catch((e) => ((e as Json)?.status === 404 ? { gone: true } : null));
+      if (!isObj(d)) continue;                                                  // (couldn't ask: next time)
+      this.missingAsked.set(gid, Date.now());
+      if (!d.gone && d.gid && d.status !== 0) { this.games.set(gid, d); await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) }); }
+      else if (d.gone) this.games.delete(gid);
     }
     await this.loadInvitations();
     this.refreshOverview();
