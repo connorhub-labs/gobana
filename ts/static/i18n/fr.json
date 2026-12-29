@@ -3271,5 +3271,18 @@
 "Sign in to play": "Connecte-toi pour jouer",
 "Signed out on": "Déconnecté sur",
 "Signed out on {0}": "Déconnecté sur {0}",
-"Signing in to {0}": "Connexion à {0}"
+"Signing in to {0}": "Connexion à {0}",
+"Ideal": "Idéal",
+"Good": "Bon",
+"Mistake": "Erreur",
+"Trick": "Piège",
+"Question": "Douteux",
+"Country": "Pays",
+"Ranked games": "Parties classées",
+"Friendly games": "Parties amicales",
+"Draws": "Nulles",
+"Recent ranked results": "Résultats classés récents",
+"Joined": "Inscrit depuis",
+"Current period": "Période en cours",
+"Unchanged": "Inchangé"
 }

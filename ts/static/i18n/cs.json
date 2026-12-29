@@ -3271,5 +3271,18 @@
 "Sign in to play": "Přihlas se a hraj",
 "Signed out on": "Odhlášeno na",
 "Signed out on {0}": "Odhlášeno na {0}",
-"Signing in to {0}": "Přihlašuji se k {0}"
+"Signing in to {0}": "Přihlašuji se k {0}",
+"Ideal": "Ideální",
+"Good": "Dobrý",
+"Mistake": "Chyba",
+"Trick": "Trik",
+"Question": "Otázka",
+"Country": "Země",
+"Ranked games": "Hodnocené partie",
+"Friendly games": "Přátelské partie",
+"Draws": "Remízy",
+"Recent ranked results": "Nedávné hodnocené výsledky",
+"Joined": "Členem od",
+"Current period": "Aktuální období",
+"Unchanged": "Beze změny"
 }

@@ -402,7 +402,7 @@
 "Black": "흑",
 "Black (you move first)": "흑 (내가 먼저 둠)",
 "Black won": "흑 승",
-"Blitz": "속기",
+"Blitz": "초속기",
 "Blitz (1 min)": "속기 (1분)",
 "Board": "바둑판",
 "Board colour": "바둑판 색",
@@ -3271,5 +3271,18 @@
 "Sign in to play": "로그인하고 대국하기",
 "Signed out on": "로그아웃됨:",
 "Signed out on {0}": "로그아웃됨: {0}",
-"Signing in to {0}": "{0}에 로그인하는 중"
+"Signing in to {0}": "{0}에 로그인하는 중",
+"Ideal": "최선",
+"Good": "좋은 수",
+"Mistake": "실수",
+"Trick": "함정수",
+"Question": "의문수",
+"Country": "국가",
+"Ranked games": "랭크 대국",
+"Friendly games": "친선 대국",
+"Draws": "무승부",
+"Recent ranked results": "최근 랭크 대국 결과",
+"Joined": "가입일",
+"Current period": "현재 기간",
+"Unchanged": "변경 없음"
 }

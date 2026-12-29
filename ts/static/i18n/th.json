@@ -3271,5 +3271,18 @@
 "Sign in to play": "เข้าสู่ระบบเพื่อเล่น",
 "Signed out on": "ออกจากระบบแล้วที่",
 "Signed out on {0}": "ออกจากระบบแล้วที่ {0}",
-"Signing in to {0}": "กำลังเข้าสู่ระบบ {0}"
+"Signing in to {0}": "กำลังเข้าสู่ระบบ {0}",
+"Ideal": "ดีที่สุด",
+"Good": "ดี",
+"Mistake": "ผิดพลาด",
+"Trick": "กับดัก",
+"Question": "น่าสงสัย",
+"Country": "ประเทศ",
+"Ranked games": "เกมจัดอันดับ",
+"Friendly games": "เกมกระชับมิตร",
+"Draws": "เสมอ",
+"Recent ranked results": "ผลเกมจัดอันดับล่าสุด",
+"Joined": "เข้าร่วมเมื่อ",
+"Current period": "ช่วงปัจจุบัน",
+"Unchanged": "ไม่เปลี่ยน"
 }

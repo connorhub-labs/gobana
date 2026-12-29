@@ -402,7 +402,7 @@
 "Black": "黑方",
 "Black (you move first)": "黑棋（你先下）",
 "Black won": "黑勝",
-"Blitz": "快棋",
+"Blitz": "超快棋",
 "Blitz (1 min)": "快棋（1 分鐘）",
 "Board": "棋盤",
 "Board colour": "棋盤顏色",
@@ -3271,5 +3271,18 @@
 "Sign in to play": "登入後對局",
 "Signed out on": "已登出：",
 "Signed out on {0}": "已登出：{0}",
-"Signing in to {0}": "正在登入 {0}"
+"Signing in to {0}": "正在登入 {0}",
+"Ideal": "最佳",
+"Good": "好棋",
+"Mistake": "錯誤",
+"Trick": "騙著",
+"Question": "存疑",
+"Country": "國家",
+"Ranked games": "排名對局",
+"Friendly games": "友誼對局",
+"Draws": "和棋",
+"Recent ranked results": "近期排名戰績",
+"Joined": "加入時間",
+"Current period": "目前週期",
+"Unchanged": "不變"
 }

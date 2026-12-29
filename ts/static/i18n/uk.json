@@ -3271,5 +3271,18 @@
 "Sign in to play": "Увійди, щоб грати",
 "Signed out on": "Вихід виконано на",
 "Signed out on {0}": "Вихід виконано на {0}",
-"Signing in to {0}": "Вхід на {0}"
+"Signing in to {0}": "Вхід на {0}",
+"Ideal": "Ідеально",
+"Good": "Добре",
+"Mistake": "Помилка",
+"Trick": "Пастка",
+"Question": "Сумнівно",
+"Country": "Країна",
+"Ranked games": "Рангові партії",
+"Friendly games": "Дружні партії",
+"Draws": "Нічиї",
+"Recent ranked results": "Останні рангові результати",
+"Joined": "З нами з",
+"Current period": "Поточний період",
+"Unchanged": "Без змін"
 }
