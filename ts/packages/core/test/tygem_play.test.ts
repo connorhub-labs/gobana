@@ -314,6 +314,34 @@ test("Tygem: a clock that ran out stays out while their app goes on saying 0, an
   ga.onTime(word, encTime(4, 1, true, false)); assert.equal(c.left()[2], false); assert.ok(Math.abs(c.left()[0] - 4) < 0.1);
 });
 
+test("Tygem: a move that comes as their clock reaches 0 here was in time: the last period starts anew, for both colours", async (tc) => {
+  const { ga, gb, settle } = await gameWith(Array(9).fill("........."), [], tc);
+  ga.moves.length = 0; gb.moves.length = 0;
+  for (const g of [ga, gb]) for (const k of Object.values(g.clocks)) { k.main = 0; k.per = 30; k.cnt = k.periods = 1; }
+  T += 1; await ga.play(2, 2); await settle(50);
+  let n = 3;
+  for (const [mover, other, col] of [[gb, ga, "white"], [ga, gb, "black"]] as [HumanGame, HumanGame, string][]) {
+    T += 30.4;                                                        // (0.4 s over by our clock)
+    assert.ok(other.clocks[col].left()[2]);
+    await mover.play(n, n++); await settle(50);
+    assert.equal(other.clocks[col].final, null);
+    assert.deepEqual(other.clocks[col].left(), [30, 1, false, true], "their next turn has the whole period");
+    assert.equal(other.clockMsg()[col].out, undefined);
+  }
+  ga.clocks.white.freeze(true);
+  assert.equal(ga.clockMsg().white.out, true, "only the end of the game makes it final");
+});
+
+test("Tygem: a move that couldn't be sent doesn't give the mover a new period", async (tc) => {
+  const { A, ga } = await gameWith(Array(9).fill("........."), [], tc);
+  ga.moves.length = 0; ga.moves.push([0, 0], [8, 8]);
+  const k = ga.clocks.black; k.main = 0; k.per = 30; k.cnt = k.periods = 1;
+  ga.runClock(); T += 20;
+  const send = A.send; A.send = async () => { throw new Error("Not connected to Tygem"); };
+  await assert.rejects(ga.play(3, 3)); A.send = send;
+  assert.ok(Math.abs(k.left()[0] - 10) < 0.1, String(k.left()));
+});
+
 test("Gobana never refuses a move because of its own clock (Tygem decides time losses)", async (tc) => {
   const { log, ga, gb, settle } = await gameWith(Array(9).fill("........."), [], tc);
   ga.moves.length = 0; gb.moves.length = 0;

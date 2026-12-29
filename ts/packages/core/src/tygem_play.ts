@@ -218,8 +218,8 @@ export class Clock {
     return [this.per - (used - lost * this.per), this.periods - lost, false, true];
   }
 
-  /** the clock as it stood when the game ended (or ran out): it shows that from then on, not the time at the turn's
-   *  start (round 31: after a loss on time the loser's clock showed 1:00 again) */
+  /** the clock as it stood when the game ended: it shows that from then on, not the time at the turn's start
+   *  (round 31: after a loss on time the loser's clock showed 1:00 again). Only the end of the game sets it. */
   final: [number, number, boolean, boolean] | null = null;
 
   run() { this.start = now(); }
@@ -232,11 +232,17 @@ export class Clock {
     this.final = out || l[2] ? [0, 0, true, l[3] || Boolean(this.per)] : l;
   }
 
+  /** The turn is over (or the clocks stand still). A clock that is out here says nothing by itself: Tygem passed the move
+   *  on, so it was in time, and in byo-yomi the last period starts anew. */
   stop(): boolean {
     if (!this.start) return true;
     const [left, periods, out, byo] = this.left();
     this.start = null;
-    if (out) { this.final = [0, 0, true, byo]; return false; }
+    if (out) {
+      this.main = this.fischer === 1 ? this.per : 0;
+      if (byo) this.periods = 1;
+      return false;
+    }
     if (byo) { this.main = 0; this.periods = periods; }
     else this.main = left + (this.fischer === 1 ? this.per : 0);
     return true;
@@ -457,8 +463,8 @@ export class HumanGame {
   private async doPlay(x: number, y: number) {
     const c = this.me === "black" ? 1 : 2;
     if (x >= 0) { const err = this.board.copy().play(x, y, c); if (err) throw new Error(err); }
-    const wasRunning = !!this.clocks[this.me].start;
-    this.clocks[this.me].stop();
+    const ck = this.clocks[this.me], was = [ck.start, ck.main, ck.periods] as const;
+    ck.stop();
     const seq = this.seq + 1;
     try {
       if (x >= 0) {
@@ -471,7 +477,7 @@ export class HumanGame {
       }
       this.seq = seq;
     } catch (e) {
-      if (wasRunning) this.clocks[this.me].run();     // nothing went out: it's still your turn
+      if (was[0] && !ck.start && !this.halted && this.phase === "play") [ck.start, ck.main, ck.periods] = was;     // nothing went out: it's still your turn, and your time goes on
       throw e;
     }
     if (x >= 0) this.board.play(x, y, c);
