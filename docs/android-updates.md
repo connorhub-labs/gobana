@@ -10,7 +10,7 @@ minutes). The code: `ts/packages/core/src/appupdate.ts` (the rules, tested in `c
 
 | Channel | Where it looks | Who it's for |
 |---|---|---|
-| **Stable** | the newest GitHub release of connorhub-labs/gobana that has `Gobana.apk` (drafts and pre-releases are skipped). `Gobana.apk.json` in the same release gives the versionCode and sha256 (else `SHA256SUMS`). | everyone |
+| **Stable** | the newest GitHub release of connorhub-labs/gobana that has `Gobana.apk` (drafts and pre-releases are skipped; betas are normal releases now, so during the 1.0 beta Stable gets them too). `Gobana.apk.json` in the same release gives the versionCode and sha256 (else `SHA256SUMS`). | everyone |
 | **Beta** | the published releases **and pre-releases** that have `Gobana.apk` (drafts skipped): of the newest 4 (by publishing date), the one whose `Gobana.apk.json` has the highest versionCode. Not the list order or the tag name. One request for the list plus one per release looked at, every 6 hours. A release with no sha256 (in `Gobana.apk.json` or `SHA256SUMS`) is skipped. | beta testers; they also get each full release when it's newer |
 | **Testing** | `https://go.connorhub.com/download/latest.json` | the developer's test builds; reachable on the home network / tailnet only. Elsewhere the card says so and nothing changes. |
 
@@ -62,22 +62,33 @@ CI writes `Gobana.apk.json` next to `Gobana.apk` (artifact **android-app**, fold
 
 A release from `main` attaches both to the GitHub release (only when the APK is signed with the release key).
 
-## Shipping a beta (Beta channel, public)
+## Shipping a beta (every platform, public)
 
-A beta is a CI-built APK published as a GitHub **pre-release** `v<version>-beta.<n>`, with `Gobana.apk`,
-`Gobana.apk.json` and `SHA256SUMS`. With [gh](https://cli.github.com) signed in (`gh auth status`) and node:
+A beta is a **normal** GitHub release `v<version>-beta.<n>` (not a pre-release), marked **Latest**, so every
+`releases/latest/download/<file>` link (README, `get-gobana.sh`) gives it. It carries `Gobana.apk`, `Gobana.apk.json`,
+`Gobana-Setup.exe`, `Gobana.pkg`, `gobana-linux-x64.tar.gz`, `gobana-linux-arm64.tar.gz`, `get-gobana.sh`,
+`gobana-app.tar.gz`, `gobana-app.json`, the `katago-<v>-<target>.tar.gz` engines with `katago-SHA256SUMS`, and one
+`SHA256SUMS`. With [gh](https://cli.github.com) signed in (`gh auth status`) and node:
 
-1. Pick the **Installers (TypeScript)** run that built it (pull request or branch; its *Android app* job must have
-   passed with the release key). The run id is the number in its address, `.../actions/runs/<id>`.
+1. Build everything in one **Installers (TypeScript)** run: add the label `installers` to the pull request (a normal
+   pull request run skips the Windows, Mac and Linux installers, to stay fast), or start the workflow by hand on the
+   branch (*Run workflow*). Its *Android app* job must have passed with the release key. The run id is the number in
+   its address, `.../actions/runs/<id>`. (Two runs of the same commit also work: `<id>,<id>`.)
 2. Write the notes from [beta-release-notes.md](beta-release-notes.md). Only the `- ` lines under *What's new* are
    shown in the app before installing, so keep the rest as numbered or plain lines.
-3. Dry run (the default): `ts/tools/publish-beta.sh <run id> <n> notes.md`. It checks that the job succeeded,
-   downloads the **android-app** artifact, checks the APK's sha256 against `Gobana.apk.json`, that it's signed with
-   the release key (the certificate digest CI checks, read by `ts/tools/apk-info.js`) and isn't a debug build, that
-   the tag and release don't exist, and that the versionCode is higher than every published release's. Then it
-   prints the `gh release create` command.
-4. Publish: the same with `--publish`. It passes `--prerelease --latest=false`, so the README's `releases/latest`
-   links keep pointing at the normal release.
+3. Dry run (the default): `ts/tools/publish-beta.sh <run id> <n> notes.md`. Cheapest checks first: each platform's
+   jobs succeeded, one commit, the tag and release don't exist, the builds are higher than every published
+   release's; then it downloads the artifacts and checks sizes and file types, each json's sha256 and build number
+   (100000000 + its run number), the APK's release-key signature (`ts/tools/apk-info.js`) and that it isn't a debug
+   build, and the checksum files. Then it prints the `gh release create … --latest` command.
+4. Publish: the same with `--publish`. Afterwards it checks that the release isn't a pre-release and that
+   `releases/latest` is the new tag.
+
+Every platform is included; `--without mac` (or `windows`, `linux`, `android`, comma-separated) leaves one out and
+the output says so in a loud banner. To add the missing platforms to a published beta later (for example the
+computers to `v1.0.0-beta.1`): `ts/tools/publish-beta.sh <run id> --add-to v1.0.0-beta.1 [notes.md]`. It only takes
+files built from exactly the commit the tag points to (start a run on that commit), keeps the files already there and
+extends both checksum files.
 
 **Which commit:** the tag goes on the commit the APK was built from, so the published source matches it (GPL). A
 pull request's run builds GitHub's merge commit (`refs/pull/N/merge`, what `Gobana.apk.json`'s `commit` holds),
@@ -88,10 +99,27 @@ The beta's version name stays the build's own (`1.0.0-test.312`); the release ti
 build from `main` is named like a full release (`1.0.0`): a fresh install of it defaults to Stable, and the script
 warns about it.
 
-**Why a pre-release changes nothing for everyone else:** Stable in the app skips pre-releases (`pickRelease`); the
-computers' updater reads the version from `pyproject.toml` on `main` and downloads release `v<that version>` by tag
-(`desktop/src/updater.ts`); 0.9.x copies read `pyproject.toml` on `main` and install from `main`'s source archive,
-never a release; and GitHub's `releases/latest` never points at a pre-release.
+**Who gets a beta:** new downloads (it's Latest); phones on Beta, and on Stable while every release is a beta
+(`pickRelease` takes the newest normal release with the APK); computers on Beta (below). Computers on Stable don't:
+they follow `pyproject.toml` on `main` and download release `v<that version>` by tag. 0.9.x copies read
+`pyproject.toml` on `main` and install from `main`'s source archive, never a release.
+
+## Computers (Windows, Mac, Linux)
+
+The same build numbers: CI's *App bundle* job writes `app/BUILD.json` and `gobana-app.json`
+(`{"version":"1.0.0-test.412","build":100000412,"sha256":"…","commit":"…","branch":"…","run":412}`, the sha256 of
+`gobana-app.tar.gz`). The installers, `gobana --version`, **Me → Updates** and problem reports show
+`1.0.0-test.412 (build 100000412)`. The code: `core/src/update.ts` (rules) and `desktop/src/updater.ts` (download,
+checksum, swap, rollback).
+
+- **Beta** (the default for a build whose name has a pre-release part): of the newest 4 published releases that have
+  `gobana-app.tar.gz`, the one whose `gobana-app.json` has the highest build, offered only when higher than the
+  installed build. Android-only releases are skipped. A full release from `main` is offered the same way.
+- **Stable**: the version in `pyproject.toml` on `main`, when newer than the installed one (`1.0.0` is newer than
+  `1.0.0-test.N`), and never a release whose `gobana-app.json` build is lower than the installed build.
+- A copy from before build numbers has no channel and keeps using Stable.
+- The computer player's engine downloads from the release this copy came from, else the newest release that has it
+  (`core/src/katago.ts`, checked against that release's `katago-SHA256SUMS`).
 
 ## Shipping a test build to the Testing channel
 

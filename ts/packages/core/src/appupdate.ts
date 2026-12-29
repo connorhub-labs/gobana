@@ -2,7 +2,8 @@
  * The Android app updates itself (Me → Updates). Three channels:
  *  - Stable: the newest GitHub release of connorhub-labs/gobana that carries a signed Gobana.apk (and Gobana.apk.json,
  *    written by CI: {version, versionCode, sha256}). Pre-releases are skipped.
- *  - Beta: the same, pre-releases included (ts/tools/publish-beta.sh publishes them): the highest versionCode among the
+ *  - Beta: the same, pre-releases included (ts/tools/publish-beta.sh now publishes betas as normal releases marked
+ *    Latest, so during the 1.0 beta Stable gets them too): the highest versionCode among the
  *    newest few releases that have Gobana.apk, so a beta tester also gets each full release when it's newer. The
  *    default for an install whose version name is a pre-release (1.0.0-beta.1, 1.0.0-test.238).
  *  - Testing: https://go.connorhub.com/download/latest.json, the test build on the developer's home network (docs/android-updates.md).

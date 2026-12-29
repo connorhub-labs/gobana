@@ -36,6 +36,7 @@ when you send a problem report after seeing it.
 ## Install
 
 Download Gobana for your device from the [latest release](https://github.com/connorhub-labs/gobana/releases/latest).
+Gobana 1.0 is in public beta, so the latest release, and every link below, is the newest beta (see [The beta](#the-beta)).
 Everything it needs is in the download, so installing takes a moment. Your logins and game history stay on your device.
 The downloads aren't signed by Apple or Microsoft yet, so the first time your device asks whether to trust them; the
 steps below show what to tap.
@@ -67,6 +68,12 @@ your Applications folder. To remove it, run `gobana uninstall` in Terminal.
    (Raspberry Pi and other ARM computers).
 2. Unpack it, then run `gobana/install.sh` from the unpacked folder. It installs for your account only (no `sudo`).
 
+Or do both in one line; it picks the right file and checks it against the release's `SHA256SUMS` first:
+
+```sh
+curl -fsSL https://github.com/connorhub-labs/gobana/releases/latest/download/get-gobana.sh | sh
+```
+
 Gobana starts now and when you log in, and appears in your app menu. On a Raspberry Pi with no one logged in, run
 `sudo loginctl enable-linger $USER` once so it also starts at boot. To remove it, run `gobana uninstall`.
 
@@ -88,28 +95,29 @@ and to confirm the update; after that, on Android 12 and newer, updates install 
 shows what it's doing and has **Check now** and an **Update automatically** switch. It keeps your logins. To remove
 it, uninstall it like any app (this deletes the logins saved in it).
 
-### Android beta
+### The beta
 
-The beta is the Android app before it's released: new things to try, and bugs we haven't found yet. Expect some
-rough edges, and send us what you find.
+Gobana 1.0 is in public beta on Windows, Mac, Linux and Android: new things to try, and bugs we haven't found yet.
+Expect some rough edges, and send us what you find.
 
-- **Where:** the [releases page](https://github.com/connorhub-labs/gobana/releases). Betas are the ones marked
-  **Pre-release**, named like *Gobana 1.0.0 beta 3*. (The links above always give the normal release, never a beta.)
-- **Install:** on the phone, open the newest beta on that page, tap **Gobana.apk** under *Assets*, then follow steps
-  2 to 5 above. If you already have Gobana, the beta installs over it and keeps your logins.
+- **Where:** each beta is a normal release named like *Gobana 1.0.0 beta 3*, marked **Latest** on the
+  [releases page](https://github.com/connorhub-labs/gobana/releases), so the links above give the newest beta.
+- **Install:** follow the steps for your device above. If you already have Gobana, the beta installs over it and
+  keeps your logins.
 - **Updates:** a beta install uses the **Beta** channel (**Me → Updates → Channel**). It gets each new beta, and each
-  normal release when that's newer, by itself, like any update.
-- **Report a bug:** tap **🐞 Bug** at the top of any screen and say what went wrong. No GitHub account is needed.
-  It sends what you write, a screenshot of the screen you were on, the app's recent log lines and a short summary
-  (version, phone, which servers are connected), with passwords, emails, IP addresses and your usernames removed.
+  normal release when that's newer, never an older version. Phones update by themselves; computers show what's new
+  with an **Update now** button.
+- **Report a bug:** click or tap **🐞 Bug** at the top of any screen and say what went wrong. No GitHub account is
+  needed. It sends what you write, a screenshot of the screen you were on, Gobana's recent log lines and a short
+  summary (version and build, phone or computer system, which servers are connected), with passwords, emails, IP
+  addresses and your usernames removed.
   The screenshot can show other players' names, as on your screen; untick **Include the screenshot** if you'd rather
   not send it. **See everything** shows exactly what will be sent before you tap Send.
 - **Experimental servers** (PlayGo, Fox, Tygem) stay off unless you turn them on, and those services may suspend an
   account that signs in through an unofficial app (see [Experimental servers](#experimental-servers)).
-- **Leaving the beta:** choose **Stable** under **Me → Updates → Channel**. You keep the beta you have (Android can't
-  go back to an older version) and get the next normal release that's newer. Or uninstall the app and install the
-  normal release; uninstalling deletes the logins saved in it, so you type them again (or use
-  **Me → Copy to another device** first).
+- **Leaving the beta:** choose **Stable** under **Me → Updates → Channel**. Gobana never goes back to an older
+  version, so you stay on the version you have until a newer normal release is out. (On Android, while every release
+  is a beta, Stable still gets the newest one.)
 
 ### iPhone and iPad
 
@@ -190,6 +198,7 @@ apps and websites do. They are **off by default**; turn them on under **Me → E
 Gobana checks GitHub once a day for a new version (just two file downloads, no account or tracking; you can turn it
 off in Me → Updates). When one is out, the Me tab shows a dot and **Me → Updates** lists what changed with an
 **Update now** button. Updating downloads the new version, checks it, and restarts Gobana, which takes a few seconds.
+**Me → Updates → Channel** picks **Stable** (each normal version) or **Beta** (each beta too; see [The beta](#the-beta)).
 The phone app updates like any app; with Docker, pull the new image instead.
 
 ## Reporting a problem
