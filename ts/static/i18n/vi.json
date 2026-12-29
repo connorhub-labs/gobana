@@ -3292,5 +3292,17 @@
 "Recent ranked results": "Kết quả tính hạng gần đây",
 "Joined": "Tham gia từ",
 "Current period": "Kỳ hiện tại",
-"Unchanged": "Không đổi"
+"Unchanged": "Không đổi",
+"OGS can't sign you in right now ({0}) — trying again": "OGS hiện chưa đăng nhập được cho bạn ({0}) — đang thử lại",
+"OGS can't sign you in right now (": "OGS hiện chưa đăng nhập được cho bạn (",
+") — trying again": ") — đang thử lại",
+"OGS didn't accept it": "OGS không chấp nhận",
+"Opened {0} ✓ The file holds {1} games: this is the first.": "Đã mở {0} ✓ Tệp có {1} ván: đây là ván đầu tiên.",
+"PlayOK didn't take the move — try again": "PlayOK không nhận nước đi — hãy thử lại",
+"The connection dropped, so your search for a game ended — start it again if you still want one": "Mất kết nối nên việc tìm ván đã dừng — hãy bắt đầu lại nếu bạn vẫn muốn chơi",
+"The connection to PlayOK was lost, so the move may not have arrived — check the board once it's back": "Mất kết nối với PlayOK nên nước đi có thể chưa đến — hãy xem lại bàn cờ khi có kết nối",
+"The new version is a big download. On mobile data that uses your data allowance and can cost money.": "Phiên bản mới có dung lượng tải lớn. Dùng dữ liệu di động sẽ tốn dung lượng gói cước và có thể mất phí.",
+"You're on mobile data: it downloads when you're on Wi-Fi, or tap Download and install": "Bạn đang dùng dữ liệu di động: sẽ tải khi có Wi-Fi, hoặc nhấn Tải và cài đặt",
+"Another program is using the connection Gobana needs for copying — close that program and try again": "Một chương trình khác đang dùng kết nối mà Gobana cần để sao chép — hãy đóng chương trình đó rồi thử lại",
+"there isn't enough free space on this computer": "máy tính này không đủ dung lượng trống"
 }

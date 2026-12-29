@@ -10,7 +10,7 @@ import { Clubs } from "./clubs";
 import { learnBias, overall, type ServerRank } from "./ranks";
 import type { Platform } from "./platform";
 import { Store } from "./store";
-import { errText, netFailure, plainNetError, rankStr, sleep, withTimeout, type Json } from "./util";
+import { errText, MARKS_CHANGED, netFailure, plainNetError, rankStr, sleep, withTimeout, type Json } from "./util";
 import { CATALOG, SERVER_ORDER, type Mode } from "./servers";
 import { gameBusy, type AppUpdater } from "./appupdate";
 
@@ -37,6 +37,8 @@ export interface Adapter {
   /** Servers with their own "open for games" flag (IGS toggle open): taking games here switched on or off. */
   setAvailable?(on: boolean): Promise<void>;
   act(op: string, m: Json): Promise<Json>;
+  /** A game of ours as it stands here now, without asking the server (null: not here), for Hub.checkSeen. */
+  gameNow?(gid: Json): Json;
   seeksMsg?(): Json;
   botsMsg?(): Json;
   history?(): Promise<Json[]>;
@@ -293,6 +295,8 @@ export class Hub {
   lastPlayAt = 0;
   /** The Android app's own updater (appupdate.ts), when this is the app. */
   appUpdater: AppUpdater | null = null;
+  /** The person's own usernames, as the servers write them (a problem report leaves them out: report.ts). */
+  readonly ownNames = new Set<string>();
   /** Why closing Gobana now would cut a game short (a live or Wi-Fi game, a search, a move just played), or null. */
   gameBusy(now = Date.now()): string | null {
     const names = [...this.adapters.keys()];
@@ -365,7 +369,9 @@ export class Hub {
             else still = true;
           }
         } catch { /* the server couldn't say */ }
-        try { await a.act("close", { game_id: u.game.id }); } catch { /* not open */ }
+        // (a page has it open: closing would stop its moves coming in)
+        const seen = [...(this.viewers.get(`${server}|${u.id}`) ?? [])].some((c) => !c.closed);
+        if (!seen) try { await a.act("close", { game_id: u.game.id }); } catch { /* not open */ }
         if (still) continue;                                          // still going there, just not listed: leave it
         if (!end && (corr || quiet < GIVE_UP_S)) continue;            // ask again next time
       }
@@ -419,6 +425,7 @@ export class Hub {
     for (const [k, a] of this.adapters) {
       const st = a.status();
       if (k in EXPERIMENTAL) st.experimental = true;
+      if (typeof st.user?.username === "string" && st.user.username) this.ownNames.add(st.user.username);
       // Signed out is a choice, not a missing login: say so instead of asking for one
       if (this.modes[k] === "watch" && !st.signed_in && !st.elsewhere && (st.connected || !CATALOG[k]?.guest)) {
         st.note = st.connected ? "watching as a guest" : "signed out";
@@ -539,6 +546,7 @@ export class Hub {
           if (!this.viewers.has(key)) this.viewers.set(key, new Set());
           this.viewers.get(key)!.add(c);
         } else {
+          if (op === "accept_score" && Array.isArray(req.seen)) await this.checkSeen(a, req);
           res = await a.act(op, req);
           // answered here: the invitation isn't offered again to a page that connects later
           if ((op === "accept_seek" || op === "decline_invite") && req.challenge_id != null) this.dropInvite(req.server, req.challenge_id);
@@ -551,6 +559,10 @@ export class Hub {
     } catch (e) {
       err = errText(e);
       this.platform.log.info(`op ${op} failed: ${err}`);
+      // an invitation that turned out to be gone isn't offered again to a page that connects later
+      if ((op === "accept_seek" || op === "decline_invite") && req.challenge_id != null && /isn't open any more/.test(err)
+          && this.invites.has(`${req.server}|${req.challenge_id}`))
+        await this.broadcast({ ev: "invite_gone", server: req.server, challenge_id: req.challenge_id });
       // "connection: UnknownHostException: Unable to resolve host…" -> "You're offline — the move wasn't sent"
       const label = this.adapters.get(req?.server ?? "ogs")?.label ?? String(req?.server ?? "the server");
       err = plainNetError(err, String(op), label) ?? err;
@@ -583,6 +595,23 @@ export class Hub {
       if (!a.status().connected) throw new Error(`${a.label} isn't connected yet — try again in a moment`);
       return await withTimeout(a.act("open", req), OPEN_MS, tooLong);
     }
+  }
+
+  /** Accept agrees only to the dead stones the person's board shows (req.seen). Marks that changed on their way here are
+   *  sent to the page first, and it's asked again. (KGS and DGS have an id for each set of marks and check that.) */
+  private async checkSeen(a: Adapter, req: Json): Promise<void> {
+    const g = a.gameNow?.(req.game_id);
+    if (!g || g.phase !== "stone removal" || !Array.isArray(g.removed)) return;
+    const key = (l: Json[]) => l.map((p) => `${p?.[0]},${p?.[1]}`).sort().join(" ");
+    if (key(g.removed) === key(req.seen)) return;
+    await this.broadcast({ ev: "game", server: a.name, game: g });
+    throw new Error(MARKS_CHANGED);
+  }
+
+  /** The login for a server was replaced by another account's, or removed: what was meant for the last one goes. */
+  async forgetInvites(server: string): Promise<void> {
+    for (const v of [...this.invites.values()]) if (v.msg.server === server)
+      await this.broadcast({ ev: "invite_gone", server, challenge_id: v.msg.challenge_id });
   }
 
   async mergedProfiles(): Promise<Json[]> {

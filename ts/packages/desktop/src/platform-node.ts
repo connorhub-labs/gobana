@@ -5,10 +5,11 @@ import * as net from "node:net";
 import { hostname } from "node:os";
 import * as tls from "node:tls";
 import * as dgram from "node:dgram";
-import { networkInterfaces } from "node:os";
+import { lanAddress } from "./lanip";
 import WebSocket from "ws";
 import { lanPeerOk, type Platform, type Storage, type Logger, type HttpResponse, type WebSocketConn, type SocketConn, type Lan, type LanListener, type LanUdp } from "@gobana/core";
 
+let writes = 0;
 export function fileStorage(home: string): Storage {
   const root = resolve(home);
   const pathOf = (key: string) => {
@@ -26,10 +27,12 @@ export function fileStorage(home: string): Storage {
     async set(key, value) {
       const p = pathOf(key);
       await fsp.mkdir(dirname(p), { recursive: true, mode: 0o700 });
-      const tmp = p + ".tmp";
-      await fsp.writeFile(tmp, value, { encoding: "utf8", mode: secret(key) ? 0o600 : 0o644 });
-      if (secret(key)) await fsp.chmod(tmp, 0o600).catch(() => {});
-      await fsp.rename(tmp, p);
+      const tmp = `${p}.${process.pid}-${++writes}.tmp`;        // (its own name: two writes at once never share it)
+      try {
+        await fsp.writeFile(tmp, value, { encoding: "utf8", mode: secret(key) ? 0o600 : 0o644 });
+        if (secret(key)) await fsp.chmod(tmp, 0o600).catch(() => {});
+        await renameOver(tmp, p);
+      } catch (e) { await fsp.rm(tmp, { force: true }).catch(() => {}); throw e; }
     },
     async remove(key) {
       await fsp.rm(pathOf(key), { force: true });
@@ -57,6 +60,16 @@ export function fileStorage(home: string): Storage {
       return out;
     },
   };
+}
+
+/** Rename over the file that's there. Windows refuses while another program (or our own next write) has it open for a
+ *  moment: tried again for up to about a second. */
+async function renameOver(from: string, to: string): Promise<void> {
+  for (let i = 0; ; i++) {
+    try { return await fsp.rename(from, to); }
+    catch (e: any) { if (i >= 10 || !["EPERM", "EACCES", "EBUSY"].includes(e.code)) throw e; }
+    await new Promise((r) => setTimeout(r, 20 * (i + 1)));
+  }
 }
 
 /** Log to the terminal (when there is one) and to ~/.gobana/gobana.log, kept under about 1 MB. */
@@ -171,12 +184,7 @@ export function nodeLan(): Lan {
     };
   };
   return {
-    async address() {
-      const all: string[] = [];
-      for (const list of Object.values(networkInterfaces()))
-        for (const a of list || []) if (a.family === "IPv4" && !a.internal && lanPeerOk(a.address)) all.push(a.address);
-      return all.find((a) => a.startsWith("192.168.")) ?? all[0] ?? null;
-    },
+    address: () => lanAddress(lanPeerOk),
     listen(port): Promise<LanListener> {
       return new Promise((resolve, reject) => {
         let onConn: (c: SocketConn, from: string) => void = (c) => c.close();

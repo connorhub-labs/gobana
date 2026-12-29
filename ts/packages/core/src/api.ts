@@ -31,9 +31,7 @@ export async function logins(hub: Hub): Promise<ApiResult> {
 /** A login is for playing: a server only watched as a guest switches to Play and signs in. True if it switched. */
 async function switchToPlay(hub: Hub, srv: string): Promise<boolean> {
   if (hub.modes[srv] !== "watch") return false;
-  const st = await hub.store.settings();
-  setModes(st, { [srv]: "play" });
-  await hub.store.saveSettings(st);
+  await hub.store.changeSettings((st) => setModes(st, { [srv]: "play" }));
   await applyModes(hub);
   await hub.broadcast(hub.status());
   return true;
@@ -43,6 +41,7 @@ export async function login(hub: Hub, body: Json): Promise<ApiResult> {
   if (!isObj(body)) return bad(400, "bad request");
   const srv = String(body.server ?? "").toLowerCase();
   if (!(LOGIN_SERVERS as readonly string[]).includes(srv)) return bad(400, "unknown server");
+  const was = await hub.store.readCred(srv);
   await hub.store.removeSession(srv);           // a kept sign-in token belongs to the login being replaced
   if (body.remove) {
     await hub.store.removeCred(srv);
@@ -53,7 +52,14 @@ export async function login(hub: Hub, body: Json): Promise<ApiResult> {
     hub.platform.log.info(`login for ${srv} saved`);
     if (await switchToPlay(hub, srv)) return ok({ ok: true, mode: "play" });
   }
-  await hub.adapters.get(srv)?.relogin();
+  const a = hub.adapters.get(srv);
+  await a?.relogin();
+  if (a && was && (body.remove || was[0].toLowerCase() !== String(body.username ?? "").trim().toLowerCase())) {
+    // another account (or none): the last one's invitations and games go from the page too
+    await hub.forgetInvites(srv);
+    await hub.broadcast({ ev: "games", server: srv, games: a.overview });
+    if (a.seeksMsg) await hub.broadcast(a.seeksMsg());
+  }
   return ok({ ok: true });
 }
 
@@ -66,11 +72,14 @@ export async function login(hub: Hub, body: Json): Promise<ApiResult> {
  *   accept: [server] | null                           — the servers Active takes games on (null = every signed-in server)
  */
 export async function settings(hub: Hub, method: string, body?: Json): Promise<ApiResult> {
+  if (method === "POST") return changeSettings(hub, body);
   const st = await hub.store.settings();
-  if (method !== "POST") return ok({ experimental: st.experimental ?? [], update_check: st.update_check ?? true,
+  return ok({ experimental: st.experimental ?? [], update_check: st.update_check ?? true,
                                      server_modes: allModes(st), active: st.active !== false, accept: st.accept ?? null });
+}
+
+async function changeSettings(hub: Hub, body: Json): Promise<ApiResult> {
   if (!isObj(body)) return bad(400, "bad request");
-  if ("update_check" in body) st.update_check = Boolean(body.update_check);
   const want: Record<string, Json> = {};
   if (isObj(body.experimental_set))
     for (const [k, v] of Object.entries(body.experimental_set)) if (k in EXPERIMENTAL) want[k] = v ? "play" : "hidden";
@@ -85,17 +94,16 @@ export async function settings(hub: Hub, method: string, body?: Json): Promise<A
       want[k] = v;
     }
   }
-  let taking = false;
-  if ("active" in body) { st.active = Boolean(body.active); taking = true; }
-  if ("accept" in body) {
-    if (body.accept === null) delete st.accept;
-    else if (Array.isArray(body.accept) && body.accept.every((k: Json) => typeof k === "string" && k in CATALOG)) st.accept = [...new Set(body.accept)];
-    else return bad(400, "accept is a list of servers");
-    taking = true;
-  }
-  const changing = Object.keys(want).length > 0 || taking;
-  if (changing) setModes(st, want);
-  await hub.store.saveSettings(st);
+  if ("accept" in body && body.accept !== null && !(Array.isArray(body.accept) && body.accept.every((k: Json) => typeof k === "string" && k in CATALOG)))
+    return bad(400, "accept is a list of servers");
+  const changing = Object.keys(want).length > 0 || "active" in body || "accept" in body;
+  const st = await hub.store.changeSettings((s) => {
+    if ("update_check" in body) s.update_check = Boolean(body.update_check);
+    if ("active" in body) s.active = Boolean(body.active);
+    if ("accept" in body) { if (body.accept === null) delete s.accept; else s.accept = [...new Set(body.accept)]; }
+    if (changing) setModes(s, want);
+    return s;
+  });
   if (!changing) return ok({ ok: true });
   const { started, stopped, switched } = await applyModes(hub);
   await hub.broadcast(hub.status());

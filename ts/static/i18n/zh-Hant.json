@@ -3292,5 +3292,17 @@
 "Recent ranked results": "近期排名戰績",
 "Joined": "加入時間",
 "Current period": "目前週期",
-"Unchanged": "不變"
+"Unchanged": "不變",
+"OGS can't sign you in right now ({0}) — trying again": "OGS 暫時無法登入（{0}）— 正在重試",
+"OGS can't sign you in right now (": "OGS 暫時無法登入（",
+") — trying again": "）— 正在重試",
+"OGS didn't accept it": "OGS 沒有接受",
+"Opened {0} ✓ The file holds {1} games: this is the first.": "已開啟 {0} ✓ 檔案裡有 {1} 局棋，這是第一局。",
+"PlayOK didn't take the move — try again": "PlayOK 沒有接受這一手 — 請再試一次",
+"The connection dropped, so your search for a game ended — start it again if you still want one": "連線中斷，尋找對局已結束 — 如果還想下，請重新開始",
+"The connection to PlayOK was lost, so the move may not have arrived — check the board once it's back": "與 PlayOK 的連線已中斷，這一手可能沒有送達 — 恢復連線後請查看棋盤",
+"The new version is a big download. On mobile data that uses your data allowance and can cost money.": "新版本的下載檔案較大。使用行動數據會消耗流量，並可能產生費用。",
+"You're on mobile data: it downloads when you're on Wi-Fi, or tap Download and install": "正在使用行動數據：連上 Wi-Fi 後會自動下載，也可以點「下載並安裝」",
+"Another program is using the connection Gobana needs for copying — close that program and try again": "另一個程式正在占用 Gobana 複製所需的連線 — 請關閉該程式後重試",
+"there isn't enough free space on this computer": "這台電腦的可用空間不足"
 }

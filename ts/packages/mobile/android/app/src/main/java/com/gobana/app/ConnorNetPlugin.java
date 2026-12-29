@@ -463,7 +463,7 @@ public class ConnorNetPlugin extends Plugin {
         return "content".equals(s) || "file".equals(s);
     }
 
-    /** The game record that was opened with Gobana, once: {text, name}, {error} if it couldn't be read, {} if none. */
+    /** The game record that was opened with Gobana, once: {b64 (its bytes: the page finds the encoding), name}, {error} if it couldn't be read, {} if none. */
     @PluginMethod
     public void takeSgf(final PluginCall call) {
         final Intent i = viewing;
@@ -488,7 +488,7 @@ public class ConnorNetPlugin extends Plugin {
                     b.write(buf, 0, n);
                     if (b.size() > 2000000) throw new IOException("that file is too big for a game record");
                 }
-                out.put("text", new String(b.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
+                out.put("b64", Base64.encodeToString(b.toByteArray(), Base64.NO_WRAP));
                 out.put("name", name == null ? "game.sgf" : name);
             } catch (Exception e) {
                 out.put("error", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
@@ -788,6 +788,18 @@ public class ConnorNetPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("couldn't set up the background check: " + e.getMessage());
         }
+    }
+
+    /** Gobana was closed (Back, or swiped away): its connections and the "keeping your games connected" notice go too. */
+    @Override
+    protected void handleOnDestroy() {
+        getContext().stopService(new Intent(getContext(), KeepAliveService.class));
+        for (WebSocket w : sockets.values()) w.cancel();
+        for (Socket s : tcp.values()) try { s.close(); } catch (IOException ignored) { }
+        for (java.net.ServerSocket s : listeners.values()) try { s.close(); } catch (IOException ignored) { }
+        for (java.net.DatagramSocket d : udps.values()) d.close();
+        sockets.clear(); tcp.clear(); listeners.clear(); udps.clear();
+        super.handleOnDestroy();
     }
 
     @PluginMethod

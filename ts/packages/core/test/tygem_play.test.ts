@@ -6,6 +6,7 @@ import { Clock, countAskMin, decTime, encTime, estimateDead, fmtResult, Person, 
 import { tygemRank } from "../src/tygem";
 import { Board } from "../src/tygem_ai";
 import { hex, utf8 } from "../src/bytes";
+import { plainIds } from "./fake";
 import type { Json } from "../src/util";
 
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "tygem_play.json"), "utf8"));
@@ -149,7 +150,7 @@ test("a whole game between two Tygem sessions (challenge, room, settings, moves,
   ga.stopWatch(); gb.stopWatch();
 
   const want = fx.game;
-  for (let i = 0; i < Math.max(log.length, want.length); i++) assert.deepEqual(log[i], want[i], `entry ${i}`);
+  for (let i = 0; i < Math.max(log.length, want.length); i++) assert.deepEqual(plainIds(log[i]), want[i], `entry ${i}`);
 });
 
 test("Tygem undo: the WIT line and later moves take the next gibo numbers, and both sides keep the same board", async (tc) => {
@@ -505,12 +506,12 @@ test("Tygem: a request to us is an invitation card on the page — Accept sends 
   (B.o.hub as any).broadcast = async (m: Json) => { evs.push(m); return orig(m); };
   const invite = (pos: number) => { const b = A.inviteBody(person("bob", 18), pos); const p = new Uint8Array(4 + b.length); p[3] = 67; p.set(b, 4); return p; };
   const answers = () => log.filter((e) => e[0] === "bob" && e[1] === 68).map((e) => Buffer.from(String(e[2]), "hex")[57]);
-  const cards = () => evs.filter((m) => m.ev === "invite" || m.ev === "invite_gone").map((m) => `${m.ev} ${m.challenge_id}`);
+  const cards = () => evs.filter((m) => m.ev === "invite" || m.ev === "invite_gone").map((m) => plainIds(`${m.ev} ${m.challenge_id}`));
   assert.equal(B.requestWaitMs, 14000, "the window is 14 s (the Tygem app keeps a request 15 s)");
   // the app's "19-Line Request" (pos 1): a card with Accept / Decline and the seconds left; the toast says 14 seconds
   await B.onPacket(67, invite(1));
   const card = evs.find((m) => m.ev === "invite")!;
-  assert.deepEqual([card.server, card.from, card.challenge_id, card.secs, card.direct, card.silent], ["tygem", "alice", "req:alice", 14, true, true]);
+  assert.deepEqual([card.server, card.from, plainIds(card.challenge_id), card.secs, card.direct, card.silent], ["tygem", "alice", "req:alice", 14, true, true]);
   assert.match(card.text, /19×19/);
   assert.ok(log.some((e) => e[0] === "notice" && /alice \(3d\) wants to play you \(19×19\) — answer in the Play tab within 14 seconds/.test(String(e[1]))));
   // Accept: INVITE_RSP 1, the card goes; then alice's "join my room" takes bob into the room (JOIN_REQ)
@@ -636,12 +637,12 @@ test("Tygem: the host's game settings are a card too — Accept, Decline (MATCH_
   const evs: Json[] = [];
   const orig = B.o.hub.broadcast;
   (B.o.hub as any).broadcast = async (m: Json) => { evs.push(m); return orig(m); };
-  const cards = () => evs.filter((m) => m.ev === "invite" || m.ev === "invite_gone").map((m) => `${m.ev} ${m.challenge_id}`);
+  const cards = () => evs.filter((m) => m.ev === "invite" || m.ev === "invite_gone").map((m) => plainIds(`${m.ev} ${m.challenge_id}`));
   const sent = (cmd: number) => log.filter((e) => e[0] === "bob" && e[1] === cmd).map((e) => Buffer.from(String(e[2]), "hex"));
   B.fixed = "alice"; B.fixedSize = 19;
   await B.onPacket(69, settingsFrom(A, 1, 4));
   const card = evs.find((m) => m.ev === "invite")!;
-  assert.deepEqual([card.server, card.from, card.challenge_id, card.kind, card.secs, card.silent], ["tygem", "alice", "set:alice", "settings", 120, true]);
+  assert.deepEqual([card.server, card.from, plainIds(card.challenge_id), card.kind, card.secs, card.silent], ["tygem", "alice", "set:alice", "settings", 120, true]);
   assert.match(card.text, /19×19 · .* · friendly · you play Black · 4 handicap stones for you/);
   // Decline: MATCH_RSP with response 0, then we leave the room; the card goes
   await B.answerOffer("alice", false);

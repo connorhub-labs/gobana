@@ -8,7 +8,7 @@
 import type { Adapter, BackgroundCheck, Hub } from "./hub";
 import { checkHeaders, HttpSession, parseJson } from "./session";
 import { nodes, resultCode, toSnapshot } from "./sgf";
-import { errText, isObj, localShort, playerIdArg, pyInt, qs, same, Signal, sleep, stripTags, unescapeHtml, type Json } from "./util";
+import { errText, isObj, localShort, MARKS_CHANGED, playerIdArg, pyInt, qs, same, Signal, sleep, stripTags, unescapeHtml, type Json } from "./util";
 
 export const DGS_BASE = "https://www.dragongoserver.net/";
 
@@ -447,6 +447,9 @@ export class DGS implements Adapter {
     if (wasLow !== this.quotaLow() || this.quotaLow()) void this.hub.broadcast(this.hub.status()).catch(() => {});
   }
 
+  /** the login DGS refused for its name or password */
+  private refused: [string, string] | null = null;
+
   async start() {
     this.stopped = false;
     void this.run();
@@ -462,6 +465,8 @@ export class DGS implements Adapter {
   async relogin() {
     this.loginGen++;
     this.connected = false; this.user = null; this.overview = [];
+    // (the login may be another account's: nothing kept for the last one is its own)
+    this.history_ = null; this.pendingMsg.clear(); this.seenInvites.clear(); this.openInvites.clear();
     this.kick.set();
   }
 
@@ -479,6 +484,7 @@ export class DGS implements Adapter {
   /** true signed in, false failed, null superseded by relogin(). */
   async login(): Promise<boolean | null> {
     const gen = this.loginGen;
+    this.refused = null;
     const cred = await this.hub.loginFor(this.name);
     if (!cred) {
       this.error = "no DGS login saved yet"; this.user = null; this.connected = false;
@@ -494,7 +500,10 @@ export class DGS implements Adapter {
       return false;
     }
     if (r.text.slice(0, 200).includes("Error") || r.text.includes("#Error")) {
-      this.error = `DGS login failed: ${r.text.trim().slice(0, 120)}`; this.user = null; this.connected = false;
+      const code = /#Error:?\s*([A-Za-z_]+)/.exec(r.text)?.[1] ?? "";
+      this.error = `DGS login failed: ${code ? code.replace(/_/g, " ") : r.text.trim().slice(0, 120)}`; this.user = null; this.connected = false;
+      // a wrong name or password stays wrong: not sent again until the login is saved again
+      if (/password|user/i.test(code)) this.refused = cred;
       return false;
     }
     this.user = { id: cred[0], username: cred[0] }; this.error = null; this.connected = true;
@@ -544,8 +553,10 @@ export class DGS implements Adapter {
           if (ok === null) continue;          // superseded by relogin(): sign in again right away with the new login
           await this.hub.broadcast(this.hub.status());
           if (!ok) {
-            this.kick.clear();
-            await this.kick.wait(120000);
+            for (let i = 0; i < (this.refused ? 10 : 1) && !this.stopped; i++) {        // (refused: look again after 20 minutes)
+              this.kick.clear();
+              if (await this.kick.wait(120000) || (this.refused && !same(await this.hub.loginFor(this.name), this.refused))) break;
+            }
             continue;
           }
         }
@@ -768,6 +779,7 @@ export class DGS implements Adapter {
       // DGS lets a game be deleted only in its first 10 moves
       can_cancel: Boolean(me) && phase === "play" && (info.move_count ?? 0) - (init.black.length || 0) < 10 && !info.tournament_id,
       pending_msg: this.pendingMsg.get(gid) ?? null,
+      ...(phase === "stone removal" ? { done_id: info.move_id ?? null } : {}),       // which dead-stone marks this board shows
       // our private notes on the game (DGS keeps them per player): their start; the page asks game_notes for the rest
       notes_start: me && info.notes ? String(info.notes) : null,
     };
@@ -793,6 +805,11 @@ export class DGS implements Adapter {
         return null;
       }
       const mid = String(info.move_id);
+      if (op === "accept_score" && m.done_id !== undefined && m.done_id !== null && String(m.done_id) !== mid) {
+        // the marks changed since the board on the page was drawn (the opponent, or another window): show them first
+        await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
+        throw new Error(MARKS_CHANGED);
+      }
       const msg = this.pendingMsg.get(gid);
       const base: Record<string, string> = { obj: "game", gid: String(gid), move_id: mid };
       if (msg && op !== "mark_dead") base.msg = msg;

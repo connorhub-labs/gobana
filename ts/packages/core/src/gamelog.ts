@@ -193,9 +193,23 @@ export class StorageGameLog implements GameLog {
     let line: string;
     try { line = JSON.stringify(rec) + "\n"; } catch (e) { this.log.warn(`game log write: ${errText(e)}`); return; }
     this.names.add(name);
-    this.queue = this.queue.then(() => this.storage.append(DIR + name, line))
+    this.queue = this.queue.then(() => this.put(name, line))
       .catch((e) => this.log.warn(`game log write: ${errText(e)}`));
   }
+
+  /** Append one line. The first one of this run goes on a line of its own, also after a last line that was only half
+   *  written (the computer switched off): joined to it, neither could be read. */
+  private async put(name: string, line: string) {
+    if (!this.begun.has(name)) {
+      this.begun.add(name);
+      if ((await this.storage.stat(DIR + name).catch(() => null))?.size) {
+        const text = await this.storage.get(DIR + name).catch(() => null);
+        if (text && !text.endsWith("\n")) line = "\n" + line;
+      }
+    }
+    await this.storage.append(DIR + name, line);
+  }
+  private begun = new Set<string>();
 
   write(server: Json, gid: Json, kind: string, data: Json = {}) {
     const s = localStamp(this.clock());
@@ -243,7 +257,7 @@ export class StorageGameLog implements GameLog {
   private appendTo(nameOf: () => string, rec: Json) {
     let line: string;
     try { line = JSON.stringify(rec) + "\n"; } catch (e) { this.log.warn(`game log write: ${errText(e)}`); return; }
-    this.queue = this.queue.then(() => { const name = nameOf(); this.names.add(name); return this.storage.append(DIR + name, line); })
+    this.queue = this.queue.then(() => { const name = nameOf(); this.names.add(name); return this.put(name, line); })
       .catch((e) => this.log.warn(`game log write: ${errText(e)}`));
   }
 

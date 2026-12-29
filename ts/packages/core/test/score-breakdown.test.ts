@@ -35,7 +35,7 @@ function page(estimate?: () => any) {
   const ctx: any = { esc: (s: unknown) => String(s), tr: (s: string) => s, trT: (s: string, ...v: unknown[]) => s.replace(/\{(\d+)\}/g, (_, n) => String(v[+n])),
     LABEL: { ogs: "OGS", kgs: "KGS" }, console, estimateScore: estimate || (() => { throw new Error("not needed: the dead stones are marked"); }) };
   vm.createContext(ctx);
-  vm.runInContext(rw + "\n" + PAGE.slice(i, j) + fn("boardState") + fn("nb") + fn("group"), ctx);
+  vm.runInContext(rw + "\n" + PAGE.slice(i, j) + fn("boardState") + fn("moveColor") + fn("nb") + fn("group"), ctx);
   return ctx;
 }
 

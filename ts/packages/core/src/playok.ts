@@ -38,17 +38,20 @@
  *   <- [95, t] + ["go", sgf] the game record once it ends (RE[…] has the result)
  *   Seat 0 plays Black unless the colours are swapped (flag 2 in block 3 of [90]).
  */
-import type { Adapter, Hub } from "./hub";
+import { ENDED_AWAY, type Adapter, type Hub } from "./hub";
+import { Liveness } from "./live";
 import type { WebSocketConn } from "./platform";
 import { HttpSession } from "./session";
 import { resultCode } from "./sgf";
 import { redact } from "./gamelog";
-import { errText, isObj, Signal, sleep, type Json } from "./util";
+import { errText, isObj, Signal, sleep, stamp, type Json } from "./util";
 
 const PAGE = "https://www.playok.com/en/go/";
 const now = () => Date.now() / 1000;
 const WS = "wss://x.playok.com:17003/ws/";
 const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36";
+// (only for the log)
+const GONE = "hidden while it was connecting";
 const LOGIN = "https://www.playok.com/en/login.phtml?js=1";
 const PASS = 400, NOT_A_POINT = 484, CONTINUE = 441;
 /** The game and byo-yomi times PlayOK's table settings offer (minutes). */
@@ -228,6 +231,9 @@ export function pokFrame(i: number[], s?: string[]): string {
   return JSON.stringify(s && s.length ? { i, s } : { i });
 }
 
+/** "164@m2x1" (an invitation) or "164" -> table 164 */
+const inviteTable = (id: Json): number => { const m = /^(\d+)(@\w+)?$/.exec(String(id ?? "")); return m ? Number(m[1]) : NaN; };
+
 export class PlayOK implements Adapter {
   readonly name = "playok";
   readonly label = "PlayOK";
@@ -243,7 +249,7 @@ export class PlayOK implements Adapter {
   user: { username: string; rank: string } | null = null;
   rating: number | null = null;
   my: MyTable | null = null;
-  invites = new Map<number, { from: string; text: string }>();
+  invites = new Map<number, { from: string; text: string; id: string }>();
   /** PlayOK's saved preferences for this account, as the page's settings dialog keeps them: noi = ignore invitations,
    *  nop = ignore private messages, prb = private messages from buddies only, snd = sounds (go.js, Settings). */
   prefs: string | null = null;
@@ -289,8 +295,20 @@ export class PlayOK implements Adapter {
     this.stopped = true; this.ws?.close(); if (this.ping) clearInterval(this.ping); this.kick.set();
     if (this.rematchTimer) { clearTimeout(this.rematchTimer); this.rematchTimer = null; }
   }
-  /** A login was saved or removed: connect again with it. */
-  async relogin() { this.user = null; this.ws?.close(); this.kick.set(); }
+  /** A login was saved or removed: connect again with it. Another account (or none) can't use the last one's table. */
+  async relogin() {
+    const cred = await this.hub.loginFor(this.name);
+    if (this.my && (!cred || cred[0].toLowerCase() !== this.account)) {
+      try { this.send([73, this.my.t]); } catch { /* gone anyway */ }
+      this.my = null;
+      if (this.rematchTimer) { clearTimeout(this.rematchTimer); this.rematchTimer = null; }
+    }
+    if (!cred || cred[0].toLowerCase() !== this.account) this.invites.clear();
+    this.user = null; this.ws?.close(); this.kick.set();
+    this.refreshOverview();
+  }
+  /** the login name of this connection, in lower case */
+  private account = "";
 
   private async run() {
     let wait = 5;
@@ -333,10 +351,65 @@ export class PlayOK implements Adapter {
         continue;
       }
       await this.hub.broadcast(this.hub.status());
+      // found dead: straight back. With a game of ours on, never wait long between tries (its clock runs)
+      if (this.deadAt && Date.now() - this.deadAt < 5000) { this.deadAt = 0; wait = 2; continue; }
+      if (this.playing()) wait = Math.min(wait, 10);
       await this.kick.wait(wait * 1000);
       wait = Math.min(120, wait * 2);
     }
   }
+
+  /** A game of ours is on at our table. */
+  private playing(): boolean { return Boolean(this.my && (this.my.z & 1) && this.my.seat >= 0); }
+
+  /** PlayOK sends a table's players something at least with every move, and Gobana sends it an empty frame every 30 s;
+   *  how long a good connection can stay quiet isn't known. So only a long silence during a game of ours counts as a
+   *  dead connection by itself (there's no request known that PlayOK always answers, to ask with first); a move of ours
+   *  that PlayOK doesn't show back is noticed much sooner (confirmMove). Quiet spells are logged to learn from. */
+  deadMs = 120000;
+  /** how long PlayOK may take to show a move of ours (0: don't wait) */
+  moveWaitMs = 10000;
+  private deadAt = 0;
+  private pulse: Liveness | null = null;
+  private lastIn = 0;
+  private dropDead(why: string) {
+    this.hub.platform.log.warn(`PlayOK: ${why} — reconnecting`);
+    this.deadAt = Date.now();
+    this.ws?.close();
+  }
+
+  /** PlayOK shows each move of ours back; the board only moves on then. If nothing at all comes, the connection is dead. */
+  private async confirmMove(m: MyTable, before: string) {
+    if (!this.moveWaitMs) return;
+    const t0 = Date.now(), ws = this.ws;
+    while (Date.now() - t0 < this.moveWaitMs) {
+      if (this.my !== m || m.vals.join() !== before || !(m.z & 1) || m.state?.turn === -1) return;
+      if (this.ws !== ws) break;
+      await sleep(Math.min(50, this.moveWaitMs));
+    }
+    if (this.ws === ws && this.lastIn >= t0) throw new Error("PlayOK didn't take the move — try again");
+    if (this.ws === ws) this.dropDead("our move didn't come back");
+    // i18n: the page shows this
+    throw new Error("The connection to PlayOK was lost, so the move may not have arrived — check the board once it's back");
+  }
+
+  /** Back after a drop: PlayOK says nothing about our table if it closed meanwhile, and a table that isn't there would
+   *  keep us from opening another. */
+  rejoinWaitMs = 15000;
+  private async checkTable(m: MyTable, ws: WebSocketConn) {
+    this.tableSeen = false;
+    await sleep(this.rejoinWaitMs);
+    if (this.stopped || this.ws !== ws || ws !== this.ws || this.my !== m || this.tableSeen || !this.connected) return;
+    this.hub.platform.log.info(`PlayOK: nothing from table ${m.t} after reconnecting: it's gone`);
+    if ((m.z & 1) && m.seat >= 0) {
+      const g = this.normMine();
+      await this.hub.broadcast({ ev: "game", server: this.name, game: { ...g, phase: "finished", winner: null, outcome: ENDED_AWAY } });
+    }
+    this.my = null;
+    this.refreshOverview();
+    await this.hub.broadcast(this.seeksMsg());
+  }
+  private tableSeen = false;
 
   async connect() {
     const s = new HttpSession(this.hub.platform.http, { "User-Agent": UA });
@@ -357,14 +430,25 @@ export class PlayOK implements Adapter {
       else loginError = "PlayOK didn't accept the saved login — watching as a guest";
     }
     const ws = await this.hub.platform.ws.connect(this.base.ws, { Origin: "https://www.playok.com", "User-Agent": UA, Cookie: s.jar.header() });
-    this.ws = ws;
-    ws.onMessage((t) => { for (const line of t.split("\n")) this.onLine(line); });
+    if (this.stopped) { ws.close(); throw new Error(GONE); }
+    this.ws = ws; this.account = cred ? cred[0].toLowerCase() : "";
+    this.pulse?.stop();
+    const pulse = this.pulse = new Liveness({ quietMs: this.deadMs, deadMs: this.deadMs, tickMs: Math.max(5, Math.min(1000, this.deadMs / 4)),
+      when: () => this.playing(), dead: () => { if (this.ws === ws) this.dropDead(`nothing for ${this.deadMs / 1000} s during our game`); } });
+    ws.onClose(() => pulse.stop());
+    ws.onMessage((t) => {
+      const quiet = pulse.quietFor();
+      if (quiet > 45000 && this.playing()) this.hub.platform.log.info(`PlayOK: quiet for ${Math.round(quiet / 1000)} s during our game, then it went on`);
+      pulse.seen(); this.lastIn = Date.now();
+      for (const line of t.split("\n")) this.onLine(line);
+    });
+    pulse.start();
     this.tables.clear();
     ws.send(pokFrame([1721], [session, "en", "b", "", UA, `/${Date.now()}/1`, "w", "1200x900 1", `ref:${PAGE}`, "ver:263"]));
     this.ping = setInterval(() => { try { this.ws?.send(pokFrame([])); } catch { /* the close handler reconnects */ } }, 30000);
     this.connected = true;
     this.error = loginError;
-    if (this.my) ws.send(pokFrame([72, this.my.t]));                       // back to our table (PlayOK keeps the seat)
+    if (this.my) { ws.send(pokFrame([72, this.my.t])); void this.checkTable(this.my, ws).catch(() => {}); }   // back to our table (PlayOK keeps the seat)
     else for (const t of this.watching.keys()) ws.send(pokFrame([72, t]));  // back to the tables being watched
     await this.hub.broadcast(this.hub.status());
   }
@@ -375,6 +459,7 @@ export class PlayOK implements Adapter {
     try { d = JSON.parse(line); } catch { return; }
     if (!isObj(d) || !Array.isArray(d.i) || !d.i.length) return;
     const i: number[] = d.i, s: string[] = Array.isArray(d.s) ? d.s : [];
+    if (this.my && i[1] === this.my.t && i.length > 1 && ![1, 18, 23, 32, 33, 71].includes(i[0])) this.tableSeen = true;
     const ours = this.ourFrame(i);
     if (ours !== undefined) this.logFrame(ours, "in", s.length ? { i, s } : { i });
     switch (i[0]) {
@@ -765,8 +850,10 @@ export class PlayOK implements Adapter {
   }
 
   private async onInvite(t: number, text: string, from: string) {
-    this.invites.set(t, { from, text });
-    await this.hub.broadcast({ ev: "invite", server: this.name, from, challenge_id: String(t), text: text.replace(/;\s*accept\?\s*$/i, "") });
+    // (table numbers come round again: each invitation has an id of its own, "164@…")
+    const open = this.invites.get(t), id = open?.from === from ? open.id : `${t}@${stamp()}`;
+    this.invites.set(t, { from, text, id });
+    await this.hub.broadcast({ ev: "invite", server: this.name, from, challenge_id: id, text: text.replace(/;\s*accept\?\s*$/i, "") });
   }
 
   private colorOf(seat: number): "black" | "white" {
@@ -779,6 +866,8 @@ export class PlayOK implements Adapter {
     const m = this.my;
     if (m && (m.started || (m.z & 1))) await this.hub.broadcast({ ev: "game", server: this.name, game: this.normMine() });
   }
+
+  gameNow(gid: Json): Json { return this.my && pokId(this.my) === String(gid) ? this.normMine() : null; }
 
   /** Our table as a Gobana game. */
   normMine(): Json {
@@ -1041,7 +1130,7 @@ export class PlayOK implements Adapter {
         return { ok: true, closed: String(t.t) };          // (the page's sending / done / failed feedback needs an answer)
       }
       case "accept_seek": {
-        const t = Number(m.challenge_id);
+        const t = inviteTable(m.challenge_id);
         if (!Number.isInteger(t)) throw new Error("no such table");
         if (this.my && this.my.t !== t) {
           if ((this.my.z & 1) && this.my.seat >= 0) throw new Error("You're already playing at a PlayOK table");
@@ -1057,15 +1146,16 @@ export class PlayOK implements Adapter {
         return {};                                         // the game opens on its own once both have pressed start
       }
       case "decline_invite": {
-        const t = Number(m.challenge_id), inv = this.invites.get(t);
+        const t = inviteTable(m.challenge_id), inv = this.invites.get(t);
         this.invites.delete(t);
         if (inv) this.send([74, t], [inv.from]);
         return null;
       }
       case "move": case "pass": {
         const t = this.needTable(m);
-        const p = op === "pass" || Number(m.x) < 0 ? PASS : Number(m.x) + 19 * Number(m.y);
+        const p = op === "pass" || Number(m.x) < 0 ? PASS : Number(m.x) + 19 * Number(m.y), before = t.vals.join();
         this.send([92, t.t, 0, p, this.used()]);
+        await this.confirmMove(t, before);
         return null;
       }
       case "resign": { const t = this.needTable(m); this.send([93, t.t, 4, this.used()]); return null; }

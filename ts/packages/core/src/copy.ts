@@ -14,7 +14,7 @@
  */
 import type { Hub } from "./hub";
 import { applyModes } from "./experimental";
-import { errText, type Json } from "./util";
+import { errText, isObj, type Json } from "./util";
 
 export const TTL_MS = 300_000;
 const AAD = new TextEncoder().encode("connorgo-copy-1");   // from before the rename to Gobana: copies between old and new versions still open
@@ -132,6 +132,13 @@ export async function offlineCode(hub: Hub) {
   return { code, passphrase, expires_in: OFFLINE_TTL_MS / 1000, ...describe(b.files) };
 }
 
+/** Settings that belong to one device: its update channel and choices, and which build it last ran. They're left out of
+ *  a copy, and the receiving device keeps its own. */
+const OWN_SETTING = /^(app|update)_/;
+function parsed(text: string): Record<string, Json> | null {
+  try { const v = JSON.parse(text); return isObj(v) ? v : null; } catch { return null; }
+}
+
 /** What a copy carries: saved logins, the OGS sign-in, and settings. */
 export async function bundle(hub: Hub): Promise<Json> {
   const files: Record<string, string> = {};
@@ -141,7 +148,9 @@ export async function bundle(hub: Hub): Promise<Json> {
     if (v !== null) files[k] = v;
   }
   const st = await hub.platform.storage.get("settings.json");
-  if (st !== null) files["settings.json"] = st;
+  const own = st === null ? null : parsed(st);
+  if (own) files["settings.json"] = Object.keys(own).some((k) => OWN_SETTING.test(k))
+    ? JSON.stringify(Object.fromEntries(Object.entries(own).filter(([k]) => !OWN_SETTING.test(k))), null, 2) : st!;
   return { v: 1, from: hub.platform.kind, version: hub.platform.version, files };
 }
 
@@ -206,7 +215,13 @@ async function save(hub: Hub, data: Json) {
   if (!data || data.v !== 1 || typeof data.files !== "object") return { status: 200, body: { ok: false, error: "that copy is from a newer Gobana: update this one" } };
   const files: Record<string, string> = {};
   for (const [k, v] of Object.entries<Json>(data.files)) if (FILE_RE.test(k) && typeof v === "string" && v.length < 100_000) files[k] = v;
-  for (const [k, v] of Object.entries(files)) await hub.platform.storage.set(k, v);
+  const theirs = "settings.json" in files ? parsed(files["settings.json"]) : null;
+  if (!theirs) delete files["settings.json"];
+  for (const [k, v] of Object.entries(files)) if (k !== "settings.json") await hub.platform.storage.set(k, v);
+  if (theirs) await hub.store.changeSettings((mine) => {
+    for (const k of Object.keys(mine)) if (!OWN_SETTING.test(k)) delete mine[k];
+    for (const [k, v] of Object.entries(theirs)) if (!OWN_SETTING.test(k)) mine[k] = v;
+  });
   const d = describe(files);
   hub.platform.log.info(`copy received: ${d.servers.length} logins${d.ogs_oauth ? " + OGS sign-in" : ""}${d.settings ? " + settings" : ""}`);
   const started = new Set<string>();

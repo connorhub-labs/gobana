@@ -40,7 +40,7 @@ function page() {
   const answers: { resolve: (v: any) => void; reject: (e: Error) => void }[] = [];
   const store: Record<string, string> = {};
   const ctx: any = {
-    S: { srv: "ogs", invites: [], seeks: new Map(), offerSt: new Map(), offerHidden: new Set(), offerDone: new Set(), game: null, tab: "games", gtab: "active" },
+    S: { srv: "ogs", invites: [], seeks: new Map(), offerSt: new Map(), offerHidden: new Set(), offerDone: new Map(), game: null, tab: "games", gtab: "active" },
     LABEL: { ogs: "OGS", igs: "IGS", fox: "Fox", tygem: "Tygem" }, SPEED_WORD: { live: "Live" },
     $: (sel: string) => boxes[sel] ?? null,
     esc: (s: unknown) => String(s), tr: (s: string) => s, partsText: (s: string) => s,

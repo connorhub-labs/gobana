@@ -47,7 +47,8 @@ export interface DiagInfo {
   updateTail?: string[];
 }
 
-export interface RedactContext { secrets: string[]; home?: string; user?: string }
+/** names: the person's own usernames, removed however their capitals are written (secrets: exactly as they are) */
+export interface RedactContext { secrets: string[]; names?: string[]; home?: string; user?: string }
 
 /** Words that say nothing about who somebody is: the servers' names, the report's own labels, and very common account
  *  names. An account called "Computer" turned the server Computer (KataGo) into "<user>". Outside paths these stay; a
@@ -87,6 +88,10 @@ const held = (v: string) => new RegExp(`^${HELD}$`).test(v);
 export function redact(text: string, ctx: RedactContext): string {
   text = text.split(MARKER).join("\0MARKER\0").split(RELAY_MARKER).join("\0OLDMARKER\0");    // the headings stay as they are
   for (const s of [...ctx.secrets].sort((a, b) => b.length - a.length)) text = text.split(s).join("<saved login>");
+  for (const n of [...new Set(ctx.names ?? [])].sort((a, b) => b.length - a.length)) {
+    if (n.length < 3 || PLAIN_WORDS.has(n.toLowerCase()) || /^(saved|login|user|name|email|secret|token)$/i.test(n)) continue;
+    text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${esc(n)}(?![\\p{L}\\p{N}])`, "giu"), "<saved login>");
+  }
   if (ctx.home) text = text.split(ctx.home).join("~");
   const user = ctx.user || "";
   if (user.length > 2) {                                   // whole words only: "connor" must not eat "Gobana"
@@ -132,6 +137,19 @@ export async function savedSecrets(hub: Hub): Promise<string[]> {
     if (o) { const d = JSON.parse(o); for (const k of ["access_token", "refresh_token"]) if (d[k]) out.add(String(d[k])); }
   } catch { /* best effort */ }
   return [...out].sort((a, b) => b.length - a.length);
+}
+
+/** The person's own usernames: the ones typed for the saved logins and the ones the servers answered with. */
+export async function ownNames(hub: Hub): Promise<string[]> {
+  const out = new Set<string>(hub.ownNames);
+  for (const a of hub.adapters.values()) { const n = (a.status() as Json).user?.username; if (typeof n === "string") out.add(n); }
+  try {
+    for (const k of await hub.platform.storage.list("logins/"))
+      if (k.endsWith(".cred")) out.add(((await hub.platform.storage.get(k)) ?? "").split(/\r?\n/)[0].trim());
+    const oauth = (await hub.store.readOauth())?.username;
+    if (typeof oauth === "string") out.add(oauth);
+  } catch { /* best effort */ }
+  return [...out].filter((n) => n.length >= 3);
 }
 
 /** Every server Gobana knows, in its usual order: the ones running with their state (and whether they only watch),
@@ -199,7 +217,7 @@ export async function summary(hub: Hub): Promise<string> {
   if (Object.keys(servers).length) lines.push("", "### Servers", ...serverLines(servers));
   lines.push("", "### Last log lines", "```", ...(d.logTail?.length ? d.logTail.slice(-40) : ["(no log yet)"]), "```");
   if (d.updateTail?.length) lines.push("", "### Last update", "```", ...d.updateTail.slice(-12), "```");
-  return redact(lines.join("\n"), { secrets: await savedSecrets(hub), home: d.home, user: d.user });
+  return redact(lines.join("\n"), { secrets: await savedSecrets(hub), names: await ownNames(hub), home: d.home, user: d.user });
 }
 
 const enc = new TextEncoder();
@@ -226,7 +244,7 @@ export async function reportStatus(hub: Hub) { return { status: 200, body: { ser
 export async function reportPreview(hub: Hub, body: Json) {
   const what = String((isObj(body) && body.what) || "").slice(0, 4000);
   const d: DiagInfo = (await hub.platform.diagnostics?.().catch(() => ({}))) ?? {};
-  const [title, text] = buildReport(what, await summary(hub), { secrets: await savedSecrets(hub), home: d.home, user: d.user }, buildName(hub));
+  const [title, text] = buildReport(what, await summary(hub), { secrets: await savedSecrets(hub), names: await ownNames(hub), home: d.home, user: d.user }, buildName(hub));
   return { status: 200, body: { ok: true, title, body: text, configured: true } };
 }
 
@@ -234,7 +252,7 @@ export async function reportPreview(hub: Hub, body: Json) {
 export async function reportSend(hub: Hub, data: Json) {
   if (!isObj(data)) return { status: 400, body: { ok: false, error: "bad request" } };
   const d: DiagInfo = (await hub.platform.diagnostics?.().catch(() => ({}))) ?? {};
-  const ctx = { secrets: await savedSecrets(hub), home: d.home, user: d.user };
+  const ctx = { secrets: await savedSecrets(hub), names: await ownNames(hub), home: d.home, user: d.user };
   const title = [...redact(String(data.title || "Problem report"), ctx)].slice(0, 100).join("");
   const text = [...redact(String(data.body || ""), ctx)].slice(0, 30000).join("");
   if (!hasMarker(text)) return { status: 400, body: { ok: false, error: "the diagnostics section is missing" } };
@@ -427,7 +445,7 @@ export async function reportPage(hub: Hub, data: Json) {
   const rep = buildPageReport({
     what, page: String(data.page || ""), info: String(data.info || ""), diagnostics: await summary(hub),
     log: await pageLog(hub, servers, gameId, pageErrorsArg(data.page_errors)), screenshot: data.send ? data.screenshot : null,
-    version: buildName(hub), ctx: { secrets: await savedSecrets(hub), home: d.home, user: d.user },
+    version: buildName(hub), ctx: { secrets: await savedSecrets(hub), names: await ownNames(hub), home: d.home, user: d.user },
   });
   if (!data.send) return { status: 200, body: { ok: true, title: rep.title, body: rep.body, page: rep.page, log: rep.log } };
   return { status: 200, body: await sendPageReport(hub, rep) };

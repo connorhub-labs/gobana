@@ -101,6 +101,33 @@ begin
   Result := Pos(';' + Uppercase(Dir) + ';', ';' + Uppercase(Path) + ';') = 0;
 end;
 
+{ Uninstalling: the "gobana" command's folder leaves the Path again (only that entry; the rest stays as it is) }
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Path, Dir, Rest, Part, Kept: String;
+  P: Integer;
+  Found: Boolean;
+begin
+  if CurUninstallStep <> usUninstall then exit;
+  if not RegQueryStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Path) then exit;
+  Dir := Uppercase(ExpandConstant('{app}\bin'));
+  Rest := Path + ';';
+  Kept := '';
+  Found := False;
+  while Rest <> '' do
+  begin
+    P := Pos(';', Rest);
+    Part := Copy(Rest, 1, P - 1);
+    Delete(Rest, 1, P);
+    if Uppercase(Part) = Dir then
+      Found := True
+    else
+      Kept := Kept + ';' + Part;
+  end;
+  Delete(Kept, 1, 1);
+  if Found then RegWriteExpandStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Kept);
+end;
+
 { The Python version (0.9.x, named connorgo before the rename to Gobana) as its installer (installer\windows\install.ps1)
   left it: `uv tool install` put the program in %APPDATA%\uv\tools\<name> and one command, <name>.exe, in
   %USERPROFILE%\.local\bin. Only those go; never ~\.gobana or ~\.connorgo (the logins, settings and game logs, which

@@ -3292,5 +3292,17 @@
 "Recent ranked results": "Résultats classés récents",
 "Joined": "Inscrit depuis",
 "Current period": "Période en cours",
-"Unchanged": "Inchangé"
+"Unchanged": "Inchangé",
+"OGS can't sign you in right now ({0}) — trying again": "OGS ne peut pas te connecter pour le moment ({0}) — nouvel essai en cours",
+"OGS can't sign you in right now (": "OGS ne peut pas te connecter pour le moment (",
+") — trying again": ") — nouvel essai en cours",
+"OGS didn't accept it": "OGS ne l'a pas accepté",
+"Opened {0} ✓ The file holds {1} games: this is the first.": "{0} ouvert ✓ Le fichier contient {1} parties : voici la première.",
+"PlayOK didn't take the move — try again": "PlayOK n'a pas pris le coup — réessaie",
+"The connection dropped, so your search for a game ended — start it again if you still want one": "La connexion a été coupée, donc ta recherche de partie s'est arrêtée — relance-la si tu veux encore jouer",
+"The connection to PlayOK was lost, so the move may not have arrived — check the board once it's back": "La connexion à PlayOK a été perdue, le coup n'est peut-être pas arrivé — vérifie le goban à son retour",
+"The new version is a big download. On mobile data that uses your data allowance and can cost money.": "La nouvelle version est un gros téléchargement. En données mobiles, cela consomme ton forfait et peut coûter de l'argent.",
+"You're on mobile data: it downloads when you're on Wi-Fi, or tap Download and install": "Tu es en données mobiles : elle se télécharge en Wi-Fi, ou touche Télécharger et installer",
+"Another program is using the connection Gobana needs for copying — close that program and try again": "Un autre programme utilise la connexion dont Gobana a besoin pour copier — ferme-le et réessaie",
+"there isn't enough free space on this computer": "il n'y a pas assez d'espace libre sur cet ordinateur"
 }

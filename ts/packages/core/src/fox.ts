@@ -18,7 +18,7 @@
  *     4 = 7, shown in the Fox app as a loss by disconnection. So 402 reason 2 = time, 7 = disconnection; Gobana now
  *     sends 200 every second (ms), 305/3 every 5 s and 110 every 10 s while a game of its is in play (gameBeat).
  */
-import type { Adapter, Hub } from "./hub";
+import { ENDED_AWAY, type Adapter, type Hub } from "./hub";
 import { Liveness } from "./live";
 import type { SocketConn } from "./platform";
 import { HttpSession, parseJson } from "./session";
@@ -154,6 +154,10 @@ export function foxName(u: Map<number, PbVal>, fields: number[]): string {
   const names = fields.map((f) => txt(u.get(f)).trim()).filter(Boolean);
   return names.find((s) => !/^<.*>$/.test(s)) ?? names[0]?.replace(/^<(.*)>$/, "$1") ?? "";
 }
+
+const UNKNOWN_GAME = "Fox doesn't know that game (it may have ended)";
+/** the messages that end a game */
+const GAME_END = new Set([402, 403, 405]);
 
 export class Fox implements Adapter {
   readonly name = "fox";
@@ -328,6 +332,7 @@ export class Fox implements Adapter {
           !["token", "passw", "secret", "key", "sign", "ticket", "fgw"].some((x) => k.toLowerCase().includes(x))));
         const reader = new ByteReader();
         const conn = await this.hub.platform.sockets.connect(d.fgw_ip, pyInt(d.fgw_port), { timeoutMs: 15000 });
+        if (this.stopped) { conn.close(); break; }             // hidden while it was connecting
         this.conn = conn;
         conn.onData((b) => reader.push(b));
         conn.onClose((why) => reader.close(why));
@@ -538,6 +543,7 @@ export class Fox implements Adapter {
     }
     if (msgId !== null && GAME_OPS.has(msgId)) {   // pushes from the game server of one of my games
       const gid = this.mineBySvr(svr);
+      if (gid) this.heardFrom.set(gid, Date.now());
       if (gid) this.hub.gamelog.raw(this.name, gid, "in", { msg: msgId, svr, fields: readable(payload) });
       if (gid && this.games.has(gid)) {
         const d = pd(payload);
@@ -545,14 +551,7 @@ export class Fox implements Adapter {
         if (msgId === 206 && d.has(2)) this.syn.set(gid, pn(pd(d.get(2)), 1, this.syn.get(gid) ?? 0));
         if (msgId === 213 && d.has(4)) this.syn.set(gid, pn(pd(d.get(4)), 1, this.syn.get(gid) ?? 0));   // the undo counts as a step too
         await this.applyOp(gid, new Map<number, PbVal>([[2, msgId], [3, payload]]), true);
-        if (msgId === 402 || msgId === 403 || msgId === 405) {
-          const was = this.mine.get(gid);
-          if (was) this.ended.set(gid, was);
-          this.mine.delete(gid);
-          this.chatSvr.delete(gid);
-          const x = this.extra.get(gid);
-          if (x) { x.undo = null; x.draw = null; x.count = null; }
-        }
+        if (GAME_END.has(msgId)) this.endMine(gid);
         await this.pushOverview();
       }
       return;
@@ -610,6 +609,19 @@ export class Fox implements Adapter {
       if (gid) this.hub.gamelog.raw(this.name, gid, "in", { msg: msgId, svr, unhandled: true, fields: readable(payload) });
     }
   }
+
+  /** One of my games is over: it goes from mine to the ended ones, and its open requests with it. */
+  private endMine(gid: string) {
+    const was = this.mine.get(gid);
+    if (was) this.ended.set(gid, was);
+    this.mine.delete(gid);
+    this.chatSvr.delete(gid);
+    const x = this.extra.get(gid);
+    if (x) { x.undo = null; x.draw = null; x.count = null; }
+  }
+  /** when a game's own server last pushed something about it, and the games Fox's record servers don't know (any more) */
+  private heardFrom = new Map<string, number>();
+  private unknownGame = new Set<string>();
 
   // ---------- game state ----------
   newState(gid: string): Json {
@@ -810,8 +822,19 @@ export class Fox implements Adapter {
     this.chatSvr.delete(gid);
     try { await this.send(200, s[0], cat(fInt(1, Date.now()), fInt(2, 1), fBytes(3, idKey(gid))), s[1]); } catch { /* the next try will */ }
     if (this.games.get(gid)?.ai) return;
+    const t0 = Date.now(), conn = this.conn;
     await this.resync(gid, 0);
-    void this.joinChat(gid);
+    if (this.unknownGame.has(gid) && this.mine.has(gid) && this.conn === conn && this.connected && (this.heardFrom.get(gid) ?? 0) < t0) {
+      // Fox has no record of it any more and its server is silent: it ended while we were away
+      this.unknownGame.delete(gid);
+      const g = this.games.get(gid);
+      if (g && g.phase === "play") { g.phase = "finished"; g.winner = null; g.outcome = ENDED_AWAY; }
+      this.endMine(gid);
+      if (g) await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
+      await this.pushOverview();
+      return;
+    }
+    if (this.mine.has(gid)) void this.joinChat(gid);
   }
 
   private resynced = new Map<string, number>();
@@ -1203,6 +1226,8 @@ export class Fox implements Adapter {
   }
 
   async fetchSetup(gid: string, quiet = false) {
+    let unknown = 0;
+    this.unknownGame.delete(gid);
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
         const [st, sid] = await this.lookupBsvr(gid);
@@ -1217,7 +1242,8 @@ export class Fox implements Adapter {
           // the whole record so far: a game picked up again after a restart already has moves (the record is complete,
           // so it replaces whatever arrived live meanwhile)
           const g = this.games.get(gid);
-          const before = JSON.stringify([g.moves, g.initial, g.phase]);
+          const before = JSON.stringify([g.moves, g.initial, g.phase]), pos = JSON.stringify(g.moves);
+          const clock = { ...g.clock }, lastMove = g.last_move, known = g.uids.size > 0;
           g.moves = []; g.initial = { black: [], white: [] };
           for (const o of ops.sort((x, y) => pn(x, 4) - pn(y, 4))) {
             const t = opt(o, 2);
@@ -1226,6 +1252,14 @@ export class Fox implements Adapter {
             const od = pd(pb(o, 3));
             const synAt = t === 203 ? 5 : t === 206 ? 2 : t === 213 ? 4 : 0;
             if (synAt && od.has(synAt)) this.syn.set(gid, pn(pd(od.get(synAt)), 1, this.syn.get(gid) ?? 0));
+          }
+          // the same position: the clock goes on from where it was, it doesn't start the turn again
+          if (known && JSON.stringify(g.moves) === pos) { g.clock = clock; g.last_move = lastMove; }
+          // it ended while we were away: the record's last word says how (one before the last start was an earlier game's)
+          const last = ops.filter((o) => opt(o, 2) === 107 || GAME_END.has(opt(o, 2) ?? -1)).pop();
+          if (last && opt(last, 2) !== 107 && g.phase === "play") {
+            await this.applyOp(gid, last);
+            if (this.mine.has(gid)) this.endMine(gid);
           }
           // a check that finds nothing new leaves the page alone (redrawing would drop a point being chosen)
           if (quiet && JSON.stringify([g.moves, g.initial, g.phase]) === before) return;
@@ -1236,6 +1270,7 @@ export class Fox implements Adapter {
         }
       } catch (e) {
         this.hub.gamelog.raw(this.name, gid, "in", { msg: "setup", error: errText(e).slice(0, 200) });
+        if (errText(e) === UNKNOWN_GAME && ++unknown === 4) { this.unknownGame.add(gid); return; }
         this.bsvr.delete(gid);
       }
       await sleep(1500);
@@ -1312,7 +1347,7 @@ export class Fox implements Adapter {
     if (had) return had;
     const raw = await this.request(122, SVR_BCAST_MGR, fBytes(1, idKey(gid)));
     const infos = pbList(raw, 2).map((x) => pd(x));
-    if (!infos.length) throw new Error("Fox doesn't know that game (it may have ended)");
+    if (!infos.length) throw new Error(UNKNOWN_GAME);
     const v: [number, number] = [pn(infos[0], 1), pn(infos[0], 2)];
     this.bsvr.set(gid, v);
     return v;

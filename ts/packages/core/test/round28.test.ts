@@ -49,7 +49,7 @@ async function pokTableGame(opp = "") {
   const hub = new Hub(f.platform);
   hub.gamelog = await StorageGameLog.open(f.platform.storage, f.platform.log);
   await hub.store.saveCred("playok", "acorn1", "secret");
-  const a = new PlayOK(hub);
+  const a = new PlayOK(hub); a.moveWaitMs = 0;
   a.openWaitMs = 300; a.startGapMs = 0; a.reinviteGapS = 0;
   hub.adapters.set("playok", a);
   const pg = fakeClient();

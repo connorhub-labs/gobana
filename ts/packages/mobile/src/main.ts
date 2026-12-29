@@ -63,7 +63,7 @@ void takeShared();
 async function takeSgf(): Promise<void> {
   try {
     const r = await ConnorNet.takeSgf();
-    if (!r || (!r.text && !r.error)) return;
+    if (!r || (!r.b64 && !r.error)) return;
     const w = window as any;
     if (typeof w.GobanaOpenSgf === "function") w.GobanaOpenSgf(r); else w.__cgSgf = r;
   } catch { /* not on this platform */ }
@@ -94,6 +94,7 @@ if (Capacitor.getPlatform() === "android") {
     const u = new appupdate.AppUpdater({
       http: hub.platform.http, log, native: androidUpdateNative(),
       settings: () => hub.store.settings(), saveSettings: (s) => hub.store.saveSettings(s),
+      changeSettings: (fn) => hub.store.changeSettings(fn),
       busy: () => hub.gameBusy(), foreground: () => onScreen,
       // the page hears about it (download progress at most twice a second)
       changed: () => { soon ??= setTimeout(() => { soon = null; void hub.broadcast(hub.status()); }, 500); },
@@ -137,6 +138,9 @@ async function reconnectOffline() {
   }
 }
 window.addEventListener("online", () => void reconnectOffline());
+// Wi-Fi again (or back online): a new version that waited for it is downloaded
+for (const [t, ev] of [[window, "online"], [(navigator as any).connection, "change"]] as [EventTarget | undefined, string][])
+  t?.addEventListener?.(ev, () => void hubReady.then((hub) => hub.appUpdater?.networkChanged()).catch(() => {}));
 
 // gobana-reports#45: "your move" with Gobana closed. The page says whether alerts are on, their wording and which games
 // already wait for you (GobanaTurnsBackground); with each signed-in server's background check from the core, Android

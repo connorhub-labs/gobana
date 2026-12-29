@@ -1,6 +1,6 @@
 import type { Storage } from "./platform";
 import { parseJson, } from "./session";
-import { isObj, type Json } from "./util";
+import { Mutex, isObj, type Json } from "./util";
 
 /** Settings, logins and OGS OAuth tokens, in fixed formats and places (so older installs keep everything):
  * settings.json, logins/<server>.cred ("user\npassword\n"),
@@ -10,9 +10,31 @@ export const LOGIN_SERVERS = ["ogs", "kgs", "igs", "dgs", "playgo", "fox", "tyge
 export class Store {
   constructor(public storage: Storage, private log?: { warn(m: string): void }) {}
 
+  private changes = new Mutex();
+  private damaged = "";
+
   async settings(): Promise<Record<string, Json>> {
-    const v = parseJson((await this.storage.get("settings.json")) ?? "");
-    return isObj(v) ? v : {};
+    const text = (await this.storage.get("settings.json")) ?? "";
+    const v = parseJson(text);
+    if (isObj(v)) return v;
+    if (text.trim() && text !== this.damaged) {      // not readable (cut off, or edited by hand): the next save would replace it
+      this.damaged = text;
+      const name = `settings.damaged-${new Date().toISOString().slice(0, 10)}.json`;
+      try { await this.storage.set(name, text); this.log?.warn(`settings.json isn't readable, so the default settings are used; the file is kept as ${name}`); }
+      catch (e) { this.log?.warn(`settings.json isn't readable, and no copy of it could be kept: ${(e as Error)?.message || "error"}`); }
+    }
+    return {};
+  }
+
+  /** Change the settings: `fn` gets them as they are now and changes them in place; what it returns is passed on. One
+   *  change at a time, so two at the same moment are both kept. False from `fn`: nothing to save. */
+  changeSettings<T>(fn: (st: Record<string, Json>) => T | Promise<T>): Promise<T> {
+    return this.changes.run(async () => {
+      const st = await this.settings();
+      const r = await fn(st);
+      if (r !== false) await this.saveSettings(st);
+      return r;
+    });
   }
 
   async saveSettings(d: Record<string, Json>): Promise<void> {

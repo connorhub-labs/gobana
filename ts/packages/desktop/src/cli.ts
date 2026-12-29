@@ -14,9 +14,10 @@
 import { spawn, spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { createInterface } from "node:readline/promises";
-import { autostart, managedStop, windowsStopAll, winVbs } from "./autostart";
+import { autostart, managedStop, repairStartup, windowsStopAll, winVbs } from "./autostart";
 import { openApp } from "./appwindow";
 import { stashSgf } from "./opensgf";
+import { finishSwap } from "./updater";
 import { diagnostics } from "./diag-node";
 import { ENTRY, HOME, NODE, PORT, PROBE, URL_, build, buildLabel, migrateHome, running, version } from "./paths";
 import { report } from "@gobana/core";
@@ -42,6 +43,7 @@ const HELP = `Gobana ${buildLabel()}
 
 async function startIfNeeded(): Promise<boolean> {
   if (await running()) return true;
+  repairStartup();
   if (process.platform === "win32" && existsSync(winVbs())) spawn("wscript", [winVbs()], { detached: true, stdio: "ignore", windowsHide: true }).unref();
   else spawn(NODE, [ENTRY, "serve"], { detached: true, stdio: "ignore", windowsHide: true, cwd: HOME }).unref();
   for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 500)); if (await running()) return true; }
@@ -69,7 +71,20 @@ async function summaryText(): Promise<string> {
   }
   lines.push("", "### Last log lines", "```", ...(d.logTail?.length ? d.logTail : ["(no log yet)"]), "```");
   if (d.updateTail?.length) lines.push("", "### Last update", "```", ...d.updateTail, "```");
-  return report.redact(lines.join("\n"), { secrets: savedSecrets(), home: d.home, user: d.user });
+  return report.redact(lines.join("\n"), { secrets: savedSecrets(), names: await ownNames(), home: d.home, user: d.user });
+}
+
+/** The person's own usernames: the saved ones, and the ones the running copy got from the servers. */
+async function ownNames(): Promise<string[]> {
+  const out = new Set<string>();
+  try { for (const f of readdirSync(join(HOME, "logins"))) if (f.endsWith(".cred")) out.add(readFileSync(join(HOME, "logins", f), "utf8").split(/\r?\n/)[0].trim()); }
+  catch { /* none */ }
+  try { const n = JSON.parse(readFileSync(join(HOME, "logins", "ogs.oauth.json"), "utf8")).username; if (typeof n === "string") out.add(n); } catch { /* none */ }
+  try {
+    const r = await (await fetch(PROBE + "/api/report/names", { signal: AbortSignal.timeout(3000) })).json() as any;
+    for (const n of r?.names || []) out.add(String(n));
+  } catch { /* not running */ }
+  return [...out].filter((n) => n.length >= 3);
 }
 
 function savedSecrets(): string[] {
@@ -89,7 +104,7 @@ async function sendReport(args: string[]): Promise<number> {
   const what = args.filter((a) => a !== "--yes").join(" ").trim();
   if (!what) { console.log('Usage: gobana report "what went wrong" [--yes]'); return 2; }
   const d = await diagnostics();
-  const [title, body] = report.buildReport(what, await summaryText(), { secrets: savedSecrets(), home: d.home, user: d.user }, version());
+  const [title, body] = report.buildReport(what, await summaryText(), { secrets: savedSecrets(), names: await ownNames(), home: d.home, user: d.user }, version());
   console.log(body);
   console.log("\n---\nThis is everything that will be sent. Saved logins, emails, IP addresses, account names and tokens are removed " +
               "automatically, but check it: if you see anything private, answer no and run it again without it.");
@@ -187,6 +202,8 @@ export async function cli(args: string[]): Promise<number | null> {
     if (!taken.code && args.includes("--open")) openApp(URL_);
     return taken.code;
   }
+  try { finishSwap(); } catch (e) { console.error(`Couldn't finish an update that was cut off: ${(e as Error).message}`); }
+  repairStartup();
   try { await main(); }
   catch (e) {
     const err = e as NodeJS.ErrnoException;

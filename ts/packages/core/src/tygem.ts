@@ -286,6 +286,12 @@ export interface TygemPlay {
   leaveFinished(): Promise<void>;
   running: boolean;
   keepOnline: () => boolean;
+  /** signed in, or on the way; and the login name it's with */
+  readonly active: boolean;
+  signedAs: string | null;
+  signOut(): Promise<void>;
+  /** the player whose request or settings a card on the page is */
+  cardNick(id: string): string;
 }
 
 
@@ -400,6 +406,12 @@ export class Tygem implements Adapter {
     this.onlineFails = 0; this.onlineNext = 0;
     this.kick.set();
     this.ws?.close();
+    // the games session is one account's: another login (or none) signs it out. The same one saved again keeps it
+    if (this.play.active && this.play.signedAs !== (this.cred?.[0] ?? null)) {
+      await this.play.signOut();
+      await this.refreshOverview();
+      if (this.cred) void this.goOnline(true);
+    }
   }
 
   async send(cmd: number, body: Uint8Array = new Uint8Array()) {
@@ -465,6 +477,7 @@ export class Tygem implements Adapter {
       this.connected = true; this.error = null;
       this.hub.platform.log.info(`Tygem ${this.roomLabel} connected (guest, for watching)`);
       await this.hub.broadcast(this.hub.status());
+      for (const room of [...this.watching]) void this.watchAgain(room);
     } else if (cmd === PK.SINFO && !this.list.length) {
       await this.send(PK.GAMES_REQ);
     } else if (cmd === PK.PING) {
@@ -574,7 +587,8 @@ export class Tygem implements Adapter {
     const g = this.games.get(room);
     let toMove: string | null = null;
     if (g.phase === "play") {
-      const last = g.moves.size ? g.moves.get(Math.max(...g.moves.keys()))[0] : 2;
+      // (no move yet: White starts a handicap game)
+      const last = g.moves.size ? g.moves.get(Math.max(...g.moves.keys()))[0] : (g.match?.handicap ?? 0) > 1 ? 1 : 2;
       toMove = last === 1 ? "white" : "black";
     }
     if (!g.clk) {                          // (no clock from the room yet)
@@ -733,6 +747,11 @@ export class Tygem implements Adapter {
     return `${g.tygemCount ? (g.marksMatchTygem() ? same : differ) : own} · ${parts}`;   // the page translates each part
   }
 
+  gameNow(gid: Json): Json {
+    const g = /^r\d+$/.test(String(gid)) ? this.play.games.get(Number(String(gid).slice(1))) : undefined;
+    return g ? this.normHuman(g as HumanGame) : null;
+  }
+
   async actHuman(op: string, gid: string, m: Json): Promise<Json> {
     const g = this.play.games.get(pyInt(gid.slice(1))) as HumanGame | undefined;
     if (!g) throw new Error("That Tygem game is gone (Gobana restarted or the connection dropped)");
@@ -855,24 +874,24 @@ export class Tygem implements Adapter {
     if (op === "seeks") { await this.play.ensure(); return this.play.seeks(); }
     if (op === "decline_invite") {           // the invitation card's Decline (a request to us)
       const cid = String(m.challenge_id || "");
-      if (cid.startsWith("req:")) await this.play.answer(cid.slice(4), false);
-      else if (cid.startsWith("set:")) await this.play.answerOffer(cid.slice(4), false);   // the settings card's Decline
+      if (cid.startsWith("req:")) await this.play.answer(this.play.cardNick(cid), false);
+      else if (cid.startsWith("set:")) await this.play.answerOffer(this.play.cardNick(cid), false);   // the settings card's Decline
       return null;
     }
     if (op === "accept_seek" || op === "cancel_seek") {
       await this.play.ensure();
       const cid = String(m.challenge_id || "");
       if (op === "cancel_seek") {
-        if (cid.startsWith("req:")) await this.play.answer(cid.slice(4), false);
-        else if (cid.startsWith("set:")) await this.play.answerOffer(cid.slice(4), false);
+        if (cid.startsWith("req:")) await this.play.answer(this.play.cardNick(cid), false);
+        else if (cid.startsWith("set:")) await this.play.answerOffer(this.play.cardNick(cid), false);
         else {
           this.play.outgoing.delete(cid.startsWith("out:") ? cid.slice(4) : cid);
           await this.hub.broadcast(this.seeksMsg());
         }
         return null;
       }
-      if (cid.startsWith("req:")) { await this.play.answer(cid.slice(4), true); return { status: "accepted" }; }
-      if (cid.startsWith("set:")) { await this.play.answerOffer(cid.slice(4), true); return { status: "accepted" }; }
+      if (cid.startsWith("req:")) { await this.play.answer(this.play.cardNick(cid), true); return { status: "accepted" }; }
+      if (cid.startsWith("set:")) { await this.play.answerOffer(this.play.cardNick(cid), true); return { status: "accepted" }; }
       const settings = { size: pyInt(m.size, 19), time: m.time ?? "live", color: m.color ?? "automatic", ranked: Boolean(m.ranked) };
       await this.play.challenge(cid, settings);
       return { status: "sent" };
@@ -950,6 +969,19 @@ export class Tygem implements Adapter {
     for (const r of rows) delete r._r;
     const start = pyInt(m.from, 0);
     return { total: rows.length, games: rows.slice(start, start + pyInt(m.limit, 50)) };
+  }
+
+  /** Connected again: back into a room being watched, or its board would stay as it was. */
+  private async watchAgain(room: number) {
+    const old = this.games.get(room);
+    if (!old || old.loaded || old.phase === "finished") return;
+    try {
+      const game = await this.open(room);
+      await this.hub.broadcast({ ev: "game", server: this.name, game });
+    } catch (e) {
+      this.hub.platform.log.info(`Tygem room ${room}: not joined again: ${errText(e)}`);
+      if (old && !this.games.has(room)) this.games.set(room, old);        // (the page still shows it)
+    }
   }
 
   async open(room: number): Promise<Json> {

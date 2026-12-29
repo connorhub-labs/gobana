@@ -3292,5 +3292,17 @@
 "Recent ranked results": "최근 랭크 대국 결과",
 "Joined": "가입일",
 "Current period": "현재 기간",
-"Unchanged": "변경 없음"
+"Unchanged": "변경 없음",
+"OGS can't sign you in right now ({0}) — trying again": "지금은 OGS에 로그인할 수 없어요 ({0}) — 다시 시도 중",
+"OGS can't sign you in right now (": "지금은 OGS에 로그인할 수 없어요 (",
+") — trying again": ") — 다시 시도 중",
+"OGS didn't accept it": "OGS가 받아들이지 않았어요",
+"Opened {0} ✓ The file holds {1} games: this is the first.": "{0} 열림 ✓ 파일에 대국이 {1}개 있어요. 이것은 첫 번째 대국입니다.",
+"PlayOK didn't take the move — try again": "PlayOK가 착수를 받지 않았어요 — 다시 시도해 보세요",
+"The connection dropped, so your search for a game ended — start it again if you still want one": "연결이 끊겨 대국 찾기가 끝났어요 — 계속 원하면 다시 시작하세요",
+"The connection to PlayOK was lost, so the move may not have arrived — check the board once it's back": "PlayOK 연결이 끊겨 착수가 전달되지 않았을 수 있어요 — 다시 연결되면 바둑판을 확인하세요",
+"The new version is a big download. On mobile data that uses your data allowance and can cost money.": "새 버전은 다운로드 용량이 커요. 모바일 데이터를 쓰면 데이터가 소모되고 요금이 나올 수 있어요.",
+"You're on mobile data: it downloads when you're on Wi-Fi, or tap Download and install": "모바일 데이터 사용 중이에요. Wi-Fi에 연결되면 다운로드되며, 다운로드 및 설치를 눌러도 됩니다",
+"Another program is using the connection Gobana needs for copying — close that program and try again": "Gobana가 복사에 쓰는 연결을 다른 프로그램이 사용 중이에요 — 그 프로그램을 닫고 다시 시도하세요",
+"there isn't enough free space on this computer": "이 컴퓨터의 여유 공간이 부족해요"
 }

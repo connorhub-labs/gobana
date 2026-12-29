@@ -20,7 +20,11 @@ function Test-Running {
 function Open-Gobana { Start-Process -WindowStyle Hidden -FilePath $node -ArgumentList @("`"$entry`"", 'open') }
 function Restart-Gobana {
     # (connorgo.js and ConnorGo.vbs: a copy installed before the rename to Gobana)
-    Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*gobana.js*serve*' -or $_.CommandLine -like '*connorgo.js*serve*' } |
+    # only this copy's own server: started with its node.exe, or with the full path of its program
+    $old = Join-Path $app 'connorgo.js'
+    Get-CimInstance Win32_Process | Where-Object { $c = "$($_.CommandLine)"; $c -match '(gobana|connorgo)\.js.*serve' -and
+        ("$($_.ExecutablePath)" -eq (Join-Path $app 'node.exe') -or $c.IndexOf($entry, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or
+         $c.IndexOf($old, [StringComparison]::OrdinalIgnoreCase) -ge 0) } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     $vbs = Join-Path $startup 'Gobana.vbs'
     if (-not (Test-Path $vbs)) { $vbs = Join-Path $startup 'ConnorGo.vbs' }
@@ -33,14 +37,13 @@ $icon.Icon = [System.Drawing.Icon]::new((Join-Path $PSScriptRoot 'icon.ico'))
 $icon.Text = 'Gobana'
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $open = $menu.Items.Add('Open Gobana'); $open.Font = New-Object System.Drawing.Font($open.Font, [System.Drawing.FontStyle]::Bold)
-$state = $menu.Items.Add('Checking…'); $state.Enabled = $false
+$state = $menu.Items.Add('Checking...'); $state.Enabled = $false
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 $restart = $menu.Items.Add('Restart Gobana')
 $hide = $menu.Items.Add('Hide this icon')
 $open.add_Click({ Open-Gobana })
 $restart.add_Click({ Restart-Gobana })
 $hide.add_Click({ $icon.Visible = $false; [System.Windows.Forms.Application]::Exit() })
-$icon.add_MouseDoubleClick({ Open-Gobana })
 $icon.add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { Open-Gobana } })
 $icon.ContextMenuStrip = $menu
 $update = {

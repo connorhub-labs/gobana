@@ -6,7 +6,7 @@ import { Hub } from "../src/hub";
 import { IGS, coordToXy, igsRankVal, handicapPoints, matchRequest, igsTell, igsLine, retryDelay, matchDesc, seekConfigs } from "../src/igs";
 import { latin1 } from "../src/util";
 import type { SocketConn } from "../src/platform";
-import { fakePlatform, fakeClient, until } from "./fake";
+import { fakePlatform, fakeClient, plainIds, until } from "./fake";
 
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "igs.json"), "utf8"));
 const ticks = async (n = 5) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
@@ -25,14 +25,14 @@ test("IGS: the same telnet lines give the page exactly what the fixtures say", a
     page.got.length = 0;
     await g.onLine(fx.lines[i]);
     await ticks();
-    assert.deepEqual(noElapsed(page.got), fx.out[i], `after line ${i}: ${fx.lines[i]}`);
+    assert.deepEqual(plainIds(noElapsed(page.got)), fx.out[i], `after line ${i}: ${fx.lines[i]}`);
   }
   assert.deepEqual(await g.watchlist({}), fx.watchlist[0]);
   assert.deepEqual(await g.watchlist({ size: "9x9" }), fx.watchlist[1]);
   assert.deepEqual(await g.watchlist({ size: "other" }), fx.watchlist[2]);
   await g.loadPlayers();
   assert.deepEqual(g.players, fx.players);
-  assert.deepEqual(noElapsed(g.seeksMsg()), fx.seeks);
+  assert.deepEqual(plainIds(noElapsed(g.seeksMsg())), fx.seeks);
   assert.deepEqual(await g.profile(), fx.profile);
   assert.deepEqual(sent, fx.sent_cmds);
   for (const [c, s, o] of fx.coord) assert.deepEqual(coordToXy(c, s), o, c);
@@ -82,7 +82,7 @@ test("IGS: an adjourned game is not read as a result; nmatch offers are listed a
   assert.equal(g.norm(9).outcome, "");
   // an nmatch offer (handicap 2, nigiri) from GoPanda
   await g.onLine("9 Use <nmatch bob N 2 19 600 300 25 0 0 0> or <decline bob> to respond.");
-  assert.deepEqual(g.requests.get("bob"), { cmd: "nmatch bob N 2 19 600 300 25 0 0 0", desc: "19×19, 10 min, 25 stones / 5 min, handicap 2, Nigiri (random)" });
+  assert.deepEqual(plainIds(g.requests.get("bob")), { id: "bob", cmd: "nmatch bob N 2 19 600 300 25 0 0 0", desc: "19×19, 10 min, 25 stones / 5 min, handicap 2, Nigiri (random)" });
   assert.deepEqual(matchRequest("9 Use <nmatch bob B 0 9 60 30 25 0 0 0> or <decline bob> to respond."), ["nmatch bob B 0 9 60 30 25 0 0 0", "bob"]);
   await g.act("accept_seek", { challenge_id: "bob" });
   assert.equal(sent.at(-1), "nmatch bob N 2 19 600 300 25 0 0 0");

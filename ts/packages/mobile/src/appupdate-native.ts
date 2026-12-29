@@ -1,6 +1,7 @@
 /** The Android side of the app's self-update (android/.../AppUpdatePlugin.java), as core/src/appupdate.ts wants it. */
 import { registerPlugin } from "@capacitor/core";
 import type { appupdate } from "@gobana/core";
+import { onMeteredNet } from "./engine-capacitor";
 
 interface AppUpdatePluginApi {
   info(): Promise<{ versionName: string; versionCode: number; canInstall: boolean }>;
@@ -28,5 +29,6 @@ export function androidUpdateNative(): appupdate.AppNative {
     notifyReady: (title, text) => AppUpdate.notifyReady({ title, text }),
     allowInstalls: () => AppUpdate.allowInstalls(),
     discard: () => AppUpdate.discard(),
+    metered: onMeteredNet,
   };
 }

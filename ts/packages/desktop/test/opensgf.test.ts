@@ -20,7 +20,9 @@ test("stash and take: once, by a well-formed id; not a game record or too big: r
   const f = join(home, "Game One.sgf"); writeFileSync(f, SGF);
   const id = stashSgf(home, f);
   assert.match(id, /^[0-9a-f]{24}$/);
-  assert.deepEqual(takeSgf(home, id), { name: "Game One.sgf", text: SGF });
+  assert.deepEqual(takeSgf(home, id), { name: "Game One.sgf", b64: Buffer.from(SGF).toString("base64") });
+  const wide = join(home, "wide.sgf"); writeFileSync(wide, "\ufeff" + SGF, "utf16le");       // the bytes as they are, in any encoding
+  assert.deepEqual(Buffer.from(takeSgf(home, stashSgf(home, wide))!.b64, "base64"), readFileSync(wide));
   assert.equal(takeSgf(home, id), null);                         // once
   assert.equal(takeSgf(home, "../../etc/passwd"), null);
   assert.equal(readdirSync(join(home, "open")).length, 0);
@@ -48,7 +50,7 @@ test("POST /api/open-sgf: from the page, the file once; from another origin, ref
     const id = stashSgf(home, f);
     assert.equal((await post("http://evil.example", { id })).status, 403);
     const ok = await post(`http://localhost:${port}`, { id });
-    assert.deepEqual([ok.status, ok.json.ok, ok.json.name, ok.json.text], [200, true, "g.sgf", SGF]);
+    assert.deepEqual([ok.status, ok.json.ok, ok.json.name, Buffer.from(ok.json.b64, "base64").toString()], [200, true, "g.sgf", SGF]);
     assert.equal((await post(`http://localhost:${port}`, { id })).status, 404);
   } finally { server.close(); }
 });

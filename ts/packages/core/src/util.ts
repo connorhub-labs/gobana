@@ -94,7 +94,7 @@ export function challengeBody(m: Json) {
   if (isObj(m.time_control) && m.time_control.system) {
     tcp = { ...m.time_control };                                    // a rematch keeps the game's clock
   } else if (m.main_time !== undefined || m.byo_time !== undefined) {
-    const main = Math.max(0, Math.min(86400 * 7, pyInt(m.main_time, 600)));
+    const main = Math.max(0, Math.min(86400 * 7, pyInt(m.main_time, base.main_time ?? base.initial_time ?? 600)));   // (not given: as the chosen time)
     const byo = Math.max(0, Math.min(86400, pyInt(m.byo_time, 30)));
     const periods = Math.max(1, Math.min(25, pyInt(m.byo_periods, 5)));
     const spd = byo >= 3600 || main >= 86400 ? "correspondence" : main + byo * periods < 300 ? "blitz" : main < 1200 ? "rapid" : "live";
@@ -122,6 +122,22 @@ export function challengeBody(m: Json) {
     },
   };
 }
+
+/** Accepting a count whose dead stones changed after the page drew them (see Hub.checkSeen; KGS and DGS by their own id). */
+export const MARKS_CHANGED = "The dead stones just changed — check the board and Accept again";
+/** A search for a game that ended because the connection to its server did. */
+// i18n: the page shows this when it happens
+export const SEARCH_LOST = "The connection dropped, so your search for a game ended — start it again if you still want one";
+
+/** What the computer app says (they're here because the page's texts are collected from the core). */
+// i18n: the page shows these
+export const COPY_PORT_TAKEN = "Another program is using the connection Gobana needs for copying — close that program and try again";
+// i18n: the page shows this
+export const DISK_FULL = "there isn't enough free space on this computer";
+
+/** Ids of our own for things a server doesn't number (requests to play): never the same twice, also after a restart. */
+let lastStamp = 0;
+export const stamp = (): string => (lastStamp = Math.max(Date.now(), lastStamp + 1)).toString(36);
 
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 

@@ -26,7 +26,7 @@ test("DGS games look exactly like the fixtures", () => {
   const f = fakePlatform([]);
   const d = new DGS(new Hub(f.platform));
   for (const [k, g] of Object.entries<any>(fx.games)) d.games.set(Number(k), g);
-  const py = (g: any) => { const { caps, chat, undo, setup_handicap, can_cancel, pending_msg, notes_start, ...rest } = g; return rest; };   // TS-only fields
+  const py = (g: any) => { const { caps, chat, undo, setup_handicap, can_cancel, pending_msg, notes_start, done_id, ...rest } = g; return rest; };   // TS-only fields
   assert.deepEqual(py(d.norm(77)), fx.norm77);
   assert.deepEqual(py(d.norm(78)), fx.norm78);
 });
@@ -197,7 +197,7 @@ test("a wrong DGS password is reported", async () => {
   await dgs.start();
   try {
     await until(() => dgs.error !== null);
-    assert.equal(dgs.error, "DGS login failed: #Error: wrong_password");
+    assert.equal(dgs.error, "DGS login failed: wrong password");
     await assert.rejects(dgs.act("games", {}), /DGS login failed/);
   } finally {
     await dgs.stop();

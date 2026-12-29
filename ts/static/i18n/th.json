@@ -3292,5 +3292,17 @@
 "Recent ranked results": "ผลเกมจัดอันดับล่าสุด",
 "Joined": "เข้าร่วมเมื่อ",
 "Current period": "ช่วงปัจจุบัน",
-"Unchanged": "ไม่เปลี่ยน"
+"Unchanged": "ไม่เปลี่ยน",
+"OGS can't sign you in right now ({0}) — trying again": "OGS ยังให้เข้าสู่ระบบไม่ได้ในตอนนี้ ({0}) — กำลังลองใหม่",
+"OGS can't sign you in right now (": "OGS ยังให้เข้าสู่ระบบไม่ได้ในตอนนี้ (",
+") — trying again": ") — กำลังลองใหม่",
+"OGS didn't accept it": "OGS ไม่ยอมรับ",
+"Opened {0} ✓ The file holds {1} games: this is the first.": "เปิด {0} แล้ว ✓ ไฟล์นี้มี {1} เกม นี่คือเกมแรก",
+"PlayOK didn't take the move — try again": "PlayOK ไม่รับหมากตานี้ — ลองอีกครั้ง",
+"The connection dropped, so your search for a game ended — start it again if you still want one": "การเชื่อมต่อหลุด การหาคู่เล่นจึงสิ้นสุดลง — เริ่มใหม่ได้ถ้ายังอยากเล่น",
+"The connection to PlayOK was lost, so the move may not have arrived — check the board once it's back": "การเชื่อมต่อกับ PlayOK หลุด หมากตานี้อาจไปไม่ถึง — ตรวจดูกระดานเมื่อเชื่อมต่อได้อีกครั้ง",
+"The new version is a big download. On mobile data that uses your data allowance and can cost money.": "เวอร์ชันใหม่มีขนาดดาวน์โหลดใหญ่ หากใช้เน็ตมือถือจะกินโควตาข้อมูลและอาจมีค่าใช้จ่าย",
+"You're on mobile data: it downloads when you're on Wi-Fi, or tap Download and install": "กำลังใช้เน็ตมือถือ: จะดาวน์โหลดเมื่อต่อ Wi-Fi หรือแตะดาวน์โหลดและติดตั้ง",
+"Another program is using the connection Gobana needs for copying — close that program and try again": "มีโปรแกรมอื่นใช้การเชื่อมต่อที่ Gobana ต้องใช้คัดลอกอยู่ — ปิดโปรแกรมนั้นแล้วลองใหม่",
+"there isn't enough free space on this computer": "พื้นที่ว่างในคอมพิวเตอร์เครื่องนี้ไม่พอ"
 }

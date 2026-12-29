@@ -159,7 +159,7 @@ test("Little Golem: both passed → nobody to move and 'Little Golem is scoring 
 
 test("PlayOK: the Connection log asked without a game (call('connection_log', {server:'playok'})) gives the table's frames", async () => {
   const hub = new Hub(fakePlatform([]).platform);
-  const a = new PlayOK(hub);
+  const a = new PlayOK(hub); a.moveWaitMs = 0;
   hub.adapters.set("playok", a);
   a.logFrame(149, "in", { i: [88, 149, 4, 8, 0] });
   a.logFrame(149, "out", { i: [85, 149] });

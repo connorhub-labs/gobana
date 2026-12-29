@@ -51,7 +51,7 @@ test("offline copy round trip: one app makes the code, the other receives it wit
   assert.deepEqual([need.body.ok, (need.body as any).need_passphrase], [false, true]);
   const r = await copy.receive(b.hub, made.code, made.passphrase);
   assert.deepEqual(r.body, { ok: true, servers: ["kgs"], ogs_oauth: true, settings: true });
-  for (const [k, v] of Object.entries(files)) assert.equal(b.f.files.get(k), v, k);
+  for (const [k, v] of Object.entries(files)) { const same = (s: string) => (k === "settings.json" ? JSON.parse(s) : s); assert.deepEqual(same(b.f.files.get(k)!), same(v as string)); }
   assert.deepEqual(b.relogged.sort(), ["kgs", "ogs"]);
   assert.equal(b.f.requests.length, 0, "nothing goes over the network");
 });

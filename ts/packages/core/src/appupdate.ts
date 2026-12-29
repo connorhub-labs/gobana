@@ -70,6 +70,7 @@ export const APP_TEXT = {
   justPlayed: "you just played a move",
   tapInstall: "tap Install now",
   background: "it installs when Gobana is in the background, or tap Install now",
+  mobileData: "You're on mobile data: it downloads when you're on Wi-Fi, or tap Download and install",
 };
 
 /** The Testing channel's latest.json. Throws with what's wrong. */
@@ -167,6 +168,8 @@ export interface AppNative {
   allowInstalls(): Promise<void>;
   /** Throw away downloaded files. */
   discard(): Promise<void>;
+  /** Is the connection metered (mobile data)? Then a new version waits for Wi-Fi or for the person's yes. */
+  metered?(): Promise<boolean>;
 }
 
 export interface AppUpdaterDeps {
@@ -175,6 +178,8 @@ export interface AppUpdaterDeps {
   native: AppNative;
   settings(): Promise<Record<string, Json>>;
   saveSettings(s: Record<string, Json>): Promise<void>;
+  /** Change the settings one change at a time (Store.changeSettings). */
+  changeSettings?(fn: (st: Record<string, Json>) => unknown): Promise<unknown>;
   /** Why installing must wait for a game, or null. */
   busy(): string | null;
   /** Is the app on screen? */
@@ -220,6 +225,7 @@ export class AppUpdater {
   private timer: ReturnType<typeof setInterval> | null = null;
   private waitTimer: ReturnType<typeof setInterval> | null = null;
   private checking: Promise<void> | null = null;
+  private checkingFor: Channel | null = null;
   private downloading: Promise<void> | null = null;
 
   constructor(private d: AppUpdaterDeps) {
@@ -231,6 +237,16 @@ export class AppUpdater {
   private now() { return this.d.now ? this.d.now() : Date.now(); }
   private t(key: string, ...vals: string[]) { return this.d.tr ? this.d.tr(key, ...vals) : fill(key, vals); }
   private set(p: Partial<AppState>) { Object.assign(this.state, p); this.d.changed(); }
+  private async change(fn: (st: Record<string, Json>) => unknown): Promise<void> {
+    if (this.d.changeSettings) { await this.d.changeSettings(fn); return; }
+    const st = await this.d.settings();
+    if (await fn(st) !== false) await this.d.saveSettings(st);
+  }
+  /** Is this still what the channel offers (it may have changed while something was under way)? */
+  private offered(o: Offer): boolean {
+    const n = this.state.offer;
+    return !!n && n.versionCode === o.versionCode && n.sha256 === o.sha256;
+  }
 
   /** Read the settings and the installed version; say "Updated to X" once after an update; then check now and every 6 h. */
   async start(): Promise<void> {
@@ -243,7 +259,7 @@ export class AppUpdater {
     let saved = savedChannel(st);
     if (!saved && defaultChannel(info.versionName) === "beta") {
       st.app_channel = saved = "beta"; st.app_channel_default = true;
-      await this.d.saveSettings(st);
+      await this.change((s) => { s.app_channel = "beta"; s.app_channel_default = true; });
     }
     this.state.channel = saved ?? "stable";
     this.state.channelChosen = !!saved && st.app_channel_default !== true;
@@ -256,9 +272,7 @@ export class AppUpdater {
       this.d.log.info(`app updated: ${last} -> ${info.versionCode} (${info.versionName})`);
     }
     if (last !== info.versionCode || st.app_pending_code) {
-      st.app_last_code = info.versionCode;
-      delete st.app_pending_code; delete st.app_pending_notes;
-      await this.d.saveSettings(st);
+      await this.change((s) => { s.app_last_code = info.versionCode; delete s.app_pending_code; delete s.app_pending_notes; });
       await this.d.native.discard().catch(() => {});
     }
     this.d.changed();
@@ -266,7 +280,8 @@ export class AppUpdater {
     this.timer = setInterval(() => void this.check(), CHECK_EVERY_MS);
   }
 
-  stop() { if (this.timer) clearInterval(this.timer); if (this.waitTimer) clearInterval(this.waitTimer); this.timer = this.waitTimer = null; }
+  private stopped = false;
+  stop() { this.stopped = true; if (this.timer) clearInterval(this.timer); if (this.waitTimer) clearInterval(this.waitTimer); this.timer = this.waitTimer = null; }
 
   /** What the newest build on the channel is. */
   async latest(channel: Channel): Promise<Offer> {
@@ -314,47 +329,82 @@ export class AppUpdater {
 
   /** Look for a newer build; with Update automatically on, download it and install when no game is going. */
   check(manual = false): Promise<void> {
-    if (this.checking) return this.checking;
-    this.checking = (async () => {
-      const busyWith = ["downloading", "installing"].includes(this.state.status);
+    const channel = this.state.channel;
+    if (this.checking && this.checkingFor === channel) return this.checking;
+    // a downloaded build stays ready while Gobana looks again, and when that check fails or finds the same build
+    const { status: was, error: wasError } = this.state, held = ["ready", "needs_user", "needs_permission"].includes(was);
+    const run = (async () => {
+      const busyWith = ["downloading", "installing"].includes(was);
       if (!busyWith) this.set({ status: "checking", error: null });
+      // (the channel changed, or Install now was tapped meanwhile: what this check found no longer counts)
+      const gone = () => this.state.channel !== channel, mine = () => !gone() && !busyWith && this.state.status === "checking";
+      const hold = () => { this.set({ status: was, error: wasError }); void this.maybeInstall(); };
       try {
-        const offer = await this.latest(this.state.channel);
+        const offer = await this.latest(channel);
+        if (gone()) return;
         this.state.checked = Math.floor(this.now() / 1000);
-        if (!isNewer(offer, this.state.installed.code)) {
-          if (!busyWith) this.set({ status: "up_to_date", offer, waiting: null, banner: false });
-          return;
-        }
-        if (busyWith) return;                       // a download or install already under way finishes first
-        const same = this.state.offer && this.state.offer.versionCode === offer.versionCode && this.state.offer.sha256 === offer.sha256;
+        if (!mine()) return;                        // a download or install already under way finishes first
+        if (!isNewer(offer, this.state.installed.code)) { this.set({ status: "up_to_date", offer, waiting: null, banner: false }); return; }
+        const same = this.offered(offer);
         this.state.offer = offer;
-        if (same &&["ready", "needs_user", "needs_permission"].includes(this.state.status)) { this.d.changed(); void this.maybeInstall(); return; }
-        if (this.state.auto || manual) { this.set({ status: "available" }); void this.download(); }
-        else this.set({ status: "available" });
+        if (same && held) { hold(); return; }
+        this.set({ status: "available", waiting: null });
+        if (this.state.auto || manual) void this.autoDownload();
       } catch (e) {
+        this.d.log.info(`app update check (${channel}): ${errText(e)}`);
+        if (gone()) return;
         this.state.checked = Math.floor(this.now() / 1000);
-        this.d.log.info(`app update check (${this.state.channel}): ${errText(e)}`);
+        if (!mine()) return;
         const none = [APP_TEXT.noRelease, APP_TEXT.noBeta].includes(errText(e));
-        if (!busyWith) this.set(none ? { status: "nothing", offer: null, error: errText(e), waiting: null, banner: false }
-                                     : { status: "failed", error: errText(e) });
+        if (held && this.state.offer && !none) hold();
+        else this.set(none ? { status: "nothing", offer: null, error: errText(e), waiting: null, banner: false }
+                           : { status: "failed", error: errText(e) });
       }
-    })().finally(() => { this.checking = null; });
-    return this.checking;
+    })();
+    this.checking = run; this.checkingFor = channel;
+    const done = () => { if (this.checking === run) { this.checking = null; this.checkingFor = null; } };
+    run.then(done, done);
+    return run;
   }
+
+  private async metered(): Promise<boolean> {
+    try { return !!(await this.d.native.metered?.()); } catch { return false; }
+  }
+
+  /** Download without being asked to: on mobile data it waits for Wi-Fi (or for Download and install). */
+  private autoDownload(): Promise<void> {
+    const offer = this.state.offer;
+    if (!offer || !this.d.native.metered) return this.download();
+    return this.metered().then((m) => {
+      if (!this.offered(offer) || this.state.status !== "available") return;
+      if (!m) return this.download();
+      if (this.state.waiting !== APP_TEXT.mobileData) this.set({ waiting: APP_TEXT.mobileData });
+    });
+  }
+
+  /** The connection changed: a new version that waited for Wi-Fi is downloaded now, if it can be. */
+  networkChanged() { if (this.state.auto && this.state.status === "available") void this.autoDownload(); }
 
   /** Download the offer (once at a time) and check its sha256. */
   download(): Promise<void> {
     const offer = this.state.offer;
     if (!offer) return Promise.resolve();
-    if (this.downloading) return this.downloading;
+    // (another build's download, from before the channel changed, ends first; then this one)
+    if (this.downloading && this.downloadingFor === offer.sha256) {
+      if (this.state.status === "available") this.set({ status: "downloading", progress: 0, error: null, waiting: null });
+      return this.downloading;
+    }
+    if (this.downloading) return this.downloading.then(() => (this.offered(offer) && !(this.file && this.fileFor === offer.versionCode) ? this.download() : undefined));
+    this.downloadingFor = offer.sha256;
     this.downloading = (async () => {
-      this.set({ status: "downloading", progress: 0, error: null });
+      this.set({ status: "downloading", progress: 0, error: null, waiting: null });
       let last = -1;
       try {
         const r = await this.d.native.download({ url: offer.url, sha256: offer.sha256, name: `Gobana-${offer.versionCode}.apk` }, (pct) => {
           const p = Math.max(0, Math.min(100, Math.round(pct)));
-          if (p !== last) { last = p; this.set({ progress: p }); }
+          if (p !== last && this.offered(offer)) { last = p; this.set({ progress: p }); }
         });
+        if (!this.offered(offer)) return;
         const bad = checkDownload(offer.sha256, r.sha256);
         if (bad) {
           this.d.log.warn(`app update: sha256 ${r.sha256} isn't the expected ${offer.sha256}`);
@@ -367,11 +417,13 @@ export class AppUpdater {
         this.set({ status: "ready", progress: null });
         await this.maybeInstall();
       } catch (e) {
-        this.set({ status: "failed", progress: null, error: `the download didn't finish (${errText(e).slice(0, 80)})` });
+        if (this.offered(offer)) this.set({ status: "failed", progress: null, error: `the download didn't finish (${errText(e).slice(0, 80)})` });
       }
     })().finally(() => { this.downloading = null; });
     return this.downloading;
   }
+
+  private downloadingFor = "";
 
   /**
    * Install the downloaded update. Asked by the person (`asked`, Install now): at once, game or no game. On its own
@@ -382,10 +434,11 @@ export class AppUpdater {
     const offer = this.state.offer;
     if (!offer || !this.file || this.fileFor !== offer.versionCode || this.state.status === "installing") {
       if (this.waitTimer && this.state.status !== "installing") { clearInterval(this.waitTimer); this.waitTimer = null; }
-      if (offer && this.file && this.fileFor !== offer.versionCode && this.state.auto) void this.download();
+      if (offer && this.file && this.fileFor !== offer.versionCode && this.state.auto) void this.autoDownload();
       return;
     }
     const info = await this.d.native.info().catch(() => null);
+    if (!this.offered(offer) || !this.file) return;                          // the channel changed meanwhile
     if (info && !info.canInstall) {
       this.set({ status: "needs_permission", waiting: null });
       this.nag();
@@ -401,15 +454,13 @@ export class AppUpdater {
     if (waiting) {
       if (this.state.status !== "needs_user") this.set({ status: "ready", waiting });
       else this.set({ waiting });
-      if (!this.waitTimer) this.waitTimer = setInterval(() => void this.maybeInstall(), 60_000);
+      if (!this.waitTimer && !this.stopped) this.waitTimer = setInterval(() => void this.maybeInstall(), 60_000);
       return;
     }
     if (this.waitTimer) { clearInterval(this.waitTimer); this.waitTimer = null; }
     if (asked && this.state.status === "needs_user" && await this.d.native.prompt().catch(() => false)) return;
-    const st = await this.d.settings();
-    st.app_pending_code = offer.versionCode;
-    st.app_pending_notes = offer.notes;
-    await this.d.saveSettings(st);
+    await this.change((st) => { st.app_pending_code = offer.versionCode; st.app_pending_notes = offer.notes; });
+    if (!this.offered(offer) || !this.file) return;
     this.asked = asked;
     this.set({ status: "installing", waiting: null, error: null, banner: false });
     this.d.log.info(`app update: installing ${offer.version} (${offer.versionCode})`);
@@ -438,11 +489,14 @@ export class AppUpdater {
 
   /** Ask the person to confirm, at most once a day: a card when Gobana is on screen, else a notification. */
   async nag(): Promise<void> {
-    const st = await this.d.settings();
     const now = this.now();
-    if (!nagDue(typeof st.app_nag_at === "number" ? st.app_nag_at : null, now)) return;
-    st.app_nag_at = now;
-    await this.d.saveSettings(st);
+    let due = false;
+    await this.change((st) => {
+      due = nagDue(typeof st.app_nag_at === "number" ? st.app_nag_at : null, now);
+      if (due) st.app_nag_at = now;
+      return due;
+    });
+    if (!due) return;
     if (this.d.foreground()) { this.set({ banner: true }); return; }
     const v = this.state.offer?.version || "";
     await this.d.native.notifyReady(this.t(APP_TEXT.readyTitle), this.t(APP_TEXT.readyText, v)).catch(() => {});
@@ -450,6 +504,7 @@ export class AppUpdater {
 
   /** Gobana came to the front or went to the background. */
   appState(foreground: boolean) {
+    this.networkChanged();
     if (foreground && ["needs_user", "needs_permission"].includes(this.state.status)) void this.nag();
     if (!foreground && this.state.status === "ready") setTimeout(() => void this.maybeInstall(), 5000);
   }
@@ -457,34 +512,35 @@ export class AppUpdater {
   // ---------- what the page asks (Me → Updates) ----------
   async setChannel(c: unknown): Promise<void> {
     if (!CHANNELS.includes(c as Channel)) throw new Error("the channel is stable, beta or testing");
-    const st = await this.d.settings();
-    st.app_channel = c as Channel;
-    delete st.app_channel_default;
-    await this.d.saveSettings(st);
+    await this.change((st) => { st.app_channel = c as Channel; delete st.app_channel_default; });
     this.state.channelChosen = true;
     if (this.state.channel !== c) {
       this.state.channel = c as Channel;
       this.state.offer = null; this.file = null;
-      if (!["downloading", "installing"].includes(this.state.status)) this.set({ status: "idle", error: null, waiting: null, banner: false });
+      if (this.state.status !== "installing") this.set({ status: "idle", progress: null, error: null, waiting: null, banner: false });
       await this.check(true);
     }
   }
 
   async setAuto(on: boolean): Promise<void> {
-    const st = await this.d.settings();
-    st.app_auto = on;
-    await this.d.saveSettings(st);
+    await this.change((st) => { st.app_auto = on; });
     this.set({ auto: on });
-    if (on && this.state.status === "available") void this.download();
+    if (on && this.state.status === "available") void this.autoDownload();
     else if (on && this.state.status === "ready") void this.maybeInstall();
   }
 
-  /** "Install now" / "Try again" / "tap to install". */
-  async installNow(): Promise<void> {
+  /** "Install now" / "Try again" / "tap to install". On mobile data a download first needs the person's yes (the page
+   *  asks, then sends meteredOk). */
+  async installNow(meteredOk = false): Promise<{ metered: boolean }> {
     this.set({ banner: false });
-    if (this.file && this.state.offer && this.fileFor === this.state.offer.versionCode) { await this.maybeInstall(true); return; }
-    if (this.state.offer && isNewer(this.state.offer, this.state.installed.code)) { void this.download().then(() => this.maybeInstall(true)); return; }
+    if (this.file && this.state.offer && this.fileFor === this.state.offer.versionCode) { await this.maybeInstall(true); return { metered: false }; }
+    if (this.state.offer && isNewer(this.state.offer, this.state.installed.code)) {
+      if (!meteredOk && this.state.status !== "downloading" && await this.metered()) return { metered: true };
+      void this.download().then(() => this.maybeInstall(true));
+      return { metered: false };
+    }
     await this.check(true);
+    return { metered: false };
   }
 
   allowInstalls() { return this.d.native.allowInstalls(); }

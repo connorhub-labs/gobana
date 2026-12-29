@@ -19,7 +19,7 @@ function load() {
   const calls: string[] = [], posted: any[] = [];
   const dlg: any = { classList: { set: new Set<string>(), add(c: string) { this.set.add(c); } }, querySelector: (s: string) => node(s.slice(1)), addEventListener() {}, remove() {} };
   const ctx: any = {
-    REP_BUSY: false, PAGE_ERRS: [], esc: String, tr: (s: string) => s, trT: (k: string, ...v: unknown[]) => k.replace(/\{(\d+)\}/g, (_, i) => String(v[+i] ?? "")),
+    S: {}, $: () => null, PAGE_ERRS: [], esc: String, tr: (s: string) => s, trT: (k: string, ...v: unknown[]) => k.replace(/\{(\d+)\}/g, (_, i) => String(v[+i] ?? "")),
     toast: () => {}, setTimeout: (f: () => void) => { f(); return 0; }, clearTimeout() {}, JSON, String, Promise,
     reportContext: () => ({ page: "watch", info: "- Page: watch", servers: [], game_id: null }),
     takeShot: () => { calls.push("shot"); return new Promise<string>((r) => { resolveShot = r; }); },
@@ -28,7 +28,7 @@ function load() {
     fetch: async (_u: string, o: any) => { posted.push(JSON.parse(o.body)); return { json: async () => ({ ok: true, id: 7 }) }; },
   };
   vm.createContext(ctx);
-  vm.runInContext("var REP_BUSY=false;\n" + fn("openReport") + fn("reportDialog"), ctx);
+  vm.runInContext(fn("openReport") + fn("reportDialog"), ctx);
   return { ctx, calls, posted, node, dlg, shot: (u: string) => resolveShot(u) };
 }
 const tick = () => new Promise((r) => setImmediate(r));
@@ -65,7 +65,8 @@ test("a screenshot that fails: the form says so, and the report goes without one
   t.ctx.takeShot = () => Promise.reject(new Error("the screenshot took too long"));
   await t.ctx.openReport();
   assert.match(t.node("repshot").innerHTML, /No screenshot\..*the screenshot took too long/);
-  assert.equal(t.ctx.REP_BUSY, false);
+  t.ctx.S.repDraft = "half written"; t.ctx.openReport();                       // (opened again: what was written is still there)
+  assert.equal(t.node("repwhat").value, "half written");
 });
 
 test("Watch: a server with no account to make (Yike) gets a plain note, not an error", () => {
