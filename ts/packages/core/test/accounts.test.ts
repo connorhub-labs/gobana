@@ -43,6 +43,20 @@ test("each account keeps its newest messages, whatever another one gets", () => 
   assert.equal(p.texts().length, 400); assert.equal(p.texts().at(-1), "t499"); p.c.acctNews({ kgs: "ann" }); assert.deepEqual(p.texts(), ["mine"]);
 });
 
+test("a private message waits for a page, and goes to one only", async () => {
+  const f = fakePlatform([]), hub = new Hub(f.platform), pms = (c: any) => c.got.filter((m: any) => m.ev === "pm");
+  hub.accounts.set("kgs", "ann");
+  await hub.broadcast({ ev: "pm", server: "kgs", from: "cy", text: "while away" });
+  await hub.broadcast({ ev: "pm", server: "kgs", from: "cy", text: "own", mine: true });
+  const a = fakeClient(); await hub.connect(a); assert.deepEqual(pms(a).map((m: any) => [m.text, m.me]), [["while away", "ann"]]);
+  assert.ok(pms(a)[0].at > 0);
+  const b = fakeClient(); await hub.connect(b); assert.equal(pms(b).length, 1, "not taken yet: offered again");
+  await hub.handle(a, { op: "pm_got", id: 1, keep: [pms(a)[0].keep] });
+  const c = fakeClient(); await hub.connect(c); assert.equal(pms(c).length, 0);
+  for (let i = 0; i < 230; i++) await hub.broadcast({ ev: "pm", server: "kgs", from: "cy", text: "n" + i });
+  const d = fakeClient(); await hub.connect(d); assert.equal(pms(d).length, 200); assert.equal(pms(d)[0].text, "n30");
+});
+
 test("the server says whose each login is: kept while offline, nobody's once it's changed", async () => {
   const f = fakePlatform([]), hub = new Hub(f.platform), of = () => (hub.status() as any).accounts, page = fakeClient();
   await hub.store.saveCred("kgs", "ann", "pw"); await hub.store.changeSettings((s: any) => { s.server_modes = { ogs: "hidden", kgs: "hidden", igs: "hidden", dgs: "hidden" }; });
