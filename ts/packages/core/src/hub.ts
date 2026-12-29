@@ -302,7 +302,7 @@ export class Hub {
     const names = [...this.adapters.keys()];
     return gameBusy({
       live: names.some((n) => this.liveGameOn(n)),
-      lan: Boolean(this.lan?.games && [...this.lan.games.values()].some((g) => !g.ended)),
+      lan: Boolean(this.lan?.games && [...this.lan.games.values()].some((g) => !g.ended && !g.closing)),
       searching: [...this.adapters.values()].some((a) => Boolean((a.status() as Json).automatch)),
       lastPlayAt: this.lastPlayAt, now,
     });
@@ -459,6 +459,7 @@ export class Hub {
       await c.send(JSON.stringify({ ev: "games", server: a.name, games: a.overview }));
     }
     for (const inv of this.pendingInvites()) if (this.adapters.has(inv.server)) await c.send(JSON.stringify(inv));
+    for (const m of this.lan?.hello() ?? []) await c.send(JSON.stringify(m));
   }
 
   disconnect(c: Client): void {

@@ -728,8 +728,8 @@ function connect(){
     if(m.re!==undefined){const w=waiting.get(m.re); if(w){waiting.delete(m.re); m.ok?w.res(m.data):w.rej(new Error(m.error));} return;}
     onEvent(m);};
   const me=ws;
-  ws.onclose=()=>{ if(ws!==me) return; $("#srv").textContent="Gobana offline – retrying"; $("#srv").className="pill bad"; clearTimeout(S.reT); S.reT=setTimeout(connect,2500)};
-  ws.onopen=()=>{ askAgain(); if(S.bgw) reopened(S.bgw); if(RV.sub){ const [server,id]=RV.sub; reopened({server,id}); } if(!document.hidden) takeBack(); loadMyPid(); };
+  ws.onclose=()=>{ if(ws!==me) return; netShown(); $("#srv").textContent="Gobana offline – retrying"; $("#srv").className="pill bad"; clearTimeout(S.reT); S.reT=setTimeout(connect,2500)};
+  ws.onopen=()=>{ askAgain(); lanAgain(); if(S.bgw) reopened(S.bgw); if(RV.sub){ const [server,id]=RV.sub; reopened({server,id}); } if(!document.hidden) takeBack(); loadMyPid(); };
 }
 /* the game on screen, asked for again: many servers only answer with it (KGS, DGS, the computer), so the answer is shown
    like a game the server sent */
@@ -3940,11 +3940,12 @@ function rvMerge(){
     const t=theirs.get(r.id);
     if(!t){ if(r.id!==RV.cur){ RV.list.splice(RV.list.indexOf(r),1); rvKnown.delete(r.id); changed=true; } continue; }
     const tj=rvJson(t); if(tj===k) continue;
-    const path=r.path; for(const p of Object.keys(r)) delete r[p]; Object.assign(r,t); r.path=path; if(!rvNode(r,path)) r.path=t.path;
+    const path=r.path; for(const p of Object.keys(r)) delete r[p]; Object.assign(r,t); r.path=path; if(r.local||!rvNode(r,path)) r.path=t.path;   // (a game played here: its place is its moves)
+   
     rvKnown.set(r.id,tj); changed=true; }
   for(const [id,t] of theirs) if(!rvKnown.has(id)&&!RV.list.some(r=>r.id===id)){ RV.list.push(t); rvKnown.set(id,rvJson(t)); changed=true; }
   if(changed) RV.list.sort((a,b)=>(a.created||0)-(b.created||0));
-  while(RV.list.length>12){ const i=RV.list.findIndex(r=>r.id!==RV.cur); RV.list.splice(i,1); }
+  while(RV.list.length>12) RV.list.splice(rvOldest(),1);
   return changed;
 }
 window.addEventListener("storage",e=>{ if(e.key==="cg_reviews"&&rvMerge()&&S.tab==="review"&&!S.game&&(RV.mode||"reviews")==="reviews"&&!/TEXTAREA|INPUT/.test(document.activeElement?.tagName||"")) renderReview(); });
@@ -3979,9 +3980,11 @@ function newReview(o){
 const PNAMES=new Set(["Black","White","You","Friend","Practice bot"]);
 const pName=n=>PNAMES.has(n)?tr(n):n;
 function rvTitle(rv){ const s=x=>String(pName(x)||"?").slice(0,12); return rv.title||`${s(rv.black.name)} – ${s(rv.white.name)}`; }
+/** The review to close when there are too many: the oldest, not the one shown nor a Wi-Fi game still going */
+function rvOldest(){ const l=RV.list, i=l.findIndex(r=>r.id!==RV.cur&&!(r.local&&r.local.gid&&!r.local.over)); return i>=0?i:l.findIndex(r=>r.id!==RV.cur); }
 function rvAdd(rv){
   RV.list.push(rv); RV.cur=rv.id;
-  while(RV.list.length>12){ const old=RV.list.shift(); toast(`Closed the oldest review (${rvTitle(old)}) to make room`,"wait",5000); }
+  while(RV.list.length>12){ const old=RV.list.splice(rvOldest(),1)[0]; toast(`Closed the oldest review (${rvTitle(old)}) to make room`,"wait",5000); }
   rvSave();
 }
 /* the game's moves as the main line; new moves of a live game are added as they come */
@@ -5478,33 +5481,47 @@ function lanEv(m){
     for(const mem of m.club.members||[]) updatePerson(mem,false);
     if(S.tab==="local") keepForm("#v-local",renderLocal); return; }
   if(m.ev==="lan_match"){ const g=m.game;
-    if(RV.list.some(r=>r.local?.gid===g.gid)) return;
-    const rv=startLocal(g.size,"net",g.me,{gid:g.gid,club:g.club||null});
-    rv.komi=g.komi; rv.black.name=g.me===1?"You":g.blackName; rv.white.name=g.me===2?"You":g.whiteName;
-    rv.title=`${g.blackName} – ${g.whiteName}`.slice(0,30); rvSave(); renderReview();
+    if(netRv(g.gid)) return;
+    rvAdd(netReview(g)); RV.mode="reviews"; showTab("review");
     toast(`Game on: you're ${g.me===1?"Black":"White"} against ${g.me===1?g.whiteName:g.blackName}`,"ok",5000); play&&SND.on&&play("start"); return; }
-  const rv=RV.list.find(r=>r.local?.gid===m.gid), L=rv&&rv.local; if(!L) return;
-  if(m.ev==="lan_game_open"){ const pos=rvPos(rv); netSend(rv,{t:"have",n:pos.n,moves:mainMoves(rv)}); if(S.tab==="review") renderReview(); return; }
-  if(m.ev==="lan_game_close"){ if(!L.over) toast("Lost the connection to your opponent: reconnecting…","wait",5000); if(S.tab==="review") renderReview(); return; }
-  if(m.ev!=="lan_game") return;
-  const x=m.msg||{};
-  if(x.t==="move"&&Array.isArray(x.m)){
-    const pos=rvPos(rv), c=rvToPlay(rv,pos.node||rv.root);
-    if(c===L.me||+x.n!==pos.n+1) return netSend(rv,{t:"have",n:pos.n,moves:mainMoves(rv)});
-    const a=+x.m[0], b=+x.m[1]; if(!(a===-1&&b===-1)&&!(a>=0&&b>=0&&a<rv.W&&b<rv.H)) return;
-    if(localMove(rv,[a,b])){ if(S.tab==="review") renderReview(); try{ if(SND.on) play(a<0?"pass":"stone"); }catch(e){} }
-    return; }
-  if(x.t==="have"&&Array.isArray(x.moves)){
-    // after a reconnect: whoever has more moves of the same game wins
-    const mine=mainMoves(rv); if(x.moves.length<=mine.length) return;
-    if(!mine.every((mv,i)=>mv[0]===x.moves[i]?.[0]&&mv[1]===x.moves[i]?.[1])) return toast("The two devices disagree about this game: start a new one","wait",6000);
-    for(const mv of x.moves.slice(mine.length)) if(!localMove(rv,[+mv[0],+mv[1]])) break;
-    if(S.tab==="review") renderReview(); return; }
-  if(x.t==="end"&&x.resigned){ if(!L.over){ L.resigned=+x.resigned; localEnd(rv,+x.resigned); rvSave(); if(S.tab==="review") renderReview(); toast(L.result,"ok",5000); } return; }
+  if(m.ev==="lan_game_state"){ netState(m); return; }
+  const rv=netRv(m.gid), L=rv&&rv.local; if(!L) return;
+  if(m.ev==="lan_game_open"){ netShown(); return; }
+  if(m.ev==="lan_game_close"){ if(!L.over) toast("Lost the connection to your opponent: reconnecting…","wait",5000); netShown(); return; }
+  if(m.ev==="lan_game_differs") toast("The two devices disagree about this game: start a new one","wait",6000);
 }
+/* A Wi-Fi game: Gobana itself keeps its moves (lan.ts), and every window shows those. The review's id comes from the
+   game's, so two windows have the same one. */
+const netRv=gid=>[rvNow(),...RV.list].find(r=>r&&r.local&&r.local.gid===gid);
+function netReview(g){
+  return newReview({id:"w"+g.gid,W:g.size,H:g.size,komi:g.komi,rules:"japanese",title:`${g.blackName} – ${g.whiteName}`.slice(0,30),
+    black:{name:g.me===1?"You":g.blackName,rank:""}, white:{name:g.me===2?"You":g.whiteName,rank:""},
+    local:{kind:"net",me:g.me,over:false,result:"",passes:0,dead:[],gid:g.gid,club:g.club||null}});
+}
+/** The game as Gobana has it: the review is brought to that position, whatever it showed (a page that was closed, another
+ *  window's move, a move that came too late). */
+function netState(m){
+  let rv=netRv(m.gid), hit=false;
+  if(!rv){ if(!m.going||!m.game) return; rv=netReview(m.game); RV.list.push(rv); if(!RV.cur) RV.cur=rv.id; hit=true; }
+  const L=rv.local, mine=mainMoves(rv), want=m.moves||[]; let k=0, theirs=false;
+  while(k<mine.length&&k<want.length&&mine[k][0]===want[k][0]&&mine[k][1]===want[k][1]) k++;
+  if(k<mine.length||k<want.length){
+    hit=true; rv.path=rv.path.slice(0,k); rvNode(rv).ch=[];
+    if(k<mine.length&&L.over&&!L.resigned){ L.over=false; L.result=""; }
+    for(const mv of want.slice(k)){ theirs=rvToPlay(rv,rvNode(rv))!==L.me; if(!localMove(rv,[+mv[0],+mv[1]])) break; }
+    L.passes=lastPasses(rv); }
+  if(m.resigned&&!L.over){ hit=true; L.resigned=+m.resigned; localEnd(rv,L.resigned); if(L.resigned!==L.me) toast(L.result,"ok",5000); }
+  if(!hit) return;
+  rvSave(); netShown();
+  if(theirs) try{ if(SND.on) play(want[want.length-1][0]<0?"pass":"stone"); }catch(e){}
+}
+/** The Wi-Fi game on screen, drawn again (its connection or its position changed) */
+function netShown(){ if(S.tab==="review"&&!S.game&&(RV.mode||"reviews")==="reviews"&&rvNow()?.local?.gid) renderReview(); }
+/** Connected to Gobana (again): what it said about Wi-Fi play before may be out of date, and it says it anew */
+function lanAgain(){ const was=LANS.started; LANS.started=false; LANS.st=null; if(was) lanStart(); }
 function mainMoves(rv){ const out=[]; let n=rv.root; for(const i of rv.path){ n=n.ch[i]; if(!n) break; out.push(n.m); } return out; }
-const netLinked=rv=>!!(rv.local?.gid&&(LANS.st?.games||[]).find(g=>g.gid===rv.local.gid&&g.connected));
-function netSend(rv,o){ if(!rv.local?.gid) return; call("lan_game_send",{gid:rv.local.gid,msg:o}).catch(e=>{ if(o.t!=="have") toast("Couldn't reach your opponent: "+e.message,"bad",5000); }); }
+const netLinked=rv=>!!(rv.local?.gid&&ws&&ws.readyState===1&&(LANS.st?.games||[]).find(g=>g.gid===rv.local.gid&&g.connected));
+function netSend(rv,o){ if(!rv.local?.gid) return; call("lan_game_send",{gid:rv.local.gid,msg:o}).catch(e=>toast("Couldn't reach your opponent: "+e.message,"bad",5000)); }
 /** A club game is over: both players say who won; it counts on the club ladder once both apps agree. */
 function reportClubResult(rv,winner){
   const L=rv.local; if(!L?.club||!L.gid||L.reported) return;
