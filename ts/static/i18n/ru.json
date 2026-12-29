@@ -3292,5 +3292,17 @@
 "Recent ranked results": "Последние рейтинговые результаты",
 "Joined": "С нами с",
 "Current period": "Текущий период",
-"Unchanged": "Без изменений"
+"Unchanged": "Без изменений",
+"OGS can't sign you in right now ({0}) — trying again": "OGS сейчас не может выполнить вход ({0}) — пробую снова",
+"OGS can't sign you in right now (": "OGS сейчас не может выполнить вход (",
+") — trying again": ") — пробую снова",
+"OGS didn't accept it": "OGS это не принял",
+"Opened {0} ✓ The file holds {1} games: this is the first.": "Открыто: {0} ✓ Партий в файле: {1}. Это первая.",
+"PlayOK didn't take the move — try again": "PlayOK не принял ход — попробуй ещё раз",
+"The connection dropped, so your search for a game ended — start it again if you still want one": "Связь прервалась, и поиск партии остановлен — начни его снова, если ещё хочешь сыграть",
+"The connection to PlayOK was lost, so the move may not have arrived — check the board once it's back": "Связь с PlayOK потеряна, ход мог не дойти — проверь доску, когда связь вернётся",
+"The new version is a big download. On mobile data that uses your data allowance and can cost money.": "Новая версия — это большая загрузка. Через мобильный интернет она расходует трафик и может стоить денег.",
+"You're on mobile data: it downloads when you're on Wi-Fi, or tap Download and install": "Сейчас мобильный интернет: скачается по Wi-Fi, или нажми «Скачать и установить»",
+"Another program is using the connection Gobana needs for copying — close that program and try again": "Соединение, нужное Gobana для копирования, занято другой программой — закрой её и попробуй снова",
+"there isn't enough free space on this computer": "на этом компьютере недостаточно свободного места"
 }

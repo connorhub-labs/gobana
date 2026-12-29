@@ -12,6 +12,8 @@ import { Board } from "./tygem_ai";
 import { Deferred, errText, Mutex, sleep, stamp, withTimeout, type Json } from "./util";
 
 export const PLAY_URL = "ws://ga-ph1bmfwk-intl.tencentcloudga024.cn:12420";   // Global (tygem.ts SERVERS[3]; was 101.33.79.65)
+// (only for the log)
+const LOGIN_CHANGED = "the login changed";
 const P = { PING: 77, PONG: 78, LOGIN_REQ: 165, LOGIN_RSP: 152, SINFO: 88, WHO_REQ: 20, WHO_RSP: 21, WHO_EVENT: 22,
   USER_WHO_REQ: 29, USER_WHO_RSP: 30, INVITE_REQ: 67, INVITE_RSP: 68, CREATE_REQ: 54, CREATE_RSP: 55, JOIN_REQ: 56,
   JOIN_RSP: 57, UNJOIN_REQ: 61, MATCH_REQ: 69, MATCH_RSP: 70, MATCH_IND: 113, MOVE: 104, MOVE_EX: 124, PASS: 105,
@@ -1259,7 +1261,7 @@ export class PlaySession {
       if (!cred) throw new Error("Save your Tygem login first (Me → Servers)");
       const ws = await withTimeout(this.o.hub.platform.ws.connect(this.o.playUrl?.() ?? PLAY_URL, { Origin: "http://localhost" }), 10000, "Tygem didn't answer");
       if (!ws.onBinary || !ws.sendBinary) throw new Error("this device can't send binary WebSocket messages");
-      if (gen !== this.gen || this.closing) { ws.close(); throw new Error("the login changed"); }
+      if (gen !== this.gen || this.closing) { ws.close(); throw new Error(LOGIN_CHANGED); }
       this.ws = ws; this.key = 0;
       const split = new PacketSplitter();
       let queue: Promise<void> = Promise.resolve();

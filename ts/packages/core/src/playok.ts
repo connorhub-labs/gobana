@@ -50,6 +50,8 @@ const PAGE = "https://www.playok.com/en/go/";
 const now = () => Date.now() / 1000;
 const WS = "wss://x.playok.com:17003/ws/";
 const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36";
+// (only for the log)
+const GONE = "hidden while it was connecting";
 const LOGIN = "https://www.playok.com/en/login.phtml?js=1";
 const PASS = 400, NOT_A_POINT = 484, CONTINUE = 441;
 /** The game and byo-yomi times PlayOK's table settings offer (minutes). */
@@ -428,7 +430,7 @@ export class PlayOK implements Adapter {
       else loginError = "PlayOK didn't accept the saved login — watching as a guest";
     }
     const ws = await this.hub.platform.ws.connect(this.base.ws, { Origin: "https://www.playok.com", "User-Agent": UA, Cookie: s.jar.header() });
-    if (this.stopped) { ws.close(); throw new Error("hidden while it was connecting"); }
+    if (this.stopped) { ws.close(); throw new Error(GONE); }
     this.ws = ws; this.account = cred ? cred[0].toLowerCase() : "";
     this.pulse?.stop();
     const pulse = this.pulse = new Liveness({ quietMs: this.deadMs, deadMs: this.deadMs, tickMs: Math.max(5, Math.min(1000, this.deadMs / 4)),

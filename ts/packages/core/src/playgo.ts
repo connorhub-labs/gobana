@@ -414,6 +414,8 @@ export class PlayGo implements Adapter {
                       userId: (this.user || {}).id || this.guest });
   }
 
+  private askedAgain = new Map<string, number>();
+
   // ---------- incoming ----------
   async onMessage(d: Json) {
     const ty = d.type, gid = d.gameId;
@@ -438,6 +440,12 @@ export class PlayGo implements Adapter {
       if (mv.x === -2) return;               // game-over marker
       const n = d.moveNumber;
       if (Number.isInteger(n) && n <= (g.moves || []).length) return;   // PlayGo sends each move twice
+      // a move before this one never came: ask for the whole game again (at most every 30 s, as only PlayGo knows)
+      if (Number.isInteger(n) && n > (g.moves || []).length + 1 && now() - (this.askedAgain.get(gid) ?? 0) > 30) {
+        this.askedAgain.set(gid, now());
+        this.hub.platform.log.info(`PlayGo: ${gid} went from move ${(g.moves || []).length} to ${n} — asking for the game again`);
+        void this.connectGame(gid).catch(() => {});
+      }
       (g.moves ??= []).push(mv);
       for (const k of ["blackTime", "whiteTime", "capturedBlackByWhite", "capturedWhiteByBlack", "lastMoveTime", "serverTime",
                        "forceCountAvailable", "forceCountColor"])

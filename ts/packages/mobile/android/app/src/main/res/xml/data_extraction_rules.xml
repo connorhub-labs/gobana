@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12 and newer: nothing of Gobana's goes into a backup or to a new phone (Copy to another device does that,
-     when the person starts it). Older versions go by allowBackup in the manifest. -->
+<!-- Android 12 and newer; older versions go by allowBackup in the manifest. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />

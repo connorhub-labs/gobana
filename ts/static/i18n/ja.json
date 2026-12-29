@@ -3292,5 +3292,17 @@
 "Recent ranked results": "最近のレート対局の結果",
 "Joined": "登録日",
 "Current period": "現在の期間",
-"Unchanged": "変更なし"
+"Unchanged": "変更なし",
+"OGS can't sign you in right now ({0}) — trying again": "OGSに今ログインできません（{0}）— 再試行しています",
+"OGS can't sign you in right now (": "OGSに今ログインできません（",
+") — trying again": "）— 再試行しています",
+"OGS didn't accept it": "OGSに受け付けられませんでした",
+"Opened {0} ✓ The file holds {1} games: this is the first.": "{0}を開きました ✓ このファイルには{1}局入っています。これは最初の1局です。",
+"PlayOK didn't take the move — try again": "PlayOKに着手が受け付けられませんでした — もう一度お試しください",
+"The connection dropped, so your search for a game ended — start it again if you still want one": "接続が切れたため、対局相手の募集は終了しました — まだ対局したい場合は、もう一度始めてください",
+"The connection to PlayOK was lost, so the move may not have arrived — check the board once it's back": "PlayOKとの接続が切れたため、着手が届いていない可能性があります — 再接続したら盤面を確認してください",
+"The new version is a big download. On mobile data that uses your data allowance and can cost money.": "新しいバージョンはダウンロードのサイズが大きめです。モバイルデータ通信ではデータ容量を使い、料金がかかることがあります。",
+"You're on mobile data: it downloads when you're on Wi-Fi, or tap Download and install": "モバイルデータ通信中です。Wi-Fiにつながるとダウンロードされます。または「ダウンロードしてインストール」をタップしてください",
+"Another program is using the connection Gobana needs for copying — close that program and try again": "コピーに必要な接続をほかのプログラムが使っています — そのプログラムを閉じてから、もう一度お試しください",
+"there isn't enough free space on this computer": "このパソコンの空き容量が足りません"
 }

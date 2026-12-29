@@ -255,6 +255,20 @@ test("checking for ended games leaves alone a game a page has open; an invitatio
 });
 
 // ---------- PlayGo ----------
+test("PlayGo: a move that never came makes it ask for the whole game again, once", async () => {
+  const { hub } = setup(), p = new PlayGo(hub);
+  const sent: any[] = []; p.send = async (m: any) => { sent.push(m); };
+  p.games.set("g1", { gameId: "g1", size: 9, moves: [{ x: 0, y: 0, color: 1 }] });
+  const move = (n: number, x: number, color: number) => p.onMessage({ type: "move", gameId: "g1", x, y: 5, color, moveNumber: n });
+  await move(2, 1, 2); await move(2, 1, 2);
+  assert.equal(sent.length, 0, "in order, or sent twice: nothing to ask");
+  await move(4, 2, 2);
+  assert.deepEqual(sent.map((m) => m.action), ["subscribeToGames", "connectToGame"]);
+  await move(6, 3, 2);
+  assert.equal(sent.length, 2);
+  await p.stop?.();
+});
+
 test("PlayGo: a token refresh that fails for the network keeps the account; a refused one signs in again", async () => {
   let err = "getaddrinfo ENOTFOUND"; const { hub } = setup([() => { throw new Error(err); }]);
   const p = new PlayGo(hub), t = Date.now() / 1000; let logins = 0; p.login = async () => { logins++; };

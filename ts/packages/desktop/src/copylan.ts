@@ -4,7 +4,7 @@
  * itself keeps listening on this computer only.
  */
 import { createServer, type Server } from "node:http";
-import { copy, type Hub } from "@gobana/core";
+import { COPY_PORT_TAKEN, copy, type Hub } from "@gobana/core";
 import { privateIp } from "./guard";
 import { lanAddress } from "./lanip";
 import { requestUrl } from "./server";
@@ -47,7 +47,7 @@ async function openLan(hub: Hub, port: number): Promise<string> {
   catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EADDRINUSE") throw e;
     hub.platform.log.warn(`copy listener: port ${port} is taken by another program`);
-    throw new Error("another program is using the connection Gobana needs for copying — close that program and try again");
+    throw new Error(COPY_PORT_TAKEN);
   }
   lan = { server, base: `http://${ip}:${port}`, timer: setTimeout(() => {}, 0) };
   closeWhenDone(hub);

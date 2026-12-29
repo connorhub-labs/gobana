@@ -12,7 +12,7 @@ import { join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { pipeline } from "node:stream/promises";
 import { gunzipSync } from "node:zlib";
-import { katago, type Engine, type EngineFile, type EngineProcess } from "@gobana/core";
+import { DISK_FULL, katago, type Engine, type EngineFile, type EngineProcess } from "@gobana/core";
 
 const SAFE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const safeName = (n: string) => { if (!SAFE.test(n) || n.includes("..")) throw new Error(`bad file name ${n}`); return n; };
@@ -112,7 +112,7 @@ export function nodeEngine(home: string): Engine | undefined {
       } catch (e) {
         await fsp.rm(part, { force: true }).catch(() => {});
         if (ctl.signal.aborted) throw new Error("the download stalled: check the internet connection and try again");
-        if ((e as NodeJS.ErrnoException)?.code === "ENOSPC") throw new Error("there isn't enough free space on the disk");
+        if ((e as NodeJS.ErrnoException)?.code === "ENOSPC") throw new Error(DISK_FULL);
         throw e;
       } finally { clearTimeout(stall); }
     },

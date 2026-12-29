@@ -129,6 +129,12 @@ export const MARKS_CHANGED = "The dead stones just changed — check the board a
 // i18n: the page shows this when it happens
 export const SEARCH_LOST = "The connection dropped, so your search for a game ended — start it again if you still want one";
 
+/** What the computer app says (they're here because the page's texts are collected from the core). */
+// i18n: the page shows these
+export const COPY_PORT_TAKEN = "Another program is using the connection Gobana needs for copying — close that program and try again";
+// i18n: the page shows this
+export const DISK_FULL = "there isn't enough free space on this computer";
+
 /** Ids of our own for things a server doesn't number (requests to play): never the same twice, also after a restart. */
 let lastStamp = 0;
 export const stamp = (): string => (lastStamp = Math.max(Date.now(), lastStamp + 1)).toString(36);
