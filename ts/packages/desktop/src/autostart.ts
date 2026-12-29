@@ -191,7 +191,7 @@ Description=Gobana web client for online Go servers
 After=network-online.target
 
 [Service]
-${env}ExecStart="${esc(NODE)}" "${esc(ENTRY)}" serve
+${env}ExecStart="${esc(NODE)}" "${esc(ENTRY).replace(/\$/g, "$$$$")}" serve
 Restart=always
 RestartSec=5
 

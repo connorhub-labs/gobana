@@ -2,6 +2,7 @@
  *  cut off, folder names in any script. Own temporary folders and ports only. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import "./own-home";                        // (first: the app's own folder is read when it's loaded)
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
@@ -14,7 +15,7 @@ import { Hub, api } from "@gobana/core";
 import { pickLan, routeAddress } from "../src/lanip";
 import { cleanTemps, nodePlatform, fileLogger } from "../src/platform-node";
 import { makeServer } from "../src/server";
-import { findStatic, underLoginItem } from "../src/main";
+import { findStatic, makeHome, underLoginItem } from "../src/main";
 import { nodeEngine } from "../src/engine-node";
 import { migrateHome } from "../src/paths";
 import { detached } from "../src/appwindow";
@@ -150,6 +151,21 @@ test("an engine download whose file can't be written says so, and the next try w
     await e.download(f as any, () => {});
     assert.equal(readFileSync(join(home, "katago", "net.bin.gz")).length, body.length);
   } finally { s.close(); s.closeAllConnections(); if (own === undefined) delete process.env.GOBANA_KATAGO; else process.env.GOBANA_KATAGO = own; }
+});
+
+test("an engine download that is cut off says to check the internet connection", async () => {
+  const s = createServer((_, r) => { r.writeHead(200, { "Content-Length": "600000" }); r.write(Buffer.alloc(1000)); setTimeout(() => r.destroy(), 50); });
+  await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
+  const own = process.env.GOBANA_KATAGO; process.env.GOBANA_KATAGO = "none";
+  try {
+    const f = { name: "net.bin.gz", url: `http://127.0.0.1:${(s.address() as AddressInfo).port}/x`, sha256: "0".repeat(64), size: 600000 };
+    await assert.rejects(nodeEngine(tmp())!.download(f as any, () => {}), /check the internet connection and try again/);
+  } finally { s.close(); s.closeAllConnections(); if (own === undefined) delete process.env.GOBANA_KATAGO; else process.env.GOBANA_KATAGO = own; }
+});
+
+test("a data folder that can't be made is said in words", () => {
+  const f = join(tmp(), "a file"); writeFileSync(f, "x");
+  assert.throws(() => makeHome(f), /can't use its data folder .*a file is in its place/);
 });
 
 test("a copy of the old data folder that stopped half way is made again, not used", () => {

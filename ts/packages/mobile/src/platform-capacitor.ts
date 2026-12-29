@@ -25,11 +25,16 @@ function tcpConn(id: string): SocketConn {
   let onData: (d: Uint8Array) => void = () => {};
   const closers: ((r: string) => void)[] = [];
   let closed = false;
+  let out: Promise<unknown> = Promise.resolve();      // one write after the other: Android's could overtake each other
   const fireClose = (r: string) => { if (closed) return; closed = true; routes.tcp.delete(id); for (const f of closers) f(r); };
   routes.tcp.set(id, (e) => { if (e.type === "data") onData(unb64(e.b64 ?? "")); else if (e.type === "close") fireClose(e.reason || "closed"); });
   return {
-    write: (d) => { void ConnorNet.tcpWrite({ id, b64: b64(d) }).catch(() => fireClose("write failed")); },
-    close: () => { void ConnorNet.tcpClose({ id }).catch(() => {}); fireClose("closed"); },
+    write: (d) => { if (closed) return; const b = b64(d); out = out.then(() => ConnorNet.tcpWrite({ id, b64: b })).catch(() => fireClose("write failed")); },
+    close: () => {
+      fireClose("closed");
+      // (what was written just before still goes out, unless it hangs)
+      void Promise.race([out, new Promise((r) => setTimeout(r, 1000))]).then(() => ConnorNet.tcpClose({ id })).catch(() => {});
+    },
     onData: (fn) => { onData = fn; },
     onClose: (fn) => { if (closed) fn("closed"); else closers.push(fn); },
   };
@@ -56,14 +61,24 @@ export function appStorage(): Storage {
     get: (k) => inTurn(k, async () => {
       const read = async () => String((await Filesystem.readFile({ path: p(k), directory: dir, encoding: Encoding.UTF8 })).data);
       try { return await read(); } catch { /* no such record, or it couldn't be read */ }
-      return (await there(k)) ? read() : null;       // it's there: once more, then the error (never "nothing saved yet")
+      if (await there(k)) return read();             // it's there: once more, then the error (never "nothing saved yet")
+      // the app was ended while a save was being put in its place: the new one, when it's whole
+      let t: string;
+      try { t = String((await Filesystem.readFile({ path: p(k) + ".tmp", directory: dir, encoding: Encoding.UTF8 })).data); } catch { return null; }
+      if (k.endsWith(".json")) { try { JSON.parse(t); return t; } catch { return null; } }
+      return k.endsWith(".cred") && /^[^\n]+\n[^\n]+\n$/.test(t) ? t : null;
     }),
     set: (k, v) => inTurn(k, async () => {
       await ensure(k);
       await Filesystem.writeFile({ path: p(k) + ".tmp", directory: dir, data: v, encoding: Encoding.UTF8 });
       await Filesystem.rename({ from: p(k) + ".tmp", to: p(k), directory: dir, toDirectory: dir });
     }),
-    async remove(k) { try { await Filesystem.deleteFile({ path: p(k), directory: dir }); } catch { /* gone */ } },
+    remove: (k) => inTurn(k, async () => {
+      for (const path of [p(k) + ".tmp", p(k)]) {
+        try { await Filesystem.deleteFile({ path, directory: dir }); }
+        catch (e) { try { await Filesystem.stat({ path, directory: dir }); } catch { continue; } throw e; }      // (not there: fine)
+      }
+    }),
     async list(prefix) {
       const out: string[] = [];
       const walk = async (rel: string) => {

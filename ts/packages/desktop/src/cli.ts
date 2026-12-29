@@ -80,11 +80,12 @@ async function ownNames(): Promise<string[]> {
   try { for (const f of readdirSync(join(HOME, "logins"))) if (f.endsWith(".cred")) out.add(readFileSync(join(HOME, "logins", f), "utf8").split(/\r?\n/)[0].trim()); }
   catch { /* none */ }
   try { const n = JSON.parse(readFileSync(join(HOME, "logins", "ogs.oauth.json"), "utf8")).username; if (typeof n === "string") out.add(n); } catch { /* none */ }
+  try { const l = JSON.parse(readFileSync(join(HOME, "past-names.json"), "utf8")); if (Array.isArray(l)) for (const n of l) out.add(String(n)); } catch { /* none */ }
   try {
     const r = await (await fetch(PROBE + "/api/report/names", { signal: AbortSignal.timeout(3000) })).json() as any;
     for (const n of r?.names || []) out.add(String(n));
   } catch { /* not running */ }
-  return [...out].filter((n) => n.length >= 3);
+  return [...out].filter((n) => n.length >= 2);
 }
 
 function savedSecrets(): string[] {

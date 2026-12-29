@@ -6,7 +6,7 @@ import { join } from "node:path";
 import * as ts from "typescript";
 
 function phone() {
-  const files = new Map<string, string>(), fail = { read: 0, append: 0 };
+  const files = new Map<string, string>(), fail = { read: 0, append: 0, del: 0 };
   const wait = () => new Promise((r) => setTimeout(r, 1)), none = () => { throw new Error("File does not exist"); };
   const Filesystem = {
     async mkdir() {},
@@ -14,6 +14,7 @@ function phone() {
     async writeFile(o: any) { files.set(o.path, o.data.slice(0, 1)); await wait(); files.set(o.path, o.data); },
     async rename(o: any) { files.delete(o.to); await wait(); files.set(o.to, files.get(o.from) ?? none()); files.delete(o.from); },      // (as Capacitor does it)
     async appendFile(o: any) { await wait(); if (fail.append > 0) { fail.append--; throw new Error("busy"); } files.set(o.path, (files.get(o.path) ?? none()) + o.data); },
+    async deleteFile(o: any) { await wait(); if (fail.del > 0) { fail.del--; throw new Error("busy"); } if (!files.delete(o.path)) none(); },
     async stat(o: any) { if (!files.has(o.path)) none(); return { mtime: 1, size: files.get(o.path)!.length }; },
   };
   const src = readFileSync(join(__dirname, "..", "..", "..", "mobile", "src", "platform-capacitor.ts"), "utf8");
@@ -29,6 +30,22 @@ test("records on a phone: saves and reads at the same moment take turns", async 
   const got = await Promise.all([s.set("settings.json", "first"), s.get("settings.json"), s.set("settings.json", "second"), s.get("settings.json")]);
   assert.deepEqual([got[1], got[3]], ["first", "second"]);
   assert.deepEqual([...files], [["gobana/settings.json", "second"]]);
+});
+
+test("records on a phone: removing takes its turn too, and says when it didn't work", async () => {
+  const { s, files, fail } = phone();
+  const save = s.set("a.json", "1"); await Promise.all([save, s.remove("a.json")]);
+  assert.equal(files.size, 0);
+  await s.remove("a.json");                                             // nothing there: fine
+  await s.set("a.json", "1"); fail.del = 1; files.set("gobana/a.json.tmp", "0"); await assert.rejects(s.remove("a.json"));
+  await s.remove("a.json"); assert.equal(files.size, 0);
+});
+
+test("records on a phone: a save that was cut off just before its last step is still found", async () => {
+  const { s, files } = phone();
+  files.set("gobana/a.json.tmp", '{"x":1}'); assert.equal(await s.get("a.json"), '{"x":1}');
+  files.set("gobana/b.json.tmp", '{"x":'); assert.equal(await s.get("b.json"), null, "not a half one");
+  await s.set("a.json", "2"); assert.equal(await s.get("a.json"), "2");
 });
 
 test("records on a phone: one that can't be read isn't taken for one that was never saved", async () => {

@@ -9,7 +9,7 @@ import { nodeEngine } from "./engine-node";
 import { makeServer } from "./server";
 import { diagnostics, tail } from "./diag-node";
 import { autostart } from "./autostart";
-import { HOME, PORT, build, buildLabel, findStatic, running, version } from "./paths";
+import { HOME, PORT, PORT_OK, build, buildLabel, findStatic, running, version } from "./paths";
 import { CHECK, howInstalled, restartMode } from "./updater";
 
 export { findStatic } from "./paths";
@@ -59,6 +59,7 @@ export async function claimPort(port: number, host: string, settleMs: number, wa
 
 /** Before starting: null to go on, or what to say (and the exit code) when the port is taken. */
 export async function portTaken(): Promise<{ say: string; code: number } | null> {
+  if (!PORT_OK) return { say: `Gobana can't start: GOBANA_PORT is "${process.env.GOBANA_PORT}", and a port is a number from 1 to 65535. Change it, or leave it out to use 8101.`, code: 1 };
   // started by the service manager, which would only start it again: wait as long as it takes a copy to restart
   const managed = restartMode() === "managed";
   const who = await claimPort(PORT, process.env.GOBANA_HOST || "127.0.0.1", managed ? 20000 : 1500, managed ? 20000 : process.stdout.isTTY ? 4000 : 8000);
@@ -68,8 +69,12 @@ export async function portTaken(): Promise<{ say: string; code: number } | null>
 }
 
 function updateLoop(hub: Hub) {
+  let again: NodeJS.Timeout | undefined;
   const tick = async () => {
-    if (process.env.GOBANA_NO_UPDATE_CHECK !== "1" && (await upd.updateChecksOn(hub))) await upd.checkUpdate(hub, CHECK);
+    clearTimeout(again);
+    if (process.env.GOBANA_NO_UPDATE_CHECK === "1" || !(await upd.updateChecksOn(hub))) return;
+    await upd.checkUpdate(hub, CHECK);
+    if (hub.update.error) again = setTimeout(() => void tick(), 30 * 60000).unref();     // (started without internet, for one)
   };
   setTimeout(() => { void tick(); setInterval(() => void tick(), upd.CHECK_EVERY_MS).unref(); }, 30000).unref();
 }
@@ -83,11 +88,22 @@ export function underLoginItem(home: string, managed = restartMode() === "manage
   return true;
 }
 
-export async function main() {
-  for (const d of [HOME, join(HOME, "logins")]) {
-    mkdirSync(d, { recursive: true, mode: 0o700 });
+/** Make the data folder, or say in plain words why it can't be */
+export function makeHome(home: string) {
+  for (const d of [home, join(home, "logins")]) {
+    try { mkdirSync(d, { recursive: true, mode: 0o700 }); }
+    catch (e) {
+      const c = (e as NodeJS.ErrnoException).code || "error";
+      const why = c === "EEXIST" || c === "ENOTDIR" ? "a file is in its place" : c === "ENOENT" ? "that drive or folder isn't there"
+        : c === "EACCES" || c === "EPERM" || c === "EROFS" ? "this account isn't allowed to write there" : c === "ENOSPC" ? "the disk is full" : c;
+      throw new Error(`Gobana can't start: it can't use its data folder ${home} (${why}).${process.env.GOBANA_HOME ? " GOBANA_HOME says where it is." : ""}`);
+    }
     try { chmodSync(d, 0o700); } catch { /* Windows */ }
   }
+}
+
+export async function main() {
+  makeHome(HOME);
   const host = process.env.GOBANA_HOST || "127.0.0.1";
   const log = fileLogger(HOME, underLoginItem(HOME));
   void cleanTemps(HOME);

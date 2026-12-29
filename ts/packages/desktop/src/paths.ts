@@ -41,6 +41,7 @@ export function migrateHome(home = HOME, old = OLD_HOME, env: NodeJS.ProcessEnv 
   return "copied";
 }
 export const PORT = Number(process.env.GOBANA_PORT || 8101);
+export const PORT_OK = Number.isInteger(PORT) && PORT > 0 && PORT < 65536;
 export const URL_ = `http://localhost:${PORT}`;
 // checks go to 127.0.0.1: the server is IPv4-only and Windows tries ::1 first for "localhost" (~2 s delay)
 export const PROBE = `http://127.0.0.1:${PORT}`;

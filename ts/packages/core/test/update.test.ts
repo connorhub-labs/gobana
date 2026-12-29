@@ -101,6 +101,29 @@ test("Beta: a full release later reaches a beta copy (its build is higher); a re
   assert.equal(hub.update.tag, "v1.0.0");
 });
 
+test("Beta: a newer release whose files can't be read isn't called up to date", async () => {
+  const newer: Rel = { tag: "v1.0.0-beta.3", at: "2026-12-20T10:00:00Z", build: 100000310, sums: true }, older: Rel = { tag: "v1.0.0-beta.2", at: "2026-12-10T10:00:00Z", build: 100000290 };
+  for (const rels of [[newer], [newer, older]]) {
+    const { f, hub } = betaHub(rels), ask = f.platform.http.request.bind(f.platform.http);
+    let down = true;
+    f.platform.http.request = async (q: any) => (down && q.url.includes("beta.3/") ? { ...(await ask(q)), status: 503, text: "" } : ask(q));
+    await checkUpdate(hub);
+    assert.equal(hub.update.available, false); assert.match(hub.update.error!, /couldn't check \(HTTP 503/);
+    down = false; await checkUpdate(hub);
+    assert.equal(hub.update.available, true); assert.equal(hub.update.error, null);
+  }
+});
+
+test("from a beta to the full release of the same number: its notes are shown", async () => {
+  const log = "# Changelog\n\n## 1.0.0\n- first full release\n\n## 0.9.9\n- old\n";
+  const main: Route[] = [(q) => (q.url === `${RAW}/pyproject.toml` ? { text: 'version = "1.0.0"\n' } : undefined), (q) => (q.url === `${RAW}/CHANGELOG.md` ? { text: log } : undefined)];
+  const { hub } = betaHub([{ tag: "v1.0.0", at: "2027-01-10T10:00:00Z", build: 100000400 }], undefined, main);
+  await setDesktopChannel(hub, "stable");
+  await checkUpdate(hub);
+  assert.equal(hub.update.available, true); assert.deepEqual(hub.update.notes, ["first full release"]);
+  assert.deepEqual(notesBetween("## 1.0.1\n- later\n" + log, "1.0.0", "1.0.1"), ["later"]);
+});
+
 test("Beta: the person's choice is kept; Stable after a beta waits for a newer version, and never a downgrade", async () => {
   const main = (v: string): Route => (q) => (q.url === `${RAW}/pyproject.toml` ? { text: `version = "${v}"\n` } : undefined);
   // left the beta: main still says 0.9.9, so this copy stays on its beta
