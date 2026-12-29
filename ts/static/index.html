@@ -850,10 +850,11 @@ function onEvent(m){
       const list=tabServers();
       if(S.srv!=="all"&&!list.some(([k])=>k===S.srv)) S.srv=list[0]?.[0]||SERVERS[0]?.[0]||"ogs";
     }
+      if(m.accounts) acctNews(m.accounts);
       // messages left in a server's mailbox while this page wasn't open (KGS): shown like any private message
       for(const [k,v] of Object.entries(m.servers||{})) if(v&&Array.isArray(v.mailbox)&&Object.prototype.hasOwnProperty.call(LABEL,k)){
         const got=v.mailbox.filter(x=>x&&typeof x.from==="string"&&typeof x.id==="string");
-        got.forEach(x=>{ try{ onPm({...x,ev:"pm",server:k}); }catch(e){ console.error(e); } }); mailboxDone(k,got.map(x=>x.id)); }
+        got.forEach(x=>{ try{ onPm({me:v.user?.username,...x,ev:"pm",server:k}); }catch(e){ console.error(e); } }); mailboxDone(k,got.map(x=>x.id)); }
       if(S.tab==="watch"&&!S.game&&W.srv&&W.srv!=="all"&&W.srv===S.srv&&srvState(W.srv)[0]!==W.st){ W.srv=null; renderWatch(); }
       renderStatus(); updDot(); renderOffline(); appUpdNotices(); refreshActiveCard();
       // the open game's server dropped (or came back): say so in the game view at once, not "Waiting for opponent…"
@@ -5550,7 +5551,7 @@ function idChips(ids){ return Object.entries(ids||{}).map(([k,u])=>{ const url=P
 // so does everyone on a server's own friends list
 const _isFriend=isFriend;
 isFriend=(srv,name)=>_isFriend(srv,name)||(!!name&&(people().some(p=>p.friend!==false&&!(p.off||{})[srv]&&String(p.ids?.[srv]||"").toLowerCase()===String(name).toLowerCase())
-  ||!!PL.lists[srv]?.friends?.some(f=>String(f.name).toLowerCase()===String(name).toLowerCase())));
+  ||!!friendList(srv)?.friends?.some(f=>String(f.name).toLowerCase()===String(name).toLowerCase())));
 
 /* Me → Wi-Fi lobbies and clubs: the name you show there and the usernames you share with the people you meet (their
    devices list them in Players under those servers) */
@@ -5918,10 +5919,12 @@ const CHALLENGE_SERVERS=new Set(["ogs","kgs","igs","dgs","fox","playgo","playok"
 const signedIn=k=>srvState(k)[0]==="ok";
 /* a server's friends list as last read, kept so it shows while that server is signed out or offline */
 (function(){ try{ const v=JSON.parse(localStorage.getItem("cg_srvfriends")||"{}"); for(const k of FRIEND_LISTS) if(v&&v[k]&&Array.isArray(v[k].friends)) PL.lists[k]={...v[k],old:true}; }catch(e){} })();
-function saveLists(){ try{ const o={}; for(const k of FRIEND_LISTS) if(PL.lists[k]) o[k]={at:PL.lists[k].at,friends:PL.lists[k].friends.map(f=>({name:f.name,rank:f.rank}))}; localStorage.setItem("cg_srvfriends",JSON.stringify(o)); }catch(e){} }
+function saveLists(){ try{ const o={}; for(const k of FRIEND_LISTS) if(PL.lists[k]) o[k]={at:PL.lists[k].at,acct:PL.lists[k].acct,friends:PL.lists[k].friends.map(f=>({name:f.name,rank:f.rank}))}; localStorage.setItem("cg_srvfriends",JSON.stringify(o)); }catch(e){} }
+/** This account's list there */
+const friendList=k=>{ const l=PL.lists[k]; return l&&l.acct&&l.acct===acctNow(k)?l:null; };
 async function loadFriendLists(){
-  await Promise.all([...FRIEND_LISTS].filter(k=>signedIn(k)).map(async k=>{
-    try{ const r=await call("friends_list",{server:k}); PL.lists[k]={at:Date.now(),friends:(r&&Array.isArray(r.friends)?r.friends:[]).filter(f=>f&&typeof f.name==="string"&&f.name).slice(0,500),has_online:!!r?.has_online}; delete PL.listErr[k]; }
+  await Promise.all([...FRIEND_LISTS].filter(k=>signedIn(k)).map(async k=>{ const acct=acctNow(k);
+    try{ const r=await call("friends_list",{server:k}); if(acctNow(k)!==acct) return; PL.lists[k]={at:Date.now(),acct,friends:(r&&Array.isArray(r.friends)?r.friends:[]).filter(f=>f&&typeof f.name==="string"&&f.name).slice(0,500),has_online:!!r?.has_online}; delete PL.listErr[k]; }
     catch(e){ PL.listErr[k]=e.message||String(e); }
   }));
   saveLists();
@@ -5934,7 +5937,7 @@ function friendRows(){
     const key=String(name).toLowerCase(), g=(by[k]=by[k]||new Map()), cur=g.get(key);
     if(cur){ cur.src.add(src); for(const [a,v] of Object.entries(extra)) if(cur[a]==null&&v!=null) cur[a]=v; }
     else g.set(key,{name:String(name),src:new Set([src]),...extra}); };
-  for(const [k,l] of Object.entries(PL.lists)) for(const f of l.friends||[]) put(k,f.name,"server",{rank:f.rank,online:l.has_online&&!l.old?f.online:undefined,playing:l.has_online&&!l.old?f.playing:undefined});
+  for(const k of Object.keys(PL.lists)){ const l=friendList(k); for(const f of l?.friends||[]) put(k,f.name,"server",{rank:f.rank,online:l.has_online&&!l.old?f.online:undefined,playing:l.has_online&&!l.old?f.playing:undefined}); }
   for(const f of friends()) put(f.server,f.name,"local");
   for(const p of people()) for(const [k,u] of Object.entries(p.ids||{})) if(!(p.off||{})[k]) put(k,u,"saved",{person:p.name,pid:p.pid});
   return by;
@@ -6068,7 +6071,7 @@ async function removeFriend(k,name){
     const ps=people(); let ch=false;
     for(const p of ps) if(k!=="any"&&String(p.ids?.[k]||"").toLowerCase()===f.name.toLowerCase()){ p.off={...(p.off||{}),[k]:true}; ch=true; }
     if(ch) savePeople(ps);
-    if(onServer){ const l=PL.lists[k]; if(l) l.friends=l.friends.filter(x=>x.name.toLowerCase()!==f.name.toLowerCase()); saveLists(); }
+    if(onServer){ const l=friendList(k); if(l) l.friends=l.friends.filter(x=>x.name.toLowerCase()!==f.name.toLowerCase()); saveLists(); }
     else toast(trT("Removed {0} ✓",name),"ok");
     renderPlayersTab();
   }catch(e){ /* submit said why */ }
@@ -6094,42 +6097,80 @@ function playerList(){
   return [...out.values()];
 }
 
+/* ---------- whose what is: the account each server is signed in with (kept, so it's known while offline). Messages, the
+   friends list and open games belong to it ---------- */
+const readObj=k=>{ try{ const v=JSON.parse(localStorage.getItem(k)||"{}"); return v&&typeof v==="object"&&!Array.isArray(v)?v:{}; }catch(e){ return {}; } };
+const ACCT=readObj("cg_accts");
+const acctNow=k=>ACCT[k]||null;
+/** The server says whose each login is now ({server: name, or null: nobody's}; one that's left out isn't known yet) */
+function acctNews(now){
+  const first=readObj("cg_accts_from"); let ch=false; const gone=[];
+  for(const [k,v] of Object.entries(now||{})){
+    const name=typeof v==="string"&&v?v.toLowerCase():null, was=acctNow(k);
+    if(!first[k]){ first[k]=1; ch=true; acctFirst(k,name); }
+    if(name===was) continue;
+    ch=true; if(name) ACCT[k]=name; else delete ACCT[k]; if(was) gone.push(k); }
+  if(!ch) return;
+  try{ localStorage.setItem("cg_accts",JSON.stringify(ACCT)); localStorage.setItem("cg_accts_from",JSON.stringify(first)); }catch(e){}
+  gone.forEach(acctGone); pmBadge(); if(S.tab==="players"&&!S.game) renderPlayersTab();
+}
+/** What was kept before it said whose: it goes to whoever is signed in there now, or to nobody */
+function acctFirst(k,name){
+  const all=pmsAll(); let n=0; for(const m of all) if(m.server===k&&m.acct===undefined){ m.acct=name||""; n++; } if(n) savePms(all);
+  const l=PL.lists[k]; if(l&&l.acct===undefined){ l.acct=name||""; saveLists(); }
+}
+/** Another account there, or none: what's on screen of the last one goes */
+function acctGone(k){
+  S.answers?.delete(k); renderAnswers();
+  if(S.chal&&S.chal.server===k){ S.chal=null; const c=$("#chalst"); if(c) c.innerHTML=""; }
+  for(const c of CHIPS.filter(c=>c.key.startsWith(k+":"))) chipOff(c.key);
+  if($("#pmdlg")?.dataset.k?.startsWith(k+"|")) $("#pmdlg").remove();
+  if(S.game&&S.game.server===k&&(S.game.me||S.game.mine)) closeGame(false);
+  S.hist=null; S.histStale=true; if(S.tab==="games"&&S.gtab==="done"&&!S.game) renderGames();
+}
+
 /* ---------- private messages: kept on this device; a conversation (or all of them) can be cleared ---------- */
-const pms=()=>{ try{ const v=JSON.parse(localStorage.getItem("cg_pms")||"[]"); return Array.isArray(v)?v:[]; }catch(e){ return []; } };
-const savePms=v=>{ try{ localStorage.setItem("cg_pms",JSON.stringify(v.slice(-400))); }catch(e){} };
+const pmsAll=()=>{ try{ const v=JSON.parse(localStorage.getItem("cg_pms")||"[]"); return Array.isArray(v)?v:[]; }catch(e){ return []; } };
+const pmHere=m=>!!m.acct&&m.acct===acctNow(m.server);
+const pms=()=>pmsAll().filter(pmHere);
+/** Keeps every account's (each one's newest 400) */
+function savePms(v){ const n={}, keep=[]; for(const m of [...v].reverse()){ const a=(m.acct??"")+"|"+m.server; if((n[a]=(n[a]||0)+1)<=400) keep.push(m); }
+  try{ localStorage.setItem("cg_pms",JSON.stringify(keep.reverse())); }catch(e){} }
 function pmUnread(){ return pms().filter(m=>!m.mine&&!m.read).length; }
 /* The Players tab's dot: messages that came in since the tab was last open (gobana-reports#33). Opening the tab marks
    them seen, so the dot goes; a conversation keeps its "n new" until it's opened. (Unread messages in a conversation
    too old for the tab's list of eight kept the dot on for good.) */
 function pmUnseen(){ return pms().filter(m=>!m.mine&&!m.read&&!m.seen).length; }
-function pmSeenAll(){ const all=pms(); let ch=false; for(const m of all) if(!m.mine&&!m.read&&!m.seen){ m.seen=true; ch=true; } if(ch) savePms(all); }
+function pmSeenAll(){ const all=pmsAll(); let ch=false; for(const m of all) if(pmHere(m)&&!m.mine&&!m.read&&!m.seen){ m.seen=true; ch=true; } if(ch) savePms(all); }
 function pmBadge(){ const b=document.querySelector('nav button[data-t="players"]'); if(!b) return;
   if(S.tab==="players"&&!S.game) pmSeenAll();
   const n=pmUnseen(); let d=b.querySelector(".udot");
   if(n&&!d){ d=document.createElement("span"); d.className="udot"; b.appendChild(d); } if(d){ if(n) d.setAttribute("aria-label",n+" unread messages"); else d.remove(); } }
-function pmAdd(m){ const all=pms(); all.push(m); savePms(all); pmBadge(); }
+function pmAdd(m){ const all=pmsAll(); all.push({acct:acctNow(m.server)||"",...m}); savePms(all); pmBadge(); }
 /** Change (fn) or remove (fn null) the stored message sent here with this local id. */
-function pmSet(lid,fn){ const all=pms(), i=all.findIndex(x=>x.lid===lid); if(i<0) return; if(fn) fn(all[i]); else all.splice(i,1); savePms(all); }
+function pmSet(lid,fn){ const all=pmsAll(), i=all.findIndex(x=>x.lid===lid); if(i<0) return; if(fn) fn(all[i]); else all.splice(i,1); savePms(all); }
 /* Cleared messages stay cleared (gobana-reports#68): OGS sends recent messages again on every reconnect and loads a
    conversation's earlier ones when it's opened, and KGS hands over its mailbox until it's told they're stored. What was
    cleared is remembered by id (OGS and KGS mailbox messages have one) or, without an id, by sender and text up to the
    time it was cleared, so a message that was never shown here (left in a mailbox while away) still arrives. */
 const pmCleared=()=>{ try{ const v=JSON.parse(localStorage.getItem("cg_pms_cleared")||"{}"); return v&&typeof v==="object"?{at:v.at||{},ids:Array.isArray(v.ids)?v.ids:[],sigs:Array.isArray(v.sigs)?v.sigs:[]}:{at:{},ids:[],sigs:[]}; }catch(e){ return {at:{},ids:[],sigs:[]}; } };
 const pmSig=(server,who,text,mine)=>(mine?"me|":"")+server+"|"+String(who).toLowerCase()+"|"+String(text||"").slice(0,200);
+const pmTo=(key,acct)=>key+"\u0001"+(acct||"");           // (cleared for one account: another one's copy isn't)
 /** Was this message (from a server, or loaded from its history) cleared here? */
 function pmWasCleared(m,who){
-  const c=pmCleared(), w=String(who||m.from||m.with||"").toLowerCase();
-  if(typeof m.id==="string"&&m.id&&c.ids.includes(m.server+"|"+m.id)) return true;
+  const c=pmCleared(), w=String(who||m.from||m.with||"").toLowerCase(), a=m.me?String(m.me).toLowerCase():m.acct||acctNow(m.server);
+  const has=(l,x)=>l.includes(x)||l.includes(pmTo(x,a));         // (cleared before it said whose, or for this account)
+  if(typeof m.id==="string"&&m.id&&has(c.ids,m.server+"|"+m.id)) return true;
   // (stored here without an id, back from the server with one: the same sender and text, no newer than the clearing)
   const when=c.at[m.server+"|"+w]??c.at["*"];
-  return when!=null&&!(+m.at>when)&&c.sigs.includes(pmSig(m.server,w,m.text,m.mine));
+  return when!=null&&!(+m.at>when)&&has(c.sigs,pmSig(m.server,w,m.text,m.mine));
 }
 /** Clear one conversation (server and name) or, with no server, every conversation; returns how many messages went. */
 function pmClear(server,who){
-  const all=pms(), c=pmCleared(), now=Date.now(), w=who?String(who).toLowerCase():null;
-  const gone=all.filter(m=>!server||(m.server===server&&m.with.toLowerCase()===w)), kept=all.filter(m=>!gone.includes(m));
+  const all=pmsAll(), c=pmCleared(), now=Date.now(), w=who?String(who).toLowerCase():null;
+  const gone=all.filter(m=>pmHere(m)&&(!server||m.server===server&&m.with.toLowerCase()===w)), kept=all.filter(m=>!gone.includes(m));
   if(!server){ for(const key of Object.keys(c.at)) c.at[key]=now; c.at["*"]=now; } else c.at[server+"|"+w]=now;
-  for(const m of gone){ if(typeof m.id==="string"&&m.id) c.ids.push(m.server+"|"+m.id); else c.sigs.push(pmSig(m.server,m.with,m.text,m.mine)); }
+  for(const m of gone){ if(typeof m.id==="string"&&m.id) c.ids.push(pmTo(m.server+"|"+m.id,m.acct)); else c.sigs.push(pmTo(pmSig(m.server,m.with,m.text,m.mine),m.acct)); }
   c.ids=[...new Set(c.ids)].slice(-3000); c.sigs=[...new Set(c.sigs)].slice(-3000);
   try{ localStorage.setItem("cg_pms_cleared",JSON.stringify(c)); }catch(e){}
   savePms(kept); pmBadge();
@@ -6145,11 +6186,12 @@ async function pmClearAll(){
 function pmKnown(m){
   const id=typeof m.id==="string"&&m.id?m.id:null, text=String(m.text||"").slice(0,1000), w=String(m.from||"").toLowerCase();
   // (stored before messages had ids: the same sender and text counts as the same message)
-  return pms().some(x=>x.server===m.server&&!x.mine&&(id&&x.id?x.id===id:(x.with.toLowerCase()===w&&x.text===text&&(id?!x.id:m.at&&x.at===m.at))));
+  const a=m.me?String(m.me).toLowerCase():acctNow(m.server);
+  return pmsAll().some(x=>x.server===m.server&&(x.acct??"")===(a||"")&&!x.mine&&(id&&x.id?x.id===id:(x.with.toLowerCase()===w&&x.text===text&&(id?!x.id:m.at&&x.at===m.at))));
 }
 /* once: drop the copies of OGS messages that earlier reconnects stored again (they made the Players tab say "20 new") */
 (function pmDedupOnce(){ try{ if(localStorage.getItem("cg_pms_dedup1")) return; const seen=new Set(), out=[];
-  for(const x of pms()){ const k=x.server==="ogs"&&!x.mine?x.with.toLowerCase()+"\u0001"+x.text:null; if(k&&seen.has(k)) continue; if(k) seen.add(k); out.push(x); }
+  for(const x of pmsAll()){ const k=x.server==="ogs"&&!x.mine?x.with.toLowerCase()+"\u0001"+x.text:null; if(k&&seen.has(k)) continue; if(k) seen.add(k); out.push(x); }
   savePms(out); localStorage.setItem("cg_pms_dedup1","1"); }catch(e){} })();
 /* mailbox messages now stored on this device: the server can drop them from its mailbox (KGS keeps a full one from taking more) */
 function mailboxDone(server,ids){ ids=(ids||[]).filter(x=>typeof x==="string"&&x); if(ids.length) call("mailbox_done",{server,ids}).catch(()=>{}); }
@@ -6158,7 +6200,7 @@ function onPm(m){
   if(pmKnown(m)||pmWasCleared(m)) return;                     // (a cleared one: still done with in the server's mailbox)
   const who=m.from;
   const open=$("#pmdlg")&&$("#pmdlg").dataset.k===m.server+"|"+who.toLowerCase();
-  pmAdd({server:m.server,with:who,text:String(m.text||"").slice(0,1000),at:m.at||Date.now(),mine:false,read:!!open,...(typeof m.id==="string"&&m.id?{id:m.id}:{})});
+  pmAdd({server:m.server,...(m.me?{acct:String(m.me).toLowerCase()}:{}),with:who,text:String(m.text||"").slice(0,1000),at:m.at||Date.now(),mine:false,read:!!open,...(typeof m.id==="string"&&m.id?{id:m.id}:{})});
   if(open) pmDialog(m.server,who); else toast(`${who} on ${LABEL[m.server]||m.server}: ${m.text}`.slice(0,140),"info",6000);   // news, not waiting
   if(S.tab==="players") renderPlayersTab();
 }
@@ -6329,8 +6371,8 @@ setTimeout(pmBadge,500);
 /* ---------- private messages on a server ---------- */
 function pmDialog(k,name){
   const key=k+"|"+name.toLowerCase();
-  const all=pms(); let changed=false; for(const m of all) if(m.server===k&&m.with.toLowerCase()===name.toLowerCase()&&!m.read&&!m.mine){ m.read=true; changed=true; } if(changed){ savePms(all); pmBadge(); }
-  const thread=all.filter(m=>m.server===k&&m.with.toLowerCase()===name.toLowerCase()).map((m,i)=>[m,i]).sort((a,b)=>((a[0].at||0)-(b[0].at||0))||a[1]-b[1]).map(x=>x[0]).slice(-80);
+  const all=pmsAll(); let changed=false; for(const m of all) if(pmHere(m)&&m.server===k&&m.with.toLowerCase()===name.toLowerCase()&&!m.read&&!m.mine){ m.read=true; changed=true; } if(changed){ savePms(all); pmBadge(); }
+  const thread=all.filter(m=>pmHere(m)&&m.server===k&&m.with.toLowerCase()===name.toLowerCase()).map((m,i)=>[m,i]).sort((a,b)=>((a[0].at||0)-(b[0].at||0))||a[1]-b[1]).map(x=>x[0]).slice(-80);
   const draft=$("#pmtext")?.value||"";
   const el=sheet("pmdlg","Messages",`<div class="row" style="gap:8px"><b class="grow">${esc(name)} <span class="sub">on ${esc(LABEL[k]||k)}</span></b>${thread.length?`<button class="b" id="pmclear">Clear</button>`:""}<button class="b" id="pmx">Close</button></div>
     <div id="pmthread" style="max-height:50vh;overflow:auto;margin:8px 0;padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:10px">${thread.map(m=>`<div style="margin:4px 0;text-align:${m.mine?"right":"left"}"><div style="display:inline-block;max-width:85%;padding:6px 10px;border-radius:12px;background:${m.mine?"var(--accent)":"#2a3039"};color:${m.mine?"#0c1a17":"inherit"};white-space:pre-wrap;word-break:break-word;text-align:left">${esc(m.text)}</div><div class="sub" style="font-size:11px">${new Date(m.at).toLocaleString(uiLoc(), {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}${m.pending?" · "+esc(tr("Sending…")):""}</div></div>`).join("")||`<div class="sub">No messages yet. ${k==="igs"?"IGS delivers messages only while they're online.":k==="kgs"?"KGS delivers messages only while they're online.":"OGS keeps messages for them if they're away."}</div>`}</div>
@@ -6364,19 +6406,20 @@ function pmDialog(k,name){
 /* OGS keeps the conversation: the first time one is opened (each session), add the earlier messages it has */
 const PMH=new Set();
 function pmHistory(k,name){
-  const key=k+"|"+name.toLowerCase(); if(k!=="ogs"||PMH.has(key)) return; PMH.add(key);
+  const key=k+"|"+name.toLowerCase(), acct=acctNow(k), had=key+"|"+acct; if(k!=="ogs"||PMH.has(had)) return; PMH.add(had);
   call("pm_history",{server:k,name}).then(r=>{
-    const all=pms(); let n=0;
+    if(acctNow(k)!==acct) return PMH.delete(had);
+    const all=pmsAll(); let n=0;
     for(const m of (r&&Array.isArray(r.messages)?r.messages:[])){
       const text=String(m.text||"").slice(0,1000), at=+m.at||Date.now(), id=typeof m.id==="string"&&m.id?m.id:null, mine=!!m.mine;
       if(pmWasCleared({server:k,id,text,at:+m.at||0,mine},name)) continue;     // cleared here: OGS still has it, this device doesn't
 
       // already here: the same id, or (ours, stored without one) the same text at about the same time
-      if(all.some(x=>x.server===k&&x.with.toLowerCase()===name.toLowerCase()&&(id&&x.id?x.id===id:x.text===text&&!!x.mine===mine&&Math.abs((x.at||0)-at)<600000))) continue;
-      all.push({server:k,with:name,text,at,mine,read:true,...(id?{id}:{})}); n++;
+      if(all.some(x=>pmHere(x)&&x.server===k&&x.with.toLowerCase()===name.toLowerCase()&&(id&&x.id?x.id===id:x.text===text&&!!x.mine===mine&&Math.abs((x.at||0)-at)<600000))) continue;
+      all.push({server:k,acct,with:name,text,at,mine,read:true,...(id?{id}:{})}); n++;
     }
     if(n){ savePms(all); if($("#pmdlg")&&$("#pmdlg").dataset.k===key) pmDialog(k,name); }
-  }).catch(e=>{ PMH.delete(key); toast("Couldn't load earlier messages: "+(e.message||e),"bad",5000); });
+  }).catch(e=>{ PMH.delete(had); toast("Couldn't load earlier messages: "+(e.message||e),"bad",5000); });
 }
 
 function renderReview(){ RV.late=false; renderStudy(); }

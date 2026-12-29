@@ -37,7 +37,7 @@ class El {
 }
 
 function page() {
-  const store = new Map<string, string>();
+  const store = new Map<string, string>([["cg_accts", JSON.stringify({ igs: "me" })]]);
   const body: El[] = [];
   const document = {
     createElement: () => new El(),
@@ -60,7 +60,7 @@ function page() {
   };
   vm.createContext(ctx);
   ctx.$ = (s: string) => document.querySelector(s);      // the page's $ (const $ = s => document.querySelector(s))
-  const code = ["uiLoc", "pms", "savePms", "pmUnread", "pmBadge", "pmAdd", "pmSet", "sheet", "PMH", "pmHistory", "pmDialog"].map(piece).join("\n");
+  const code = ["uiLoc", "readObj", "ACCT", "acctNow", "pmsAll", "pmHere", "pms", "savePms", "pmUnread", "pmBadge", "pmAdd", "pmSet", "sheet", "PMH", "pmHistory", "pmDialog"].map(piece).join("\n");
   vm.runInContext(code + "\nthis.api={pmDialog,pmAdd,pms};", ctx);
   return { ctx, document, calls, reply: (v: any) => answer!(v) };
 }

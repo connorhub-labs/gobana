@@ -60,6 +60,8 @@ export async function applyModes(hub: Hub): Promise<{ started: string[]; stopped
   hub.active = activeOf(st);
   hub.accept = acceptOf(st);
   const started: string[] = [], stopped: string[] = [], switched: string[] = [];
+  for (const k of SERVER_ORDER)
+    if (!hub.accounts.has(k) && !(await hub.store.readCred(k)) && !(k === "ogs" && (await hub.store.readOauth())?.access_token)) hub.accounts.set(k, null);
   for (const k of SERVER_ORDER) {
     if (modeOf(st, k) === "hidden") { if (await stopServer(hub, k)) { stopped.push(k); await hub.nothingOf(k); } }
     else if (await startServer(hub, k).catch((e) => { hub.platform.log.error(`starting ${k}`, e); return false; })) started.push(k);

@@ -305,6 +305,17 @@ export class Hub {
   appUpdater: AppUpdater | null = null;
   /** The person's own usernames, as the servers write them (a problem report leaves them out: report.ts). */
   readonly ownNames = new Set<string>();
+  /** The account each server's login is for, as last signed in here (null: none; not in it: not known yet), so the page
+   *  keeps what belongs to one account with it. */
+  readonly accounts = new Map<string, string | null>();
+  /** the user a server still names while it signs out of an account */
+  private leaving = new Map<string, Json>();
+  private accountOf(k: string): string | null | undefined {
+    if ((this.modes[k] ?? "play") !== "play") return null;                  // (watching, or hidden: nobody's)
+    const st = this.adapters.get(k)?.status(), own = st?.user?.username;
+    if (st?.signed_in && typeof own === "string" && own && st.user !== this.leaving.get(k)) { this.accounts.set(k, own); this.leaving.delete(k); }
+    return this.accounts.get(k);
+  }
   /** Why closing Gobana now would cut a game short (a live or Wi-Fi game, a search, a move just played), or null. */
   gameBusy(now = steady()): string | null {
     const names = [...this.adapters.keys()];
@@ -426,7 +437,8 @@ export class Hub {
         && !CORRESPONDENCE_ONLY.has(msg.server)) { void this.declineAway(msg); return; }
     this.noteInvite(msg);
     try { this.gamelog.onBroadcast(msg); } catch (e) { this.platform.log.error("game log", e); }
-    const data = JSON.stringify(msg);
+    const me = msg?.ev === "pm" ? this.adapters.get(msg.server)?.status().user?.username : undefined;
+    const data = JSON.stringify(me ? { ...msg, me } : msg);
     await Promise.all([...this.clients].map(async (c) => {
       try {
         // a page that stopped reading must not hold up everyone else
@@ -460,7 +472,9 @@ export class Hub {
     for (const [k, v] of Object.entries(EXPERIMENTAL)) experimental[k] = { label: v, on: this.adapters.has(k) };
     // every known server, what it offers and what the person chose (Me > Servers); the page builds its lists from this
     const catalog: Json = SERVER_ORDER.map((k) => ({ key: k, ...CATALOG[k], mode: this.modes[k] ?? "hidden", on: this.adapters.has(k) }));
-    return { ev: "status", version: this.platform.version, protocol: PROTOCOL_VERSION, servers,
+    const accounts: Json = {};
+    for (const k of SERVER_ORDER) { const a = this.accountOf(k); if (a !== undefined) accounts[k] = a; }
+    return { ev: "status", version: this.platform.version, protocol: PROTOCOL_VERSION, servers, accounts,
              update: this.appUpdater ? { ...this.update, app: this.appUpdater.state as unknown as Json } : this.update,
              experimental, catalog, active: this.active, accept: this.accept ? [...this.accept] : null,
              declined: this.declined.slice(0, 10) };
@@ -635,6 +649,7 @@ export class Hub {
   async signInAgain(server: string, changed: boolean): Promise<void> {
     const a = this.adapters.get(server);
     if (!a) return;
+    if (changed) { const u = a.status().user; if (u) this.leaving.set(server, u); this.accounts.set(server, null); }
     await a.relogin();
     if (changed) await this.nothingOf(server, a);
   }
