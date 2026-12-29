@@ -218,7 +218,7 @@ async function save(hub: Hub, data: Json) {
   const theirs = "settings.json" in files ? parsed(files["settings.json"]) : null;
   if (!theirs) delete files["settings.json"];
   const account = async (s: string) => (await hub.store.readCred(s))?.[0].toLowerCase() ?? null, was: Record<string, string | null> = {};
-  for (const s of hub.adapters.keys()) was[s] = await account(s);
+  for (const s of hub.adapters.keys()) { was[s] = await account(s); await hub.store.addName((await hub.store.readCred(s))?.[0]); }
   for (const [k, v] of Object.entries(files)) if (k !== "settings.json") await hub.platform.storage.set(k, v);
   if (theirs) await hub.store.changeSettings((mine) => {
     for (const k of Object.keys(mine)) if (!OWN_SETTING.test(k)) delete mine[k];

@@ -87,7 +87,7 @@ test("IGS: an adjourned game is not read as a result; nmatch offers are listed a
   await g.act("accept_seek", { challenge_id: "bob" });
   assert.equal(sent.at(-1), "nmatch bob N 2 19 600 300 25 0 0 0");
   await g.onLine("9 Creating match [18] with bob.");
-  assert.deepEqual(g.params.get(18), ["N", 19, 10, 5]);
+  assert.deepEqual(g.params.get(18), ["N", 19, 10, 5, [2, 600, 300, 25]]);
   // withdrawn: gone from the list
   await g.onLine("9 Use <match amy W 9 5 10> or <decline amy> to respond.");
   assert.ok(g.requests.has("amy"));
@@ -399,6 +399,18 @@ test("IGS: automatch with 'seek' (time settings from IGS, entry, paired, cancel)
   // a handicap challenge goes out as nmatch (seconds; nigiri when no colour is picked); an even one as match
   await g.act("accept_seek", { challenge_id: "player:zed", size: 19, time: "live", color: "automatic", handicap: 3 });
   assert.equal(sent.at(-1), "nmatch zed N 3 19 600 600 25 0 0 0");
+  assert.equal(matchDesc("nmatch bob B 0 9 0 30 5 0 0 0"), "9×9, no main time, 5 stones / 30 s, you play Black");
+  assert.equal(matchDesc("nmatch bob B 0 9 90 0 0 0 0 0"), "9×9, 1 min 30 s, you play Black");
+  // Rematch asks for the same game: the handicap (and then the same colours) and the time as they were
+  for (const [gid, cmd, want] of [[71, "nmatch zed N 3 19 600 600 25 0 0 0", "nmatch zed B 3 19 600 600 25 0 0 0"],
+                                  [72, "nmatch zed N 0 9 90 30 5 0 0 0", "nmatch zed W 0 9 90 30 5 0 0 0"]] as const) {
+    (g as any).offered.clear();
+    g.requests.set("zed", { id: "zed", cmd } as any);
+    await g.onLine(`9 Creating match [${gid}] with zed.`);
+    g.games.set(gid, { moves: new Map(), removed: new Map(), phase: "finished", black: "chris", white: "zed" } as any);
+    await g.act("rematch", { game_id: gid });
+    assert.equal(sent.filter((s) => s.includes("match zed")).at(-1), want);
+  }
   await g.act("accept_seek", { challenge_id: "player:zed", size: 9, time: "blitz", color: "white", handicap: 0 });
   assert.equal(sent.at(-1), "match zed W 9 1 10");
   // guests can't

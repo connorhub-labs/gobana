@@ -7,6 +7,8 @@ import { Mutex, isObj, type Json } from "./util";
  * logins/ogs.oauth.json. Logins only ever go to their own Go server. */
 export const LOGIN_SERVERS = ["ogs", "kgs", "igs", "dgs", "playgo", "fox", "tygem", "playok", "littlegolem"] as const;
 
+const PAST_NAMES = "past-names.json";
+
 export class Store {
   constructor(public storage: Storage, private log?: { warn(m: string): void }) {}
 
@@ -30,15 +32,39 @@ export class Store {
    *  change at a time, so two at the same moment are both kept. False from `fn`: nothing to save. */
   changeSettings<T>(fn: (st: Record<string, Json>) => T | Promise<T>): Promise<T> {
     return this.changes.run(async () => {
-      const st = await this.settings();
+      const st = await this.settings(), was = structuredClone(st);
       const r = await fn(st);
-      if (r !== false) await this.saveSettings(st);
+      if (r === false) return r;
+      // another copy of Gobana on this folder saved something meanwhile: only what changed here goes in
+      const now = await this.settings();
+      if (Object.keys(now).length && JSON.stringify(now) !== JSON.stringify(was)) {
+        for (const k of new Set([...Object.keys(st), ...Object.keys(was)])) {
+          if (JSON.stringify(st[k]) === JSON.stringify(was[k])) continue;
+          if (k in st) now[k] = st[k]; else delete now[k];
+        }
+        await this.saveSettings(now);
+      } else await this.saveSettings(st);
       return r;
     });
   }
 
   async saveSettings(d: Record<string, Json>): Promise<void> {
     await this.storage.set("settings.json", JSON.stringify(d, null, 2));
+  }
+
+  /** The person's own account names so far, kept on this device only (Copy to another device doesn't take them): a
+   *  problem report leaves them out, also after signing out (report.ts). */
+  async pastNames(): Promise<string[]> {
+    const v = parseJson((await this.storage.get(PAST_NAMES).catch(() => null)) ?? "");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  }
+  addName(name: unknown): Promise<void> {
+    const n = typeof name === "string" ? name.trim() : "";
+    if (n.length < 2 || n.length > 100) return Promise.resolve();
+    return this.changes.run(async () => {
+      const had = await this.pastNames();
+      if (!had.includes(n)) await this.storage.set(PAST_NAMES, JSON.stringify([...had, n].slice(-200)));
+    }).catch(() => { /* best effort */ });
   }
 
   async readCred(name: string): Promise<[string, string] | null> {
@@ -58,12 +84,15 @@ export class Store {
     user = user.trim();
     if (!user || !pw || /[\r\n\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]/.test(user + pw) || user.length > 100 || pw.length > 4000)
       return "enter a username and password";
+    await this.addName((await this.readCred(name))?.[0]);
     await this.storage.set(`logins/${name}.cred`, `${user}\n${pw}\n`);
+    await this.addName(user);
     return null;
   }
 
-  removeCred(name: string) {
-    return this.storage.remove(`logins/${name}.cred`);
+  async removeCred(name: string) {
+    await this.addName((await this.readCred(name))?.[0]);
+    await this.storage.remove(`logins/${name}.cred`);
   }
 
   /** A server's sign-in token kept between starts (logins/<server>.session.json, next to the login; it stays on this
@@ -98,7 +127,8 @@ export class Store {
     return this.storage.set("logins/ogs.oauth.json", JSON.stringify(d));
   }
 
-  removeOauth() {
-    return this.storage.remove("logins/ogs.oauth.json");
+  async removeOauth() {
+    await this.addName((await this.readOauth())?.username);
+    await this.storage.remove("logins/ogs.oauth.json");
   }
 }

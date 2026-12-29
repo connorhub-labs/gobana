@@ -464,7 +464,7 @@ const tUnit=(n,u)=>{ const U=tu(); return n+U.sp+U[u]; };
 /** Numbers with units inside a server's time text ("29d 19h", "5 min", "1d/move", "5x30s") in the page's language. */
 function tUnits(s){
   return String(s).replace(/(\d+)\s*min\b/g,(_,n)=>tUnit(n,"m"))
-    .replace(/(\d+)\s*([dhms])\s*\/\s*move\b/g,(_,n,u)=>trT("{0}/move",tUnit(n,u)))
+    .replace(/(\d+\s*[dhm] )?(\d+)\s*([dhms])\s*\/\s*move\b/g,(_,a,n,u)=>trT("{0}/move",(a?tUnits(a):"")+tUnit(n,u)))
     .replace(/(\d+(?:\.\d+)?)\s*([dhms])(?![A-Za-z])/g,(_,n,u)=>tUnit(n,u))
     .replace(/(\d)\s*[x*]\s*(?=\d)/g,"$1×");
 }
@@ -474,7 +474,7 @@ function tTime(s){
   let m;
   // main time + an increment each move: DGS "F: 30d + 1d" / left "F: 29d 19h (+ 1d)", OGS "3d +1d"
   if((m=/^F:\s*([^(+]+?)\s*\(\s*\+\s*([^)]+?)\s*\)$/.exec(s))) return trT("{0} (+{1} per move)",tUnits(m[1]),tUnits(m[2]));
-  if((m=/^F:\s*([^+]+?)\s*\+\s*(\d[^+]*)$/.exec(s))||(m=/^(\d+(?:\.\d+)?[dhms])\s\+(\d+(?:\.\d+)?[dhms])$/.exec(s))) return trT("{0}, +{1} per move",tUnits(m[1]),tUnits(m[2]));
+  if((m=/^F:\s*([^+]+?)\s*\+\s*(\d[^+]*)$/.exec(s))||(m=/^(\d+(?:\.\d+)?[dhms](?: \d+[ms])?)\s\+(\d+(?:\.\d+)?[dhms](?: \d+[ms])?)$/.exec(s))) return trT("{0}, +{1} per move",tUnits(m[1]),tUnits(m[2]));
   if(/^F:\s*/.test(s)) return tTime(s.replace(/^F:\s*/,""));
   // DGS's other prefixes (J: byo-yomi, C: Canadian, A: absolute) add nothing the numbers don't already say
   s=s.replace(/^[JCA-]:\s*/,"");
@@ -486,6 +486,8 @@ function tTime(s){
   if(bank) return trT("{0} + one {1} bank (doesn't reset)",tUnit(bank[1],"m"),tUnit(bank[2],"s"));
   const byo=/^(\d+) min byo-yomi$/i.exec(s);                          // IGS: "5 min byo-yomi"
   if(byo) return trT("{0} min byo-yomi",byo[1]);
+  const can=/^(\d+) stones \/ (.+)$/.exec(s);                         // IGS: "25 stones / 5 min"
+  if(can) return trT("{0} stones / {1}",can[1],tUnits(can[2]));
   const out=tUnits(s).replace(/\((\d+) stones\)/,(_,n)=>trT("({0} stones)",n)).replace(/\bbyo-?yomi\b/gi,tu().J);
   return /[A-Za-z]{2,}/.test(out.replace(/byo-?yomi|byojomi/gi,""))?tr(out):out;
 }

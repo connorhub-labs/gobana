@@ -156,14 +156,30 @@ interface IgsGame {
   seen?: number;
 }
 
+/** [color, size, minutes, byo-yomi minutes], and for an 'nmatch' game its handicap, main time, byo-yomi (seconds) and
+ *  stones per period */
+type MatchTerms = [string, number, number, number, [number, number, number, number]?];
+
 /** "match bob W 19 10 10" -> [color, size, minutes, byo]; "nmatch bob N 2 19 600 300 25 0 0 0" (colour B/W/N for
- *  nigiri, handicap, size, main and byo-yomi in seconds, stones per period) the same, in minutes. */
-function matchParams(cmd: string): [string, number, number, number] | null {
+ *  nigiri, handicap, size, main and byo-yomi in seconds, stones per period) the same, in minutes, and as it was asked. */
+function matchParams(cmd: string): MatchTerms | null {
   const p = cmd.trim().split(/\s+/);
-  if (p[0] === "nmatch" && p.length >= 8)
-    return [p[2], parseInt(p[4], 10) || 19, pyRound((parseInt(p[5], 10) || 600) / 60), Math.max(1, pyRound((parseInt(p[6], 10) || 600) / 60))];
+  if (p[0] === "nmatch" && p.length >= 8) {
+    const num = (v: string, usual: number) => { const n = parseInt(v, 10); return Number.isFinite(n) && n >= 0 ? n : usual; };
+    const main = num(p[5], 600), byo = num(p[6], 600);
+    return [p[2], parseInt(p[4], 10) || 19, pyRound(main / 60), Math.max(1, pyRound(byo / 60)), [num(p[3], 0), main, byo, num(p[7], 0)]];
+  }
   if (p[0] !== "match" || p.length < 6) return null;
   return [p[2], parseInt(p[3], 10) || 19, parseInt(p[4], 10) || 10, parseInt(p[5], 10) || 10];
+}
+
+// i18n: the page translates it (part of an invitation's terms)
+export const NO_MAIN_TIME = "no main time";
+
+/** "10 min", "30 s", "2 min 30 s" */
+function igsSecs(s: number): string {
+  const m = Math.floor(s / 60), r = s % 60;
+  return !r ? `${m} min` : !m ? `${r} s` : `${m} min ${r} s`;
 }
 
 /** What a match request asks for, from the command that answers it ("match bob B 19 1 10": we'd play Black). The
@@ -172,10 +188,10 @@ export function matchDesc(cmd: string): string {
   const p = matchParams(cmd);
   if (!p) return "";
   const c = p[0].toUpperCase();
-  if (cmd.trim().startsWith("nmatch")) {
-    const q = cmd.trim().split(/\s+/), hc = parseInt(q[3], 10) || 0, stones = parseInt(q[7], 10) || 0;
-    const byo = stones > 0 ? `${stones} stones / ${p[3]} min` : `${p[3]} min byo-yomi`;
-    return [`${p[1]}×${p[1]}`, `${p[2]} min`, byo, hc > 1 ? `handicap ${hc}` : "",
+  if (p[4]) {
+    const [hc, main, extra, stones] = p[4], time = igsSecs(extra);
+    const byo = !extra ? "" : stones > 0 ? `${stones} stones / ${time}` : `${time} byo-yomi`;
+    return [`${p[1]}×${p[1]}`, main ? igsSecs(main) : NO_MAIN_TIME, byo, hc > 1 ? `handicap ${hc}` : "",
             c === "N" ? "Nigiri (random)" : `you play ${c === "W" ? "White" : "Black"}`].filter(Boolean).join(", ");
   }
   return `${p[1]}×${p[1]}, ${p[2]} min, you play ${c === "W" ? "White" : "Black"}`;
@@ -321,9 +337,9 @@ export class IGS implements Adapter {
   /** the game the next "19 *name*: text" line belongs to (IGS sends "51 Say in game N" first) */
   private sayGame: number | null = null;
   /** match settings we offered, per opponent, until the game is created */
-  private offered = new Map<string, [string, number, number, number]>();
+  private offered = new Map<string, MatchTerms>();
   /** match settings per game, for a rematch: [color, size, minutes, byo-yomi minutes] */
-  params = new Map<number, [string, number, number, number]>();
+  params = new Map<number, MatchTerms>();
   /** adjourned games with us in them that IGS keeps ('stored'), by opponent: [white, black] */
   stored = new Map<string, [string, string]>();
   /** games being checked (still going, adjourned or over) */
@@ -1748,8 +1764,17 @@ export class IGS implements Adapter {
         const me = this.user?.username;
         const opp = g.black === me ? g.white : g.black;
         if (!opp) throw new Error("Couldn't tell who your opponent was");
-        const [, size, mins, byo] = this.params.get(gid) ?? ["B", this.size(gid), 10, 10];
-        const color = g.black === me ? "W" : "B";                  // ask for the other colour (IGS may still decide by rank)
+        const [, size, mins, byo, exact] = this.params.get(gid) ?? (["B", this.size(gid), 10, 10] as MatchTerms);
+        const swapped = g.black === me ? "W" : "B";                // ask for the other colour (IGS may still decide by rank)
+        if (exact) {
+          // an 'nmatch' game: the same handicap (then the same colours too: Black has the stones) and the same time
+          const [hc, main, extra, stones] = exact, color = hc > 1 ? (g.black === me ? "B" : "W") : swapped;
+          this.offered.set(opp, [color, size, mins, byo, exact]);
+          this.matchFail(opp, await this.cmd(`nmatch ${opp} ${color} ${hc} ${size} ${main} ${extra} ${stones} 0 0 0`));
+          this.challengeSent(opp);
+          return { sent: true };
+        }
+        const color = swapped;
         this.offered.set(opp, [color, size, mins, byo]);
         this.matchFail(opp, await this.cmd(`match ${opp} ${color} ${size} ${mins} ${byo}`));
         this.challengeSent(opp);
@@ -1778,7 +1803,7 @@ export class IGS implements Adapter {
           if (hc >= 2) {
             // a handicap game: 'nmatch' (times in seconds; 10 min Canadian byo-yomi, 25 stones; colour N = nigiri)
             const nc = ({ black: "B", white: "W" } as Json)[m.color] ?? "N";
-            this.offered.set(opp, [nc, size, mins, 10]);
+            this.offered.set(opp, [nc, size, mins, 10, [hc, mins * 60, 600, 25]]);
             this.matchFail(opp, await this.cmd(`nmatch ${opp} ${nc} ${hc} ${size} ${mins * 60} 600 25 0 0 0`));
             this.challengeSent(opp);
             return { sent: true };

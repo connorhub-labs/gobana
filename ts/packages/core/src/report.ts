@@ -92,8 +92,12 @@ export function redact(text: string, ctx: RedactContext): string {
     return [s, j, JSON.stringify(j).slice(1, -1), u, u.replace(/%20/g, "+"), u.replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase())]; };
   for (const s of [...new Set(ctx.secrets.flatMap(forms))].sort((a, b) => b.length - a.length)) text = text.split(s).join("<saved login>");
   for (const n of [...new Set(ctx.names ?? [])].sort((a, b) => b.length - a.length)) {
-    if (n.length < 3 || PLAIN_WORDS.has(n.toLowerCase()) || /^(saved|login|user|name|email|secret|token)$/i.test(n)) continue;
-    text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${esc(n)}(?![\\p{L}\\p{N}])`, "giu"), "<saved login>");
+    if (n.length < 2 || PLAIN_WORDS.has(n.toLowerCase()) || /^(saved|login|user|name|email|secret|token)$/i.test(n)) continue;
+    // (as in a web address, for a name with spaces or letters outside ASCII)
+    for (const u of new Set(forms(n))) if (u !== n && u.length > 3) text = text.replace(new RegExp(esc(u), "giu"), "<saved login>");
+    // two plain letters could be a word or part of a path: only right where a name goes
+    const before = /^[\x00-\x7f]{2}$/.test(n) ? `(?<=[=:"'(@/]|\\b(?:as|vs|with|for|by|against)\\s)` : `(?<![\\p{L}\\p{N}])`;
+    text = text.replace(new RegExp(`${before}${esc(n)}(?![\\p{L}\\p{N}])`, "giu"), "<saved login>");
   }
   if (ctx.home) text = text.split(ctx.home).join("~");
   const user = ctx.user || "";
@@ -151,8 +155,9 @@ export async function ownNames(hub: Hub): Promise<string[]> {
       if (k.endsWith(".cred")) out.add(((await hub.platform.storage.get(k)) ?? "").split(/\r?\n/)[0].trim());
     const oauth = (await hub.store.readOauth())?.username;
     if (typeof oauth === "string") out.add(oauth);
+    for (const n of await hub.store.pastNames()) out.add(n);
   } catch { /* best effort */ }
-  return [...out].filter((n) => n.length >= 3);
+  return [...out].filter((n) => n.length >= 2);
 }
 
 /** Every server Gobana knows, in its usual order: the ones running with their state (and whether they only watch),

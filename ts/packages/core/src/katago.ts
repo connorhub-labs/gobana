@@ -759,6 +759,8 @@ export class Computer implements Adapter {
       return this.norm(g);
     } else if (op === "reject_score") {
       if (g.d.phase !== "stone removal") throw new Error("Not counting yet");
+      // keep playing: the person's move, whoever passed last (the computer had nothing more to play: it passes)
+      if (g.toMove() !== g.d.me) g.d.moves.push([-1, -1]);
       g.d.phase = "play"; g.d.removed = [];
       await this.save();
       await this.pushGame(g);

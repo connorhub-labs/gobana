@@ -441,7 +441,8 @@ export class Hub {
     for (const [k, a] of this.adapters) {
       const st = a.status();
       if (k in EXPERIMENTAL) st.experimental = true;
-      if (typeof st.user?.username === "string" && st.user.username) this.ownNames.add(st.user.username);
+      const own = st.user?.username;
+      if (typeof own === "string" && own && !this.ownNames.has(own)) { this.ownNames.add(own); void this.store.addName(own); }
       // Signed out is a choice, not a missing login: say so instead of asking for one
       if (this.modes[k] === "watch" && !st.signed_in && !st.elsewhere && (st.connected || !CATALOG[k]?.guest)) {
         st.note = st.connected ? "watching as a guest" : "signed out";

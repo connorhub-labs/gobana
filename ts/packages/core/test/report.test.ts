@@ -2,12 +2,26 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildReport, ipv6, redact, payload, reportPreview, reportSend, summary, MARKER, REPORT_URL } from "../src/report";
+import { buildReport, ipv6, ownNames, redact, payload, reportPreview, reportSend, summary, MARKER, REPORT_URL } from "../src/report";
 import { Hub } from "../src/hub";
 import { fakePlatform } from "./fake";
 
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "report.json"), "utf8"));
 const ctx = { secrets: ["s3cretPW", "myname"], home: "/home/tester", user: "tester" };
+
+test("a problem report: more forms of a name are removed", async () => {
+  const c = { secrets: [], names: ["Ann Lee", "Ünal", "ab", "李四"] };
+  assert.equal(redact("GET /u?name=Ann%20Lee&x=ann+lee /p/%C3%9Cnal /p/%c3%9cnal", c),
+               "GET /u?name=<saved login>&x=<saved login> /p/<saved login> /p/<saved login>");
+  assert.equal(redact("signed in as ab; user=ab, \"ab\", about, ab ovo, 李四 vs ab", c), "signed in as <saved login>; user=<saved login>, \"<saved login>\", about, ab ovo, <saved login> vs <saved login>");
+  // a name used before on this device
+  const f = fakePlatform([]), hub = new Hub(f.platform);
+  await hub.store.saveCred("kgs", "firstname1", "pw-1");
+  await hub.store.saveCred("kgs", "second2", "pw-2");
+  await hub.store.removeCred("kgs");
+  assert.deepEqual((await ownNames(new Hub(f.platform))).sort(), ["firstname1", "second2"]);
+  assert.equal([...f.files].some(([k, v]) => k === "past-names.json" && /pw-/.test(v)), false);
+});
 
 test("redaction matches the fixtures", () => {
   for (const [input, want] of fx.redact) assert.equal(redact(input, ctx), want, input);

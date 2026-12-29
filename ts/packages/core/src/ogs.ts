@@ -1627,8 +1627,8 @@ export class OGS implements Adapter {
         const opp = (g.players || {})[me === "black" ? "white" : "black"] || {};
         const tc = g.time_control || {};
         return this.act("create_seek", {
-          size: g.width ?? 19, handicap: g.handicap ?? 0, komi: g.komi ?? undefined, rules: g.rules,
-          ranked: Boolean(g.ranked), color: (g.handicap ?? 0) > 0 ? me : (me === "black" ? "white" : "black"),
+          size: g.width ?? 19, width: g.width ?? 19, height: g.height ?? g.width ?? 19, handicap: g.handicap ?? 0, komi: g.komi ?? undefined, rules: g.rules,
+          ranked: Boolean(g.ranked), private: Boolean(g.private), color: (g.handicap ?? 0) > 0 ? me : (me === "black" ? "white" : "black"),
           opponent: opp.username, opponent_id: opp.id, time_control: tc, name: `Rematch`,
         });
       }

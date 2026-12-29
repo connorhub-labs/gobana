@@ -150,7 +150,9 @@ export function kgsProposal(me: string, m: Json): Json {
     const main = Math.max(0, Math.min(2147483, pyInt(m.main_time, time.mainTime ?? 600)));   // (not given: as the chosen time)
     const byo = Math.max(0, Math.min(2147483, pyInt(m.byo_time, 30)));
     const periods = Math.max(1, Math.min(255, pyInt(m.byo_periods, 5)));
-    time = byo > 0 ? { timeSystem: "byo_yomi", mainTime: main, byoYomiTime: byo, byoYomiPeriods: periods }
+    const stones = Math.max(0, Math.min(255, pyInt(m.byo_stones, 0)));       // (Canadian: a rematch keeps the game's clock)
+    time = byo > 0 && stones ? { timeSystem: "canadian", mainTime: main, byoYomiTime: byo, byoYomiStones: stones }
+         : byo > 0 ? { timeSystem: "byo_yomi", mainTime: main, byoYomiTime: byo, byoYomiPeriods: periods }
                    : main > 0 ? { timeSystem: "absolute", mainTime: main } : { timeSystem: "none" };
   }
   const ranked = Boolean(m.ranked) && size === 19 && handicap <= 6 && !priv;
@@ -2163,6 +2165,7 @@ export class KGS implements Adapter {
         return this.act("create_seek", {
           size: r.size ?? 19, handicap: r.handicap ?? 0, komi: r.komi ?? 6.5, rules: r.rules,
           main_time: r.mainTime ?? 0, byo_time: r.byoYomiTime ?? 0, byo_periods: r.byoYomiPeriods ?? 5,
+          ...(r.timeSystem === "canadian" ? { byo_stones: r.byoYomiStones ?? 25 } : {}),
           ranked: g.summary.gameType === "ranked", color: (r.handicap ?? 0) > 0 ? me : (me === "black" ? "white" : "black"),
           opponent: opp, name: `Rematch with ${opp}`.slice(0, 80),
         });
