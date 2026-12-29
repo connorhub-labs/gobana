@@ -31,6 +31,26 @@ npm run bundle              # build/app (gobana.js + the page + tray scripts) an
 npm run mobile              # build the app's web part and copy it into the Android and Xcode projects
 ```
 
+### Does every language fit a phone? (`tools/i18n-fit.js`)
+
+Not part of `npm test`, because it needs Chrome or Chromium (set `CHROME_PATH` if it isn't in the usual place):
+
+```
+npm run build
+node tools/i18n-fit.js --out ../fit                 # English + every language, at 384x748 and 360x640
+node tools/i18n-fit.js --sizes all                  # also 1280x800 and 820x1180 (tablet)
+node tools/i18n-fit.js --langs de,th --screens home,game-play --shots all
+```
+
+It runs the desktop server with an empty, throw-away home folder and shows the page made-up games, players and
+problems through a small proxy (no login, nothing sent anywhere), then goes through Home, Play, Watch, Players, Study,
+Me and the game screen (playing, scoring, finished) in each language. It reports text that is cut off, runs out of its
+button or card, lies over other text, a page that scrolls sideways, buttons off the screen, tab labels that wrap,
+words broken mid-word and characters without a glyph; faults English has too are listed once, under English. It writes
+`report.md`, `report.json` and screenshots of the main screens to `--out`, and exits with 1 when something doesn't fit.
+Faults looked at and accepted go in its `ALLOW` list, with the reason. Check the screenshots too: measurements don't
+see everything.
+
 The expected outputs in `packages/core/test/fixtures` (every adapter, game logs, report redaction, version checks) are
 fixed test data: they started as what the Python version gave for the same inputs and are edited by hand now (see the
 README there).
