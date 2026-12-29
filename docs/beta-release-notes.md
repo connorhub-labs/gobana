@@ -24,7 +24,7 @@ when they do.
 - New command: gobana stop
 - When the disk is full, Gobana says so, also in a game against the computer
 - Problem reports leave out more names, including ones you used before
-- Clearer messages, in all 14 languages
+- Clearer messages, in all 15 languages
 
 ## Install
 

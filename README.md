@@ -23,8 +23,8 @@ keeping track of your games on:
 Gobana runs on **your own computer** (or an always-on box like a Raspberry Pi). Your server logins are saved only
 there and only ever sent to their own Go server. Gobana also contacts GitHub for updates (computers once a day, phones
 every few hours: a few plain file downloads, no account, nothing about you) and for the computer player's program;
-katagotraining.org for the computer player's networks, only when you first play it; and the report service, only when
-you send a report.
+katagotraining.org for the computer player's networks, only when you first play it; the report service, only when you
+send a report; and a club's own Google Sheet, only in a club whose organizer set one up: your club games' results go there.
 
 ## Features
 
