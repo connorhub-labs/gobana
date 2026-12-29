@@ -571,19 +571,20 @@ public class ConnorNetPlugin extends Plugin {
 
     @PluginMethod
     public void lanAddress(PluginCall call) {
-        String best = null;
+        String best = null, tunnel = null;       // (a VPN's address only when there's no other: nobody at home can reach it)
         try {
             for (java.net.NetworkInterface ni : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
                 if (!ni.isUp() || ni.isLoopback()) continue;
                 for (java.net.InetAddress a : java.util.Collections.list(ni.getInetAddresses()))
                     if (a instanceof java.net.Inet4Address && a.isSiteLocalAddress()) {
                         String h = a.getHostAddress();
-                        if (best == null || h.startsWith("192.168.")) best = h;
+                        if (ni.isPointToPoint() || ni.getName().startsWith("tun")) tunnel = h;
+                        else if (best == null || h.startsWith("192.168.")) best = h;
                     }
             }
         } catch (Exception ignored) { }
         JSObject ret = new JSObject();
-        ret.put("ip", best);
+        ret.put("ip", best != null ? best : tunnel);
         call.resolve(ret);
     }
 
@@ -790,10 +791,14 @@ public class ConnorNetPlugin extends Plugin {
         }
     }
 
+    /** The window that last asked to keep running: an older one that goes only now leaves the newer one's notice alone. */
+    private static ConnorNetPlugin keeper = null;
+
     /** Gobana was closed (Back, or swiped away): its connections and the "keeping your games connected" notice go too. */
     @Override
     protected void handleOnDestroy() {
-        getContext().stopService(new Intent(getContext(), KeepAliveService.class));
+        if (keeper == null || keeper == this) { KeepAliveService.stop(getContext()); keeper = null; }
+        if (multicast != null && multicast.isHeld()) multicast.release();
         for (WebSocket w : sockets.values()) w.cancel();
         for (Socket s : tcp.values()) try { s.close(); } catch (IOException ignored) { }
         for (java.net.ServerSocket s : listeners.values()) try { s.close(); } catch (IOException ignored) { }
@@ -804,15 +809,15 @@ public class ConnorNetPlugin extends Plugin {
 
     @PluginMethod
     public void keepAlive(PluginCall call) {
-        Intent i = new Intent(getContext(), KeepAliveService.class);
+        keeper = this;
         if (call.getBoolean("on", false)) {
             try {
-                if (Build.VERSION.SDK_INT >= 26) getContext().startForegroundService(i); else getContext().startService(i);
+                KeepAliveService.start(getContext());
             } catch (Exception e) {
                 call.reject("couldn't keep running in the background: " + e.getMessage());
                 return;
             }
-        } else getContext().stopService(i);
+        } else KeepAliveService.stop(getContext());
         call.resolve();
     }
 }

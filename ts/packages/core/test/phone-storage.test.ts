@@ -1,0 +1,42 @@
+/** The phone app's records (mobile/src/platform-capacitor.ts), over a made-up file system. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import * as ts from "typescript";
+
+function phone() {
+  const files = new Map<string, string>(), fail = { read: 0, append: 0 };
+  const wait = () => new Promise((r) => setTimeout(r, 1)), none = () => { throw new Error("File does not exist"); };
+  const Filesystem = {
+    async mkdir() {},
+    async readFile(o: any) { await wait(); if (fail.read > 0) { fail.read--; throw new Error("Unable to read file"); } return { data: files.get(o.path) ?? none() }; },
+    async writeFile(o: any) { files.set(o.path, o.data.slice(0, 1)); await wait(); files.set(o.path, o.data); },
+    async rename(o: any) { files.delete(o.to); await wait(); files.set(o.to, files.get(o.from) ?? none()); files.delete(o.from); },      // (as Capacitor does it)
+    async appendFile(o: any) { await wait(); if (fail.append > 0) { fail.append--; throw new Error("busy"); } files.set(o.path, (files.get(o.path) ?? none()) + o.data); },
+    async stat(o: any) { if (!files.has(o.path)) none(); return { mtime: 1, size: files.get(o.path)!.length }; },
+  };
+  const src = readFileSync(join(__dirname, "..", "..", "..", "mobile", "src", "platform-capacitor.ts"), "utf8");
+  const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const mod: any = { exports: {} };
+  new Function("require", "module", "exports", js)(() => ({ Filesystem, Directory: { Data: "D" }, Encoding: { UTF8: "utf8" } }), mod, mod.exports);
+  return { s: mod.exports.appStorage(), files, fail };
+}
+
+test("records on a phone: saves and reads at the same moment take turns", async () => {
+  const { s, files } = phone();
+  await s.set("settings.json", "old");
+  const got = await Promise.all([s.set("settings.json", "first"), s.get("settings.json"), s.set("settings.json", "second"), s.get("settings.json")]);
+  assert.deepEqual([got[1], got[3]], ["first", "second"]);
+  assert.deepEqual([...files], [["gobana/settings.json", "second"]]);
+});
+
+test("records on a phone: one that can't be read isn't taken for one that was never saved", async () => {
+  const { s, files, fail } = phone();
+  assert.equal(await s.get("settings.json"), null);
+  await s.set("settings.json", "kept");
+  fail.read = 1; assert.equal(await s.get("settings.json"), "kept", "the second try");
+  fail.read = 2; await assert.rejects(s.get("settings.json"));
+  await s.append("g.jsonl", "a"); await s.append("g.jsonl", "b");
+  fail.append = 1; await assert.rejects(s.append("g.jsonl", "c")); assert.equal(files.get("gobana/g.jsonl"), "ab");
+});
