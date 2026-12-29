@@ -6,7 +6,7 @@
  */
 import type { Adapter, Hub } from "./hub";
 import type { SocketConn } from "./platform";
-import { Deferred, errText, latin1, Mutex, pyInt, pyRound, pyStr, same, Signal, sleep, withTimeout, type Json } from "./util";
+import { Deferred, errText, latin1, Mutex, pyInt, pyRound, pyStr, same, SEARCH_LOST, Signal, sleep, stamp, withTimeout, type Json } from "./util";
 
 export const IGS_HOST = "igs.joyjoy.net";
 export const IGS_PORT = 6969;
@@ -219,7 +219,8 @@ export function storedGames(lines: string[], me: string): [string, string][] {
     if (/^1 \d+$/.test(line)) continue;
     for (const tok of line.replace(/^\d+ /, "").split(/\s+/)) {
       const m = /^([A-Za-z0-9_]{1,20})-([A-Za-z0-9_]{1,20})$/.exec(tok);
-      if (m && (m[1] === me || m[2] === me) && m[1] !== m[2]) out.push([m[1], m[2]]);
+      if (!m || m[1] === m[2]) continue;
+      if ([m[1], m[2]].some((n) => n.toLowerCase() === me.toLowerCase())) out.push([m[1], m[2]]);
     }
   }
   return out;
@@ -280,6 +281,7 @@ export function parseStats(lines: string[]): Json {
 // i18n
 const NOT_IN_GAME = "IGS says you're not in this game any more: it ended or was put away while you were offline. Gobana is checking what happened.";
 
+interface IgsRequest { id: string; cmd: string; desc: string }
 const newGame = (): IgsGame => ({ moves: new Map(), removed: new Map(), phase: "play" });
 
 export class IGS implements Adapter {
@@ -294,7 +296,7 @@ export class IGS implements Adapter {
   games = new Map<number, IgsGame>();   // game number -> state
   watching = new Set<number>();
   mine = new Set<number>();
-  requests = new Map<string, { cmd: string; desc: string }>();   // opponent -> match request
+  requests = new Map<string, IgsRequest>();   // opponent -> match request
   players: Json[] = [];
   overview: Json[] = [];
   looking = false;                      // our 'toggle looking' flag: shows '!' to other players
@@ -468,9 +470,11 @@ export class IGS implements Adapter {
     let attempt = 0;
     while (!this.stopped) {
       let keep: ReturnType<typeof setInterval> | null = null;
+      let refused: [string, string] | null = null;
       try {
         this.raw = ""; this.pending = ""; this.lineMode = false; this.closedWhy = null; this.loginChanged = false;
         const conn = await this.hub.platform.sockets.connect(IGS_HOST, IGS_PORT, { timeoutMs: 20000 });
+        if (this.stopped) { conn.close(); break; }           // hidden while it was connecting
         this.conn = conn;
         const closed = new Promise<void>((resolve) => conn.onClose((why) => { this.closedWhy = why; this.rawWake?.(); resolve(); }));
         conn.onData((d) => this.onData(d));
@@ -508,9 +512,11 @@ export class IGS implements Adapter {
       } catch (e) {
         this.hub.platform.log.warn(`IGS connection: ${errText(e)}`);
         // keep "wrong password" rather than a generic connection error
-        if (!(e instanceof LoginFailed)) this.error = `connection: ${errText(e)}`.slice(0, 200);
+        if (e instanceof LoginFailed) refused = await this.hub.loginFor(this.name);
+        else this.error = `connection: ${errText(e)}`.slice(0, 200);
       }
       if (keep) clearInterval(keep);
+      const searching = Boolean(this.seeking) && this.connected;
       this.connected = false;
       this.seeking = null;              // IGS drops an automatch entry with the connection
       this.conn?.close();
@@ -518,6 +524,16 @@ export class IGS implements Adapter {
       await this.hub.broadcast(this.hub.status());
       if (this.stopped) break;
       if (this.loginChanged) { this.loginChanged = false; continue; }
+      if (refused) {
+        // don't send IGS a wrong password over and over: wait until the login is saved again (or 20 minutes)
+        for (let i = 0; i < 120 && !this.stopped; i++) {
+          this.kick.clear();
+          if (await this.kick.wait(10000) || !same(await this.hub.loginFor(this.name), refused)) break;
+        }
+        this.loginChanged = false;
+        continue;
+      }
+      if (searching && !this.stopped) await this.hub.broadcast({ ev: "notice", server: this.name, text: SEARCH_LOST });
       if (this.displaced()) {
         // wait until this device is used again (take_back) or the login is saved, not a timer
         this.elsewhere = true; this.drops = [];
@@ -641,6 +657,17 @@ export class IGS implements Adapter {
     throw new Error(t);
   }
 
+  /** IGS doesn't mind capitals when signing in: "Tester" signs in as "tester". Its lines use its own spelling, so once
+   *  a game of ours names us, ours becomes that one too (every "is this me?" compares the names exactly). */
+  private ownSpelling(...names: string[]) {
+    const me = this.user?.username;
+    if (!me || names.includes(me)) return;
+    const n = names.find((x) => x.toLowerCase() === String(me).toLowerCase());
+    if (!n) return;
+    this.user = { ...this.user, id: n, username: n };
+    void this.hub.broadcast(this.hub.status());
+  }
+
   // ---------- incoming ----------
   async onLine(line: string): Promise<void> {
     if (line.startsWith("1 ") && isDigits(line.slice(2).trim())) {
@@ -657,6 +684,7 @@ export class IGS implements Adapter {
     let m = GAMEHDR.exec(line);
     if (m) {
       const gid = parseInt(m[1], 10);
+      this.ownSpelling(m[2], m[6]);
       const had = this.games.get(gid);
       if (had && had.white && had.black && (had.white !== m[2] || had.black !== m[6])) {
         // IGS gives a finished game's number to the next game: this is someone else's game now, not ours
@@ -923,7 +951,10 @@ export class IGS implements Adapter {
     const req = matchRequest(line);
     if (req) {
       const opp = req[1];
-      this.requests.set(opp, { cmd: req[0], desc: matchDesc(req[0]) || this.lastDesc });
+      // each request has an id of its own (IGS gives none): one answered earlier doesn't hide a later one
+      const open = this.requests.get(opp);
+      this.requests.set(opp, { id: open?.cmd === req[0] ? open.id : `${opp}@${stamp()}`,
+                               cmd: req[0], desc: matchDesc(req[0]) || this.lastDesc });
       await this.hub.broadcast(this.seeksMsg());
       await this.hub.broadcast({ ev: "notice", server: this.name, text: `${opp} wants to play you on IGS — see Play`, offer: true });   // (offer: #72)
       return;
@@ -939,6 +970,8 @@ export class IGS implements Adapter {
     m = /^9 Creating match \[(\d+)\] with ([^\s.]+)/.exec(line);   // "with bob." : the name without the full stop
     if (m) {
       const gid = parseInt(m[1], 10);
+      // (IGS gives a finished game's number to the next one, with the same player too: that's a new game)
+      if (this.games.get(gid)?.phase === "finished") { this.games.set(gid, newGame()); this.info.delete(gid); }
       const p = this.offered.get(m[2]) ?? (this.requests.get(m[2]) ? matchParams(this.requests.get(m[2])!.cmd) : null);
       if (p) this.params.set(gid, p);
       this.offered.delete(m[2]);
@@ -1072,19 +1105,29 @@ export class IGS implements Adapter {
     })().catch(() => {});
   }
 
+  gameNow(gid: Json): Json { const n = Number(gid); return this.games.has(n) ? this.norm(n) : null; }
+
+  /** An open match request by its id (or by the player's name). */
+  private requestOf(id: string): [string, IgsRequest] | null {
+    return [...this.requests].find(([opp, r]) => r.id === id || opp === id) ?? null;
+  }
+
   /** After signing in (a restart, or back from a dropped connection): find our games again. Still going: picked up
    *  (moves and all). Adjourned: Resume. Over while we were away: shown as over, not as "Your move". */
   async afterSignIn() {
-    const me = this.user?.username;
-    if (!me || this.guest) return;
+    if (!this.user || this.guest) return;
     for (const gid of this.recheck) {
       const g = this.games.get(gid);
+      if (g?.white && g.black) this.ownSpelling(g.white, g.black);
+      const me = this.user.username;
       if (g && (g.white === me || g.black === me)) this.mine.add(gid);
     }
     this.recheck.clear();
     // a game we're in that this device doesn't know about (it restarted)
     for (const line of await this.cmd("games", 20000)) {
       const e = gameline(line);
+      if (e) this.ownSpelling(e.white, e.black);
+      const me = this.user?.username;
       if (e && (e.white === me || e.black === me) && !this.mine.has(e.id)) {
         if (this.games.get(e.id)?.white && (this.games.get(e.id)!.white !== e.white || this.games.get(e.id)!.black !== e.black)) this.games.delete(e.id);
         if (!this.games.has(e.id)) this.games.set(e.id, newGame());
@@ -1110,7 +1153,7 @@ export class IGS implements Adapter {
     if (!me) return;
     const pairs = storedGames(await this.cmd("stored"), me);
     this.stored.clear();
-    for (const [w, b] of pairs) this.stored.set(w === me ? b : w, [w, b]);
+    for (const [w, b] of pairs) { this.ownSpelling(w, b); this.stored.set(w === (this.user?.username ?? me) ? b : w, [w, b]); }
     this.refreshOverview();
   }
 
@@ -1455,7 +1498,7 @@ export class IGS implements Adapter {
 
   seeksMsg(): Json {
     const out: Json[] = [...this.requests].map(([opp, r]) => ({
-      id: opp, user: opp, rank: "", size: r.desc || r.cmd, width: null, ranked: true, handicap: 0, rules: "",
+      id: r.id, user: opp, rank: "", size: r.desc || r.cmd, width: null, ranked: true, handicap: 0, rules: "",
       speed: "live", time: r.cmd, mine: false, request: true, name: "wants to play you" }));
     if (this.looking)
       out.push({ id: "looking", user: (this.user || {}).username ?? "you", rank: "", size: "looking", width: null, ranked: false,
@@ -1484,7 +1527,7 @@ export class IGS implements Adapter {
         const info = parts.length >= 6 ? parts[0] : "";
         if (info.includes("X") || playing !== "--") continue;          // closed to matches, or already playing
         if (["guest", "livegw", "observ", "zz0", "staff", "admin", "isfadm", "nhadmin", "vmachine"].some((p) => name.toLowerCase().startsWith(p))) continue;
-        if (this.user && name === this.user.username) continue;
+        if (this.user && name.toLowerCase() === String(this.user.username).toLowerCase()) continue;
         out.push({ name, rank, idle, looking: info.includes("!") });
       }
     }
@@ -1711,18 +1754,19 @@ export class IGS implements Adapter {
           this.challengeSent(opp);
           return { sent: true };
         }
-        const r = this.requests.get(sid);
-        if (!r) throw new Error("that request has gone");
-        this.matchFail(sid, await this.cmd(r.cmd));
+        const r = this.requestOf(sid);
+        if (!r) throw new Error("That invitation isn't open any more");
+        this.matchFail(r[0], await this.cmd(r[1].cmd));
         return {};
       }
       case "cancel_seek": {
         if (m.challenge_id === undefined) throw new Error("'challenge_id'");
         const sid = String(m.challenge_id);
         if (sid === "looking") { await this.setLooking(false); return null; }
-        if (this.requests.has(sid)) {
-          await this.cmd(`decline ${sid}`);
-          this.requests.delete(sid);
+        const r = this.requestOf(sid);
+        if (r) {
+          await this.cmd(`decline ${r[0]}`);
+          this.requests.delete(r[0]);
           await this.hub.broadcast(this.seeksMsg());
         }
         return null;
