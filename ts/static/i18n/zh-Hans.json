@@ -3377,5 +3377,6 @@
 "Your challenge to": "你发起的挑战：",
 "is off: the lobby has a new host": "已失效：大厅换了房主",
 "Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "Gobana 在这台设备上的存储空间已满：新消息只保留到此页面关闭为止。请清除旧消息以腾出空间。",
-"1 bot online now.": "现在有 1 个机器人在线。"
+"1 bot online now.": "现在有 1 个机器人在线。",
+"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "IGS 的连接未加密：请使用在别处没用过的密码。"
 }

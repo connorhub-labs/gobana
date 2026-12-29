@@ -3377,5 +3377,6 @@
 "Your challenge to": "Твой вызов:",
 "is off: the lobby has a new host": "больше не действует: у лобби новый хост",
 "Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "Хранилище Gobana на этом устройстве заполнено: новые сообщения останутся только до закрытия этой страницы. Удали старые сообщения, чтобы освободить место.",
-"1 bot online now.": "Сейчас онлайн 1 бот."
+"1 bot online now.": "Сейчас онлайн 1 бот.",
+"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "Соединение с IGS не шифруется: используй пароль, которого у тебя больше нигде нет."
 }

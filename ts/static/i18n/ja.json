@@ -3377,5 +3377,6 @@
 "Your challenge to": "あなたの対局申し込み：",
 "is off: the lobby has a new host": "は取り消されました：ロビーのホストが替わりました",
 "Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "この端末のGobanaの保存領域がいっぱいです。新しいメッセージはこのページを閉じるまでしか残りません。古いメッセージを消して空きを作ってください。",
-"1 bot online now.": "現在1体のボットがオンラインです。"
+"1 bot online now.": "現在1体のボットがオンラインです。",
+"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "IGSとの接続は暗号化されていません。ほかで使っていないパスワードを使ってください。"
 }

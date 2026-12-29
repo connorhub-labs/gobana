@@ -3377,5 +3377,6 @@
 "Your challenge to": "Tvoje výzva pro",
 "is off: the lobby has a new host": "už neplatí: lobby má nového hostitele",
 "Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "Úložiště Gobany na tomto zařízení je plné: nové zprávy zůstanou jen do zavření této stránky. Smaž staré zprávy, ať se uvolní místo.",
-"1 bot online now.": "1 bot je právě online."
+"1 bot online now.": "1 bot je právě online.",
+"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "Připojení k IGS není šifrované: použij heslo, které nemáš nikde jinde."
 }

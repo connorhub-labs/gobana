@@ -122,7 +122,7 @@ Expect some rough edges, and send us what you find.
   services may suspend an account that signs in through an unofficial app (see [Experimental servers](#experimental-servers)).
 - **Leaving the beta:** choose **Stable** under **Me → Updates → Channel**. Gobana never goes back to an older
   version, so you stay on the version you have until a newer one is out. Until Gobana 1.0 itself is out, Stable gets
-  the new betas too.
+  the new betas too (from beta 3 on: on a computer, beta 2 isn't offered beta 3 on Stable, so choose **Beta** or download it).
 
 ### iPhone and iPad
 
@@ -166,7 +166,8 @@ again in the page.
      (for example `http://localhost:8101/oauth/ogs/callback`; the phone app shows its own). If you use Gobana in
      more than one place, add each one's redirect URI.
   2. Paste the Client ID into Gobana and tap **Connect with OGS**.
-- **KGS, IGS, DGS**: username and password (free accounts; KGS needs one even to watch).
+- **KGS, IGS, DGS**: username and password (free accounts; KGS needs one even to watch). IGS's connection isn't encrypted
+  (IGS offers no other), so your password travels in readable form: use one you don't use anywhere else.
 - **PlayGo** *(experimental)*: email/username and password. If you signed up with Google, paste your PlayGo session
   instead: sign in at playgo.gg on a computer, open the developer tools (F12) → Application → Local Storage →
   playgo.gg, and copy the value of the key ending in `.refreshToken`. Treat it like a password.
@@ -217,7 +218,7 @@ Gobana checks GitHub once a day for a new version, and again after half an hour 
 from up to four of them; no account or tracking, and you can turn it off in Me → Updates). When one is out, the Me tab shows a dot and **Me → Updates** lists what changed with an
 **Update now** button. Updating downloads the new version, checks it, and restarts Gobana, which takes a few seconds.
 **Me → Updates → Channel** picks **Stable** (each normal version; until 1.0 is out, the betas) or **Beta** (each beta too; see [The beta](#the-beta)).
-The Android app updates itself (see [Android](#android)); with Docker, pull the new image instead.
+The Android app updates itself (see [Android](#android)).
 
 ## Reporting a problem
 

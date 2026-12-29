@@ -3377,5 +3377,6 @@
 "Your challenge to": "Ton défi à",
 "is off: the lobby has a new host": "n'est plus valable : le salon a un nouvel hôte",
 "Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "Le stockage de Gobana sur cet appareil est plein : les nouveaux messages ne sont gardés que jusqu'à la fermeture de cette page. Efface d'anciens messages pour faire de la place.",
-"1 bot online now.": "1 bot en ligne en ce moment."
+"1 bot online now.": "1 bot en ligne en ce moment.",
+"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "La connexion à IGS n'est pas chiffrée : utilise un mot de passe que tu n'utilises nulle part ailleurs."
 }
