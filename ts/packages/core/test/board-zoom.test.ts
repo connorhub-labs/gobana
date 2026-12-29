@@ -21,7 +21,7 @@ function load(game: any) {
     trT: (k: string, ...v: unknown[]) => k.replace(/\{(\d+)\}/g, (_, i) => String(v[+i] ?? "")),
     tTime: String, canShare: () => false, ready: (g: any) => !!g, console, Date,
     myActive: (g: any) => !!(g && g.me && !g.archived && g.phase !== "finished"),
-    renderOffline() {}, renderPlayers() {}, renderActions() {}, renderNav() {}, document: { querySelector: () => null },
+    renderOffline() {}, renderPlayers() {}, renderActions() {}, renderNav() {}, moveArrived: () => false, gameKey: (s: string, i: unknown) => s + ":" + i, document: { querySelector: () => null },
     goMove() {}, toast() {},
   };
   vm.createContext(ctx);

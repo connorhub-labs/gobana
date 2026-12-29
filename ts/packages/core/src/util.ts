@@ -161,8 +161,13 @@ export function netFailure(err: string): "offline" | "unreachable" | null {
   return NET_OFFLINE.test(err) ? "offline" : NET_UNREACHABLE.test(err) ? "unreachable" : null;
 }
 
+/** The connection broke after something was sent: the server may have had it. */
+export const NET_UNSURE = /ECONNRESET|Connection reset|ECONNABORTED|connection abort|EPIPE|Broken pipe|Read timed out|^timed out$/i;
+
 /** A network failure in plain words for the page ("You're offline — the move wasn't sent"), or null for any other error. */
 export function plainNetError(err: string, op: string, label: string): string | null {
+  // i18n: the page shows this
+  if (op !== "open" && NET_UNSURE.test(err)) return `No answer from ${label} — check whether it went through`;
   const kind = netFailure(err);
   if (!kind) return null;
   const what = op === "move" || op === "pass" ? "move" : op === "chat" || op === "pm" ? "message" : op === "open" ? "open" : "other";

@@ -96,7 +96,7 @@ test("the game asked for again after a drop is shown, whatever way the server an
   const c = run(["reopened", "askAgain"], { call: async () => g, onEvent: (m: any) => seen.push(m) });
   c.S.game = game({ server: "kgs", moves: [[1, 1]] }); c.askAgain(); await new Promise((r) => setImmediate(r));
   assert.deepEqual(plain(seen), [{ ev: "game", server: "kgs", game: g }]);
-  assert.match(PAGE, /ws\.onopen=\(\)=>\{ askAgain\(\);/); assert.match(PAGE, /renderGame\(\); askAgain\(\); \} break;/);
+  assert.match(PAGE, /ws\.onopen=\(\)=>\{[^\n]*\n?[^\n]*askAgain\(\);/); assert.match(PAGE, /renderGame\(\); askAgain\(\); \} break;/);
 });
 
 test("Accept says which dead stones the board shows", () => {

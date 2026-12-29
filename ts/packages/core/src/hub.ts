@@ -10,7 +10,7 @@ import { Clubs } from "./clubs";
 import { learnBias, overall, type ServerRank } from "./ranks";
 import type { Platform } from "./platform";
 import { Store } from "./store";
-import { errText, MARKS_CHANGED, netFailure, plainNetError, rankStr, sleep, withTimeout, type Json } from "./util";
+import { errText, MARKS_CHANGED, NET_UNSURE, netFailure, plainNetError, rankStr, sleep, withTimeout, type Json } from "./util";
 import { CATALOG, SERVER_ORDER, type Mode } from "./servers";
 import { gameBusy, type AppUpdater } from "./appupdate";
 
@@ -471,7 +471,7 @@ export class Hub {
   async handle(c: Client, req: Json): Promise<void> {
     const rid = req?.id;
     const t0 = Date.now();
-    let res: Json = null, err: string | null = null;
+    let res: Json = null, err: string | null = null, lost = false;
     const op = req?.op;
     if (op === "move" || op === "pass" || op === "lan_game_send") this.lastPlayAt = t0;
     try {
@@ -566,9 +566,10 @@ export class Hub {
         await this.broadcast({ ev: "invite_gone", server: req.server, challenge_id: req.challenge_id });
       // "connection: UnknownHostException: Unable to resolve host…" -> "You're offline — the move wasn't sent"
       const label = this.adapters.get(req?.server ?? "ogs")?.label ?? String(req?.server ?? "the server");
+      lost = op !== "open" && NET_UNSURE.test(err);                  // (it may have worked: the page doesn't call it failed)
       err = plainNetError(err, String(op), label) ?? err;
     }
-    const out = err === null ? { re: rid, ok: true, data: res ?? null } : { re: rid, ok: false, error: err };
+    const out = err === null ? { re: rid, ok: true, data: res ?? null } : { re: rid, ok: false, error: err, ...(lost ? { lost } : {}) };
     if (!["status", "clientlog", "history", "history_game", "connection_log", "profiles", "take_back", "visible", "player_info", "friends_list", "ownership"].includes(op) && !/^(lan|club)_/.test(String(op)) && op !== "pm" && op !== "presence") {
       try {
         this.gamelog.onAction({ ...req, server: req.server || "ogs" }, err === null, res, err, Date.now() - t0);

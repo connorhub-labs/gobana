@@ -28,6 +28,7 @@ main{padding:12px;max-width:760px;margin:0 auto}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
 .row{display:flex;align-items:center;gap:10px}
 .grow{flex:1;min-width:0}
+.gc .grow b{overflow-wrap:anywhere}
 /* a settings row (Me): the text keeps at least 10em; when the controls don't fit beside it they go below it, full width */
 .srow{flex-wrap:wrap;gap:8px 10px}
 .srow>.grow{flex:999 1 10em;min-width:min(10em,100%)}
@@ -58,12 +59,13 @@ select,input{background:#262c35;color:var(--text);border:1px solid #3a4452;borde
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--dim)}
 h2{font-size:15px;margin:14px 2px 8px;color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .empty{color:var(--dim);text-align:center;padding:18px}
-#toast{position:fixed;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(44,52,64,.94);border:1px solid #3a4452;padding:5px 12px;border-radius:99px;font-size:13px;line-height:1.35;max-width:86vw;z-index:60;display:none;box-shadow:0 4px 14px #0006;pointer-events:none;text-align:center}
+#toast{position:fixed;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(44,52,64,.94);border:1px solid #3a4452;padding:5px 12px;border-radius:99px;font-size:13px;line-height:1.35;max-width:86vw;z-index:60;box-shadow:0 4px 14px #0006;pointer-events:none;text-align:center}
 body.nocoords text[fill="#5a4320"]{display:none}
 body.flatstones circle[fill="url(#gk)"],body.flatstones circle[fill="url(#rgk)"]{fill:#151515}
 body.flatstones circle[fill="url(#gw)"],body.flatstones circle[fill="url(#rgw)"]{fill:#f4f4f0;stroke:#777;stroke-width:.8}
 #turnchip{position:fixed;left:50%;bottom:calc(70px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:59;background:rgba(44,52,64,.96);border:1px solid var(--warn);color:inherit;padding:7px 14px;border-radius:99px;font-size:14px;max-width:90vw;box-shadow:0 4px 14px #0006;cursor:pointer}
 #turnchip.quiet{border-color:#5a6676;font-size:13px;padding:5px 12px;opacity:.9}#turnchip b{color:var(--warn)}
+#toast:empty{opacity:0}#boardwrap:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.sro{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #toast.ok{border-color:var(--accent)}#toast.bad{border-color:var(--bad);color:#ffc9c9}#toast.wait{border-color:var(--warn)}#toast.info{border-color:#5a6676}
 /* game view */
 #game{display:none}
@@ -310,7 +312,8 @@ body.ingame #idlebar{display:none}
       <form id="gchatform" autocomplete="off"><input id="gchatin" maxlength="1000" placeholder="Message your opponent" aria-label="Chat message"><button class="b" id="gchatsend">Send</button></form></div>
   </section>
 </main>
-<div id="toast"></div>
+<div id="toast" role="status"></div>
+<div id="bsay" class="sro" role="status" data-noi18n></div>
 <button id="turnchip" type="button" hidden></button>
 <script>
 "use strict";
@@ -689,35 +692,50 @@ async function waitSignIn(k,ms){
   return false;
 }
 let savedSrv="ogs"; try{ savedSrv=localStorage.getItem("cg_srv")||"ogs"; }catch(e){}
-const S = {view:null, status:null, games:new Map(), seeks:new Map(), bots:new Map(), game:null, tab:"games", pending:null, sel:null, srv:LABEL[savedSrv]?savedSrv:"ogs",
+const S = {view:null, status:null, games:new Map(), seeks:new Map(), bots:new Map(), game:null, tab:"games", pending:new Map(), sel:null, srv:LABEL[savedSrv]?savedSrv:"ogs",
   playMode:(()=>{try{return localStorage.getItem("cg_pm")||"people"}catch(e){return "people"}})()};
 let ws, reqId = 0; const waiting = new Map();
 
 /* ---------- feedback ---------- */
 let toastT;
 function toast(msg, kind="ok", ms=2600){
-  const t=$("#toast"); t.textContent=msg; t.className=kind; t.style.display="block";
+  const t=$("#toast"); t.className=kind; t.textContent=msg;
   if(kind==="bad"){ try{ if(ws&&ws.readyState===1) ws.send(JSON.stringify({id:0,op:"clientlog",server:S.game?S.game.server:S.srv,game_id:S.game?S.game.id:null,text:msg,
-      extra:ready(S.game)?{moves:(S.game.moves||[]).length,phase:S.game.phase,me:S.game.me,to_move:S.game.clock&&S.game.clock.to_move,view:S.view,pending:S.pending&&[S.pending.x,S.pending.y]}:null})); }catch(e){} }
-  clearTimeout(toastT); if(ms) toastT=setTimeout(()=>t.style.display="none", ms);
+      extra:ready(S.game)?{moves:(S.game.moves||[]).length,phase:S.game.phase,me:S.game.me,to_move:S.game.clock&&S.game.clock.to_move,view:S.view,pending:(p=>p&&[p.x,p.y])(movePending(S.game))}:null})); }catch(e){} }
+  clearTimeout(toastT); if(ms) toastT=setTimeout(toastOff, ms);
 }
-/* every submission: Sending… -> Done / Failed */
-async function submit(label, op, args={}, okMsg){
+function toastOff(){ const t=$("#toast"); if(t) t.textContent=""; }
+/* every submission: Sending… -> Done / Failed. The same one sent again while the first waits for its answer (a double
+   tap) is the first: it goes out once. When the answer got lost, it may well have worked: that isn't called failed. */
+const SUBMITS=new Map();
+function submit(label, op, args={}, okMsg){
+  const key=JSON.stringify([op,args.server??S.srv,args]), on=SUBMITS.get(key); if(on) return on;
+  const p=submitOnce(label,op,args,okMsg).finally(()=>{ if(SUBMITS.get(key)===p) SUBMITS.delete(key); });
+  SUBMITS.set(key,p); return p;
+}
+async function submitOnce(label, op, args, okMsg){
   const L=tr(label);                                   // "Playing D4" → its own piece, then put in the sentences below
   toast(L+"…","wait",0);
   try{ const d = await call(op,args);
     const m = typeof okMsg==="function" ? okMsg(d) : okMsg;   // a function may return null: something newer is already showing
     if(m!==null) toast(m || trT("{0} — done ✓",L),"ok"); return d; }
-  catch(e){ toast(trT("{0} failed: {1}",L,tr(e.message)),"bad",7000); throw e; }
+  catch(e){ if(e.lost) toast(tr(e.message),"wait",9000); else toast(trT("{0} failed: {1}",L,tr(e.message)),"bad",7000); throw e; }
 }
+/* only reading: asked again by itself when the connection to Gobana is back */
+const READS=new Set(["club_list","friends_list","game_notes","games","history","history_game","lg_lobby","lg_tournaments","ogs_public","open","ownership","player_info","pm_history","presence","profiles","ranks_overall","seeks","status","watchlist"]);
 function call(op,args={}){
   return new Promise((res,rej)=>{
     if(!ws||ws.readyState!==1) return rej(new Error("not connected to Gobana"));
-    const id=++reqId; const t=setTimeout(()=>{waiting.delete(id);rej(new Error("no answer from Gobana"))},60000);
-    waiting.set(id,{res:d=>{clearTimeout(t);res(d)},rej:e=>{clearTimeout(t);rej(e)}});
-    ws.send(JSON.stringify(Object.assign({server:S.srv},args,{id,op})));   // the request id is ours: args can't replace it
+    // something sent whose answer never came may have worked all the same (e.lost: the core says it of a server, too)
+    const lost=()=>rej(READS.has(op)?new Error("no answer from Gobana"):Object.assign(new Error(trT("No answer from {0} — check whether it went through","Gobana")),{lost:true}));
+    const id=++reqId; const t=setTimeout(()=>{waiting.delete(id);lost()},60000);
+    const text=JSON.stringify(Object.assign({server:S.srv},args,{id,op}));   // the request id is ours: args can't replace it
+    waiting.set(id,{res:d=>{clearTimeout(t);res(d)},rej:e=>{clearTimeout(t);rej(e)},text:READS.has(op)?text:null,lost:()=>{clearTimeout(t);lost()}});
+    ws.send(text);
   });
 }
+/** The connection to Gobana went: what was sent on it gets no answer any more */
+function callsLost(){ for(const [id,w] of [...waiting]) if(!w.text){ waiting.delete(id); w.lost(); } }
 const gcall=(op,args={})=>call(op,Object.assign({server:S.game.server,game_id:S.game.id},args));
 const gsubmit=(label,op,args={},ok)=>submit(label,op,Object.assign({server:S.game.server,game_id:S.game.id},args),ok);
 
@@ -725,11 +743,11 @@ const gsubmit=(label,op,args={},ok)=>submit(label,op,Object.assign({server:S.gam
 function connect(){
   ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws");
   ws.onmessage=e=>{const m=JSON.parse(e.data);
-    if(m.re!==undefined){const w=waiting.get(m.re); if(w){waiting.delete(m.re); m.ok?w.res(m.data):w.rej(new Error(m.error));} return;}
+    if(m.re!==undefined){const w=waiting.get(m.re); if(w){waiting.delete(m.re); m.ok?w.res(m.data):w.rej(Object.assign(new Error(m.error),m.lost?{lost:true}:{}));} return;}
     onEvent(m);};
   const me=ws;
-  ws.onclose=()=>{ if(ws!==me) return; netShown(); $("#srv").textContent="Gobana offline – retrying"; $("#srv").className="pill bad"; clearTimeout(S.reT); S.reT=setTimeout(connect,2500)};
-  ws.onopen=()=>{ askAgain(); lanAgain(); if(S.bgw) reopened(S.bgw); if(RV.sub){ const [server,id]=RV.sub; reopened({server,id}); } if(!document.hidden) takeBack(); loadMyPid(); };
+  ws.onclose=()=>{ if(ws!==me) return; callsLost(); netShown(); $("#srv").textContent="Gobana offline – retrying"; $("#srv").className="pill bad"; clearTimeout(S.reT); S.reT=setTimeout(connect,2500)};
+  ws.onopen=()=>{ for(const w of waiting.values()) if(w.text) me.send(w.text); askAgain(); lanAgain(); if(S.bgw) reopened(S.bgw); if(RV.sub){ const [server,id]=RV.sub; reopened({server,id}); } if(!document.hidden) takeBack(); loadMyPid(); };
 }
 /* the game on screen, asked for again: many servers only answer with it (KGS, DGS, the computer), so the answer is shown
    like a game the server sent */
@@ -743,7 +761,7 @@ async function heartbeat(){
   if(ws.readyState!==1){ clearTimeout(S.reT); connect(); return; }
   const sock=ws;
   try{ await Promise.race([call("status",{server:"ogs"}), new Promise((_,rej)=>setTimeout(()=>rej(new Error("timeout")),6000))]); }
-  catch(e){ if(ws!==sock) return; try{ sock.onclose=null; sock.close(); }catch(_){}
+  catch(e){ if(ws!==sock) return; try{ sock.onclose=null; sock.close(); }catch(_){} callsLost();
     $("#srv").textContent="Reconnecting…"; $("#srv").className="pill bad"; clearTimeout(S.reT); connect(); }
 }
 setInterval(heartbeat, 20000);
@@ -911,7 +929,6 @@ function onEvent(m){
         const keepView=S.view, was=S.game, same=ready(was)&&m.game.phase===was.phase&&(m.game.moves||[]).length===(was.moves||[]).length; if(S.game.phase&&S.game.phase!=="finished"&&m.game.phase==="finished") endedNow(m.game);
         S.game=m.server==="computer"?compNames(m.game):m.game; S.clockT=0; if(!same) S.sel=null; S.view=keepView; renderGame();   // (nothing played since: a stone placed but not confirmed stays)
         if(!m.game.me&&S.bgw) bgDrop();   // (another game to watch, sent after opening it: it takes the kept one's place)
-        if(S.pending && S.game.moves.length){ const l=S.game.moves[S.game.moves.length-1]; if(l[0]===S.pending.x&&l[1]===S.pending.y){ toast(l[0]<0?"Pass played ✓":"Move played ✓","ok"); clearTimeout(S.pending.t); S.pending=null; } }
       } else if(m.game && m.game.me && m.game.phase!=="finished" && m.game.rematch_of!=null && S.game && !S.game.archived && S.game.server===m.server && S.game.id==m.game.rematch_of){
         // the rematch of the game on screen started (its own id): go to it, or its board takes no moves
         play("start"); toast("Rematch started ✓","ok"); S.game=m.game; S.clockT=0; S.sel=null; S.view=null; renderGame(); openGame(m.server,m.game.id);
@@ -929,14 +946,15 @@ function onEvent(m){
         if(m.x>=0 && lm && lm[0]===m.x && lm[1]===m.y) break; // a repeat of the last stone (that point is taken) — ignore it
         S.game.moves.push([m.x,m.y]); S.sel=null; moveSound(S.game);
         if(typeof m.can_cancel==="boolean") S.game.can_cancel=m.can_cancel; // "Cancel game" only while the server still takes it
-        if(S.pending && S.pending.x===m.x && S.pending.y===m.y){ toast(m.x<0?"Pass played ✓":"Move played ✓","ok"); clearTimeout(S.pending.t); S.pending=null; turnClear(m.server,m.game_id); }
+        if(moveArrived(S.game)) turnClear(m.server,m.game_id);
         else if(m.x<0){ try{ toast(passText(boardState(S.game).lastBy),"wait",4000); }catch(e){} }   // the other side passed (#64)
         else if(S.view!=null) toast("New move played — ▶| for the latest","wait");
         // some servers (OGS) send the clock update — already naming who's next — before the move itself
         if(S.game.clock && S.game.clock.to_move && !(Date.now()-(S.clockT||0)<1500)){ S.game.clock.to_move = S.game.clock.to_move==="black"?"white":"black";
           if(S.game.rengo) S.game.clock.rengo_turn=false; }   // (rengo: who of the team plays next comes with the clock)
         S.clockT=0;
-        renderGame(); } break;
+        renderGame(); }
+      else { const k=gameKey(m.server,m.game_id), p=S.pending.get(k); if(p&&p.x===m.x&&p.y===m.y) moveForget(k); } break;   // (your move in a game you've left meanwhile)
     case "clock": if(isCur(m,m.game_id)){ S.game.clock=m.clock; S.clockT=Date.now(); renderPlayers(); renderActions(); } break;
     case "phase": rvOnPhase(m); if(m.phase==="finished"){ markHistStale(); turnClear(m.server,m.game_id); } if(isCur(m,m.game_id)){ if(m.phase==="finished"&&S.game.phase!=="finished"){ play("end"); endedNow(S.game); } S.game.phase=m.phase; renderGame(); askAgain(); } break;
     case "removed": if(isCur(m,m.game_id)){
@@ -952,7 +970,7 @@ function onEvent(m){
         if(c.some(x=>!x.pending&&sameChatLine(x,m.line))) break;
         // our own line comes back from the server: replace the one shown as "sending"
         // (a server that had to change the text, IGS with non-ASCII, echoes what it sent: then the oldest one sending)
-        let i=m.line.mine?c.findIndex(x=>x.pending&&x.text===m.line.text):-1;
+        let i=m.line.mine?c.findIndex(x=>x.pending&&!x.failed&&x.text===m.line.text):-1;
         if(i<0&&m.line.mine) i=c.findIndex(x=>x.pending&&!x.failed&&!x.queued);
         if(i>=0) c[i]=m.line; else c.push(m.line); renderChat(); if(!m.line.mine) play("stone"); }
       else if(m.line && !m.line.mine && !bgOne) toast(`${LABEL[m.server]} · ${m.line.user}: ${chatText(m.line)}`,"info",6000);
@@ -972,7 +990,7 @@ function onEvent(m){
         else if(m.count&&m.count.state==="result") toast(m.count.text||"Fox's count is ready","wait",8000); }
       else if(m.count&&(m.count.state==="asked"||m.count.state==="result")&&!bgOne) toast(`${LABEL[m.server]}: counting in one of your games — open it to answer`,"wait",8000);
       break;
-    case "gameerror": if(isCur(m,m.game_id)){ toast("Server: "+m.error,"bad",6000); if(S.pending){clearTimeout(S.pending.t);S.pending=null;} } break;
+    case "gameerror": moveForget(gameKey(m.server,m.game_id)); if(isCur(m,m.game_id)) toast("Server: "+m.error,"bad",6000); break;
   }
 }
 function srvState(k){
@@ -1229,7 +1247,7 @@ async function appUpd(what,body,label,okMsg){
   try{ const r=await (await fetch("/api/app-update/"+what,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})})).json();
     if(!r.ok) throw new Error(r.error||"failed");
     if(S.status?.update) S.status.update.app=r.app;
-    if(r.metered){ $("#toast").style.display="none"; if(S.tab==="profile"&&!S.game) renderProfile(); appMeteredAsk(); return null; }
+    if(r.metered){ toastOff(); if(S.tab==="profile"&&!S.game) renderProfile(); appMeteredAsk(); return null; }
     toast(typeof okMsg==="function"?okMsg(r.app):tr(okMsg),"ok"); updDot(); if(S.tab==="profile"&&!S.game) renderProfile(); return r.app; }
   catch(x){ toast(trT("{0} failed: {1}",tr(label),tr(x.message)),"bad",7000); if(S.tab==="profile"&&!S.game) renderProfile(); return null; }
 }
@@ -2441,7 +2459,7 @@ async function compStart(meteredOk){
   try{ const d=await submit("Starting a game against the computer","new_game",meteredOk?{...args,metered_ok:true}:args,
                             d=>d&&d.metered?null:d&&d.downloading?tr("Downloading the computer player…"):"Game started ✓");
     if(d&&d.game_id){ S.cwifi=false; openGame("computer",d.game_id); return; }
-    if(d&&d.metered){ $("#toast").style.display="none"; if(b){ b.disabled=false; b.textContent="Play"; } compMeteredAsk(d.mb||compNeedMB(f.level)); return; }
+    if(d&&d.metered){ toastOff(); if(b){ b.disabled=false; b.textContent="Play"; } compMeteredAsk(d.mb||compNeedMB(f.level)); return; }
     if(d&&d.downloading){ S.cwifi=false; S.cwant=args; const e=S.status?.servers?.computer?.engine; if(e) e.dl={busy:true,done:0,total:0}; redrawComputerCard(); return; } }
   catch(e){}
   if(b){ b.disabled=false; b.textContent="Play"; }
@@ -2736,7 +2754,7 @@ async function loadWatch(fresh){
     // a game opened meanwhile (a link, a tap on a card): the list's own "loaded" would read as if the game had opened
     // (PlayOK: the room picked in the room menu — PlayOK shows a room's tables only to those in it)
     const d=await submit("Loading games","watchlist",{list:W.list,size:W.size,hide_bots:W.hide_bots,phase:W.phase,from:W.from,limit:50,...(k==="playok"&&W.room?{room:W.room}:{})},
-      ()=>{ if(!S.game) return "Games loaded ✓"; const t=$("#toast"); if(t.className==="wait"&&t.textContent===tr("Loading games")+"…") t.style.display="none"; return null; });
+      ()=>{ if(!S.game) return "Games loaded ✓"; const t=$("#toast"); if(t.className==="wait"&&t.textContent===tr("Loading games")+"…") toastOff(); return null; });
     if(W.srv!==k||W.phase!==ph||W.gen!==gen) return;
     if(d.counts) Object.entries(d.counts).forEach(([s,c])=>W.counts[s]=c);
     else if(W.from===0) W.counts[k]=Object.assign(W.counts[k]||{},{total:d.total});
@@ -2862,7 +2880,7 @@ function renderNext(){
   const b=$("#gnext"), why=$("#gnextwhy"); if(!b){ if(why) why.hidden=true; return; }   // (no move line yet)
   const g=S.game, n=g&&!g.loading&&!g.failed&&!liveGameOnScreen()?nextTurnGame():{game:null,count:0};
   if(!n.game){ b.hidden=true; if(why) why.hidden=true; return; }
-  const hold=S.pending?tr("Your move is still being sent"):S.sel&&g.me?tr("Your stone isn't confirmed yet: confirm it, or press ◀ to take it off"):"";
+  const hold=movePending(S.game)?tr("Your move is still being sent"):S.sel&&g.me?tr("Your stone isn't confirmed yet: confirm it, or press ◀ to take it off"):"";
   const opp=typeof n.game.opponent==="string"?n.game.opponent:(n.game.opponent&&n.game.opponent.name)||"";
   const text=trT("Next game ({0})",n.count)+" ▶";
   // (a game whose score waits for your answer says so, gobana-reports#73)
@@ -2877,7 +2895,7 @@ function renderNext(){
 }
 function nextClick(){
   const n=nextTurnGame();
-  if(S.pending||(S.sel&&S.game&&S.game.me)||!n.game||liveGameOnScreen()) return renderNext();
+  if(movePending(S.game)||(S.sel&&S.game&&S.game.me)||!n.game||liveGameOnScreen()) return renderNext();
   closeGame(true); openGame(n.game.server,n.game.id); window.scrollTo(0,0);
 }
 /** a message typed in a game's chat stays with that game while you look at another */
@@ -2888,7 +2906,7 @@ function closeGame(silent,keep){
   // leaving an adjourned KGS game: KGS drops it once neither player is connected — said once per game (round 46)
   if(server==="kgs"&&!archived&&S.game.clock&&S.game.clock.adjourned){ S.dropWarned=S.dropWarned||{};
     if(!S.dropWarned[id]){ S.dropWarned[id]=1; toast(tr("If you both leave KGS, it may drop this adjourned game — keep Gobana connected to resume it"),"wait",8000); } }
-  S.game=null; if(S.pending) clearTimeout(S.pending.t); S.pending=null; askCheck();
+  S.game=null; askCheck();
   $("#game").style.display="none"; $("#tabs").style.display=""; document.body.classList.remove("ingame"); history.replaceState(null,"",location.pathname);
   if(keep) bgKeep(was);                       // (still subscribed: see "a watched game kept open" below)
   else if(!archived) call("close",{server,game_id:id}).catch(()=>{});
@@ -2998,7 +3016,7 @@ function reportContext(){
     lines.push(`- Game: ${LABEL[g.server]||g.server} ${g.id} · move ${(g.moves||[]).length}${S.view!=null?` (looking at move ${S.view})`:""} · ${g.phase||(g.loading?"loading":g.failed?"didn't open":"?")} · ${g.me?"playing "+g.me:"watching"}${g.width?` · ${g.width}×${g.height}`:""}`); }
   else if(["play","bots","watch"].includes(S.tab)&&S.srv){ if(S.srv!=="all") ctx.servers=[S.srv]; lines.push(`- Server: ${S.srv==="all"?"all servers":(LABEL[S.srv]||S.srv)}`); }
   if(cards.length) lines.push(`- Open card: ${cards.join(", ")}`);
-  if(t&&t.style.display==="block"&&t.textContent) lines.push(`- On screen: ${t.className==="bad"?"error ":""}"${t.textContent.slice(0,300)}"`);
+  if(t&&t.textContent) lines.push(`- On screen: ${t.className==="bad"?"error ":""}"${t.textContent.slice(0,300)}"`);
   lines.push(`- Screen: ${innerWidth}×${innerHeight} (scrolled ${Math.round(scrollY)} of ${document.documentElement.scrollHeight}) · language: ${I18N.lang}`);
   ctx.info=lines.join("\n"); return ctx;
 }
@@ -3204,6 +3222,7 @@ function gtoolsRows(){ if(typeof document.querySelectorAll!=="function") return;
 function renderGame(){
   renderOffline();
   const g=S.game; if(!ready(g)) return;
+  moveArrived(g);
   $("#ginfo").innerHTML=ginfoHTML(g);
   setGlinks(g);
   if(g.url_note&&$("#gurl")) $("#gurl").title=tr(g.url_note);       // what the server's page needs (was in brackets beside the link)
@@ -3256,13 +3275,59 @@ function renderGame(){
     s+=`<rect x="${pad+x*c-6}" y="${pad+y*c-6}" width="12" height="12" fill="${o>0?"#111":"#f4f4ee"}" opacity=".8"/>`; }
   if(live&&g.setup_handicap&&S.hsel&&S.hsel.gid===g.id) for(const [x,y] of S.hsel) s+=`<circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.47}" fill="url(#gk)" opacity=".6"/>`;
   if(S.sel&&live){const [x,y]=S.sel; const col=(g.me==="white")?"gw":"gk"; s+=`<circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.47}" fill="url(#${col})" opacity=".55"/><circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.12}" fill="var(--accent)"/>`;}
+  s+=`<rect id="bcur" width="${c*0.94}" height="${c*0.94}" rx="4" fill="none" stroke="var(--accent)" stroke-width="3" visibility="hidden"/>`;
   s+=`<rect id="hit" width="${vw}" height="${vh}" fill="transparent"/></svg>`;
   $("#boardwrap").innerHTML=s+bzResetHTML(zoomed);
   $("#boardwrap").classList.toggle("bzoom",zoomed);
   $("#hit").onclick=ev=>boardTap(ev,pad,c);
   if($("#bzreset")) $("#bzreset").onclick=()=>bzReset();
-  renderPlayers(); renderActions(); renderNav();
+  renderPlayers(); renderActions(); renderNav(); kbDraw(); kbNews(g);
 }
+/* ---------- the board from the keyboard ----------
+   Tab to the board: the arrow keys move a cursor, and Enter does what a tap there does (the first one places the stone,
+   the second plays it). The point and what's on it are read out. Only while the board has the keyboard's focus: after a
+   click on the board, and everywhere else, ← → Home End step through the moves as before. */
+const KB={on:false,ptr:0,key:null,x:0,y:0,news:null};
+/** "D4, black stone, last move" */
+function kbText(g,x,y){
+  const st=g._st, v=st.b[y][x], p=coord(g,x,y); let t=trT(v===1?"{0}, black stone":v===2?"{0}, white stone":"{0}, empty",p);
+  if(st.last&&st.last[0]===x&&st.last[1]===y) t=trT("{0}, last move",t);
+  if(v&&g.phase==="stone removal"&&(g.removed||[]).some(r=>r[0]===x&&r[1]===y)) t=trT("{0}, marked dead",t);
+  if(S.sel&&S.view==null&&S.sel[0]===x&&S.sel[1]===y) t=trT("{0}: press Enter again to play it",p);
+  return t;
+}
+function kbSay(t){ const e=$("#bsay"); if(e) e.textContent=t; }
+/** The opponent's new move, read out while the board has the keyboard */
+function kbNews(g){
+  const k=gameKey(g.server,g.id), n=g.moves.length, was=KB.news; KB.news={k,n};
+  if(!KB.on||!was||was.k!==k||n!==was.n+1||S.view!=null||!g._st) return;
+  if(g._st.lastBy!==(g.me==="black"?1:g.me==="white"?2:0)) kbSay(g._st.last?kbText(g,...g._st.last):passText(g._st.lastBy));
+}
+function kbDraw(){
+  const r=$("#bcur"), g=S.game; if(!r||!r.setAttribute||!ready(g)) return;
+  if(KB.on&&KB.key!==gameKey(g.server,g.id)){ const l=g._st&&g._st.last; KB.key=gameKey(g.server,g.id); KB.x=l?l[0]:g.width>>1; KB.y=l?l[1]:g.height>>1; }
+  r.setAttribute("x",30+KB.x*30-14.1); r.setAttribute("y",30+KB.y*30-14.1); r.setAttribute("visibility",KB.on?"visible":"hidden");
+}
+function kbInit(){
+  const el=$("#boardwrap"); if(!el||!el.addEventListener||!el.dataset||el.dataset.kb) return; el.dataset.kb="1";
+  el.tabIndex=0; el.setAttribute("role","application"); el.setAttribute("aria-label","Go board: the arrow keys move, Enter plays");
+  const here=()=>{ if(ready(S.game)&&S.game._st) kbSay(kbText(S.game,KB.x,KB.y)); };
+  el.addEventListener("pointerdown",()=>{ KB.ptr=Date.now(); if(KB.on){ KB.on=false; kbDraw(); } });
+  el.addEventListener("focus",()=>{ KB.on=Date.now()-KB.ptr>700; kbDraw(); if(KB.on) here(); });
+  el.addEventListener("blur",()=>{ KB.on=false; kbDraw(); });
+  el.addEventListener("keydown",e=>{
+    const g=S.game; if(e.target!==el||e.altKey||e.ctrlKey||e.metaKey||topDialog()||!ready(g)||!g._st) return;
+    const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key], enter=e.key==="Enter"||e.key===" ";
+    if(!enter&&!(d&&KB.on)) return;
+    e.preventDefault(); e.stopPropagation(); if(enter&&e.repeat) return;
+    if(!KB.on){ KB.on=true; kbDraw(); return here(); }
+    if(d){ KB.x=Math.max(0,Math.min(g.width-1,KB.x+d[0])); KB.y=Math.max(0,Math.min(g.height-1,KB.y+d[1]));
+      if(BZ.key===bzKey(g)&&BZ.s>1.01){ BZ.cx=30+KB.x*30; BZ.cy=30+KB.y*30; bzApply(); }
+      kbDraw(); return here(); }
+    if(S.view!=null){ boardLatest(g); return; }
+    const was=S.sel; boardPoint(g,KB.x,KB.y); if(S.sel!==was&&S.sel) here(); });
+}
+kbInit();
 /* ---------- zoom and pan on the game board (gobana-reports#51) ----------
    Two fingers pinch to zoom (up to 4×) around the point between them; one finger drags the board while it's zoomed
    in (not zoomed, it scrolls the page as before); "Whole board" goes back. On a computer, a trackpad pinch (or
@@ -3391,14 +3456,19 @@ function rengoTeams(g){ if(!g.rengo) return "";
   const one=c=>(g.rengo[c]||[]).map(p=>{ const now=g.phase==="play"&&g.clock&&g.clock.current_player!=null&&p.id==g.clock.current_player, you=g.me_id!=null&&p.id==g.me_id;
     const t=esc(you?trT("{0} (you)",p.name||"?"):(p.name||"?")); return now?`<b>${t}</b>`:t; }).join(", ");
   return `<div class="gi-row"><span class="gi-k">${esc(tr("Black team"))}</span><span>${one("black")}</span></div><div class="gi-row"><span class="gi-k">${esc(tr("White team"))}</span><span>${one("white")}</span></div>`; }
+function boardLatest(g){ goMove(g.moves.length); toast("Back to the latest move","wait"); }
 function boardTap(ev,pad,c){
   const g=S.game; if(!g) return;
   if(Date.now()<BZ.noTap) return;                   // the end of a pinch or a drag, not a tap (gobana-reports#51)
-  if(S.view!=null){ goMove(g.moves.length); toast("Back to the latest move","wait"); return; }
+  if(S.view!=null) return boardLatest(g);
   const svg=$("#bsvg"), pt=svg.createSVGPoint(); pt.x=ev.clientX; pt.y=ev.clientY;
   const p=pt.matrixTransform(svg.getScreenCTM().inverse());
   const x=Math.round((p.x-pad)/c), y=Math.round((p.y-pad)/c);
   if(x<0||y<0||x>=g.width||y>=g.height) return;
+  boardPoint(g,x,y);
+}
+/** A point chosen, by a tap or from the keyboard */
+function boardPoint(g,x,y){
   if(g.phase==="stone removal" && g.me && g.can_mark){
     if(!g._st.b[y][x]){ toast("Tap a stone to mark it dead or alive","wait"); return; }
     // a stone marked dead goes back to alive with the same tap: say which it became
@@ -3411,22 +3481,39 @@ function boardTap(ev,pad,c){
     if(i>=0) hs.splice(i,1); else if(hs.length<g.setup_handicap) hs.push([x,y]); else { toast(`That's all ${g.setup_handicap} — tap one to take it back`,"wait"); return; }
     renderGame(); return;
   }
-  if(S.pending){ toast(tr("Your move is still being sent"),"wait"); return; }        // (one move at a time: not twice, nor another point meanwhile)
+  if(movePending(g)){ toast(tr("Your move is still being sent"),"wait"); return; }    // (one move at a time: not twice, nor another point meanwhile)
   if(!myTurn(g)){ toast(g.me?"Not your turn":"You're watching this game","wait"); return; }
   if(g._st.b[y][x]){ toast("That point is taken","wait"); return; }
   if(S.sel && S.sel[0]===x && S.sel[1]===y){ playMove(x,y); return; }
   S.sel=[x,y]; renderGame();
 }
+/* Your move (or pass) on its way, for each game: S.pending, "server:id" -> {x, y, n: the moves before it, t}. Only that
+   game waits for it. It's played once the game has a move of yours at that place, whatever came after it; an answer
+   that got lost doesn't end the wait, as the game asked for again after a drop tells. */
+const movePending=g=>g&&S.pending.get(gameKey(g.server,g.id))||null;
+function moveForget(k){ const p=S.pending.get(k); if(p) clearTimeout(p.t); S.pending.delete(k); return p; }
+/** Is it in the game now? (true once, when it just was) */
+function moveArrived(g){
+  const p=movePending(g), mv=g&&g.moves||[]; if(!p||(mv.length<=p.n&&g.phase!=="finished")) return false;
+  moveForget(gameKey(g.server,g.id));
+  const m=mv[p.n]; if(!m||(p.x<0?!isPassMove(m):m[0]!==p.x||m[1]!==p.y)) return false;      // (another move there: played on another device)
+  toast(p.x<0?"Pass played ✓":"Move played ✓","ok"); return true;
+}
 async function playMove(x,y){
-  const g=S.game; const label = x<0?"Passing":`Playing ${coord(g,x,y)}`;
-  if(S.pending){ toast(tr("Your move is still being sent"),"wait"); return; }
-  const mine={x,y}; S.pending=mine;
+  const g=S.game, pass=x<0, k=gameKey(g.server,g.id), L=LABEL[g.server];
+  if(movePending(g)){ toast(tr("Your move is still being sent"),"wait"); return; }
+  const mine={x,y,n:(g.moves||[]).length}, here=()=>S.pending.get(k)===mine; S.pending.set(k,mine);
+  const seen=()=>!!S.game&&gameKey(S.game.server,S.game.id)===k;
   // (a move the server didn't take: the stone tapped twice comes off the board again — it's the selection that shows it)
-  const unplace=()=>{ if(S.game===g&&S.sel&&S.sel[0]===x&&S.sel[1]===y){ S.sel=null; renderGame(); } };
-  mine.t=setTimeout(()=>{ if(S.pending===mine){ toast(`No confirmation from ${LABEL[g.server]} yet — check the board`,"bad",6000); S.pending=null; unplace(); } },g.server==="dgs"?25000:12000);
+  const unplace=()=>{ if(seen()&&S.sel&&S.sel[0]===x&&S.sel[1]===y){ S.sel=null; renderGame(); } };
+  mine.t=setTimeout(()=>{ if(!here()) return; moveForget(k);
+    // (another game on screen by now: only said when that game still waits for you)
+    if(seen()||yourTurnGames().some(o=>gameKey(o.server,o.id)===k)) toast(`No confirmation from ${L} yet — check the board`,"bad",6000);
+    unplace(); if(seen()) askAgain(); },g.server==="dgs"?25000:12000);
   // the server's "Move played ✓" can arrive before our own reply: then don't cover it with "waiting"
-  try{ await gsubmit(label,"move",{x,y}, ()=>S.pending!==mine?null:x<0?`Pass sent, waiting for ${LABEL[g.server]}…`:`Playing ${coord(g,x,y)} — sent, waiting for ${LABEL[g.server]}…`); }
-  catch(e){ if(S.pending===mine){clearTimeout(mine.t);S.pending=null;} unplace(); }
+  try{ await submit(pass?"Passing":`Playing ${coord(g,x,y)}`,pass?"pass":"move",{server:g.server,game_id:g.id,...(pass?{}:{x,y})},
+    ()=>!here()||!seen()?null:pass?`Pass sent, waiting for ${L}…`:`Playing ${coord(g,x,y)} — sent, waiting for ${L}…`); }
+  catch(e){ if(!e.lost){ if(here()) moveForget(k); unplace(); } }
 }
 function renderActions(){
   const g=S.game, a=$("#gactions"), stt=$("#gstatus"); askCheck();
@@ -3522,7 +3609,7 @@ function renderActions(){
     const R=S.rematch={server:g.server,from:String(g.id),opp:oppName(g),state:"sending"}; renderGame();
     gsubmit("Inviting to a rematch","rematch",{},r=>r&&r.note?tr("Rematch invitation sent ✓ — the game starts when they accept")+" · "+tr(r.note):"Rematch invitation sent ✓ — the game starts when they accept")
       .then(()=>{ if(S.rematch===R&&R.state==="sending"){ R.state="sent"; renderGame(); } })
-      .catch(e=>{ if(S.rematch===R){ R.state="failed"; R.error=e&&e.message||""; renderGame(); } });
+      .catch(e=>{ if(S.rematch===R&&e&&e.lost){ S.rematch=null; renderGame(); } else if(S.rematch===R){ R.state="failed"; R.error=e&&e.message||""; renderGame(); } });
   });
   on("a-rmplay",()=>{ const a=rematchAnswer(g); if(a) submit("Starting the game","answer_accept",{server:g.server,name:a.name},"Starting ✓ — the game opens in a moment").catch(()=>{}); });
   on("a-rmdec",()=>{ const a=rematchAnswer(g); if(a) submit("Declining","answer_decline",{server:g.server,name:a.name},"Declined ✓").then(()=>{ if(S.rematch){ S.rematch.state="declined"; renderGame(); } }).catch(()=>{}); });
@@ -3907,7 +3994,7 @@ function aiChooser(src,o){
   const opts=Object.entries(AI_SITES).filter(([k])=>!(k==="server"&&(o.noserver||!(src&&src.url&&/online-go\.com/.test(src.url))))).filter(([k])=>k!=="custom"||aiPref().url);
   const el=document.createElement("div"); el.id="aich"; el.setAttribute("role","dialog"); el.setAttribute("aria-label","Analyze with AI");
   el.style.cssText="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center";
-  el.innerHTML=`<div class="card" style="width:100%;max-width:520px;margin:0 0 calc(env(safe-area-inset-bottom) + 8px);border-radius:14px 14px 0 0">
+  el.innerHTML=`<div class="card" style="width:100%;max-width:520px;max-height:calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px);overflow:auto;margin:0 0 calc(env(safe-area-inset-bottom) + 8px);border-radius:14px 14px 0 0">
     <b>${src?"Analyze this game with AI":"AI analysis: what do you use?"}</b><div class="sub" style="margin:4px 0 10px">Gobana doesn't run an AI itself: it hands the game to the service or app you pick.</div>
     ${opts.map(([k,d])=>`<button class="b" data-ai="${k}" style="display:block;width:100%;text-align:left;margin-bottom:6px"><b>${esc(k==="custom"?(aiPref().name||"Your website"):d.label)}</b><div class="sub">${esc(d.hint)}</div></button>`).join("")}
     ${src?"":`<button class="b" data-ai="" style="display:block;width:100%;text-align:left;margin-bottom:6px"><b>Ask each time</b><div class="sub">Pick a service every time you analyze a game.</div></button>`}
@@ -4041,7 +4128,7 @@ function rvLiveSub(rv){
 function rvOnGame(m){
   let hit=false;
   for(const rv of RV.list) if(rv.src&&rv.src.server===m.server&&String(rv.src.id)===String(m.game?.id)){ rvSync(rv,m.game); hit=true; }
-  if(hit){ rvSave(); if(S.tab==="review"&&!S.game) renderReview(); }
+  if(hit){ rvSave(); rvNews(); }
 }
 /* a live game's single moves and phase changes (the full game only comes on opening it): keep open reviews current */
 function rvMain(rv){ const out=[]; let n=rv.root; while(true){ const i=n.ch.findIndex(c=>c.main); if(i<0) return out; n=n.ch[i]; out.push(n.m); } }
@@ -4052,7 +4139,7 @@ function rvOnMove(m){
     if(m.x>=0&&last&&last[0]===m.x&&last[1]===m.y) continue;            // a repeat of the last stone
     const phase=rv.src.phase||"play";
     if(rvSync(rv,{moves:main.concat([[m.x,m.y]]),phase,outcome:rv.src.outcome,winner:rv.src.winner,me:rv.src.mine?"x":null})) hit=true; }
-  if(hit){ rvSave(); if(S.tab==="review"&&!S.game) renderReview(); }
+  if(hit){ rvSave(); rvNews(); }
 }
 function rvOnPhase(m){
   let hit=false;
@@ -4060,7 +4147,7 @@ function rvOnPhase(m){
     if(m.phase) rv.src.phase=m.phase;
     if(m.phase==="finished"){ rv.src.live=false; if(m.outcome) rv.src.outcome=m.outcome; if(m.winner) rv.src.winner=m.winner; }
     hit=true; }
-  if(hit){ rvSave(); if(S.tab==="review"&&!S.game) renderReview(); }
+  if(hit){ rvSave(); rvNews(); }
 }
 /* SGF in: variations, setup stones, marks and comments */
 function parseSgf(s){
@@ -5111,8 +5198,8 @@ function bindNotify(){
 function planMoves(g){
   if(!ready(g)||g.server!=="ogs"||!g.me||g.phase!=="play") return;
   const rv=newReview({W:g.width,H:g.height,initial:{black:(g.initial?.black||[]).map(p=>[p[0],p[1]]),white:(g.initial?.white||[]).map(p=>[p[0],p[1]])},firstColor:g.initial_player==="white"?2:1});
-  let n=rv.root, c=rv.firstColor;
-  for(const m of g.moves||[]){ const ch={m:[m[0],m[1]],c,ch:[],mk:{},cm:"",main:true}; n.ch.push(ch); n=ch; rv.path.push(0); c=3-c; }
+  let n=rv.root;
+  for(const m of g.moves||[]){ const ch={m:[m[0],m[1]],c:moveColor(g,rv.path.length),ch:[],mk:{},cm:"",main:true}; n.ch.push(ch); n=ch; rv.path.push(0); }
   const base=rv.path.length, plan=[];
   const old=$("#plandlg"); if(old) old.remove();
   const el=document.createElement("div"); el.id="plandlg"; el.setAttribute("role","dialog"); el.setAttribute("aria-label","Plan moves");
@@ -5129,7 +5216,7 @@ function planMoves(g){
     el.querySelector("#rhit").onclick=ev=>{ const svg=el.querySelector("#rsvg"), pt=svg.createSVGPoint(); pt.x=ev.clientX; pt.y=ev.clientY; const q=pt.matrixTransform(svg.getScreenCTM().inverse());
       const x=Math.round((q.x-30)/30), y=Math.round((q.y-30)/30); if(x<0||y<0||x>=rv.W||y>=rv.H||pos.b[y][x]) return;
       if(plan.length>=40) return toast("That's a long enough plan","wait",2000);
-      const nd=rvNode(rv), col=nd===rv.root?rv.firstColor:(nd.c===2?1:2); nd.ch.push({m:[x,y],c:col,ch:[],mk:{},cm:""}); rv.path.push(nd.ch.length-1);
+      const nd=rvNode(rv), col=moveColor(g,rv.path.length); nd.ch.push({m:[x,y],c:col,ch:[],mk:{},cm:""}); rv.path.push(nd.ch.length-1);
       if(!rvPos(rv).b[y][x]){ rv.path.pop(); nd.ch.pop(); return toast("That move would capture itself","wait",1500); }
       plan.push([x,y]); draw(); };
     el.querySelector("#plundo").onclick=()=>{ if(!plan.length) return; plan.pop(); const par=rvNode(rv,rv.path.slice(0,-1)); par.ch.pop(); rv.path.pop(); draw(); };
@@ -5796,7 +5883,7 @@ function addFriendDialog(){
   sel.onchange=()=>{ note(); say(""); }; note();
   el.querySelector("#frx").onclick=()=>el.remove();
   const add=async()=>{
-    const k=sel.value, name=(inp.value||"").trim(); if(!name) return say("Type their username","bad");
+    if(go.disabled) return; const k=sel.value, name=(inp.value||"").trim(); if(!name) return say("Type their username","bad");
     try{ localStorage.setItem("cg_fradd_srv",k); }catch(e){}
     const by=friendRows(); if(by[k]?.has(name.toLowerCase())) return say(trT("{0} is already one of your friends on {1}.",name,LABEL[k]||k),"bad");
     go.disabled=true; say("Adding…","wait");
@@ -6113,7 +6200,7 @@ function pmDialog(k,name){
     // a server that can't carry every character (IGS: plain ASCII) says what it sent instead
     call("pm",{server:k,name,text}).then(r=>{ const sent=r&&typeof r.sent==="string"?r.sent:text; if(sent!==text) toast(trT("{0} only carries plain English letters — sent: {1}",LABEL[k]||k,sent),"wait",7000); else if(r&&r.mailbox) toast(trT("{0} isn't on {1} right now — left in their mailbox ✓",name,LABEL[k]||k),"ok",5000); else toast("Sent ✓","ok",1500);
         pmSet(lid,x=>{ x.text=sent; delete x.pending; delete x.lid; }); if($("#pmdlg")&&$("#pmdlg").dataset.k===key) pmDialog(k,name); })
-      .catch(e=>{ pmSet(lid,null); toast("Couldn't send: "+(e.message||e),"bad",6000);
+      .catch(e=>{ pmSet(lid,null); if(e.lost) toast(tr(e.message),"wait",9000); else toast("Couldn't send: "+(e.message||e),"bad",6000);
         if($("#pmdlg")&&$("#pmdlg").dataset.k===key){ pmDialog(k,name); const i=$("#pmtext"); if(i&&!i.value) i.value=text; } }); };
   el.querySelector("#pmsend").onclick=send; inp.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); send(); } };
   setTimeout(()=>inp.focus(),50);
@@ -6137,7 +6224,9 @@ function pmHistory(k,name){
   }).catch(e=>{ PMH.delete(key); toast("Couldn't load earlier messages: "+(e.message||e),"bad",5000); });
 }
 
-function renderReview(){ renderStudy(); }
+function renderReview(){ RV.late=false; renderStudy(); }
+/** News for the review on screen: drawn at once, or once the note being written is done */
+function rvNews(){ if(S.tab!=="review"||S.game) return; if(document.activeElement?.id==="rvcm") RV.late=true; else renderReview(); }
 function renderReviewInner(head){
   const el=$("#v-review"); if(!el) return;
   const rv=RV.cur==="__new"?null:(rvNow()||RV.list[RV.list.length-1]||null); if(rv) RV.cur=rv.id;
@@ -6230,6 +6319,7 @@ function rvBind(rv,pos){
     if((node.main||node.ch.length)&&!await askConfirm(node.main?"Delete this move of the actual game and everything after it, here in the review?":"Delete this move and everything after it?")) return;
     const par=rvNode(rv,rv.path.slice(0,-1)); par.ch.splice(rv.path[rv.path.length-1],1); rvGo(rv,rv.path.slice(0,-1)); toast("Deleted ✓","ok"); };
   $("#rvcm").oninput=e=>{ node.cm=e.target.value.slice(0,5000); rvSave(); };
+  $("#rvcm").onblur=()=>setTimeout(()=>{ if(RV.late) rvNews(); },300);   // (after the click that took the focus)
   $("#rvsave").onclick=()=>saveText(sgfName(rv.src?.server,rv.src?.id,rv.black.name,rv.white.name).replace(/\.sgf$/,"-review.sgf"),reviewSgf(rv),"save");
   $("#rvai").onclick=()=>aiAnalyze({name:sgfName(rv.src?.server,rv.src?.id,rv.black.name,rv.white.name).replace(/\.sgf$/,"-review.sgf"),text:()=>reviewSgf(rv),url:rv.src?.url||"",server:rv.src?.server});
   const sh=$("#rvshare"); if(sh) sh.onclick=()=>saveText(sgfName(rv.src?.server,rv.src?.id,rv.black.name,rv.white.name).replace(/\.sgf$/,"-review.sgf"),reviewSgf(rv),"share");
@@ -6323,7 +6413,7 @@ function renderChat(){
 $("#gchatform").onsubmit=async e=>{ e.preventDefault();
   const g=S.game, inp=$("#gchatin"), text=inp.value.trim(); if(!g||!text) return;
   const line={user:(S.status?.servers?.[g.server]?.user?.username)||"me",text,mine:true,pending:true,t:Date.now()};
-  (g.chat||(g.chat=[])).push(line); inp.value=""; renderChat();
+  g.chat=(g.chat||[]).filter(x=>!(x.failed&&x.text===text)); g.chat.push(line); inp.value=""; renderChat();
   toast("Sending message…","wait",0);                  // every submission says sending / sent / failed
   try{ const d=await call("chat",{server:g.server,game_id:g.id,text});
     const changed=d&&typeof d.sent==="string"&&d.sent!==text;
@@ -6331,17 +6421,13 @@ $("#gchatform").onsubmit=async e=>{ e.preventDefault();
     if(d&&d.queued){ line.queued=true; renderChat(); toast("Message saved ✓ — it goes with your next move","ok"); }
     else if(!changed) toast("Message sent ✓","ok");
     if(!(d&&d.queued)) setTimeout(()=>{ if(line.pending&&!line.failed){ line.pending=false; renderChat(); } },8000); }   // shown once the server echoes it
-  catch(x){ line.failed=true; renderChat(); toast("Message not sent: "+x.message,"bad",7000);
+  catch(x){ if(x.lost){ toast(tr(x.message),"wait",9000); return; }
+    line.failed=true; renderChat(); toast("Message not sent: "+x.message,"bad",7000);
     // back in the box of the game it was written in (another game may be on screen by now)
     const key=gameKey(g.server,g.id);
     if(S.game&&gameKey(S.game.server,S.game.id)===key) inp.value=inp.value||text; else { S.drafts=S.drafts||{}; S.drafts[key]=S.drafts[key]||text; } }
 };
-async function passMove(){
-  const g=S.game; if(S.pending){ toast(tr("Your move is still being sent"),"wait"); return; }
-  const mine=S.pending={x:-1,y:-1,t:setTimeout(()=>{ if(S.pending){ toast(`No confirmation from ${LABEL[g.server]} yet`,"bad",6000); S.pending=null; } },g.server==="dgs"?25000:12000)};
-  // the server's "Pass played ✓" can arrive before our own reply: then don't cover it with "waiting"
-  try{ await gsubmit("Passing","pass",{},()=>S.pending===mine?`Pass sent, waiting for ${LABEL[g.server]}…`:null); }catch(e){ if(S.pending){clearTimeout(S.pending.t);S.pending=null;} }
-}
+const passMove=()=>playMove(-1,-1);
 /** Seconds as a clock shows them, in the page's language: "7d 0h", "2h 5m", "4:05". */
 function fmt(s){ s=Math.max(0,Math.floor(s)); if(s>=86400) return tUnit(Math.floor(s/86400),"d")+" "+tUnit(Math.floor(s%86400/3600),"h"); if(s>=3600) return tUnit(Math.floor(s/3600),"h")+" "+tUnit(Math.floor(s%3600/60),"m"); return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); }
 /** [text, low]: a player's clock, already in the page's language (the clock element is left alone by the DOM layer). */

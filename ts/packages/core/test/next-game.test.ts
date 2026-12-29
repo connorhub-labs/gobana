@@ -29,7 +29,7 @@ function page() {
   const els: Record<string, any> = { "#gnext": el(), "#gnextwhy": el(), "#gchatin": el() };
   const opened: [string, unknown][] = [], closed: unknown[] = [];
   const ctx: any = {
-    S: { games: new Map(), game: null, sel: null, pending: null },
+    S: { games: new Map(), game: null, sel: null, pending: new Map() },
     CORR_ONLY: new Set(["dgs", "littlegolem"]), LABEL: { ogs: "OGS", igs: "IGS", dgs: "DGS", kgs: "KGS" },
     $: (s: string) => els[s] ?? null,
     tr: (s: string) => s, trT: (k: string, ...v: unknown[]) => k.replace(/\{(\d+)\}/g, (_: string, i: string) => String(v[+i])),
@@ -39,7 +39,7 @@ function page() {
   };
   ctx.els = els;
   vm.createContext(ctx);
-  vm.runInContext(["isYourTurn", "scoreTurn", "yourTurnGames", "gameKey", "isLiveSpeed", "liveGameOnScreen", "nextTurnGame", "renderNext",
+  vm.runInContext(["movePending", "isYourTurn", "scoreTurn", "yourTurnGames", "gameKey", "isLiveSpeed", "liveGameOnScreen", "nextTurnGame", "renderNext",
                    "chatDraftSave", "chatDraftLoad", "nextClick"].map(pagePiece).join("\n")
                   + "\nthis.els[\"#gnext\"].onclick=nextClick;\nthis.api={nextTurnGame,renderNext,chatDraftSave,chatDraftLoad,yourTurnGames};", ctx);
   return { ctx, els, opened, closed, api: ctx.api };
@@ -123,12 +123,12 @@ test("#70: an unconfirmed stone or a move being sent keeps you on the game, and 
   assert.match(els["#gnextwhy"].textContent, /isn't confirmed yet/);
   ctx.$("#gnext").onclick();
   assert.deepEqual(opened, []);
-  ctx.S.sel = null; ctx.S.pending = { x: 3, y: 3 };
+  ctx.S.sel = null; ctx.S.pending.set("ogs:" + ctx.S.game.id, { x: 3, y: 3, n: 0 });
   api.renderNext();
   assert.equal(els["#gnextwhy"].textContent, "Your move is still being sent");
   ctx.$("#gnext").onclick();
   assert.deepEqual(opened, []);
-  ctx.S.pending = null; api.renderNext();
+  ctx.S.pending.clear(); api.renderNext();
   assert.equal(els["#gnext"].disabled, false);
   assert.equal(els["#gnextwhy"].hidden, true);
 });
