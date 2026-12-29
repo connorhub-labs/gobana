@@ -841,8 +841,12 @@ export class OGS implements Adapter {
         // a new counting needs a new accept, from both: every trace of the last one goes
         delete this.ex(gid).acceptedMarks;
         for (const c of ["black", "white"]) if (isObj(g.players?.[c])) delete g.players[c].accepted_stones;
+        // (and the marks: OGS proposes new ones for each counting)
+        const marks = data !== "finished" && Boolean(g.removed);
+        if (marks) g.removed = "";
         if (data === "play") this.challengeGameStarted(gid, "game started (phase play)");
         await this.hub.broadcast({ ev: "phase", server: this.name, game_id: gid, phase: data });
+        if (marks) await this.hub.broadcast({ ev: "removed", server: this.name, game_id: gid, removed: [] });
         await this.homeAgain(gid);
       } else if (kind === "removed_stones_accepted") {
         // a player accepted the marks (player_id 0: both, as goban reads it): kept per colour, as gamedata has it
@@ -1001,15 +1005,16 @@ export class OGS implements Adapter {
     return x;
   }
 
-  /** An undo asked for, or answered, while we were away. OGS's game data names only the move it was asked at: it's open
-   *  while that's still the last move, and the player who isn't to move asked for it. */
+  /** An undo asked for, or answered, while we were away: it's open while the move it was asked at is still the last one.
+   *  Who asked: as OGS says (undo_requested_by), or as we know it from before; else nobody is named, and the page doesn't
+   *  offer to answer what may be our own request. */
   private undoFromGame(gid: number, data: Json): void {
     const x = this.ex(gid), at = Number(data.undo_requested);
-    if (!data.undo_requested) { x.undo = null; return; }
-    if (x.undo || data.phase !== "play" || at !== (data.moves || []).length) return;
-    const p = data.players || {}, next = data.clock?.current_player;
-    const role = next === undefined || next === null ? null : next === p.black?.id ? "white" : next === p.white?.id ? "black" : null;
-    if (role) x.undo = { by: p[role]?.username ?? null, role, state: "asked", move_number: at };
+    if (!data.undo_requested || data.phase !== "play" || at !== (data.moves || []).length) { x.undo = null; return; }
+    const p = data.players || {}, by = data.undo_requested_by;
+    const role = by === undefined || by === null ? null : by === p.black?.id ? "black" : by === p.white?.id ? "white" : null;
+    if (!role && x.undo && x.undo.move_number === at) return;
+    x.undo = role ? { by: p[role]?.username ?? null, role, state: "asked", move_number: at } : { by: null, role: null, state: "unsure", move_number: at };
   }
 
   meIn(gid: number): "black" | "white" | null {
