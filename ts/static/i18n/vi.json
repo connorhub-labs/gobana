@@ -3372,5 +3372,8 @@
 "To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Để dùng cả hai cùng lúc, hãy đặt cổng khác cho tài khoản của bạn: ví dụ đặt GOBANA_PORT thành 8111. README có hướng dẫn.",
 "Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobana không ghi được vào thư mục dữ liệu: một chương trình khác đang mở tệp ở đó, hoặc tài khoản của bạn không có quyền thay đổi",
 "the saved login can't be read just now: another program may have the file open": "hiện không đọc được thông tin đăng nhập đã lưu: có thể chương trình khác đang mở tệp",
-"the download stalled: check the internet connection and try again": "quá trình tải xuống bị dừng: hãy kiểm tra kết nối internet rồi thử lại"
+"the download stalled: check the internet connection and try again": "quá trình tải xuống bị dừng: hãy kiểm tra kết nối internet rồi thử lại",
+"Your challenge to {0} is off: the lobby has a new host": "Lời thách đấu của bạn với {0} không còn hiệu lực: sảnh đã có chủ mới",
+"Your challenge to": "Lời thách đấu của bạn với",
+"is off: the lobby has a new host": "không còn hiệu lực: sảnh đã có chủ mới"
 }

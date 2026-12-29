@@ -134,6 +134,10 @@ export class LanLobby {
   private challenges = new Map<string, { from: string; to: string; name: string; size: number; color: "black" | "white" | "auto"; at: number }>();
   /** ...and how long: then the challenger hears there was no answer */
   challengeMs = 120_000;
+  /** every device: the open challenges to it (by id) and its own (by whom it challenged). Only the host has them all, so they
+   *  end with it */
+  private asked = new Map<string, { from: string; at: number }>();
+  private asking = new Map<string, { name: string; at: number }>();
   /** host: devices of this lobby we lost sight of (they may be hosting it too), asked now and then for a while */
   private apart = new Map<string, { ip: string; port: number; until: number; next: number }>();
   private yielding = false;
@@ -295,6 +299,34 @@ export class LanLobby {
   }
   private emit(ev: Json): void { void this.hub.broadcast(ev); }
 
+  // ---------- challenges, on the two devices ----------
+  private challenged(c: { id: string; from: string; name: string; size: number; color: string }): void {
+    for (const [id, a] of this.asked) if (a.from === c.from) this.asked.delete(id);       // (their new one is instead of the last)
+    this.asked.set(c.id, { from: c.from, at: steady() });
+    this.emit({ ev: "lan_challenge", challenge: c });
+  }
+  /** Answered, or it can't be answered any more: no window asks about it */
+  private challengeDone(id: string): void { if (this.asked.delete(id)) this.emit({ ev: "lan_challenge_gone", id }); }
+  private answer(id: string, yes: boolean): void {
+    const c = this.asked.get(id);
+    if (!c || steady() - c.at > this.challengeMs) { this.challengeDone(id); throw new Error("That challenge isn't open any more"); }
+    this.act({ t: "answer", id, yes });
+    this.challengeDone(id);
+  }
+  /** We left, or the lobby has another host, who knows nothing of the challenges that were open: whoever asked hears it */
+  private challengesOff(tell: boolean): void {
+    this.challenges.clear();
+    for (const id of [...this.asked.keys()]) this.challengeDone(id);
+    const now = steady(), names = [...this.asking.values()].filter((a) => now - a.at < this.challengeMs).map((a) => a.name);
+    this.asking.clear();
+    // (after the word that the host left: the page shows one at a time)
+    if (tell && names.length) softTimeout(() => this.emit({ ev: "lan_notice", text: `Your challenge to ${names.join(", ")} is off: the lobby has a new host` }), 50);
+  }
+  private noticed(text: string): void {
+    for (const [pid, a] of this.asking) if (text === `${a.name} said no to your game` || text === `${a.name} didn't answer your challenge`) this.asking.delete(pid);
+    this.emit({ ev: "lan_notice", text });
+  }
+
   // ---------- profile ----------
   setProfile(name: unknown, ids: unknown, ranks?: unknown): void {
     if (ranks !== undefined) this.me.ranks = cleanRanks(ranks);
@@ -399,7 +431,7 @@ export class LanLobby {
 
   /** Host: a line for one member (or this device) */
   private notice(pid: string, text: string): void {
-    if (pid === this.me.pid) this.emit({ ev: "lan_notice", text }); else this.members.get(pid)?.send({ t: "notice", text });
+    if (pid === this.me.pid) this.noticed(text); else this.members.get(pid)?.send({ t: "notice", text });
   }
 
   /** Host: one message from a member (or from this device, when the host acts). */
@@ -465,13 +497,13 @@ export class LanLobby {
         for (const [k, c] of this.challenges) if (c.from === pid && c.to === to) this.challenges.delete(k);      // (their new one is instead of the last)
         this.challenges.set(id, { from: pid, to, name: them.name, size, color, at: steady() });
         const msg = { id, from: pid, name: mem.name, size, color };
-        if (to === this.me.pid) this.emit({ ev: "lan_challenge", challenge: msg });
+        if (to === this.me.pid) this.challenged(msg);
         else this.members.get(to)?.send({ t: "challenged", challenge: msg });
         return;
       }
       case "answer": {
         const c = this.challenges.get(String(x.id));
-        if (!c || c.to !== pid) return;
+        if (!c || c.to !== pid) { if (x.yes) this.notice(pid, "That challenge isn't open any more"); return; }
         this.challenges.delete(String(x.id));
         if (!x.yes) return this.notice(c.from, `${mem.name} said no to your game`);
         const fromBlack = c.color === "black" || (c.color === "auto" && Math.random() < 0.5);
@@ -544,6 +576,7 @@ export class LanLobby {
           for (const c of this.chat) this.shown(c);
           const lines = [...said.filter((c) => c.pid === mine && !this.chat.some((k) => k.id === c.id)), ...this.unsaid].slice(-20);
           if (lines.length) l.send({ t: "said", lines: lines.map((c) => ({ id: c.id, text: c.text, at: c.at })) });
+          if (old.host !== state.host) this.challengesOff(true);
           if (was === "host") {
             const name = state.members.find((x) => x.pid === state.host)?.name || "Player";
             this.emit({ ev: "lan_notice", text: `Everyone is in one lobby again: ${name} is hosting it` });
@@ -601,8 +634,8 @@ export class LanLobby {
     else if (x.t === "club") void this.clubIn(x.doc, null);
     else if (x.t === "challenged" && x.challenge) {
       const c = x.challenge, size = sizeOk(c.size);
-      if (size) this.emit({ ev: "lan_challenge", challenge: { id: clean(c.id, 12), from: clean(c.from, 12), name: clean(c.name, 24), size, color: c.color === "black" || c.color === "white" ? c.color : "auto" } });
-    } else if (x.t === "notice") this.emit({ ev: "lan_notice", text: clean(x.text, 200) });
+      if (size) this.challenged({ id: clean(c.id, 12), from: clean(c.from, 12), name: clean(c.name, 24), size, color: c.color === "black" || c.color === "white" ? c.color : "auto" });
+    } else if (x.t === "notice") this.noticed(clean(x.text, 200));
     else if (x.t === "chat") { const msg = this.readChat(x.msg); if (msg && !(msg.id && this.chat.some((c) => c.id === msg.id))) { this.addChat(msg); this.emit({ ev: "lan_chat", msg }); this.push(); } }
     else if (x.t === "match" && x.game) {
       const g = x.game, size = sizeOk(g.size);
@@ -657,7 +690,7 @@ export class LanLobby {
       } catch { L.members = L.members.filter((m) => m.pid !== cand.pid); silent.push(cand); }   // gone too: try the next one
     }
     this.migrating = false;
-    if (this.lobby === L && this.role !== "host") { this.lobby = null; this.role = null; this.emit({ ev: "lan_notice", text: "The lobby closed" }); this.push(); }
+    if (this.lobby === L && this.role !== "host") { this.lobby = null; this.role = null; this.challengesOff(false); this.emit({ ev: "lan_notice", text: "The lobby closed" }); this.push(); }
   }
 
   /** lost: they only went silent (not a goodbye), so they may still be hosting it somewhere out of our sight */
@@ -665,7 +698,7 @@ export class LanLobby {
     if (!this.lobby || this.role === "host") return;
     const L = this.lobby, h = L.members.find((m) => m.pid === gone);
     if (this.hostLine) { this.hostLine.onClose = () => {}; this.hostLine.close("taking over"); this.hostLine = null; }
-    this.role = "host"; this.apart.clear();
+    this.role = "host"; this.apart.clear(); this.challengesOff(true);
     for (const c of [...this.unsaid]) this.addChat({ ...c, pid: this.me.pid, name: this.me.name });
     if (h && lost) this.missing(gone, h.ip, h.port);
     L.host = this.me.pid;
@@ -700,7 +733,7 @@ export class LanLobby {
       this.hostLine.send({ t: "leave" });
       this.closeSoon(this.hostLine); this.hostLine = null;
     }
-    this.lobby = null; this.role = null; this.chat = []; this.apart.clear();
+    this.lobby = null; this.role = null; this.chat = []; this.apart.clear(); this.challengesOff(false);
     this.push();
   }
 
@@ -722,6 +755,7 @@ export class LanLobby {
     if (!info.gid || this.games.has(info.gid)) return;
     this.want = { seek: null, match: null };
     const peer = info.black === this.me.pid ? info.white : info.black;
+    this.asking.delete(peer);
     this.games.set(info.gid, { info, peer, addr: null, line: null, ended: false, tries: 0, closing: null });
     this.records.set(info.gid, { info, peer, moves: [], resigned: 0, at: Date.now() });
     if (this.records.size > 30) for (const k of this.records.keys()) if (!this.games.has(k)) { this.records.delete(k); break; }
@@ -944,10 +978,14 @@ export class LanLobby {
       case "lan_accept": this.act({ t: "accept", id: r.seek }); return null;
       case "lan_match": this.act({ t: "match", size: r.size }); return null;
       case "lan_unmatch": this.act({ t: "unmatch" }); return null;
-      case "lan_challenge":
-        if (this.lobby && !this.lobby.members.some((m) => m.pid === r.to)) throw new Error("They aren't in the lobby any more");
-        this.act({ t: "challenge", to: r.to, size: r.size, color: r.color }); return null;
-      case "lan_answer": this.act({ t: "answer", id: r.challenge, yes: !!r.yes }); return null;   // not r.id: that's the request id
+      case "lan_challenge": {
+        const to = this.lobby?.members.find((m) => m.pid === r.to);
+        if (this.lobby && !to) throw new Error("They aren't in the lobby any more");
+        this.act({ t: "challenge", to: r.to, size: r.size, color: r.color });
+        if (to && to.pid !== this.me.pid) this.asking.set(to.pid, { name: to.name, at: steady() });
+        return null;
+      }
+      case "lan_answer": this.answer(String(r.challenge), !!r.yes); return null;   // not r.id: that's the request id
       case "lan_game_send": this.gameSend(r.gid, r.msg); return null;
       case "lan_game_end": this.gameEnd(r.gid); return null;
     }

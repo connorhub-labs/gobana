@@ -3372,5 +3372,8 @@
 "To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "両方を同時に使うには、自分のアカウントに別のポートを割り当ててください。たとえばGOBANA_PORTを8111にします。方法はREADMEにあります。",
 "Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobanaのデータフォルダーに書き込めません。別のプログラムがそこのファイルを開いているか、アカウントに変更する権限がありません",
 "the saved login can't be read just now: another program may have the file open": "保存したログインを今は読み込めません。別のプログラムがファイルを開いている可能性があります",
-"the download stalled: check the internet connection and try again": "ダウンロードが止まりました。インターネット接続を確認して、もう一度お試しください"
+"the download stalled: check the internet connection and try again": "ダウンロードが止まりました。インターネット接続を確認して、もう一度お試しください",
+"Your challenge to {0} is off: the lobby has a new host": "{0}への対局申し込みは取り消されました：ロビーのホストが替わりました",
+"Your challenge to": "あなたの対局申し込み：",
+"is off: the lobby has a new host": "は取り消されました：ロビーのホストが替わりました"
 }

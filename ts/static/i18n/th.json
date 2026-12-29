@@ -3372,5 +3372,8 @@
 "To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "หากต้องการใช้ทั้งสองพร้อมกัน ให้กำหนดพอร์ตอื่นให้บัญชีของคุณ เช่น ตั้ง GOBANA_PORT เป็น 8111 วิธีทำอยู่ใน README",
 "Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobana เขียนลงโฟลเดอร์ข้อมูลไม่ได้: โปรแกรมอื่นเปิดไฟล์ในนั้นอยู่ หรือบัญชีของคุณไม่มีสิทธิ์แก้ไข",
 "the saved login can't be read just now: another program may have the file open": "อ่านข้อมูลเข้าสู่ระบบที่บันทึกไว้ไม่ได้ในตอนนี้: โปรแกรมอื่นอาจเปิดไฟล์อยู่",
-"the download stalled: check the internet connection and try again": "การดาวน์โหลดหยุดชะงัก: ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง"
+"the download stalled: check the internet connection and try again": "การดาวน์โหลดหยุดชะงัก: ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง",
+"Your challenge to {0} is off: the lobby has a new host": "คำท้าของคุณถึง {0} ถูกยกเลิก: ล็อบบี้มีเจ้าของใหม่",
+"Your challenge to": "คำท้าของคุณถึง",
+"is off: the lobby has a new host": "ถูกยกเลิก: ล็อบบี้มีเจ้าของใหม่"
 }

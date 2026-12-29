@@ -7,7 +7,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 
 test("two challenges in the Wi-Fi lobby are asked about one after the other", async () => {
   let now = 1e6, dlg = null as any; const sent: any[] = [];
-  const c = run(["WCH", "wifiChallenged", "wifiAsk", "wifiMatched", "wifiShow"], { esc: (s: string) => s, setTimeout: () => 1, mono: () => now, LANS: { st: { lobby: { members: [{ pid: "a" }, { pid: "b" }, { pid: "c" }] } } },
+  const c = run(["WCH", "wifiChallenged", "wifiAsk", "wifiMatched", "wifiShow", "lanEv"], { esc: (s: string) => s, setTimeout: () => 1, mono: () => now, LANS: { st: { lobby: { members: [{ pid: "a" }, { pid: "b" }, { pid: "c" }] } } },
     call: async (op: string, a: any) => { sent.push([op, a.challenge, a.yes]); }, submit: async (_l: string, op: string, a: any) => { sent.push([op, a.challenge, a.yes]); },
     askBox: (_i: string, _l: string, html: string) => new Promise((res) => { const b: any = {}; dlg = { html, dataset: {}, querySelector: (s: string) => (b[s] ??= {}), _fin: (v: any) => { dlg = null; res(v); }, b }; }), $: (s: string) => (s === "#chin" ? dlg : null) });
   const ch = (id: string, from: string) => c.wifiChallenged({ id, from, name: "N" + from, size: 9, color: "auto" });
@@ -18,6 +18,7 @@ test("two challenges in the Wi-Fi lobby are asked about one after the other", as
   ch("4", "a"); ch("5", "c"); c.LANS.st.lobby.members.shift(); c.wifiAsk();
   dlg.b["#chyes"].onclick(); await tick(); assert.deepEqual(sent.at(-1), ["lan_answer", "3", true]); assert.ok(!dlg, "the game may be starting");
   c.wifiMatched(); assert.deepEqual(sent.at(-1), ["lan_answer", "5", false]); assert.equal(sent.length, 3, "nobody asks about somebody who left");
+  ch("7", "c"); now += 4000; c.wifiAsk(); assert.equal(dlg.dataset.id, "7"); c.lanEv({ ev: "lan_challenge_gone", id: "7" }); assert.ok(!dlg, "answered in another window"); assert.equal(sent.length, 3);
   now += 20000; ch("6", "c"); assert.equal(dlg.dataset.id, "6"); now += 116000; c.wifiAsk(); assert.equal(dlg, null); assert.equal(c.WCH.length, 0);
 });
 

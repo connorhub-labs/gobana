@@ -5775,6 +5775,7 @@ function lanEv(m){
   if(m.ev==="lan_chat"){ if(S.tab!=="local") toast(`${m.msg.name}: ${m.msg.text}`.slice(0,120),"wait",4000); return; }
   if(m.ev==="lan_notice"){ toast(m.text,"wait",5000); return; }
   if(m.ev==="lan_challenge"){ wifiChallenged(m.challenge); return; }
+  if(m.ev==="lan_challenge_gone"){ const i=WCH.findIndex(c=>c.id===m.id); if(i>=0){ WCH.splice(i,1); wifiAsk(); } return; }      // (answered in another window, or its host left)
   if(m.ev==="club"){ const cl=LANS.clubs?.clubs; if(cl){ const i=cl.findIndex(c=>c.id===m.club.id); if(i>=0) cl[i]=m.club; else cl.push(m.club); }
     for(const mem of m.club.members||[]) updatePerson(mem,false);
     if(S.tab==="local") renderLocal(); return; }

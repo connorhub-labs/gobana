@@ -3372,5 +3372,8 @@
 "To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Aby używać obu naraz, nadaj swojemu kontu inny port: ustaw GOBANA_PORT na przykład na 8111. Jak to zrobić, opisuje README.",
 "Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobana nie może zapisywać w swoim folderze danych: inny program ma tam otwarty plik albo twoje konto nie może go zmieniać",
 "the saved login can't be read just now: another program may have the file open": "zapisanego logowania nie da się teraz odczytać: plik może być otwarty w innym programie",
-"the download stalled: check the internet connection and try again": "pobieranie stanęło: sprawdź połączenie z internetem i spróbuj ponownie"
+"the download stalled: check the internet connection and try again": "pobieranie stanęło: sprawdź połączenie z internetem i spróbuj ponownie",
+"Your challenge to {0} is off: the lobby has a new host": "Twoje wyzwanie dla {0} jest nieaktualne: lobby ma nowego gospodarza",
+"Your challenge to": "Twoje wyzwanie dla",
+"is off: the lobby has a new host": "jest nieaktualne: lobby ma nowego gospodarza"
 }

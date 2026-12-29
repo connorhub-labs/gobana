@@ -3372,5 +3372,8 @@
 "To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Щоб користуватися обома одночасно, задай своєму обліковому запису інший порт: наприклад, встанови GOBANA_PORT на 8111. Як це зробити, написано в README.",
 "Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobana не може записувати у свою папку даних: інша програма відкрила там файл або твій обліковий запис не має права її змінювати",
 "the saved login can't be read just now: another program may have the file open": "збережений логін зараз не прочитати: можливо, файл відкрито в іншій програмі",
-"the download stalled: check the internet connection and try again": "завантаження зупинилося: перевір підключення до інтернету і спробуй ще раз"
+"the download stalled: check the internet connection and try again": "завантаження зупинилося: перевір підключення до інтернету і спробуй ще раз",
+"Your challenge to {0} is off: the lobby has a new host": "Твій виклик ({0}) більше не діє: у лобі новий хост",
+"Your challenge to": "Твій виклик:",
+"is off: the lobby has a new host": "більше не діє: у лобі новий хост"
 }
