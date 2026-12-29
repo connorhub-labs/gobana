@@ -6,6 +6,7 @@
 import type { Hub } from "./hub";
 import { EXPERIMENTAL } from "./hub";
 import { CATALOG, SERVER_ORDER } from "./servers";
+import { PAST_NAMES } from "./store";
 import { errText, isObj, type Json } from "./util";
 
 export const REPORT_URL = "https://connorgo-report.cmconnor.workers.dev/report";
@@ -127,38 +128,35 @@ export function redact(text: string, ctx: RedactContext): string {
   return text.split("\0MARKER\0").join(MARKER).split("\0OLDMARKER\0").join(RELAY_MARKER);
 }
 
-/** The saved Go server logins and OGS tokens, so a report can remove them by value wherever they appear. */
-export async function savedSecrets(hub: Hub): Promise<string[]> {
-  const out = new Set<string>();
-  try {
-    for (const k of await hub.platform.storage.list("logins/")) {
-      if (k.endsWith(".session.json")) {          // a kept sign-in token (Little Golem)
-        try { const s = JSON.parse((await hub.platform.storage.get(k)) ?? "{}"); if (typeof s.token === "string" && s.token.length >= 3) out.add(s.token); } catch { /* skip */ }
-        continue;
-      }
-      if (!k.endsWith(".cred")) continue;
-      for (const line of ((await hub.platform.storage.get(k)) ?? "").split(/\r?\n/).slice(0, 2))
-        if (line.trim().length >= 3) out.add(line.trim());
-    }
-    const o = await hub.platform.storage.get("logins/ogs.oauth.json");
-    if (o) { const d = JSON.parse(o); for (const k of ["access_token", "refresh_token"]) if (d[k]) out.add(String(d[k])); }
-  } catch { /* best effort */ }
-  return [...out].sort((a, b) => b.length - a.length);
+/** What a report leaves out: the saved Go server logins and OGS tokens (by value, wherever they appear), and the person's own
+ *  usernames, the ones typed for the saved logins and the ones the servers answered with. `missed`: a file couldn't be read
+ *  just now, so this may not be all of it, and the report goes without its logs. */
+export async function personal(hub: Hub): Promise<{ secrets: string[]; names: string[]; missed: boolean }> {
+  const secrets = new Set<string>(), names = new Set<string>(hub.ownNames), st = hub.platform.storage;
+  let missed = false;
+  const read = async (k: string) => { try { return (await st.get(k)) ?? ""; } catch { missed = true; return ""; } };
+  const json = (text: string): Json => { try { const v = JSON.parse(text || "{}"); return isObj(v) ? v : {}; } catch { return {}; } };
+  const secret = (v: Json) => { if (typeof v === "string" && v.trim().length >= 3) secrets.add(v.trim()); };
+  for (const a of hub.adapters.values()) { const n = (a.status() as Json).user?.username; if (typeof n === "string") names.add(n); }
+  let keys: string[] = [];
+  try { keys = await st.list("logins/"); } catch { missed = true; }
+  for (const k of keys) {
+    if (k.endsWith(".session.json")) secret(json(await read(k)).token);          // a kept sign-in token (Little Golem)
+    if (!k.endsWith(".cred")) continue;
+    const lines = (await read(k)).split(/\r?\n/);
+    lines.slice(0, 2).forEach(secret); names.add(lines[0].trim());
+  }
+  const o = json(await read("logins/ogs.oauth.json"));
+  secret(o.access_token); secret(o.refresh_token);
+  if (typeof o.username === "string") names.add(o.username);
+  await read(PAST_NAMES);
+  for (const n of await hub.store.pastNames()) names.add(n);
+  return { secrets: [...secrets].sort((a, b) => b.length - a.length), names: [...names].filter((n) => n.length >= 2), missed };
 }
-
-/** The person's own usernames: the ones typed for the saved logins and the ones the servers answered with. */
-export async function ownNames(hub: Hub): Promise<string[]> {
-  const out = new Set<string>(hub.ownNames);
-  for (const a of hub.adapters.values()) { const n = (a.status() as Json).user?.username; if (typeof n === "string") out.add(n); }
-  try {
-    for (const k of await hub.platform.storage.list("logins/"))
-      if (k.endsWith(".cred")) out.add(((await hub.platform.storage.get(k)) ?? "").split(/\r?\n/)[0].trim());
-    const oauth = (await hub.store.readOauth())?.username;
-    if (typeof oauth === "string") out.add(oauth);
-    for (const n of await hub.store.pastNames()) out.add(n);
-  } catch { /* best effort */ }
-  return [...out].filter((n) => n.length >= 2);
-}
+export const savedSecrets = async (hub: Hub): Promise<string[]> => (await personal(hub)).secrets;
+export const ownNames = async (hub: Hub): Promise<string[]> => (await personal(hub)).names;
+/** In a report, instead of its logs, when `missed` */
+export const LOGS_LEFT_OUT = "(left out: Gobana couldn't read all your saved logins just now, so your names might still be in it. Try again in a moment to send it too)";
 
 /** Every server Gobana knows, in its usual order: the ones running with their state (and whether they only watch),
  *  the others as off and why, so a report says why a server is missing (round 35: doctor listed four servers and
@@ -221,11 +219,11 @@ export async function summary(hub: Hub): Promise<string> {
   if (d.tools && Object.keys(d.tools).length)
     lines.push("- " + Object.entries(d.tools).map(([k, v]) => `${k}: ${v ? "yes" : "no"}`).join(" · "));
   lines.push(`- Experimental servers on: ${Object.keys(EXPERIMENTAL).filter((k) => hub.adapters.has(k)).join(", ") || "none"}`);
-  const servers = reportServers(hub);
+  const servers = reportServers(hub), mine = await personal(hub);
   if (Object.keys(servers).length) lines.push("", "### Servers", ...serverLines(servers));
-  lines.push("", "### Last log lines", "```", ...(d.logTail?.length ? d.logTail.slice(-40) : ["(no log yet)"]), "```");
-  if (d.updateTail?.length) lines.push("", "### Last update", "```", ...d.updateTail.slice(-12), "```");
-  return redact(lines.join("\n"), { secrets: await savedSecrets(hub), names: await ownNames(hub), home: d.home, user: d.user });
+  lines.push("", "### Last log lines", "```", ...(mine.missed ? [LOGS_LEFT_OUT] : d.logTail?.length ? d.logTail.slice(-40) : ["(no log yet)"]), "```");
+  if (d.updateTail?.length && !mine.missed) lines.push("", "### Last update", "```", ...d.updateTail.slice(-12), "```");
+  return redact(lines.join("\n"), { ...mine, home: d.home, user: d.user });
 }
 
 const enc = new TextEncoder();
@@ -252,7 +250,7 @@ export async function reportStatus(hub: Hub) { return { status: 200, body: { ser
 export async function reportPreview(hub: Hub, body: Json) {
   const what = String((isObj(body) && body.what) || "").slice(0, 4000);
   const d: DiagInfo = (await hub.platform.diagnostics?.().catch(() => ({}))) ?? {};
-  const [title, text] = buildReport(what, await summary(hub), { secrets: await savedSecrets(hub), names: await ownNames(hub), home: d.home, user: d.user }, buildName(hub));
+  const [title, text] = buildReport(what, await summary(hub), { ...(await personal(hub)), home: d.home, user: d.user }, buildName(hub));
   return { status: 200, body: { ok: true, title, body: text, configured: true } };
 }
 
@@ -260,7 +258,7 @@ export async function reportPreview(hub: Hub, body: Json) {
 export async function reportSend(hub: Hub, data: Json) {
   if (!isObj(data)) return { status: 400, body: { ok: false, error: "bad request" } };
   const d: DiagInfo = (await hub.platform.diagnostics?.().catch(() => ({}))) ?? {};
-  const ctx = { secrets: await savedSecrets(hub), names: await ownNames(hub), home: d.home, user: d.user };
+  const ctx = { ...(await personal(hub)), home: d.home, user: d.user };
   const title = [...redact(String(data.title || "Problem report"), ctx)].slice(0, 100).join("");
   const text = [...redact(String(data.body || ""), ctx)].slice(0, 30000).join("");
   if (!hasMarker(text)) return { status: 400, body: { ok: false, error: "the diagnostics section is missing" } };
@@ -450,10 +448,11 @@ export async function reportPage(hub: Hub, data: Json) {
     .filter((k: Json) => typeof k === "string" && k && k !== "all").slice(0, 12);
   const gameId = data.game_id === undefined || data.game_id === null || data.game_id === "" ? null : String(data.game_id).slice(0, 80);
   const d: DiagInfo = (await hub.platform.diagnostics?.().catch(() => ({}))) ?? {};
+  const mine = await personal(hub);
   const rep = buildPageReport({
     what, page: String(data.page || ""), info: String(data.info || ""), diagnostics: await summary(hub),
-    log: await pageLog(hub, servers, gameId, pageErrorsArg(data.page_errors)), screenshot: data.send ? data.screenshot : null,
-    version: buildName(hub), ctx: { secrets: await savedSecrets(hub), names: await ownNames(hub), home: d.home, user: d.user },
+    log: mine.missed ? LOGS_LEFT_OUT : await pageLog(hub, servers, gameId, pageErrorsArg(data.page_errors)), screenshot: data.send ? data.screenshot : null,
+    version: buildName(hub), ctx: { ...mine, home: d.home, user: d.user },
   });
   if (!data.send) return { status: 200, body: { ok: true, title: rep.title, body: rep.body, page: rep.page, log: rep.log } };
   return { status: 200, body: await sendPageReport(hub, rep) };

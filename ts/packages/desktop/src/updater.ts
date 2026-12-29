@@ -28,7 +28,7 @@ function say(m: string) {
 }
 
 export function howInstalled(): [boolean, string] {
-  if (!INSTALLED) return [false, existsSync("/.dockerenv") ? "running in Docker: pull the new image instead"
+  if (!INSTALLED) return [false, existsSync("/.dockerenv") ? "running in Docker: build the image again from the new version"
                                                             : "not an installed copy: update the way you got it"];
   try { accessSync(APP_DIR, constants.W_OK); } catch { return [false, "Gobana's folder isn't writable by this account"]; }
   return [true, ""];

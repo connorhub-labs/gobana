@@ -5,7 +5,7 @@ import { PAGE, plain, run } from "./page";
 
 test("every field on the page has an id, so a redraw can keep it, and none is a number field that drops full-width digits", () => {
   const script = PAGE.slice(PAGE.indexOf("<script"));
-  const fields = [...script.matchAll(/<(?:input|select|textarea)\b(?:[^>$]|\$\{[^}]*\}|\$)*>/g)].map((m) => m[0]);
+  const fields = [...script.matchAll(/<(?:input|select|textarea)\b(?:[^>$]|\$\{[^}]*\}|\$[^{>$])*>/g)].map((m) => m[0]);
   assert.ok(fields.length > 60, String(fields.length));
   assert.deepEqual(fields.filter((f) => !/\sid=/.test(f)), []);
   assert.deepEqual(fields.filter((f) => /type="number"/.test(f)), []);
@@ -14,6 +14,16 @@ test("every field on the page has an id, so a redraw can keep it, and none is a 
 test("Me and the review are redrawn through the one function that keeps what's typed", () => {
   const direct = PAGE.split("\n").filter((l) => /\brenderProfile\(\)/.test(l) && !/^function renderProfile/.test(l));
   assert.deepEqual(direct, []);
+});
+
+test("Watch is built again when its server signed in, connected or went while another tab was open", () => {
+  let st = "off", loads = 0; const els: Record<string, any> = {}, el = (id: string) => (els[id] ??= { id, innerHTML: "", querySelectorAll: () => [], onclick: null });
+  const c = run(["renderWatch"], { S: { srv: "ogs", saved: {} }, W: { srv: null, st: null, phase: "all", size: "all", hide_bots: true }, NO_MOVES: new Set(), PHASE_SHORT: {}, PHASE_LABEL: {}, esc: String,
+    document: { querySelectorAll: () => [] }, srvState: () => [st], srvNote: () => `note ${st}`, drawBgw() {}, drawWatch() {}, loadWatch() { loads++; }, kgsWatchCard: () => "", keepForm: (_: string, draw: () => void) => draw(),
+    $: (s: string) => (s === "#v-watch" ? Object.assign(el(s), { querySelector: () => (el(s).innerHTML ? el("#wl") : null) }) : el(s)) });
+  c.renderWatch(); assert.match(els["#v-watch"].innerHTML, /note off/); assert.match(els["#wl"].innerHTML, /isn't connected/); assert.equal(loads, 0);
+  st = "on"; c.renderWatch(); assert.match(els["#v-watch"].innerHTML, /note on/); assert.equal(loads, 1);
+  c.renderWatch(); assert.equal(loads, 1, "not again while nothing changed");
 });
 
 /** a form drawn from `html` ({id: {type, value, checked}}), and drawn again by keepForm */

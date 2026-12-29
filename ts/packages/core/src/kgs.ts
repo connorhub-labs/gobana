@@ -8,7 +8,7 @@ import { steady } from "./clock";
 import { HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
 import { readData } from "./store";
-import { Deferred, errText, isObj, MARKS_CHANGED, pyInt, pyStr, pyTitle, same, SEARCH_LOST, Signal, sleep, withTimeout, type Json } from "./util";
+import { Deferred, errText, isObj, isPage, LOGIN_HELD, MARKS_CHANGED, pyInt, pyStr, pyTitle, same, SEARCH_LOST, Signal, sleep, stripTags, withTimeout, type Json } from "./util";
 
 export const KGS_URL = "https://www.gokgs.com/json/access";
 /** KGS's answers to joining a channel that can't be joined (the JSON protocol's names; any that never come are harmless). */
@@ -18,7 +18,7 @@ export const KGS_OPEN_MS = 12000;
 /** KGS's answers that refuse a CHALLENGE_CREATE (CANT_PLAY_TWICE: a game of yours is open already, an adjourned one too) */
 const KGS_CREATE_REFUSALS = new Set(["CHALLENGE_NOT_CREATED", "CHALLENGE_CANT_PLAY_RANKED", "CANT_PLAY_TWICE"]);
 /** A real result in an archive entry (a score, or "B+…" / "W+…"), not "UNFINISHED" (a game KGS dropped). */
-const kgsHasResult = (score: Json) => typeof score === "number" || /^[BW]\+/i.test(String(score ?? ""));
+const kgsHasResult = (score: Json) => typeof score === "number" || /^([BW]\+|JIGO$)/i.test(String(score ?? ""));
 /** ...or over without one (not UNFINISHED: that one was only put away) */
 const kgsOver = (score: Json) => kgsHasResult(score) || /^(NO_RESULT|NO_RES|VOID)$/i.test(String(score ?? ""));
 /** storage key: adjourned KGS games removed from Home */
@@ -514,7 +514,7 @@ export class KGS implements Adapter {
       } else if (typeof score === "string") {
         const s = score.toUpperCase();
         winner = s.startsWith("B+") ? "black" : s.startsWith("W+") ? "white" : null;
-        outcome = !winner && kgsOver(s) ? "no result" : ({ RESIGN: "Resignation", TIME: "Time", FORFEIT: "Forfeit" } as Json)[s.slice(2)] ?? pyTitle(s);
+        outcome = !winner && s !== "JIGO" && kgsOver(s) ? "no result" : ({ RESIGN: "Resignation", TIME: "Time", FORFEIT: "Forfeit" } as Json)[s.slice(2)] ?? pyTitle(s);
       }
       const ts = g.timestamp || "";
       const hid = `${ts}|${w.name}|${b.name}`;
@@ -540,15 +540,18 @@ export class KGS implements Adapter {
     return out;
   }
 
-  /** the sign-in the archive was last read in, and the one gameOver asked for it in */
+  /** the sign-in the archive was last read in, the one gameOver asked for it in, and how often */
   private archiveOf = 0;
   private overAsked = 0;
-  /** KGS's own list of our games (the archive, read once for this after signing in) has come, and has no game between these two still going */
+  private overReads = 0;
+  /** KGS's own list of our games (the archive) has come, and has no game between these two still going. It's read for this
+   *  after signing in, and again 5, 15 and 30 minutes later while it still has the game: it runs behind. */
   async gameOver(game: Json): Promise<boolean> {
-    if (this.archiveOf !== this.signedInAt && this.overAsked !== this.signedInAt) { this.overAsked = this.signedInAt; await this.history().catch(() => {}); }
-    if (!this.connected || this.archiveOf !== this.signedInAt) return false;
     const two = (p: Json) => [p?.black?.name, p?.white?.name].map((n) => String(n ?? "").toLowerCase()).join("|");
-    return ![...this.adjourned.values()].some((a) => two(a.players) === two(game));
+    const known = () => this.archiveOf === this.signedInAt, over = () => known() && ![...this.adjourned.values()].some((a) => two(a.players) === two(game));
+    if (this.overAsked !== this.signedInAt) { this.overAsked = this.signedInAt; this.overReads = known() ? 1 : 0; }
+    if (!over() && steady() - this.signedInAt >= ([0, 5, 15, 30][this.overReads] ?? Infinity) * 60000) { this.overReads++; await this.history().catch(() => {}); }
+    return this.connected && over();
   }
 
   /** adjourned games the person removed from Home (KGS couldn't resume them): their archive timestamps, kept */
@@ -799,7 +802,8 @@ export class KGS implements Adapter {
       if (r.status !== 200) {
         const a = r.text.indexOf("Message</b> ");
         const b = a >= 0 ? r.text.indexOf("</p>", a) : -1;
-        throw new Error(`KGS said ${r.status}: ${a >= 0 && b >= 0 ? r.text.slice(a + 12, b) : r.text.slice(0, 200)}`);
+        const why = a >= 0 && b >= 0 ? stripTags(r.text.slice(a + 12, b)) : isPage(r.text) ? "" : r.text.slice(0, 200);
+        throw new Error(why.trim() ? `KGS said ${r.status}: ${why}` : `KGS isn't answering properly (${r.status})`);
       }
       return;
     }
@@ -823,7 +827,7 @@ export class KGS implements Adapter {
       const name = cred?.[0].toLowerCase() ?? null;
       if (name !== this.account) { this.dropGames(); this.account = name; }
       if (!cred) {
-        this.error = "no KGS login saved yet";
+        this.error = this.hub.store.held.has(this.name) ? LOGIN_HELD : "no KGS login saved yet";
         this.connected = false;
         this.kick.clear();
         await this.kick.wait(30000);
@@ -844,7 +848,7 @@ export class KGS implements Adapter {
         await this.post({ type: "LOGIN", name: cred[0], password: cred[1], locale: "en_US" });
         while (!this.stopped || old()) {
           if (old()) { await this.post({ type: "LOGOUT" }).catch(() => {}); break; }       // (changed or removed meanwhile: not this one)
-          const r = await this.session.request("GET", KGS_URL, { timeoutMs: 90000 });
+          const at = steady(), r = await this.session.request("GET", KGS_URL, { timeoutMs: 90000 });
           if (old()) continue;
           if (r.status !== 200) break;
           const d = r.text.trim() ? parseJson(r.text) : {};
@@ -856,6 +860,8 @@ export class KGS implements Adapter {
             } catch (e) { this.hub.platform.log.error(`KGS message ${m?.type}`, e); }
           }
           if (stop) break;
+          // (KGS holds the request until it has something; an empty answer at once comes from something in between)
+          if (!d.messages?.length && steady() - at < 1000) await sleep(1000);
         }
       } catch (e) {
         this.hub.platform.log.warn(`KGS connection: ${errText(e)}`);

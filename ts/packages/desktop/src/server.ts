@@ -9,7 +9,8 @@ import { lanBase, serveCopy } from "./copylan";
 import { CHECK, howInstalled, runUpdate } from "./updater";
 import { forwardedIps, guard, sameOrigin } from "./guard";
 import { takeSgf } from "./opensgf";
-import { HOME } from "./paths";
+import { COPY_HEADER, HOME } from "./paths";
+import { startingPage } from "./notice";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
@@ -17,6 +18,8 @@ const MIME: Record<string, string> = {
 };
 
 export interface ServerOptions { hub: Hub; staticDir: string; port: number; env?: NodeJS.ProcessEnv; home?: string;
+  /** This data folder's random id (paths.ts), said to programs on this computer */
+  copyId?: string | null;
   /** `gobana stop`: end this copy, unless a service manager keeps it running (then it only says so). */
   stop?: () => { managed: boolean } }
 
@@ -65,7 +68,25 @@ function fromThisComputer(req: IncomingMessage): boolean {
   return ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress || "") && !openedRemotely(req) && !forwardedIps(req).length;
 }
 
-export function makeServer(o: ServerOptions): Server {
+/** The port is taken before anything signs in or waits for a file, so a second start sees this one. Until Gobana is ready it
+ *  says so here, behind the same guard; makeServer then takes over. */
+export function startingServer(o: { stop: () => { managed: boolean }; copyId?: string | null; env?: NodeJS.ProcessEnv }): Server {
+  const env = o.env ?? process.env;
+  const server = createServer((req, res) => {
+    const refused = guard(req, env), path = requestUrl(req)?.pathname;
+    if (refused) return send(res, 403, refused, "text/html; charset=utf-8");
+    if (o.copyId && fromThisComputer(req)) res.setHeader(COPY_HEADER, o.copyId);
+    if (path === "/api/stop" && req.method === "POST" && sameOrigin(req, env) && fromThisComputer(req)) return json(res, 200, { ok: true, ...o.stop() }, true);
+    if (path === "/api/settings") return json(res, 503, { ok: false, starting: true, error: "Gobana is starting…" }, true);
+    if (path === "/") return send(res, 503, startingPage(), MIME[".html"], { "Cache-Control": "no-store" });
+    return send(res, 503, "Gobana is starting", "text/plain; charset=utf-8", { "Cache-Control": "no-store" });
+  });
+  server.on("upgrade", (_req, socket) => { socket.on("error", () => { /* it went away */ }); socket.end("HTTP/1.1 503 Service Unavailable\r\n\r\n"); });
+  return server;
+}
+
+/** `server`: the one that has the port already (startingServer) */
+export function makeServer(o: ServerOptions, server = createServer()): Server {
   const env = o.env ?? process.env;
   const { hub } = o;
   const staticRoot = resolve(o.staticDir);
@@ -96,6 +117,7 @@ export function makeServer(o: ServerOptions): Server {
       const b = await body();
       return b === undefined ? json(res, 400, { ok: false, error: "bad request" }) : reply(await api.login(hub, b));
     }
+    if (path === "/api/settings" && o.copyId && fromThisComputer(req)) res.setHeader(COPY_HEADER, o.copyId);
     if (path === "/api/settings") return reply(await api.settings(hub, method, post ? await body() : undefined));
     if (path === "/api/ogs-oauth" && method === "GET") return reply(await api.ogsOauth(hub, publicBase(req)));
     if (path === "/api/ogs-oauth/start" && post) return reply(await api.ogsOauthStart(await body(), publicBase(req)));
@@ -173,7 +195,8 @@ export function makeServer(o: ServerOptions): Server {
     return send(res, 404, "not found");
   }
 
-  const server = createServer((req, res) => {
+  server.removeAllListeners("request"); server.removeAllListeners("upgrade");
+  server.on("request", (req, res) => {
     const refused = guard(req, env);
     if (refused) {
       if (!refused.includes("is private")) hub.platform.log.warn(`refused a request for unknown host ${JSON.stringify((req.headers.host || "").slice(0, 80))}`);

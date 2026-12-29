@@ -9,6 +9,16 @@ export const LOGIN_SERVERS = ["ogs", "kgs", "igs", "dgs", "playgo", "fox", "tyge
 
 export const PAST_NAMES = "past-names.json";
 
+/** Keep a copy of a damaged file; answers its name: the date, and a number when that day has another one already. */
+export async function keepDamaged(storage: Storage, key: string, text: string): Promise<string> {
+  for (let n = 1; ; n++) {
+    const name = key.replace(/(\.\w+)?$/, (ext) => `.damaged-${new Date().toISOString().slice(0, 10)}${n > 1 ? "-" + n : ""}${ext}`);
+    const there = n < 50 ? await storage.get(name) : null;
+    if (there === text) return name;
+    if (there === null) { await storage.set(name, text); return name; }
+  }
+}
+
 /** A JSON data file; null when there's none yet. One rule for them all: a file that can't be read just now (another
  *  program has it open) is an error, never "empty", so nobody saves over what's in it. A damaged one (`good` says what it
  *  should be) is kept as a copy first, and then counts as none; without room for the copy that's an error too. */
@@ -17,8 +27,7 @@ export async function readData(storage: Storage, key: string, log?: { warn(m: st
   if (text === null || !text.trim()) return null;
   const v = parseJson(text);
   if (v !== undefined && good(v)) return v;
-  const name = key.replace(/(\.\w+)?$/, (ext) => `.damaged-${new Date().toISOString().slice(0, 10)}${ext}`);
-  await storage.set(name, text);
+  const name = await keepDamaged(storage, key, text);
   log?.warn(`${key} is damaged; it's kept as ${name}`);
   return null;
 }
@@ -35,8 +44,7 @@ export class Store {
     if (isObj(v)) return v;
     if (text.trim() && text !== this.damaged) {      // not readable (cut off, or edited by hand): the next save would replace it
       this.damaged = text;
-      const name = `settings.damaged-${new Date().toISOString().slice(0, 10)}.json`;
-      try { await this.storage.set(name, text); this.log?.warn(`settings.json isn't readable, so the default settings are used; the file is kept as ${name}`); }
+      try { const name = await keepDamaged(this.storage, "settings.json", text); this.log?.warn(`settings.json isn't readable, so the default settings are used; the file is kept as ${name}`); }
       catch (e) { this.log?.warn(`settings.json isn't readable, and no copy of it could be kept: ${(e as Error)?.message || "error"}`); }
     }
     return {};
@@ -102,16 +110,19 @@ export class Store {
   /** The logins as last read or saved here: a file that can't be read just now doesn't mean there's no login. */
   private lastCred = new Map<string, [string, string] | null>();
   private lastOauth: Record<string, Json> | null = null;
+  /** Logins that couldn't be read, and aren't known from before: whether there is one isn't known either */
+  readonly held = new Set<string>();
 
   async readCred(name: string): Promise<[string, string] | null> {
     try {
       const t = await this.storage.get(`logins/${name}.cred`);
       const lines = (t ?? "").split(/\r\n|\r|\n/), cred: [string, string] | null = lines.length >= 2 && lines[0].trim() ? [lines[0].trim(), lines[1]] : null;
-      this.lastCred.set(name, cred);
+      this.lastCred.set(name, cred); this.held.delete(name);
       return cred && [...cred];
     } catch (e) {
       this.log?.warn(`can't read the saved ${name} login: ${(e as Error)?.name || "error"}`);
       const cred = this.lastCred.get(name);
+      if (cred === undefined) this.held.add(name);
       return cred ? [...cred] : null;
     }
   }
@@ -123,7 +134,7 @@ export class Store {
       return "enter a username and password";
     await this.addName((await this.readCred(name))?.[0]);
     await this.storage.set(`logins/${name}.cred`, `${user}\n${pw}\n`);
-    this.lastCred.set(name, [user, pw]);
+    this.lastCred.set(name, [user, pw]); this.held.delete(name);
     await this.addName(user);
     return null;
   }
@@ -131,7 +142,7 @@ export class Store {
   async removeCred(name: string) {
     await this.addName((await this.readCred(name))?.[0]);
     await this.storage.remove(`logins/${name}.cred`);
-    this.lastCred.delete(name);
+    this.lastCred.delete(name); this.held.delete(name);
   }
 
   /** A server's sign-in token kept between starts (logins/<server>.session.json, next to the login; it stays on this

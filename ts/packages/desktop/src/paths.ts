@@ -1,7 +1,8 @@
 /** Where things are: the data folder, the port, and the installed app folder. */
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { existsSync, readdirSync, renameSync, rmSync, rmdirSync, cpSync, writeFileSync, statSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, cpSync, writeFileSync, statSync } from "node:fs";
 
 /** Settings made under the old name (CONNORGO_PORT, CONNORGO_HOSTS, ... in an older login item) still apply. */
 export function legacyEnv(env: NodeJS.ProcessEnv = process.env): void {
@@ -97,10 +98,37 @@ export function findTray(): string | null {
   return cands.find((d) => existsSync(d)) ?? null;
 }
 
-/** Is Gobana answering on its port? (Not just any web server: some answer 200 to every address.) */
-export async function running(): Promise<boolean> {
-  try {
-    const r = await fetch(PROBE + "/api/settings", { signal: AbortSignal.timeout(3000) });
-    return r.status === 200 && Array.isArray(((await r.json()) as any)?.experimental);
-  } catch { return false; }
+/** The data folder's own random id: a copy says it, so another account's copy on the same port is told apart. */
+export const COPY_HEADER = "X-Gobana-Copy";
+export function copyId(home = HOME, make = false): string | null {
+  const f = join(home, "copy-id");
+  for (let i = 0; ; i++) {
+    try { const id = readFileSync(f, "utf8").trim(); if (/^[0-9a-f]{32}$/.test(id)) return id; if (!make) return null; rmSync(f, { force: true }); }
+    catch (e) {
+      const c = (e as NodeJS.ErrnoException).code;
+      if (c === "ENOENT" || c === "ENOTDIR") { if (!make) return null; }
+      else if (i >= 20) {                              // (another program has it open for a moment: read again)
+        if (make) return null;
+        throw new Error("Gobana can't tell whose copy is running: copy-id in its data folder can't be read (another program has it open: a virus scanner or a backup, for example). Try again in a moment.");
+      }
+      else { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); continue; }
+    }
+    if (i >= 20) return null;
+    try { writeFileSync(f, randomBytes(16).toString("hex") + "\n", { flag: "wx", mode: 0o600 }); }
+    catch (e) { if ((e as NodeJS.ErrnoException).code !== "EEXIST") return null; }       // (a full disk: this copy doesn't say whose it is)
+  }
 }
+
+/** Whose Gobana answers on the port, ready or still starting? (Not just any web server: some answer 200 to every address.)
+ *  A copy that doesn't say, from before this was added, counts as this account's. */
+export async function whose(): Promise<"own" | "other" | null> {
+  let id: string | null;
+  try {
+    const r = await fetch(PROBE + "/api/settings", { signal: AbortSignal.timeout(3000) }), b = (await r.json()) as any;
+    if (!(r.status === 200 && Array.isArray(b?.experimental)) && !(r.status === 503 && b?.starting === true)) return null;
+    id = r.headers.get(COPY_HEADER);
+  } catch { return null; }
+  return !id || id === copyId() ? "own" : "other";
+}
+/** Is this account's Gobana answering on its port? */
+export const running = async (): Promise<boolean> => (await whose()) === "own";

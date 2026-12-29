@@ -26,6 +26,14 @@ test("a game that couldn't open while Gobana was away opens when it's back", () 
   assert.equal(did({ server: "ogs", id: 5 }), "asked");
 });
 
+test("saving a login: a refusal is heard at once, being signed in once it's the new one's, and no answer after the whole wait", async () => {
+  const wait = async (at: (ms: number) => any) => { let now = 0; const c: any = run(["waitSignIn", "srvState"], { mono: () => now, setTimeout: (f: () => void, ms: number) => { now += ms; f(); return 1; }, renderStatus() {}, call: async () => ({ servers: { kgs: at(now) } }) });
+    return [await c.waitSignIn("kgs", 25000), now]; };
+  const no = await wait((t) => ({ connected: false, error: "KGS login failed: wrong password", refused: t > 300 })); assert.equal(no[0], false); assert.ok((no[1] as number) < 1500, String(no[1]));
+  const ok = await wait((t) => (t < 1000 ? { connected: true, signed_in: true, user: { username: "last" } } : t < 3000 ? {} : { connected: true, signed_in: true, user: { username: "ann" } })); assert.equal(ok[0], true); assert.ok((ok[1] as number) >= 3000);
+  const none = await wait(() => ({ connected: false, error: "connection: read ECONNRESET" })); assert.equal(none[0], false); assert.ok((none[1] as number) >= 25000);
+});
+
 test("the same thing sent twice (a double tap) goes out once, and again after its answer", async () => {
   const { c, sent } = line();
   const a = c.submit("Sending", "create_seek", { server: "ogs", size: 9 }), b = c.submit("Sending", "create_seek", { server: "ogs", size: 9 });

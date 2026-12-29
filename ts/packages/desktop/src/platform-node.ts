@@ -45,7 +45,8 @@ export function fileStorage(home: string, patience?: { until: number; say(m: str
       await fsp.mkdir(dirname(p), { recursive: true, mode: 0o700 });
       const tmp = `${p}.${process.pid}-${++writes}.tmp`;        // (its own name: two writes at once never share it)
       try {
-        await fsp.writeFile(tmp, value, { encoding: "utf8", mode: secret(key) ? 0o600 : 0o644 });
+        // (flush: on the disk before it takes the old one's place, or a power cut could leave an empty file)
+        await fsp.writeFile(tmp, value, { encoding: "utf8", mode: secret(key) ? 0o600 : 0o644, flush: true });
         if (secret(key)) await fsp.chmod(tmp, 0o600).catch(() => {});
         await renameOver(tmp, p);
       } catch (e) { await fsp.rm(tmp, { force: true }).catch(() => {}); throw e; }

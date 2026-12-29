@@ -1,8 +1,8 @@
 <!--
 Template for a beta's release notes (ts/tools/publish-beta.sh <run id> <n> <this file, filled in>).
 This is beta 3's text. Copy it, fill in the parts in [brackets], delete this comment; for the next beta change the number
-and What's new (one line per change a tester will notice). Keep it short and plain. Updating from an earlier beta: 1 and 2
-go once nobody can still be on beta 2.
+and What's new (one line per change a tester will notice). Keep it short and plain. Updating from an earlier beta: 1, 2 and
+4 go once nobody can still be on beta 2.
 The app shows only the lines starting with "- " (or "* ") before it installs, so use those for What's new only:
 the rest stays numbered or plain lines. Left a platform out with --without? Delete its install steps.
 -->
@@ -24,6 +24,8 @@ when they do.
 - New command: gobana stop
 - When the disk is full, Gobana says so, also in a game against the computer
 - Problem reports leave out more names, including ones you used before
+- Several accounts on one computer: Gobana says so when another account's copy is running, and never opens it
+- A wrong password is said at once
 - Clearer messages, in all 15 languages
 
 ## Install
@@ -57,6 +59,8 @@ Then add your logins under **Me → Servers** (tap a server, then **Save a login
 2. **Windows, an account name with special letters:** if Gobana doesn't come back by itself after the update, open it
    once from the Start menu; after that it starts by itself again.
 3. **Android on mobile data:** a new version waits for Wi-Fi, or tap **Download and install** in Me → Updates.
+4. **A computer with beta 2 set to Stable** isn't offered this version: choose **Beta** under Me → Updates → Channel, or
+   download it below. From this version on, Stable gets the new betas too.
 
 ## Report a bug
 

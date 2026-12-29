@@ -62,7 +62,7 @@ function page(pms: any[] = []) {
   };
   vm.createContext(ctx);
   ctx.$ = (s: string) => document.querySelector(s);      // the page's $ (const $ = s => document.querySelector(s))
-  const code = ["uiLoc", "readObj", "ACCT", "acctNow", "pmsAll", "pmHere", "pms", "savePms", "pmUnread", "pmBadge", "pmAdd", "pmSet", "sheet", "PMH", "pmHistory", "PMD", "pmShow", "pmDialog", "isEnter", "mono", "MONO", "pmSig", "pmTo", "pmCleared", "pmWasCleared", "pmKnown", "onPm"].filter((n) => !/^mono$/i.test(n)).map(piece).join("\n");
+  const code = ["uiLoc", "readObj", "ACCT", "acctNow", "PMM", "pmsAll", "pmHere", "pms", "savePms", "pmUnread", "pmBadge", "pmAdd", "pmSet", "sheet", "PMH", "pmHistory", "PMD", "pmShow", "pmDialog", "isEnter", "mono", "MONO", "pmSig", "pmTo", "pmCleared", "pmWasCleared", "pmKnown", "onPm"].filter((n) => !/^mono$/i.test(n)).map(piece).join("\n");
   const old = /^\(function pmOldPending[^]*?\}\)\(\);$/m.exec(PAGE);
   vm.runInContext(code + "\n" + (old?.[0] ?? "") + "\nthis.api={pmDialog,pmAdd,pms,onPm};", ctx);
   return { ctx, document, calls, reply: (v: any) => answer!(v), refuse: (e: any) => refuse!(e) };

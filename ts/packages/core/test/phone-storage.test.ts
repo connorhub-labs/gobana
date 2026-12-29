@@ -71,6 +71,23 @@ test("records on a phone: the clearing keeps a login that's only there as a cut 
   p.s.set = set; await p.clearLeftovers(p.s); assert.ok(!p.files.has("gobana/logins/a.cred.tmp"));
 });
 
+test("records on a phone: a clearing that was cut short is finished at the next start, wherever it ended", async () => {
+  for (let n = 0; ; n++) {                       // the app ends at the n-th change
+    const p = phone(), names = ["a", "b", "c"].map((x) => `gobana/logins/${x}.cred.tmp`); let left = n;
+    for (const k of names) { p.files.set(k, "old\nx\n"); p.times[k] = 5; }
+    const set = p.s.set, remove = p.s.remove, end = () => { if (left-- <= 0) throw new Error("ended"); };
+    p.s.set = async (k: string, v: string) => { end(); return set(k, v); }; p.s.remove = async (k: string) => { end(); return remove(k); };
+    const whole = await p.clearLeftovers(p.s).then(() => true, () => false);
+    p.s.set = set; p.s.remove = remove;
+    // a login saved since: its own cut off save stays
+    if (!whole && !p.files.has(names[2])) { p.files.set(names[2], "new\ny\n"); p.times[names[2]] = 9; }
+    await p.clearLeftovers(p.s);
+    assert.deepEqual([await p.s.get("logins/a.cred"), await p.s.get("logins/b.cred")], [null, null], `ended at ${n}`);
+    assert.equal(await p.s.get("logins/c.cred"), p.times[names[2]] === 9 ? "new\ny\n" : null, `ended at ${n}`);
+    if (whole) break;
+  }
+});
+
 test("records on a phone: one that can't be read isn't taken for one that was never saved", async () => {
   const { s, files, fail } = phone();
   assert.equal(await s.get("settings.json"), null);

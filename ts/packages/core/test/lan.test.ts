@@ -156,6 +156,53 @@ test("Wi-Fi lobby: a challenge nobody answers is told to the challenger, once, a
   } finally { for (const d of [A, B, C]) await d.hub.lan?.stop(); }
 });
 
+test("Wi-Fi lobby: a challenge that isn't open any more can't be accepted: answered in another window, or its host left", async () => {
+  const net = new FakeNet(), [a, b, c] = ["10", "11", "12"].map((n) => net.device("192.168.8." + n)), lan = (d: any) => d.hub.lan as any, wait = (f: () => boolean) => until(f, 5000);
+  const last = (d: any) => d.events.filter((e: any) => e.ev === "lan_challenge").at(-1)?.challenge, gone = (d: any, id: string) => d.events.some((e: any) => e.ev === "lan_challenge_gone" && e.id === id);
+  const told = (d: any) => d.events.filter((e: any) => e.ev === "lan_notice").map((e: any) => e.text);
+  try {
+    for (const [i, d] of [a, b, c].entries()) await d.call("lan_start", { name: "P" + i });
+    await a.call("lan_host", { title: "x" });
+    for (const d of [b, c]) { await d.call("lan_join", { ip: a.ip, port: lan(a).port }); await new Promise((r) => setTimeout(r, 5)); }
+    const ask = async (from: any, to: any) => { const n = to.events.length; await from.call("lan_challenge", { to: lan(to).me.pid, size: 9 }); await wait(() => to.events.slice(n).some((e: any) => e.ev === "lan_challenge")); return last(to).id; };
+    // to a member and to the host: no in one window, then yes in the other
+    for (const to of [b, a]) {
+      const id = await ask(c, to); await to.call("lan_answer", { challenge: id, yes: false }); await wait(() => gone(to, id));
+      await assert.rejects(to.call("lan_answer", { challenge: id, yes: true }), /isn't open any more/);
+    }
+    await wait(() => told(c).filter((t: string) => /said no/.test(t)).length === 2); assert.equal(lan(c).games.size, 0);
+    // the host has dropped it, and this device doesn't know yet
+    const late = await ask(c, b); lan(a).challenges.clear(); await b.call("lan_answer", { challenge: late, yes: true }); await wait(() => told(b).includes("That challenge isn't open any more"));
+    // the host leaves: whoever was asked isn't any more, and whoever asked hears it; only what was still open
+    await ask(c, a); const open = await ask(c, b), back = await ask(b, c); await a.call("lan_leave");
+    await wait(() => gone(b, open) && gone(c, back)); await assert.rejects(b.call("lan_answer", { challenge: open, yes: true }), /isn't open any more/);
+    await wait(() => [b, c].every((d) => told(d).some((t: string) => /^Your challenge to .* is off/.test(t))));
+    assert.match(told(b).at(-1), /challenge to P2 is off/); assert.equal(told(b).filter((t: string) => /is off/.test(t)).length, 1);
+    await wait(() => lan(b).members.size === 1);
+    const again = await ask(c, b); await b.call("lan_answer", { challenge: again, yes: true }); await wait(() => lan(b).games.size === 1 && lan(c).games.size === 1);
+    assert.equal(lan(c).asking.size, 0);
+  } finally { for (const d of [a, b, c]) await d.hub.lan!.stop(); }
+});
+
+test("Wi-Fi lobby: a line keeps the number its sender gave it, also through a new host; without one (an older version) it gets one", async () => {
+  const net = new FakeNet(), [a, b, c] = ["10", "11", "12"].map((n) => net.device("192.168.9." + n)), lan = (d: any) => d.hub.lan as any, wait = (f: () => boolean) => until(f, 5000);
+  const lines = (d: any) => lan(d).chat.map((m: any) => [m.id, m.text]), id = (n: number) => String(n).padStart(12, "0");
+  try {
+    for (const [i, d] of [a, b, c].entries()) await d.call("lan_start", { name: "P" + i });
+    await a.call("lan_host", { title: "x" });
+    for (const d of [b, c]) { await d.call("lan_join", { ip: a.ip, port: lan(a).port }); await new Promise((r) => setTimeout(r, 5)); }
+    await b.call("lan_chat", { text: "a\tb", lid: id(1) }); await wait(() => lan(a).chat.length === 1); await a.call("lan_chat", { text: "hi", lid: id(2) }); await wait(() => lan(c).chat.length === 2);
+    for (const d of [a, b, c]) assert.deepEqual(lines(d), [[id(1), "a b"], [id(2), "hi"]]);
+    assert.equal(lan(b).unsaid.length, 0);
+    lan(b).hostLine.send({ t: "chat", text: "old" }); lan(c).hostLine.send({ t: "chat", text: "taken", id: id(1) }); await wait(() => lan(b).chat.length === 4);
+    for (const [k] of lines(b).slice(2)) assert.match(k, /^[0-9a-f]{8}$/);
+    // on its way when the host goes: the new host has it once, with its number
+    net.down.add(a.ip); await b.call("lan_chat", { text: "hi", lid: id(3) }); await c.call("lan_chat", { text: "hi", lid: id(4) }); await a.call("lan_leave"); a.unplug(); b.drop(); c.drop();
+    await until(() => lan(b).role === "host" && lan(b).chat.length === 6 && lan(c).chat.length === 6, 15000);
+    assert.deepEqual(lines(b).map((l: string[]) => l[0]).filter((k: string) => k.length === 12).sort(), [1, 2, 3, 4].map(id)); assert.equal(lan(c).unsaid.length + lan(b).unsaid.length, 0);
+  } finally { for (const d of [a, b, c]) await d.hub.lan!.stop(); }
+});
+
 test("clubs: founder-signed details, members join at a meetup, results count once both players sign", async () => {
   const net = new FakeNet();
   const A = net.device("192.168.1.20"), B = net.device("192.168.1.21"), C = net.device("192.168.1.22");

@@ -5,7 +5,7 @@ import { Liveness } from "./live";
 import type { WebSocketConn } from "./platform";
 import { checkHeaders, HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
-import { challengeBody, decList, enc, errText, isObj, playerIdArg, pyInt, rankStr, same, SEARCH_LOST, sleep, tcStr, withTimeout, type Json } from "./util";
+import { AskAgain, challengeBody, decList, enc, errText, isObj, isPage, LOGIN_HELD, playerIdArg, pyInt, rankStr, same, SEARCH_LOST, sleep, tcStr, withTimeout, type Json } from "./util";
 
 export const OGS_OAUTH = "https://online-go.com/oauth2/";
 
@@ -235,11 +235,16 @@ export class OGS implements Adapter {
   private closedAt = new Map<number, number>();
   private ovAsked = 0;                // overview requests started
   private ovHave = 0;                 // which of them ovRaw came from
+  private ovAgain = new AskAgain(() => { if (this.connected) void this.refreshOverview(); });
+  /** the overview request that waits a moment (see refreshOverview): when it goes, the latest that may be, when it was last asked for */
+  private ovSoon: { due: number; max: number; want: number; done: Promise<void> } | null = null;
   seeks = new Map<Json, Json>();      // challenge id -> seek
   bots: Json = {};
   overview: Json[] = [];
   /** per game: chat lines and the open undo request (kept outside gamedata, which OGS replaces wholesale) */
-  extra = new Map<number, { chat: Json[]; undo: Json | null; acceptedMarks?: string; acceptedAt?: number }>();
+  extra = new Map<number, { chat: Json[]; undo: Json | null; acceptedMarks?: string; acceptedAt?: number; acceptedOn?: number }>();
+  /** connections lost so far (an accept sent on an older one may not have reached OGS) */
+  private losses = 0;
   /** direct challenges sent to us, waiting for an answer */
   invites = new Map<number, Json>();
   /** players we asked about (user/monitor) -> online now; and username -> player id */
@@ -358,6 +363,8 @@ export class OGS implements Adapter {
       if (tok && !this.jwt) this.error = "signed in with OGS OAuth, but OGS sent no live-game token — playing may not work";
     } else if (tok) {
       this.error = "OGS didn't accept the saved OAuth sign-in — connect again from Me > Logins";
+    } else if (!cred && this.hub.store.held.has(this.name)) {
+      this.error = LOGIN_HELD;
     } else if (!cred) {
       this.error = "not signed in (no OGS login saved yet)";
       if (this.lastUid !== null) { this.forgetAccount(); this.lastUid = null; }      // (the login was removed)
@@ -483,6 +490,7 @@ export class OGS implements Adapter {
     }
     for (const gid of this.fresh) this.closedAt.set(gid, this.ovAsked);
     this.fresh.clear();
+    this.losses++; this.ovAgain.stop();
   }
 
   /** still connected to this game for a live challenge of ours waiting to be accepted */
@@ -632,7 +640,10 @@ export class OGS implements Adapter {
       json: body, headers: { "X-CSRFToken": this.csrf, Referer: this.base + "/" } });
     const txt = r.text;
     let data: Json = txt ? parseJson(txt) : {};
-    if (data === undefined) data = { raw: txt.slice(0, 300) };
+    if (data === undefined) {
+      if (isPage(txt)) throw new Error(`OGS isn't answering properly (${r.status})`);
+      data = { raw: txt.slice(0, 300) };
+    }
     if (r.status >= 400) {
       const msg = isObj(data) ? (data.error || data.detail || data.raw || txt.slice(0, 200)) : txt.slice(0, 200);
       throw new Error(`OGS said ${r.status}: ${typeof msg === "string" ? msg : JSON.stringify(msg)}`);
@@ -788,6 +799,9 @@ export class OGS implements Adapter {
         if (isObj(data)) this.undoFromGame(gid, data);
         // (counted again since we accepted, or played on: that accept was for other marks)
         if (isObj(data) && (data.phase !== "stone removal" || this.ex(gid).acceptedAt !== (data.moves || []).length)) delete this.ex(gid).acceptedMarks;
+        // (or it went out on a connection that then broke, and OGS doesn't have it)
+        const mine = this.meIn(gid);
+        if (mine && this.ex(gid).acceptedOn !== this.losses && typeof data.players?.[mine]?.accepted_stones !== "string") delete this.ex(gid).acceptedMarks;
         this.fresh.add(gid);
         if (isObj(data) && ["play", "stone removal", "finished"].includes(data.phase)) this.challengeGameStarted(gid, `game started (gamedata, phase ${data.phase})`);
         await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
@@ -1337,7 +1351,18 @@ export class OGS implements Adapter {
   }
 
   async refreshOverview(delayMs = 0): Promise<void> {
-    if (delayMs) await sleep(delayMs);
+    // (a moment later: OGS sends one message per game, often many at once, and one answer has them all)
+    if (delayMs) {
+      const want = steady() + delayMs, w = this.ovSoon;
+      if (w) { w.want = Math.max(w.want, want); w.due = Math.min(w.want, w.max); return w.done; }
+      const n = this.ovSoon = { due: want, max: want + 2000, want, done: Promise.resolve() };
+      return n.done = (async () => {
+        for (let left; (left = n.due - steady()) > 0;) await sleep(left);
+        this.ovSoon = null;
+        if (n.want > n.due) void this.refreshOverview(Math.max(1, n.want - steady()));
+        await this.refreshOverview();
+      })();
+    }
     if (!this.user) return;
     const asked = ++this.ovAsked, gen = this.loginGen;
     let ov: Json;
@@ -1345,10 +1370,11 @@ export class OGS implements Adapter {
       ov = await this.rest("GET", "/api/v1/ui/overview");
     } catch (e) {
       this.hub.platform.log.warn(`overview: ${errText(e)}`);
+      if (this.connected && gen === this.loginGen && asked > this.ovHave) this.ovAgain.failed();
       return;
     }
     if (asked < this.ovHave || gen !== this.loginGen) return;      // a newer overview came back first, or it's the last account's
-    this.ovHave = asked;
+    this.ovHave = asked; this.ovAgain.stop();
     for (const [gid, at] of [...this.closedAt]) if (asked > at) this.closedAt.delete(gid);
     this.ovRaw = ov.active_games || [];
     await this.showOverview();
@@ -1682,10 +1708,10 @@ export class OGS implements Adapter {
       case "accept_score": {
         const g = this.games.get(pyInt(gidRaw)) || {};
         // strict_seki_mode as OGS has it for this game, or our accept may not match the opponent's
-        const stones = g.removed || "";
+        const stones = g.removed || "", on = this.losses;
         await this.send("game/removed_stones/accept", { game_id: pyInt(gidRaw), stones, strict_seki_mode: Boolean(g.strict_seki_mode) });
         // accepted these marks: the scoring panel says so until they change (OGS then wants another accept)
-        this.ex(pyInt(gidRaw)).acceptedMarks = stones; this.ex(pyInt(gidRaw)).acceptedAt = (g.moves || []).length;
+        this.ex(pyInt(gidRaw)).acceptedMarks = stones; this.ex(pyInt(gidRaw)).acceptedAt = (g.moves || []).length; this.ex(pyInt(gidRaw)).acceptedOn = on;
         if (this.games.has(pyInt(gidRaw))) await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(pyInt(gidRaw)) });
         await this.homeAgain(pyInt(gidRaw));   // (accepted: back to their move on Home until the marks change)
         return null;

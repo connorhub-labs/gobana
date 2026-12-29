@@ -45,6 +45,30 @@ test("a translation isn't translated again (fr Confirmer stays Confirmer)", () =
   }
 });
 
+test("a line put together from a name or a label and one of our texts is translated part by part, in every language", () => {
+  const whys = ["KGS login failed: wrong password", "not signed in", "You're offline — the move wasn't sent", "OGS isn't answering properly (503)"];
+  for (const l of LANGS) {
+    const x = translator(l), d = lang(l), texts = Object.keys(d).filter((k) => /^[A-Za-z]/.test(k) && !/\{\d/.test(k)), wrong: string[] = [];
+    // (in German "OGS: Start" is also what "OGS: Home" became, and that is left alone)
+    for (const k of texts) if (!/: | · /.test(k) && !x.I18N.outs.has("OGS: " + k) && k.length < 200 && !(`{0}: ${k}` in d) && x.tr("OGS: " + k) !== "OGS: " + x.tr(k)) wrong.push(`OGS: ${k} → ${x.tr("OGS: " + k)}`);
+    for (const k of texts) if (k.endsWith(":")) for (const w of whys) if (!(`${k} ${w}` in d)) {
+      const got = x.tr(`${k} ${w}`); if (!got.includes(x.tr(w)) || (d[k] !== k && got.startsWith(k))) wrong.push(`${k} ${w} → ${got}`); }
+    assert.deepEqual(wrong, [], l);
+    assert.equal(x.tr("OGS: not signed in."), `OGS: ${d["not signed in"]}.`);
+    assert.ok(x.tr("Saved login isn't working: KGS login failed: wrong password").startsWith(d["Saved login isn't working:"].trim()));
+  }
+});
+
+test("no pattern takes a text that says the opposite, in any language", () => {
+  for (const l of LANGS) {
+    const x = translator(l), d = lang(l);
+    for (const [k, v] of Object.entries<string>(d)) for (const m of k.matchAll(/\{(\d)\}(?= ?(?!min\b)[a-z])/gi)) for (const no of ["ann isn't", "ann is not", "ann never"]) {
+      const fill = (s: string) => s.replace(/\{(\d)\}/g, (_, i) => i === m[1] ? no : "zed" + i), said = fill(k);
+      if (v !== k && x.tr(said) !== said) assert.notEqual(x.tr(said), fill(v), `${l}: ${said}`);
+    }
+  }
+});
+
 test("the page remembers what it put in each text node and attribute, and leaves it alone", () => {
   assert.match(PAGE, /const TR_DONE=new WeakMap\(\);/);
   assert.match(PAGE, /function trNode\(n\)\{ const x=n\.nodeValue; if\(TR_DONE\.get\(n\)===x\) return;/);

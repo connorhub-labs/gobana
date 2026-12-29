@@ -9,7 +9,7 @@ import { steady } from "./clock";
 import { CANCELLED, type Adapter, type BackgroundCheck, type Hub } from "./hub";
 import { checkHeaders, HttpSession, parseJson } from "./session";
 import { nodes, resultCode, toSnapshot } from "./sgf";
-import { errText, isObj, localShort, MARKS_CHANGED, playerIdArg, pyInt, qs, same, Signal, sleep, stripTags, unescapeHtml, type Json } from "./util";
+import { errText, isObj, localShort, LOGIN_HELD, MARKS_CHANGED, playerIdArg, pyInt, qs, same, Signal, sleep, stripTags, unescapeHtml, type Json } from "./util";
 
 export const DGS_BASE = "https://www.dragongoserver.net/";
 
@@ -495,7 +495,7 @@ export class DGS implements Adapter {
     const cred = await this.hub.loginFor(this.name);
     if (gen !== this.loginGen) return null;
     if (!cred) {
-      this.error = "no DGS login saved yet"; this.user = null; this.connected = false;
+      this.error = this.hub.store.held.has(this.name) ? LOGIN_HELD : "no DGS login saved yet"; this.user = null; this.connected = false;
       return false;
     }
     this.session = new HttpSession(this.hub.platform.http, { "User-Agent": "Gobana/0.3" });

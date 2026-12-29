@@ -11,7 +11,8 @@
  * Copies merge by keeping every valid record (newest wins for the same key), so it doesn't matter who meets whom.
  */
 import type { Hub } from "./hub";
-import { errText, type Json } from "./util";
+import { keepDamaged, readData } from "./store";
+import { errText, isObj, type Json } from "./util";
 
 const enc = new TextEncoder();
 const b64u = (b: Uint8Array) => { let s = ""; for (const x of b) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
@@ -40,22 +41,28 @@ export async function verify(pub: string, body: unknown, sig: string): Promise<b
 export class Identity {
   pid = ""; pub = "";
   private key: Awaited<ReturnType<typeof crypto.subtle.importKey>> | null = null;
-  async load(hub: Hub): Promise<void> {
-    if (this.key) return;
+  private loading: Promise<void> | null = null;
+  load(hub: Hub): Promise<void> {
+    if (this.key) return Promise.resolve();
+    return (this.loading ??= this.read(hub).finally(() => { this.loading = null; }));      // (asked twice at once: one key)
+  }
+  /** The key says whose a club is and can't be made again: one that can't be read just now is an error, a damaged one is kept as
+   *  a copy, and a new one is used only once it's saved. */
+  private async read(hub: Hub): Promise<void> {
     const st = hub.platform.storage;
-    try {
-      const j = JSON.parse((await st.get("lan/key")) || "null");
-      if (j?.priv && j?.pub) {
-        this.key = await crypto.subtle.importKey("jwk", j.priv, ALG, false, ["sign"]);
-        this.pub = j.pub; this.pid = await idOfKey(j.pub); return;
-      }
-    } catch { /* make a new one */ }
+    const j = await readData(st, "lan/key", hub.platform.log, (v) => isObj(v) && isObj(v.priv) && typeof v.pub === "string");
+    if (j) {
+      try { return await this.use(j.priv, j.pub); }
+      catch { hub.platform.log.warn(`lan/key is damaged; it's kept as ${await keepDamaged(st, "lan/key", JSON.stringify(j))}`); }
+    }
     const kp = await crypto.subtle.generateKey(ALG, true, ["sign", "verify"]);
-    this.pub = b64u(new Uint8Array(await crypto.subtle.exportKey("spki", kp.publicKey)));
-    const priv = await crypto.subtle.exportKey("jwk", kp.privateKey);
-    this.key = await crypto.subtle.importKey("jwk", priv, ALG, false, ["sign"]);
-    this.pid = await idOfKey(this.pub);
-    await st.set("lan/key", JSON.stringify({ pub: this.pub, priv }));
+    const pub = b64u(new Uint8Array(await crypto.subtle.exportKey("spki", kp.publicKey))), priv = await crypto.subtle.exportKey("jwk", kp.privateKey);
+    await st.set("lan/key", JSON.stringify({ pub, priv }));
+    await this.use(priv, pub);
+  }
+  private async use(priv: Json, pub: string): Promise<void> {
+    const key = await crypto.subtle.importKey("jwk", priv, ALG, false, ["sign"]), pid = await idOfKey(pub);
+    this.key = key; this.pub = pub; this.pid = pid;
   }
   async sign(body: unknown): Promise<string> {
     if (!this.key) throw new Error("no key yet");
@@ -93,10 +100,11 @@ export class Clubs {
     await this.me.load(this.hub);
     let all = true;
     for (const k of await this.hub.platform.storage.list("clubs/")) {
-      let text: string | null;
-      try { text = await this.hub.platform.storage.get(k); }
+      if (!/^clubs\/[0-9a-f]{12}$/.test(k)) continue;           // (a damaged one's copy)
+      let raw: Json;
+      try { raw = await readData(this.hub.platform.storage, k, this.hub.platform.log); }
       catch (e) { all = false; this.hub.platform.log.info(`club ${k}: ${errText(e)}`); continue; }    // (not now: at the next look)
-      try { const ok = await this.check(JSON.parse(text || "null")); if (ok && !this.clubs.has(ok.id)) this.clubs.set(ok.id, ok); }
+      try { const ok = await this.check(raw); if (ok && !this.clubs.has(ok.id)) this.clubs.set(ok.id, ok); }
       catch (e) { this.hub.platform.log.info(`club ${k}: ${errText(e)}`); }
     }
     this.loaded = all;

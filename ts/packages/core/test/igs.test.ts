@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Hub } from "../src/hub";
 import { IGS, coordToXy, igsRankVal, handicapPoints, matchRequest, igsTell, igsLine, retryDelay, matchDesc, seekConfigs } from "../src/igs";
+import { steady } from "../src/clock";
 import { latin1 } from "../src/util";
 import type { SocketConn } from "../src/platform";
 import { fakePlatform, fakeClient, plainIds, until } from "./fake";
@@ -283,6 +284,37 @@ test("IGS: dropped twice right after signing in, it steps aside for the other de
   } finally {
     await g.stop();
   }
+});
+
+test("IGS: stepped aside with the page on screen, it says that it tries again, and does", async () => {
+  const f = igsServer(); f.files.set("logins/igs.cred", "chris\npw\n");
+  const hub = new Hub(f.platform), g = new IGS(hub); hub.adapters.set("igs", g); hub.foregroundAt = steady(); g.slowTryMs = 300;
+  await g.start();
+  try {
+    await until(() => g.connected);
+    (g as any).lasted = Array(11).fill(20_000); (g as any).signedInAt = steady() - 20_000; f.conns.at(-1)!.conn.close();
+    await until(() => g.status().elsewhere === true);
+    assert.equal(g.status().retrying, true);
+    await until(() => g.connected && f.conns.length === 2, 5000);
+    assert.equal(g.status().elsewhere, undefined);
+    f.conns.at(-1)!.conn.close();                                  // thrown off again: aside at once, till the next try
+    await until(() => g.status().elsewhere === true, 1500);
+    hub.foregroundAt = steady() - 3600_000; await until(() => g.status().retrying === undefined);
+    const n = f.conns.length; await new Promise((r) => setTimeout(r, 700)); assert.equal(f.conns.length, n, "nobody needs it here: no tries");
+  } finally { await g.stop(); }
+});
+
+test("IGS: a login changed while the set-up commands run doesn't wait for their answers", async () => {
+  const f = igsServer(); f.files.set("logins/igs.cred", "chris\npw\n");
+  const connect = f.platform.sockets!.connect.bind(f.platform.sockets); let mute = true;
+  f.platform.sockets = { async connect(...a: Parameters<typeof connect>) { const c = await connect(...a), w = c.write.bind(c), m = mute; mute = false;
+    if (m) c.write = (d) => { if (!/toggle/.test(new TextDecoder().decode(d))) w(d); }; return c; } };
+  const g = new IGS(new Hub(f.platform)); await g.start();
+  try {
+    await until(() => Boolean(g.user)); await new Promise((r) => setTimeout(r, 50));
+    assert.equal(g.connected, false); await g.relogin();
+    await until(() => g.connected, 4000);
+  } finally { await g.stop(); }
 });
 
 test("IGS: undo (ask, allow, decline), say and add time from the telnet lines", async () => {

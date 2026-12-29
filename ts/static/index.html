@@ -372,6 +372,8 @@ function tr(t){
   const m=I18N_EDGE.exec(t), core=m[2].replace(/\s+/g," "), tail=m[3].trim();
   const edged=v=>m[1]+v+(tail?m[3].slice(m[3].lastIndexOf(tail)+tail.length):m[3]);
   let out=t, v;
+  // (a label we have, "Saved login isn't working:": only a pattern that begins with it may take the whole line)
+  const col=whole.indexOf(": "), label=col>0&&trExact(whole.slice(0,col+1))!==undefined?whole.slice(0,col+1):"";
   // 1. the whole text, or its core without edge punctuation, as one piece
   if((v=trExact(whole))!==undefined) out=lead+v+trail;
   else if(core&&core!==whole&&tail&&(v=trExact(core+tail))!==undefined) out=edged(v);
@@ -380,9 +382,9 @@ function tr(t){
     // 2. lines joined with " · " ("Endgame · Ranked · H1"): each part on its own, before any pattern can swallow the rest
     if(whole.includes(" · ")){ const parts=whole.split(" · "), tp=parts.map(tr); if(tp.some((x,i)=>x!==parts[i])) out=lead+tp.join(" · ")+trail; }
     // 3. patterns with values ("{0} live games on {1}")
-    if(out===t){ if((v=trPattern(whole))!==undefined) out=lead+v+trail; else if(core&&core!==whole&&(v=trPattern(core))!==undefined) out=m[1]+v+m[3]; }
+    if(out===t){ if((v=trPattern(whole,label))!==undefined) out=lead+v+trail; else if(core&&core!==whole&&(v=trPattern(core,label))!==undefined) out=m[1]+v+m[3]; }
     // 4. "Not changed: <why>": the label, then the rest
-    if(out===t){ const c=whole.indexOf(": ");
+    if(out===t){ const c=col;
       if(c>0){ const h=trCore(whole.slice(0,c+1)), rest=tr(whole.slice(c+2));
         if(h!==undefined) out=lead+h+" "+rest+trail; else if(rest!==whole.slice(c+2)) out=lead+whole.slice(0,c+2)+rest+trail; } } }
   if(I18N.cache.size>5000){ I18N.cache.clear(); I18N.outs.clear(); }
@@ -393,14 +395,18 @@ function trExact(core){
   if(/^[a-z]/.test(core)){ v=I18N.exact.get(core[0].toUpperCase()+core.slice(1)); if(v!==undefined) return /^[A-ZÀ-Þ]/.test(v)?v[0].toLowerCase()+v.slice(1):v; }
   return undefined;
 }
-function trPattern(core){
+/** A value that ends in "not" ("OGS: not" + " signed in"): the pattern would say the opposite. (Nor does one that begins with a
+ *  value take a label with it, "OGS: Edit" + " on DGS": tr does the label and the rest one by one.) */
+const I18N_NOT=/(^|[^a-z’'])(not|never|no longer|cannot|[a-z]+n['’]t)$/i;
+function trPattern(core,label=""){
   if(core.length>1000) return undefined;            // (none of ours is near as long, and trying them all on such a line takes seconds)
+  const fits=p=>{ if(label&&!p.k.startsWith(label)) return false; const g=p.re.exec(core); return !!g&&!g.slice(1).some((x,i)=>(p.goes[i]&&I18N_NOT.test(x))||(!i&&p.k[0]==="{"&&/:( |$)/.test(x))); };
   const words=new Set(core.toLowerCase().match(/[a-z’']{2,}/g)||[]);
   let best=null, bestN=-1;
-  for(const w of words) for(const p of I18N.pats.get(w)||[]) if(p.n>bestN&&p.re.test(core)){ best=p; bestN=p.n; }
-  for(const p of I18N.loose) if(p.n>bestN&&p.re.test(core)){ best=p; bestN=p.n; }
+  for(const w of words) for(const p of I18N.pats.get(w)||[]) if(p.n>bestN&&fits(p)){ best=p; bestN=p.n; }
+  for(const p of I18N.loose) if(p.n>bestN&&fits(p)){ best=p; bestN=p.n; }
   if(!best) return undefined;
-  const g=best.re.exec(core); return g?best.to.replace(/\{(\d+)\}/g,(_,i)=>trPiece(g[+i+1]??"")):undefined;
+  const g=best.re.exec(core); return g?best.to.replace(/\{(\d+)\}/g,(_,i)=>(best.k.endsWith(": {"+i+"}")?tr:trPiece)(g[+i+1]??"")):undefined;      // (after a label: a whole text of its own)
 }
 function trCore(core){ const v=trExact(core); return v!==undefined?v:trPattern(core); }
 /** A message that may have several lines (confirm / prompt / alert). */
@@ -501,7 +507,7 @@ function i18nBuild(d){
     const re=new RegExp("^"+k.replace(/[.*+?^$()|[\]\\]/g,"\\$&").replace(/\{(\d+)\}/g,"(.*?)").replace(/\{|\}/g,m=>"\\"+m)+"$");
     // index by the longest whole literal word (not glued to a value, as in "game{1}"); patterns with none are checked always
     const words=[...k.toLowerCase().matchAll(/(?<![a-z’'}])[a-z’']{2,}(?![a-z’'{])/g)].map(x=>x[0]);
-    const p={re,to:v,n:k.replace(/\{\d+\}/g,"").length};
+    const p={k,re,to:v,n:k.replace(/\{\d+\}/g,"").length,goes:k.split(/\{\d+\}/).slice(1).map(x=>/^ ?[a-z]/i.test(x))};      // (goes: words follow that value)
     if(!words.length){ if(/[A-Za-z]{2,}/.test(k)) I18N.loose.push(p); continue; }
     const w=words.reduce((a,b)=>b.length>a.length?b:a);
     (I18N.pats.get(w)||I18N.pats.set(w,[]).get(w)).push(p);
@@ -686,15 +692,18 @@ async function saveLogin(k,remove,btn){
     toast(d.mode==="play"?`Saved ✓ — ${LABEL[k]} switched from Watch to Play, signing in to ${LABEL[k]}…`:`Saved ✓ — signing in to ${LABEL[k]}…`,"wait",0);
     const ok=await waitSignIn(k,25000);
     if(ok) toast(`Signed in to ${LABEL[k]} as ${srvState(k)[1]} ✓`,"ok",5000);
-    else toast(`${LABEL[k]} didn't sign in: ${tr(S.status?.servers?.[k]?.error||"no answer yet — check the username and password")}`,"bad",9000);
+    else { const st=S.status?.servers?.[k]; toast(`${LABEL[k]} didn't sign in: ${tr(st?.error||(st?.refused&&st.note)||"no answer yet — check the username and password")}`,"bad",9000); }
     back();
   }catch(e){ toast(remove?`Removing failed: ${e.message}`:`Saving failed: ${e.message}`,"bad",7000); btn.disabled=false; btn.textContent=lbl; }
 }
+/** Signed in (true), or refused or no answer in time (false). The status says "refused" only for the login just saved;
+ *  "signed in" may still be the last one's for a moment. */
 async function waitSignIn(k,ms){
-  const end=mono()+ms;
-  while(mono()<end){ await new Promise(r=>setTimeout(r,1500));
-    try{ const st=await call("status",{}); S.status=st; renderStatus(); }catch(e){}
-    if(srvState(k)[0]==="ok") return true; }
+  const from=mono(), end=from+ms; let wait=400;
+  while(mono()<end){ await new Promise(r=>setTimeout(r,wait)); wait=Math.min(1500,wait*1.5);
+    let st=null; try{ st=await call("status",{}); S.status=st; renderStatus(); }catch(e){}
+    if(srvState(k)[0]==="ok"&&mono()-from>=1400) return true;
+    if(st?.servers?.[k]?.refused) return false; }
   return false;
 }
 let savedSrv="ogs"; try{ savedSrv=localStorage.getItem("cg_srv")||"ogs"; }catch(e){}
@@ -782,7 +791,7 @@ function takeBack(){ call("take_back",{server:"all",live_only:true}).then(r=>{ i
 /* while the page stays on screen, tell Gobana now and then, so this device still counts as the one in use */
 setInterval(()=>{ if(!document.hidden && ws && ws.readyState===1) call("visible").catch(()=>{}); }, 120000);
 /* "in use on another device": take the account back here, on request */
-const awayCard=k=>`<div class="card"><b>${esc(LABEL[k]||k)}: in use on another device.</b><div class="sub">${esc(LABEL[k]||k)} allows one sign-in at a time, so this device stepped aside.</div><div class="actions"><button class="b pri" data-useit="${k}">Use it here</button></div></div>`;
+const awayCard=k=>`<div class="card"><b>${esc(LABEL[k]||k)}: in use on another device.</b><div class="sub">${esc(LABEL[k]||k)} allows one sign-in at a time, so this device stepped aside.<span>${S.status?.servers?.[k]?.retrying?" Gobana tries again every few minutes.":""}</span></div><div class="actions"><button class="b pri" data-useit="${k}">Use it here</button></div></div>`;
 document.addEventListener("click",async e=>{ const b=e.target.closest?.("[data-useit]"); if(!b||b.disabled) return;
   e.preventDefault(); const k=b.dataset.useit, l=LABEL[k]||k;
   b.disabled=true; b.textContent="Signing in…"; toast(`Signing in to ${l} here…`,"wait",0);
@@ -835,7 +844,7 @@ function chatKeep(was,g){
 const sameChatLine=(a,b)=>a.id!=null&&b.id!=null?a.id===b.id:(a.user===b.user&&a.text===b.text&&a.t!=null&&b.t!=null&&Math.abs(a.t-b.t)<1000);
 function onEvent(m){
   if(typeof m.ev==="string"&&(m.ev.startsWith("lan")||m.ev==="club")){ try{ lanEv(m); if(S.tab==="players"&&(m.ev==="lan"||m.ev==="club")) renderPlayersTab(); }catch(e){ console.error(e); } return; }
-  if(m.ev==="pm"&&Object.prototype.hasOwnProperty.call(LABEL,m.server)&&typeof m.from==="string"){ try{ onPm(m); if(m.mailbox) mailboxDone(m.server,[m.id]); if(m.keep!=null&&(pmKnown(m)||pmWasCleared(m))) call("pm_got",{keep:[m.keep]}).catch(()=>{}); }catch(e){ console.error(e); } return; }
+  if(m.ev==="pm"&&Object.prototype.hasOwnProperty.call(LABEL,m.server)&&typeof m.from==="string"){ try{ onPm(m); if(PMM.v) return; if(m.mailbox) mailboxDone(m.server,[m.id]); if(m.keep!=null&&(pmKnown(m)||pmWasCleared(m))) call("pm_got",{keep:[m.keep]}).catch(()=>{}); }catch(e){ console.error(e); } return; }
   // only known server names are used as keys (no "__proto__" from a stray message)
   if(m.server!==undefined && !Object.prototype.hasOwnProperty.call(LABEL,m.server)) return;
   if(S.bgw) bgEv(m);                    // the watched game kept open in the background (gobana-reports#41)
@@ -858,8 +867,8 @@ function onEvent(m){
       // messages left in a server's mailbox while this page wasn't open (KGS): shown like any private message
       for(const [k,v] of Object.entries(m.servers||{})) if(v&&Array.isArray(v.mailbox)&&Object.prototype.hasOwnProperty.call(LABEL,k)){
         const got=v.mailbox.filter(x=>x&&typeof x.from==="string"&&typeof x.id==="string");
-        got.forEach(x=>{ try{ onPm({me:v.user?.username,...x,ev:"pm",server:k}); }catch(e){ console.error(e); } }); mailboxDone(k,got.map(x=>x.id)); }
-      if(S.tab==="watch"&&!S.game&&W.srv&&W.srv!=="all"&&W.srv===S.srv&&srvState(W.srv)[0]!==W.st) keepForm("#v-watch",()=>{ W.srv=null; renderWatch(); });
+        got.forEach(x=>{ try{ onPm({me:v.user?.username,...x,ev:"pm",server:k}); }catch(e){ console.error(e); } }); if(!PMM.v) mailboxDone(k,got.map(x=>x.id)); }
+      if(S.tab==="watch"&&!S.game&&W.srv&&W.srv!=="all"&&W.srv===S.srv&&srvState(W.srv)[0]!==W.st) renderWatch();
       renderStatus(); updDot(); renderOffline(); appUpdNotices(); refreshActiveCard();
       // the open game's server dropped (or came back): say so in the game view at once, not "Waiting for opponent…"
       if(S.game&&!S.game.archived&&S.game.server&&ready(S.game)&&S.game.phase!=="finished"){ const off=srvState(S.game.server)[0]==="off";
@@ -1181,13 +1190,13 @@ function serverCard(c){
       (p.extra||[]).forEach(x=>rows.push(x)); }   // (their labels, from the core, are in PROFILE_WORDS)
     const stats=rows.length?`<div class="mstats">${rows.map(([a,b])=>`<div><div class="sub">${esc(a)}</div><b>${esc(b)}</b></div>`).join("")}</div>`+
       (p.error?`<div class="sub" style="color:var(--bad)">Couldn't read everything: ${esc(p.error)}</div>`:"")+(p.url?`<div class="sub"><a href="${esc(p.url)}" target="_blank" style="color:var(--dim)">open on ${esc(c.label)}</a></div>`:"")+ratingBox(k,p):"";
-    const awayBox=away?`<div class="sub">${esc(c.label)} allows one sign-in at a time, so this device stepped aside. <button class="b" data-useit="${k}" style="min-height:36px;padding:3px 12px;margin-left:4px">Use it here</button></div>`:"";
+    const awayBox=away?`<div class="sub">${esc(c.label)} allows one sign-in at a time, so this device stepped aside.<span>${o.retrying?" Gobana tries again every few minutes.":""}</span> <button class="b" data-useit="${k}" style="min-height:36px;padding:3px 12px;margin-left:4px">Use it here</button></div>`:"";
     const modes=`<div><div class="sub" style="margin-bottom:4px">Connection</div><div class="seg" role="radiogroup" aria-label="${esc(c.label)}" style="grid-template-columns:repeat(3,minmax(0,1fr))">${["play","watch","hidden"].map(md=>
         `<button data-smode="${esc(k)}" data-m="${md}" role="radio" aria-checked="${c.mode===md}" class="${c.mode===md?"on":""}"${can[md]?"":` disabled title="${md==="watch"?`${esc(c.label)} needs an account even to watch`:`Gobana only watches on ${esc(c.label)}`}"`}>${MODE_LABEL[md]}</button>`).join("")}</div>
       <div class="sub" style="margin-top:4px">${c.mode==="play"?"Signed in with your login: your games, and taking new ones while you're Active (see the switch at the top).":c.mode==="watch"?(guest?"Signed out: you watch as a guest and nobody can challenge you here.":`Signed out. ${esc(c.label)} has no guests, so nothing shows until you sign in.`):"Gobana doesn't connect to it."}</div></div>`;
     const login=c.play===false||c.mode==="hidden"?"":`<div><div class="sub" style="margin-bottom:4px"><span>Login</span> · ${sv.saved?`<span>Saved:</span> <b>${esc(sv.username)}</b>`:"<span>None saved</span>"} · <span>Kept only on this device; the password is never shown again</span></div>
       <div class="grid2"><label class="f">${k==="playgo"?"Email or username":k==="littlegolem"?"Email":"Username"}<input id="u_${k}" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(sv.username||"")}"></label>
-      <label class="f">Password<input id="p_${k}" type="password" autocomplete="current-password" placeholder="${sv.saved?"unchanged":""}"></label></div>
+      <label class="f">Password<input id="p_${k}" type="password" autocomplete="current-password" placeholder="${sv.saved?"unchanged":""}"></label></div>${k==="igs"?`<div class="sub" style="margin-top:4px">IGS's connection isn't encrypted: use a password you don't use anywhere else.</div>`:""}
       <div class="actions"><button class="b pri" data-save="${k}">${sv.saved?"Update":"Save"}</button>${sv.saved?`<button class="b danger" data-del="${k}">Remove</button>`:""}</div>
       <div class="sub">${signupLink(k,`No account? Sign up for ${c.label}`)} · ${esc((SIGNUP[k]||["",""])[1])}</div>${altLogin(k)}</div>`;
     body=`<div class="mbody">${stats}${awayBox}${modes}${login}</div>`;
@@ -1453,7 +1462,7 @@ function bindReport(){
     try{ const r=await (await fetch("/api/report/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:rep.title,body:rep.body})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
       toast("Report sent ✓ Thank you","ok",5000); RPT.rep=null; if($("#rwhat")?.value===asked) $("#rwhat").value="";
-      RPT.res="Sent. "+(r.url?`Reference: <a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(r.url.split("/").pop())}</a> (only the developers can open it)`:""); }
+      RPT.res="<span>Sent.</span> "+(r.url?`<span>Reference:</span> <a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(r.url.split("/").pop())}</a> <span>(only the developers can open it)</span>`:""); }
     catch(x){ toast("Report not sent: "+x.message,"bad",9000); RPT.res=esc("Not sent: "+x.message); }
     RPT.busy=""; reportShow(); };
 }
@@ -2618,7 +2627,7 @@ function renderSrvBots(){
   }
   const opts=bots.map(b=>`<option value="${b.id}">${esc(b.name)} (${esc(rankShow(b.rank))})</option>`).join("");
   const prev=$("#bot")?.value;
-  el.innerHTML=srvNote(k,true)+`<div class="card"><b>Play a bot on OGS</b><div class="sub" style="margin-bottom:8px">${bots.length} bots online now. Stronger bots are at the top.</div>
+  el.innerHTML=srvNote(k,true)+`<div class="card"><b>Play a bot on OGS</b><div class="sub" style="margin-bottom:8px">${bots.length===1?"1 bot online now.":bots.length+" bots online now. Stronger bots are at the top."}</div>
     <label class="f" style="margin-bottom:8px">Bot<select id="bot">${opts}</select></label>${formHTML("b_")}
     <div class="actions"><button class="b pri" id="chal" ${bots.length?"":"disabled"}>Challenge</button></div><div id="chalst" role="status" aria-live="polite">${chalLine(k)}</div><div class="sub" id="botinfo"></div></div>`;
   if(prev) $("#bot").value=prev;
@@ -2820,6 +2829,8 @@ function stageText(st){
 const PHASE_LABEL={all:"All games",opening:"Opening: about the first 50 moves on 19×19 (11 on 9×9)",middle:"Middle game: the fights, to about move 170 on 19×19 (38 on 9×9)",end:"Endgame: closing the borders",finished:"Finished"};
 function renderWatch(){
   const el=$("#v-watch"), k=S.srv;
+  // (the server signed in, connected or went since this was drawn: another tab was open then)
+  if(W.srv===k&&k!=="all"&&srvState(k)[0]!==W.st&&el.querySelector("#wl")) return keepForm("#v-watch",()=>{ W.srv=null; renderWatch(); });
   if(W.srv!==k || !el.querySelector("#wl")){
     W.srv=k; W.data=null; W.from=0; W.room=null; W.st=k==="all"?null:srvState(k)[0];
     const all=k==="all", phases=all||!NO_MOVES.has(k);
@@ -5469,8 +5480,13 @@ function bindEvents(){}
 document.addEventListener("click",e=>{ if(!e.target.closest("#evtog")) return; EV.open=!EV.open; const c=$("#evcard"); if(c) c.outerHTML=eventsCard(); if(EV.open&&(!EV.t||EV.err)) loadEvents(); });
 
 /* ================= Wi-Fi & clubs: lobbies on the home network, clubs that meet there, shared profiles ================= */
-const PROF=(()=>{ try{ return Object.assign({name:"",share:{}},JSON.parse(localStorage.getItem("cg_profile")||"{}")); }catch(e){ return {name:"",share:{}}; } })();
-function saveProf(){ try{ localStorage.setItem("cg_profile",JSON.stringify(PROF)); }catch(e){} lanProfile(); }
+const PROF={name:"",share:{}};
+/** The profile as kept on this device (another window may have saved it since) */
+function profRead(){ try{ const v=JSON.parse(localStorage.getItem("cg_profile")||"null"); if(v&&typeof v==="object"){ PROF.name=String(v.name||""); PROF.share={...v.share}; } }catch(e){} }
+profRead();
+/** Save what was changed here, and only that */
+function saveProf(ch){ profRead(); if("name" in ch) PROF.name=ch.name; Object.assign(PROF.share,ch.share); try{ localStorage.setItem("cg_profile",JSON.stringify(PROF)); }catch(e){} lanProfile(); }
+window.addEventListener("storage",e=>{ if(e.key==="cg_profile"){ profRead(); if(S.tab==="profile") meDraw(); else if(S.tab==="local") renderLocal(); } });
 /** The usernames this person shares: saved logins (never emails), minus servers they unticked. */
 function myIds(){ const out={}; for(const [k,v] of Object.entries(S.saved||{})) if(v&&v.username&&!String(v.username).includes("@")&&PROF.share[k]!==false) out[k]=String(v.username).slice(0,40); return out; }
 const LANS={st:null,err:null,started:false,clubs:null,clubOpen:null,clubTab:"news",lastNotice:""};
@@ -5599,8 +5615,8 @@ function profileCard(){
 }
 function bindProfile(){
   const sv=$("#pfsave"); if(!sv) return;
-  sv.onclick=()=>{ const n=($("#pfname").value||"").trim().slice(0,24); PROF.name=n;
-    document.querySelectorAll("[data-pfs]").forEach(c=>PROF.share[c.dataset.pfs]=c.checked); saveProf(); toast("Profile saved ✓","ok"); formDone("pfname"); meDraw(); };
+  sv.onclick=()=>{ const n=$("#pfname"), ch={share:{}}; if(n.value!==n.defaultValue) ch.name=n.value.trim().slice(0,24);
+    document.querySelectorAll("[data-pfs]").forEach(c=>{ if(c.checked!==c.defaultChecked) ch.share[c.dataset.pfs]=c.checked; }); saveProf(ch); toast("Profile saved ✓","ok"); formDone("pfname"); meDraw(); };
 }
 
 /* ---------- the Wi-Fi & clubs view ---------- */
@@ -5609,19 +5625,24 @@ function renderLocal(){
   if(IME.late) lchatShow();      // (a word being typed: the lines still come in)
 }
 function lchatShow(){ const c=$("#lchat"); if(c){ c.innerHTML=lobbyChat(LANS.st?.lobby); c.scrollTop=c.scrollHeight; } }
-/* Our own lines on their way to the lobby: under the others until they come back among them. {text, lobby, n: how many of
-   ours said the same before it, st: "" / "lost" (nobody knows) / "failed"} */
-const LOUT=[], lsaid=(L,t)=>(L?.chat||[]).filter(c=>c.pid===LANS.st?.me?.pid&&c.text===t).length;
+/* Our own lines on their way to the lobby: under the others until they come back among them. {text, lobby, id: the line's
+   number, st: "" / "lost" (nobody knows) / "failed"}. A host with beta 2 or older gives lines short numbers of its own: there
+   it's one of ours with the same words (as the core keeps them) that wasn't there before; had: those that were */
+const LOUT=[];
+const lours=L=>(L?.chat||[]).filter(c=>c.pid===LANS.st?.me?.pid);
+const lclean=t=>String(t).replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,300);
+const lback=(L,o)=>{ const l=lours(L); return l.find(c=>c.id===o.id)||l.find(c=>String(c.id||"").length!==12&&c.text===lclean(o.text)&&!o.had.has(c.id)); };
 function lsend(text){
-  const L=LANS.st?.lobby, same=LOUT.filter(o=>o.text===text&&o.lobby===L?.id&&o.st!=="failed").length, o={text,lobby:L?.id,n:lsaid(L,text)+same,st:""}; LOUT.push(o); lchatShow(); toast("Sending message…","wait",0);
+  const L=LANS.st?.lobby, id=Array.from({length:12},()=>"0123456789abcdef"[Math.floor(Math.random()*16)]).join(""), o={text,lobby:L?.id,id,had:new Set(lours(L).map(c=>c.id)),st:""}; LOUT.push(o); lchatShow(); toast("Sending message…","wait",0);
   setTimeout(()=>{ if(!o.st){ o.st="lost"; lchatShow(); } },15000);
-  return call("lan_chat",{text}).then(()=>{ if(!LOUT.includes(o)) return; lgot(LANS.st?.lobby); lchatShow(); },e=>{
+  return call("lan_chat",{text,lid:id}).then(()=>{ if(!LOUT.includes(o)) return; lgot(LANS.st?.lobby); lchatShow(); },e=>{
     const i=$("#lmsg"); if(e.lost){ o.st="lost"; toast(tr(e.message),"wait",9000); }
     else { toast("Message not sent: "+e.message,"bad",7000); if(i&&!i.value){ i.value=text; if(LOUT.includes(o)) LOUT.splice(LOUT.indexOf(o),1); } else o.st="failed"; }      // (the next one is being written there, or the page is elsewhere: it stays below the others)
     lchatShow(); });
 }
 /** The lobby's lines came: ours among them aren't on their way any more; those of another lobby go */
-function lgot(L){ for(const o of LOUT.slice()) if(L&&(o.lobby!==L.id||(o.st!=="failed"&&lsaid(L,o.text)>o.n))){ LOUT.splice(LOUT.indexOf(o),1); if(o.lobby===L.id&&S.tab==="local") toast("Message sent ✓","ok"); } }
+function lgot(L){ if(L) for(const o of LOUT.slice()){ const c=o.lobby===L.id&&o.st!=="failed"&&lback(L,o); if(!c&&o.lobby===L.id) continue;
+  LOUT.splice(LOUT.indexOf(o),1); if(c){ for(const x of LOUT) x.had.add(c.id); if(S.tab==="local") toast("Message sent ✓","ok"); } } }
 const lout=L=>LOUT.map((o,i)=>o.lobby!==L?.id?"":`<div><div style="white-space:pre-wrap;word-break:break-word">${esc(o.text)}</div><span class="sub">${esc(tr(o.st==="failed"?"failed — not sent":o.st?"not confirmed":"sending…"))}</span>${o.st==="failed"?` <button class="b" data-lre="${i}" style="min-height:30px;padding:1px 8px">${esc(tr("Try again"))}</button>`:""}</div>`).join("");
 const lobbyChat=L=>lchatLines(L)+lout(L)||`<div class="sub">${esc(tr("No messages yet."))}</div>`;
 const lchatLines=L=>(L?.chat||[]).map(c=>`<div><b>${esc(c.name)}</b> <span class="sub">${new Date(c.at).toLocaleTimeString(uiLoc(), {hour:"numeric",minute:"2-digit"})}</span><div style="white-space:pre-wrap;word-break:break-word">${esc(c.text)}</div></div>`).join("");
@@ -5634,7 +5655,7 @@ function renderLocalNow(){
     <div class="actions"><button class="b" id="lretry">Try again</button></div></div>`; $("#lretry").onclick=()=>{ LANS.err=null; LANS.started=false; renderLocal(); }; return; }
   if(!PROF.name){ el.innerHTML=head+`<div class="card"><b>Choose your lobby name</b><div class="sub" style="margin:4px 0 8px">It's how you show up in Wi-Fi lobbies and clubs.</div>
     <label class="f">Lobby name<input id="lname" maxlength="24" autocomplete="nickname"></label><div class="actions"><button class="b pri" id="lnamego">Save</button></div></div>`;
-    $("#lnamego").onclick=()=>{ const n=($("#lname").value||"").trim(); if(!n) return toast("Type a name","wait",2000); PROF.name=n.slice(0,24); saveProf(); toast("Saved ✓","ok"); renderLocal(); }; return; }
+    $("#lnamego").onclick=()=>{ const n=($("#lname").value||"").trim(); if(!n) return toast("Type a name","wait",2000); saveProf({name:n.slice(0,24)}); toast("Saved ✓","ok"); renderLocal(); }; return; }
   el.innerHTML=head+(L?lobbyHtml(st,L):lobbiesHtml(st))+clubsHtml();
   bindLocal();
   const ch=$("#lchat"); if(ch) ch.scrollTop=ch.scrollHeight;
@@ -5764,6 +5785,7 @@ function lanEv(m){
   if(m.ev==="lan_chat"){ if(S.tab!=="local") toast(`${m.msg.name}: ${m.msg.text}`.slice(0,120),"wait",4000); return; }
   if(m.ev==="lan_notice"){ toast(m.text,"wait",5000); return; }
   if(m.ev==="lan_challenge"){ wifiChallenged(m.challenge); return; }
+  if(m.ev==="lan_challenge_gone"){ const i=WCH.findIndex(c=>c.id===m.id); if(i>=0){ WCH.splice(i,1); wifiAsk(); } return; }      // (answered in another window, or its host left)
   if(m.ev==="club"){ const cl=LANS.clubs?.clubs; if(cl){ const i=cl.findIndex(c=>c.id===m.club.id); if(i>=0) cl[i]=m.club; else cl.push(m.club); }
     for(const mem of m.club.members||[]) updatePerson(mem,false);
     if(S.tab==="local") renderLocal(); return; }
@@ -6182,12 +6204,15 @@ function acctGone(k){
 }
 
 /* ---------- private messages: kept on this device; a conversation (or all of them) can be cleared ---------- */
-const pmsAll=()=>{ try{ const v=JSON.parse(localStorage.getItem("cg_pms")||"[]"); return Array.isArray(v)?v:[]; }catch(e){ return []; } };
+const PMM={v:null};                                       // (the messages, when they couldn't be stored: storage full)
+const pmsAll=()=>{ if(PMM.v) return PMM.v.slice(); try{ const v=JSON.parse(localStorage.getItem("cg_pms")||"[]"); return Array.isArray(v)?v:[]; }catch(e){ return []; } };
 const pmHere=m=>!!m.acct&&m.acct===acctNow(m.server);
 const pms=()=>pmsAll().filter(pmHere);
 /** Keeps every account's (each one's newest 400) */
 function savePms(v){ const n={}, keep=[]; for(const m of [...v].reverse()){ const a=(m.acct??"")+"|"+m.server; if((n[a]=(n[a]||0)+1)<=400) keep.push(m); }
-  try{ localStorage.setItem("cg_pms",JSON.stringify(keep.reverse())); }catch(e){} }
+  keep.reverse();
+  try{ localStorage.setItem("cg_pms",JSON.stringify(keep)); PMM.v=null; }
+  catch(e){ if(!PMM.v) setTimeout(()=>toast("Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.","bad",12000),2500); PMM.v=keep; } }
 function pmUnread(){ return pms().filter(m=>!m.mine&&!m.read).length; }
 /* The Players tab's dot: messages that came in since the tab was last open (gobana-reports#33). Opening the tab marks
    them seen, so the dot goes; a conversation keeps its "n new" until it's opened. (Unread messages in a conversation
@@ -6224,8 +6249,9 @@ function pmClear(server,who){
   if(!server){ for(const key of Object.keys(c.at)) c.at[key]=now; c.at["*"]=now; } else c.at[server+"|"+w]=now;
   for(const m of gone){ if(typeof m.id==="string"&&m.id) c.ids.push(pmTo(m.server+"|"+m.id,m.acct)); else c.sigs.push(pmTo(pmSig(m.server,m.with,m.text,m.mine),m.acct)); }
   c.ids=[...new Set(c.ids)].slice(-3000); c.sigs=[...new Set(c.sigs)].slice(-3000);
+  savePms(kept);                              // (first: it makes room for the next)
   try{ localStorage.setItem("cg_pms_cleared",JSON.stringify(c)); }catch(e){}
-  savePms(kept); pmBadge();
+  pmBadge();
   return gone.length;
 }
 async function pmClearAll(){
@@ -6248,6 +6274,14 @@ function pmKnown(m){
 /* a message on its way when the page was closed or loaded again: its answer never comes, so nobody knows. (On its way from
    another window: that one still puts it right, by its lid.) */
 (function pmOldPending(){ const all=pmsAll().filter(m=>m&&typeof m==="object"); let n=0; for(const m of all) if(m.pending){ delete m.pending; m.lost=true; n++; } if(n) savePms(all); })();
+/* another window got, read, sent or cleared messages */
+function pmOther(was,now){
+  const [,k,n]=/^(\w+)\|([^]*)$/.exec($("#pmdlg")?.dataset.k||"")||[];
+  const conv=v=>{ try{ return JSON.stringify(JSON.parse(v||"[]").filter(m=>m.server===k&&String(m.with).toLowerCase()===n).map(m=>({...m,seen:0}))); }catch(e){ return ""; } };
+  if(k&&conv(was)!==conv(now)) pmShow(k,n);
+  pmBadge(); if(S.tab==="players") renderPlayersTab();
+}
+window.addEventListener("storage",e=>{ if(e.key==="cg_pms") pmOther(e.oldValue,e.newValue); });
 /* mailbox messages now stored on this device: the server can drop them from its mailbox (KGS keeps a full one from taking more) */
 function mailboxDone(server,ids){ ids=(ids||[]).filter(x=>typeof x==="string"&&x); if(ids.length) call("mailbox_done",{server,ids}).catch(()=>{}); }
 function onPm(m){
@@ -6456,6 +6490,7 @@ function pmShow(k,name){
   el.querySelector("#pmclear").hidden=!thread.length;
   const t=el.querySelector("#pmthread"), toEnd=()=>{ t.scrollTop=t.scrollHeight; };
   t.innerHTML=thread.map(m=>`<div style="margin:4px 0;text-align:${m.mine?"right":"left"}"><div style="display:inline-block;max-width:85%;padding:6px 10px;border-radius:12px;background:${m.mine?"var(--accent)":"#2a3039"};color:${m.mine?"#0c1a17":"inherit"};white-space:pre-wrap;word-break:break-word;text-align:left">${esc(m.text)}</div><div class="sub" style="font-size:11px">${new Date(m.at).toLocaleString(uiLoc(), {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}${m.pending?" · "+esc(tr("Sending…")):m.failed?" · "+esc(tr("failed — not sent"))+` <button class="b" data-pmre="${esc(m.lid)}" style="min-height:30px;padding:1px 8px">${esc(tr("Try again"))}</button>`:m.lost?" · "+esc(tr("not confirmed")):""}</div></div>`).join("")||`<div class="sub">No messages yet. ${k==="igs"?"IGS delivers messages only while they're online.":k==="kgs"?"KGS delivers messages only while they're online.":"OGS keeps messages for them if they're away."}</div>`;
+  if(PMM.v) t.innerHTML+=`<div class="sub" style="color:var(--bad)">Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.</div>`;
   // one that wasn't sent goes back into the field, to send it again
   t.querySelectorAll("[data-pmre]").forEach(b=>b.onclick=()=>{ const m=pmsAll().find(x=>x.lid===b.dataset.pmre), i=$("#pmtext"); if(!m||!i) return;
     i.value=(i.value.trim()?i.value+" ":"")+m.text; i.oninput(); pmSet(m.lid,null); pmShow(k,name); i.focus(); });

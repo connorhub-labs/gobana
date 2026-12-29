@@ -137,7 +137,11 @@ export const COPY_PORT_TAKEN = "Another program is using the connection Gobana n
 // i18n: the page shows this
 export const DISK_FULL = "there isn't enough free space on this computer";
 // i18n: the page shows it when saving fails because the data folder is read-only
-export const CANT_WRITE = "Gobana can't write to its data folder: check that your account may change it";
+export const CANT_WRITE = "Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it";
+// i18n: the page shows it in place of "no KGS login saved yet"
+export const LOGIN_HELD = "the saved login can't be read just now: another program may have the file open";
+// i18n: the page shows it when a download of the computer player fails for want of internet
+export const DL_STALLED = "the download stalled: check the internet connection and try again";
 // i18n: the same on a phone
 const PHONE_FULL = "there isn't enough free space on the phone";
 // i18n: the page shows it when another program has one of Gobana's files open
@@ -186,6 +190,22 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what = "timed out"): P
     p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
   });
 }
+
+/** A list that didn't come right after connecting: asked for again after 5, 15 and 60 s, then every 5 minutes, until stop(). */
+export class AskAgain {
+  private n = 0;
+  private t: ReturnType<typeof setTimeout> | null = null;
+  constructor(private ask: () => void, private waits = [5, 15, 60, 300]) {}
+  failed(): void {
+    if (this.t) return;
+    this.t = setTimeout(() => { this.t = null; this.ask(); }, this.waits[Math.min(this.n++, this.waits.length - 1)] * 1000);
+    (this.t as { unref?: () => void }).unref?.();
+  }
+  stop(): void { if (this.t) clearTimeout(this.t); this.t = null; this.n = 0; }
+}
+
+/** A web page (an error page, a sign-in page in between) where data should be: never shown as an error's text. */
+export const isPage = (text: string) => /<(!doctype|html|head|body|title|h1|p|div|center)\b/i.test(text.slice(0, 2000));
 
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)) || "error";
 

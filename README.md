@@ -122,7 +122,7 @@ Expect some rough edges, and send us what you find.
   services may suspend an account that signs in through an unofficial app (see [Experimental servers](#experimental-servers)).
 - **Leaving the beta:** choose **Stable** under **Me → Updates → Channel**. Gobana never goes back to an older
   version, so you stay on the version you have until a newer one is out. Until Gobana 1.0 itself is out, Stable gets
-  the new betas too.
+  the new betas too (from beta 3 on: on a computer, beta 2 isn't offered beta 3 on Stable, so choose **Beta** or download it).
 
 ### iPhone and iPad
 
@@ -145,6 +145,16 @@ All optional, as environment variables:
 | `GOBANA_HOME` | `~/.gobana` | Where logins, game logs and settings are kept |
 | `GOBANA_COPY_PORT` | Gobana's port + 2 (`8103`) | Port the other device collects a copy from, open only while a copy code is waiting |
 
+**More than one account on a computer.** Each account has its own Gobana, with its own logins, but only one of them can use
+port 8101 at a time. When another account that is still logged in has it, yours says so and doesn't start: stop the other
+one (`gobana stop` there) or log that account out. To use both at once, give your account another port, 8111 for example:
+
+- **Windows:** run `setx GOBANA_PORT 8111` in a Command Prompt, log out and in again, and open Gobana as usual.
+- **Mac:** run `GOBANA_PORT=8111 gobana autostart on` in the Terminal, and open Gobana from its icon in the menu bar.
+- **Linux:** add `export GOBANA_PORT=8111` to `~/.profile`, log out and in again, and run `gobana autostart on`.
+
+While the other account's Gobana runs, `http://localhost:8101` in a browser is its page, not yours: open yours from its icon.
+
 ## Signing in to each server
 
 Open **Me → Servers** and tap a server. Saved logins live in `~/.gobana/logins/` (readable only by you) and are never shown
@@ -156,7 +166,8 @@ again in the page.
      (for example `http://localhost:8101/oauth/ogs/callback`; the phone app shows its own). If you use Gobana in
      more than one place, add each one's redirect URI.
   2. Paste the Client ID into Gobana and tap **Connect with OGS**.
-- **KGS, IGS, DGS**: username and password (free accounts; KGS needs one even to watch).
+- **KGS, IGS, DGS**: username and password (free accounts; KGS needs one even to watch). IGS's connection isn't encrypted
+  (IGS offers no other), so your password travels in readable form: use one you don't use anywhere else.
 - **PlayGo** *(experimental)*: email/username and password. If you signed up with Google, paste your PlayGo session
   instead: sign in at playgo.gg on a computer, open the developer tools (F12) → Application → Local Storage →
   playgo.gg, and copy the value of the key ending in `.refreshToken`. Treat it like a password.
@@ -207,7 +218,7 @@ Gobana checks GitHub once a day for a new version, and again after half an hour 
 from up to four of them; no account or tracking, and you can turn it off in Me → Updates). When one is out, the Me tab shows a dot and **Me → Updates** lists what changed with an
 **Update now** button. Updating downloads the new version, checks it, and restarts Gobana, which takes a few seconds.
 **Me → Updates → Channel** picks **Stable** (each normal version; until 1.0 is out, the betas) or **Beta** (each beta too; see [The beta](#the-beta)).
-The Android app updates itself (see [Android](#android)); with Docker, pull the new image instead.
+The Android app updates itself (see [Android](#android)).
 
 ## Reporting a problem
 

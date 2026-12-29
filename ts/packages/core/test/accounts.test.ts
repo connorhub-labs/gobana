@@ -7,7 +7,7 @@ import { login } from "../src/api";
 import { fakeClient, fakePlatform } from "./fake";
 import { plain, run } from "./page";
 
-const FNS = ["readObj", "ACCT", "acctNow", "acctNews", "acctFirst", "acctGone", "pmsAll", "pmHere", "pms", "savePms", "pmAdd", "pmCleared", "pmSig", "pmTo", "pmWasCleared", "pmClear", "pmKnown", "onPm",
+const FNS = ["readObj", "ACCT", "acctNow", "acctNews", "acctFirst", "acctGone", "PMM", "pmsAll", "pmHere", "pms", "savePms", "pmAdd", "pmCleared", "pmSig", "pmTo", "pmWasCleared", "pmClear", "pmKnown", "onPm",
   "PL", "FRIEND_LISTS", "saveLists", "friendList"];
 function page(store: Record<string, unknown> = {}) {
   const st = new Map(Object.entries(store).map(([k, v]) => [k, JSON.stringify(v)])), closed: string[] = [];
@@ -43,6 +43,22 @@ test("what was kept without a name goes to whoever is signed in at the first sta
   p.c.acctNews({ kgs: "ann" }); assert.deepEqual(p.texts(), ["k", "i"]);
 });
 
+test("storage full: messages are kept while the page is open, and it's said once; clearing makes room", () => {
+  const p = page({ cg_accts: { kgs: "ann" } }), ls = p.c.localStorage, put = ls.setItem; let full = true;
+  ls.setItem = (k: string, v: string) => { if (full) throw new Error("QuotaExceededError"); put(k, v); };
+  for (const text of ["one", "two"]) p.c.onPm({ server: "kgs", from: "cy", text, me: "ann" }); assert.deepEqual(p.texts(), ["one", "two"]);
+  p.c.pmAdd({ server: "kgs", with: "cy", text: "mine", mine: true, read: true }); assert.deepEqual(p.texts(), ["one", "two", "mine"]); assert.ok(p.c.PMM.v);
+  assert.equal(p.c.toasts.filter((t: string) => /storage on this device is full/.test(t)).length, 1);
+  full = false; p.c.pmAdd({ server: "kgs", with: "cy", text: "last", mine: true, read: true }); assert.equal(p.c.PMM.v, null); assert.equal(JSON.parse(p.st.get("cg_pms")!).length, 4);
+});
+
+test("messages another window read, or got, are read here too when their conversation is open; the dot goes", () => {
+  const p = page({ cg_accts: { kgs: "ann" } }), shown: string[] = [], c: any = run(["pmOther"], { S: { tab: "games" }, $: () => ({ dataset: { k: "kgs|cy|x" } }), pmShow: (k: string, n: string) => shown.push(k + " " + n), pmBadge: () => shown.push("badge") });
+  const of = (...l: object[]) => JSON.stringify(l.map((m) => ({ server: "kgs", with: "Cy|x", ...m })));
+  c.pmOther(of({ text: "a" }), of({ text: "a" }, { text: "b" })); c.pmOther(of({ text: "a" }), of({ text: "a", seen: true })); c.pmOther(null, of({ text: "a", with: "bo" }));
+  assert.deepEqual(shown, ["kgs cy|x", "badge", "badge", "badge"]); assert.equal(p.texts().length, 0);
+});
+
 test("each account keeps its newest messages, whatever another one gets", () => {
   const p = page(); p.c.acctNews({ kgs: "ann" }); p.c.pmAdd({ server: "kgs", with: "cy", text: "mine", at: 1 });
   p.c.acctNews({ kgs: "bo" }); const all = p.c.pmsAll(); for (let i = 0; i < 500; i++) all.push({ server: "kgs", acct: "bo", with: "x", text: "t" + i, at: i }); p.c.savePms(all);
@@ -61,6 +77,16 @@ test("a private message waits for a page, and goes to one only", async () => {
   const c = fakeClient(); await hub.connect(c); assert.equal(pms(c).length, 0);
   for (let i = 0; i < 230; i++) await hub.broadcast({ ev: "pm", server: "kgs", from: "cy", text: "n" + i });
   const d = fakeClient(); await hub.connect(d); assert.equal(pms(d).length, 200); assert.equal(pms(d)[0].text, "n30");
+});
+
+test("a login the server refuses is marked refused; the last one's refusal, a busy server and no internet aren't", async () => {
+  const f = fakePlatform([]), hub = new Hub(f.platform), of = () => (hub.status() as any).servers.kgs, a: any = { name: "kgs", label: "KGS", overview: [], error: "KGS login failed: wrong password", act: async () => null,
+    status() { return { signed_in: false, connected: false, user: null, error: this.error, note: this.note }; }, relogin: async () => { during = of(); } };
+  let during: any; hub.modes.kgs = "play"; hub.adapters.set("kgs", a); assert.equal(of().refused, true);
+  await login(hub, { server: "kgs", username: "ann", password: "new" }); assert.equal(during.refused, undefined); assert.equal(of().refused, undefined);
+  for (const [error, no] of [["KGS login failed: no such user", true], ["login failed (401): OGS didn't accept it", true], ["DGS login failed: wrong password", true], ["Little Golem didn't accept the email or password — check the saved login (Me → Servers)", true],
+    ["PlayGo login failed: UnknownHostException: Unable to resolve host", undefined], ["PlayGo login failed: TooManyRequestsException", undefined], ["login failed (503): busy", undefined], ["connection: read ECONNRESET", undefined], ["In use on another device (KGS allows one sign-in at a time)", undefined]] as const) { a.error = error; assert.equal(of().refused, no, error); }
+  a.error = null; a.note = "watching as guest — Tygem refused your saved login (wrong password)"; assert.equal(of().refused, true);
 });
 
 test("the server says whose each login is: kept while offline, nobody's once it's changed", async () => {

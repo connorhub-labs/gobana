@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildReport, ipv6, ownNames, redact, payload, reportPreview, reportSend, summary, MARKER, REPORT_URL } from "../src/report";
+import { buildReport, ipv6, LOGS_LEFT_OUT, ownNames, redact, payload, reportPage, reportPreview, reportSend, summary, MARKER, REPORT_URL } from "../src/report";
 import { Hub } from "../src/hub";
 import { fakePlatform } from "./fake";
 
@@ -92,6 +92,20 @@ test("preview then send: redacted, needs the diagnostics heading, goes to the re
   assert.deepEqual(r.body, { ok: true, url: "https://x/1" });
   assert.ok(!sent.body.includes("secretpass"));
   assert.equal(sent.source, "connorgo");   // the relay checks it (kept from before the rename)
+});
+
+test("a report goes without its logs while a file it needs can't be read", async () => {
+  for (const held of ["logins/dgs.cred", "logins/ogs.oauth.json", "past-names.json"]) {
+    const f = fakePlatform([]), get = f.platform.storage.get; let off = true;
+    f.files.set("logins/dgs.cred", "firstname1\npw-one\n"); f.files.set("logins/kgs.cred", "second2\npw-two\n"); f.files.set("past-names.json", '["third3"]');
+    f.files.set("logins/ogs.oauth.json", '{"access_token":"tok-abc","username":"fourth4"}');
+    f.platform.storage.get = async (k) => { if (off && k === held) throw Object.assign(new Error("EBUSY"), { code: "EBUSY" }); return get(k); };
+    f.platform.diagnostics = async () => ({ os: "TestOS", logTail: ["hello firstname1 third3 fourth4 second2 pw-two"], updateTail: ["update for firstname1"] });
+    f.platform.recentLog = async () => ["page log firstname1 second2"];
+    const hub = new Hub(f.platform), all = async () => JSON.stringify([(await reportPreview(hub, { what: "broke, says second2" })).body, (await reportPage(hub, { what: "broke", page: "me" })).body]);
+    const a = await all(); assert.ok(a.includes(LOGS_LEFT_OUT), held); assert.doesNotMatch(a, /hello|update for|page log|second2|pw-two/);
+    off = false; const b = await all(); assert.ok(!b.includes(LOGS_LEFT_OUT)); assert.match(b, /hello/); assert.match(b, /page log/); assert.doesNotMatch(b, /firstname1|second2|third3|fourth4|pw-/);
+  }
 });
 
 test("the Android app's diagnostics show the full build, its versionCode and the update channel", async () => {

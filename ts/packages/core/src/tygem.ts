@@ -421,10 +421,8 @@ export class Tygem implements Adapter {
     this.ws?.close();
     // the games session is one account's: another login (or none) signs it out. The same one saved again keeps it
     // (one just beginning hasn't said whose it is)
-    if (this.play.active && (!this.cred || this.play.signedAs !== this.cred[0])) {
-      await this.play.signOut();
-      if (this.cred) void this.goOnline(true);
-    }
+    if (this.play.active && (!this.cred || this.play.signedAs !== this.cred[0])) await this.play.signOut();
+    if (this.cred) void this.goOnline(true);
     await this.refreshOverview();
   }
 
@@ -650,6 +648,7 @@ export class Tygem implements Adapter {
     const cred = await this.hub.loginFor(this.name);
     if (!cred) throw new Error("no Tygem login saved");
     let key = 0;
+    const current = () => same(this.cred, cred);         // (the login may be changed meanwhile: an answer to the last one says nothing about it)
     const ws = await withTimeout(this.hub.platform.ws.connect(roomUrl(GLOBAL), { ...ORIGIN }), 10000, "Tygem didn't answer");
     if (!ws.onBinary || !ws.sendBinary) throw new Error("this device can't send binary WebSocket messages");
     const send = (cmd: number, body: Uint8Array = new Uint8Array()) => ws.sendBinary!(addCrc(cat(be([4 + body.length, 2], [VER, 1], [cmd, 1]), body), key));
@@ -664,12 +663,12 @@ export class Tygem implements Adapter {
           for (const pk of split.push(data)) {
             if (pk[3] === PK.LOGIN_RSP) {
               if (pk[4] !== 1) {
-                this.acctError = pk[5] === 255 ? "signed in to Tygem somewhere else" : `reason ${pk[5]}`;
-                if (pk[5] !== 255) this.acctOk = false;
-                throw new Error("Tygem refused the login: " + this.acctError);
+                const why = pk[5] === 255 ? "signed in to Tygem somewhere else" : `reason ${pk[5]}`;
+                if (current()) { this.acctError = why; if (pk[5] !== 255) this.acctOk = false; }
+                throw new Error("Tygem refused the login: " + why);
               }
               key = u32le(pk, 8);
-              this.acctOk = true; this.acctError = null;
+              if (current()) { this.acctOk = true; this.acctError = null; }
             } else if (pk[3] === PK.PING) send(PK.PONG, be([pongValue(u32(pk, 4)), 4]));
             else if (pk[3] === PK.SINFO && !sent) { sent = true; send(...build(cred[0])); }
             else if (pk[3] === want) reply.resolve(pk);

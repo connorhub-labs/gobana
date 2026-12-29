@@ -31,7 +31,10 @@ test("two devices with their pages on screen: one steps aside, the one just chos
   (g as any).takenAt = steady(); assert.equal(at(...same), 13, "just chosen here");
   (g as any).takenAt = 0; hub.foregroundAt = steady() - 3600_000; g.mine.add(16); g.games.set(16, { moves: new Map(), removed: new Map(), phase: "play" } as any);
   assert.equal(at(...same), 9, "a game of ours, nobody looks");
-  assert.equal(drop(300), false, "a connection that lasted"); assert.equal((g as any).lasted.length, 0);
+  hub.foregroundAt = steady(); assert.equal(at(...Array(30).fill(0.2)), 0, "closed right after signing in: that's no other device");
+  (g as any).slowTry = true; assert.equal(at(20), 1, "back from a slow try, one short connection is enough");
+  hub.foregroundAt = steady() - 3600_000;
+  assert.equal(drop(300), false, "a connection that lasted"); assert.equal((g as any).slowTry, false); assert.equal((g as any).lasted.length, 0);
 });
 
 test("a poor network doesn't make the device in use step aside, however often the connection drops", () => {

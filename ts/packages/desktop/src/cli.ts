@@ -19,9 +19,10 @@ import { openApp } from "./appwindow";
 import { stashSgf } from "./opensgf";
 import { finishSwap } from "./updater";
 import { diagnostics } from "./diag-node";
-import { ENTRY, HOME, NODE, PORT, PROBE, URL_, build, buildLabel, migrateHome, running, version } from "./paths";
+import { ENTRY, HOME, NODE, PORT, PROBE, URL_, build, buildLabel, migrateHome, running, version, whose } from "./paths";
+import { OTHER, showOther } from "./notice";
 import { report } from "@gobana/core";
-import { main, makeHome, portTaken } from "./main";
+import { main, makeHome, takePort } from "./main";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -41,8 +42,9 @@ const HELP = `Gobana ${buildLabel()}
   gobana --version
 `;
 
-async function startIfNeeded(): Promise<boolean> {
-  if (await running()) return true;
+async function startIfNeeded(): Promise<"own" | "other" | null> {
+  const now = await whose();
+  if (now) return now;
   repairStartup();
   makeHome(HOME);                                   // (it's started in that folder)
   let failed = false;
@@ -51,8 +53,8 @@ async function startIfNeeded(): Promise<boolean> {
   kid.on("error", (e) => { failed = true; console.error(`Couldn't start Gobana: ${e.message}`); });
   kid.unref();
   // (it may wait 30 s for a file another program has open)
-  for (let i = 0; i < 80 && !failed; i++) { await new Promise((r) => setTimeout(r, 500)); if (await running()) return true; }
-  return false;
+  for (let i = 0; i < 80 && !failed; i++) { await new Promise((r) => setTimeout(r, 500)); const who = await whose(); if (who) return who; }
+  return null;
 }
 
 /** The redacted summary, from outside the server (it may not be running). */
@@ -74,34 +76,51 @@ async function summaryText(): Promise<string> {
       lines.push("", "### Servers", ...report.serverLines(rs.servers || {}));
     } catch { /* not answering */ }
   }
-  lines.push("", "### Last log lines", "```", ...(d.logTail?.length ? d.logTail : ["(no log yet)"]), "```");
-  if (d.updateTail?.length) lines.push("", "### Last update", "```", ...d.updateTail, "```");
-  return report.redact(lines.join("\n"), { secrets: savedSecrets(), names: await ownNames(), home: d.home, user: d.user });
+  const secrets = savedSecrets(), names = await ownNames(), missed = !secrets || !names;
+  lines.push("", "### Last log lines", "```", ...(missed ? [report.LOGS_LEFT_OUT] : d.logTail?.length ? d.logTail : ["(no log yet)"]), "```");
+  if (d.updateTail?.length && !missed) lines.push("", "### Last update", "```", ...d.updateTail, "```");
+  return report.redact(lines.join("\n"), { secrets: secrets ?? [], names: names ?? [], home: d.home, user: d.user });
 }
 
-/** The person's own usernames: the saved ones, and the ones the running copy got from the servers. */
-async function ownNames(): Promise<string[]> {
+/** A file's text, "" when there's none; null when it can't be read just now (another program has it open). */
+function textOf(...path: string[]): string | null {
+  for (let i = 0; ; i++) {
+    try { return readFileSync(join(HOME, ...path), "utf8"); }
+    catch (e) { if (["ENOENT", "ENOTDIR"].includes((e as NodeJS.ErrnoException).code ?? "")) return ""; if (i >= 10) return null; }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+  }
+}
+const loginFiles = (): string[] => { try { return readdirSync(join(HOME, "logins")); } catch { return []; } };
+const jsonOf = (text: string): any => { try { return JSON.parse(text || "null"); } catch { return null; } };
+
+/** The person's own usernames: the saved ones, and the ones the running copy got from the servers. Null: not all of them can be
+ *  read just now. */
+async function ownNames(): Promise<string[] | null> {
   const out = new Set<string>();
-  try { for (const f of readdirSync(join(HOME, "logins"))) if (f.endsWith(".cred")) out.add(readFileSync(join(HOME, "logins", f), "utf8").split(/\r?\n/)[0].trim()); }
-  catch { /* none */ }
-  try { const n = JSON.parse(readFileSync(join(HOME, "logins", "ogs.oauth.json"), "utf8")).username; if (typeof n === "string") out.add(n); } catch { /* none */ }
-  try { const l = JSON.parse(readFileSync(join(HOME, "past-names.json"), "utf8")); if (Array.isArray(l)) for (const n of l) out.add(String(n)); } catch { /* none */ }
+  for (const f of loginFiles()) if (f.endsWith(".cred")) { const t = textOf("logins", f); if (t === null) return null; out.add(t.split(/\r?\n/)[0].trim()); }
+  const o = textOf("logins", "ogs.oauth.json"), past = textOf("past-names.json");
+  if (o === null || past === null) return null;
+  const n = jsonOf(o)?.username, l = jsonOf(past);
+  if (typeof n === "string") out.add(n);
+  if (Array.isArray(l)) for (const x of l) out.add(String(x));
   try {
-    const r = await (await fetch(PROBE + "/api/report/names", { signal: AbortSignal.timeout(3000) })).json() as any;
+    const r = await running() ? await (await fetch(PROBE + "/api/report/names", { signal: AbortSignal.timeout(3000) })).json() as any : null;
     for (const n of r?.names || []) out.add(String(n));
   } catch { /* not running */ }
   return [...out].filter((n) => n.length >= 2);
 }
 
-function savedSecrets(): string[] {
+/** The saved logins and tokens; null: not all of them can be read just now. */
+function savedSecrets(): string[] | null {
   const out = new Set<string>();
-  const dir = join(HOME, "logins");
-  try {
-    for (const f of readdirSync(dir)) {
-      if (f.endsWith(".cred")) for (const l of readFileSync(join(dir, f), "utf8").split(/\r?\n/).slice(0, 2)) if (l.trim().length >= 3) out.add(l.trim());
-      if (f === "ogs.oauth.json") { const d = JSON.parse(readFileSync(join(dir, f), "utf8")); for (const k of ["access_token", "refresh_token"]) if (d[k]) out.add(String(d[k])); }
-    }
-  } catch { /* none */ }
+  for (const f of loginFiles()) {
+    if (!f.endsWith(".cred") && !f.endsWith(".json")) continue;
+    const t = textOf("logins", f);
+    if (t === null) return null;
+    if (f.endsWith(".cred")) { for (const l of t.split(/\r?\n/).slice(0, 2)) if (l.trim().length >= 3) out.add(l.trim()); continue; }
+    const d = jsonOf(t);
+    for (const k of f === "ogs.oauth.json" ? ["access_token", "refresh_token"] : ["token"]) if (typeof d?.[k] === "string" && d[k].length >= 3) out.add(d[k]);
+  }
   return [...out];
 }
 
@@ -110,7 +129,7 @@ async function sendReport(args: string[]): Promise<number> {
   const what = args.filter((a) => a !== "--yes").join(" ").trim();
   if (!what) { console.log('Usage: gobana report "what went wrong" [--yes]'); return 2; }
   const d = await diagnostics();
-  const [title, body] = report.buildReport(what, await summaryText(), { secrets: savedSecrets(), names: await ownNames(), home: d.home, user: d.user }, version());
+  const [title, body] = report.buildReport(what, await summaryText(), { secrets: savedSecrets() ?? [], names: (await ownNames()) ?? [], home: d.home, user: d.user }, version());
   console.log(body);
   console.log("\n---\nThis is everything that will be sent. Saved logins, emails, IP addresses, account names and tokens are removed " +
               "automatically, but check it: if you see anything private, answer no and run it again without it.");
@@ -134,7 +153,9 @@ async function sendReport(args: string[]): Promise<number> {
 
 /** Stop the running copy only: its login item, and the tray icon, stay. */
 async function stop(): Promise<number> {
-  if (!(await running())) { console.log("Gobana is not running"); return 0; }
+  const who = await whose();
+  if (who === "other") { console.log(OTHER); return 1; }
+  if (!who) { console.log("Gobana is not running"); return 0; }
   if (await stopRunning()) { console.log("Gobana is stopped. Start it again with: gobana open"); return 0; }
   console.log("Couldn't stop Gobana. `gobana autostart off` stops it, and also stops starting it at login.");
   return 1;
@@ -157,18 +178,23 @@ export async function cli(args: string[]): Promise<number | null> {
   if (cmd === "-h" || cmd === "--help" || cmd === "help") { console.log(HELP); return 0; }
   if (cmd === "--version") { console.log(buildLabel()); return 0; }
   if (cmd === "status") {
-    if (await running()) { console.log(`Gobana is running: ${URL_}`); return 0; }
-    console.log("Gobana is not running"); return 1;
+    const who = await whose();
+    console.log(who === "own" ? `Gobana is running: ${URL_}` : who ? OTHER : "Gobana is not running");
+    return who === "own" ? 0 : 1;
   }
   if (cmd === "stop") return stop();
   if (cmd === "open") {
     // `gobana open game.sgf` (a .sgf file opened with Gobana: gobana-reports#36): Study shows it
+    const other = async () => { console.log(OTHER); await showOther(); return 1; };
+    if ((await whose()) === "other") return other();
     let hash = "";
     if (args[1]) {
       try { hash = "#open-sgf=" + stashSgf(HOME, args[1]); }
       catch (e) { console.log(`Couldn't open ${args[1]}: ${(e as Error).message}`); }
     }
-    if (!(await startIfNeeded())) { console.log("Gobana didn't start; see `gobana doctor`"); return 1; }
+    const who = await startIfNeeded();
+    if (who === "other") return other();
+    if (!who) { console.log("Gobana didn't start; see `gobana doctor`"); return 1; }
     openApp(URL_ + "/" + hash); return 0;
   }
   if (cmd === "doctor") { console.log(await summaryText()); return 0; }
@@ -195,21 +221,22 @@ export async function cli(args: string[]): Promise<number | null> {
     return 0;
   }
   // run the server (`serve`, or no command, or --open)
-  const taken = await portTaken();
-  if (taken) {
-    (taken.code ? console.error : console.log)(taken.say);
-    if (!taken.code && args.includes("--open")) openApp(URL_);
-    return taken.code;
-  }
-  try { finishSwap(); } catch (e) { console.error(`Couldn't finish an update that was cut off: ${(e as Error).message}`); }
-  repairStartup();
-  try { await main(); }
+  let got;
+  try { got = await takePort(); }
   catch (e) {
     const err = e as NodeJS.ErrnoException;
     if (err.syscall !== "listen") throw e;
     console.error(`Gobana can't start: port ${PORT} can't be used (${err.code || err.message}). Set GOBANA_PORT to another number.`);
     return 1;
   }
+  if ("say" in got) {
+    (got.code ? console.error : console.log)(got.say);
+    if (args.includes("--open")) { if (got.account) await showOther(); else if (!got.code) openApp(URL_); }
+    return got.code;
+  }
+  try { finishSwap(); } catch (e) { console.error(`Couldn't finish an update that was cut off: ${(e as Error).message}`); }
+  repairStartup();
+  await main(got);
   if (args.includes("--open")) setTimeout(() => openApp(URL_), 1500);
   return null;                                     // keep running
 }

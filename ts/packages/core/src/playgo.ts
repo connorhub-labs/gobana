@@ -11,7 +11,7 @@ import type { Adapter, Hub } from "./hub";
 import type { WebSocketConn } from "./platform";
 import { HttpSession, parseJson } from "./session";
 import { resultCode } from "./sgf";
-import { Deferred, errText, floorDiv, isObj, NET_UNSURE, netFailure, pyInt, pyRound, pyStr, same, Signal, sleep, withTimeout, type Json } from "./util";
+import { AskAgain, Deferred, errText, floorDiv, isObj, isPage, NET_UNSURE, netFailure, pyInt, pyRound, pyStr, same, Signal, sleep, withTimeout, type Json } from "./util";
 
 export const PLAYGO_API = "https://api2.playgo.gg/api/v2";
 export const PLAYGO_WS = "wss://ws.playgo.gg/ws";
@@ -106,6 +106,7 @@ export class PlayGo implements Adapter {
   /** What each list answered last (for the debug line: only written when it changes). */
   private listSeen = new Map<string, string>();
   private listsAt = 0;
+  private listsAgain = new AskAgain(() => { if (this.connected && this.user) void this.refreshOverview(0, true).catch(() => {}); });
   private seekAttempt = 0;
   private ownerId: Json = null;
   private openSeq = 0;
@@ -261,12 +262,16 @@ export class PlayGo implements Adapter {
 
   async refreshToken() {
     if (!this.tokens || now() < this.tokenExp - 300) return;
+    const gen = this.loginGen;
     try {
       if (!this.tokens.RefreshToken) throw new Error("no refresh token");
-      this.tokens = await refresh(this.hub.platform.http, POOL, this.tokens.RefreshToken);
+      const fresh = await refresh(this.hub.platform.http, POOL, this.tokens.RefreshToken);
+      if (gen !== this.loginGen) return;     // (another login meanwhile: these are the last account's)
+      this.tokens = fresh;
       this.idToken = this.tokens.IdToken;
       this.tokenExp = tokenEnd(jwtClaims(this.idToken));
     } catch (e) {
+      if (gen !== this.loginGen) return;
       this.hub.platform.log.warn(`PlayGo token refresh failed: ${errText(e)}`);
       if (temporary(errText(e))) {
         // only the network, or Cognito busy: the token we have is good for minutes yet, and the next try is soon
@@ -289,10 +294,13 @@ export class PlayGo implements Adapter {
     const r = await s.request(method, PLAYGO_API + path, { json: body, headers });
     const txt = r.text;
     let data: Json = txt ? parseJson(txt) : {};
-    if (data === undefined) data = { raw: txt.slice(0, 200) };
+    if (data === undefined) {
+      if (isPage(txt)) throw new Error(`PlayGo isn't answering properly (${r.status})`);
+      data = { raw: txt.slice(0, 200) };
+    }
     if (r.status >= 400 || (isObj(data) && data.ok === false)) {
       const err = isObj(data) ? (data.error || data.message || data.raw || `HTTP ${r.status}`) : txt.slice(0, 200);
-      throw new Error(`PlayGo: ${typeof err === "string" ? err : JSON.stringify(err)}`);
+      throw Object.assign(new Error(`PlayGo: ${typeof err === "string" ? err : JSON.stringify(err)}`), { status: r.status });
     }
     return data;
   }
@@ -343,7 +351,7 @@ export class PlayGo implements Adapter {
         if (!this.error) this.error = `connection: ${errText(e)}`.slice(0, 200);
       }
       this.connected = false;
-      this.ws = null;
+      this.ws = null; this.listsAgain.stop();
       await this.hub.broadcast(this.hub.status());
       if (this.stopped) break;
       if (this.quick) { this.quick = false; backoff = 3; continue; }   // a socket we found dead: straight back
@@ -753,13 +761,20 @@ export class PlayGo implements Adapter {
   async refreshOverview(delayMs = 0, full = false) {
     if (delayMs) await sleep(delayMs);
     if (!this.user) return;
+    // a list that didn't come (the network, PlayGo busy; not PlayGo's own no) is asked for again a little later
+    const gen = this.loginGen; let missed = false;
+    const noList = (what: string, e: unknown) => {
+      const st = (e as { status?: number }).status;
+      missed ||= st === undefined || st === 429 || st >= 500;
+      this.hub.platform.log.info(`PlayGo ${what}: ${errText(e)}`);
+    };
     const ids = new Set<string>();
     try {
       const d = await this.rest("GET", "/me/active-game");
       this.noteList("/me/active-game", d);
       const gid = d.gameId || (d.game || {}).gameId;
       if (gid) ids.add(gid);
-    } catch (e) { this.hub.platform.log.info(`PlayGo me/active-game: ${errText(e)}`); }
+    } catch (e) { noList("me/active-game", e); }
     // what PlayGo's own web client loads (2026-12 build): games where the opponent has moved, so ours to play,
     // including games from a challenge (they last until played) ...
     const ourMove = new Set<string>();
@@ -771,7 +786,7 @@ export class PlayGo implements Adapter {
         ids.add(gid); ourMove.add(gid);
         if (typeof it.size === "number") this.listed.set(gid, { ...this.listed.get(gid), size: it.size, opponent: it.fromDisplayName ?? this.listed.get(gid)?.opponent });
       }
-    } catch (e) { this.hub.platform.log.info(`PlayGo me/correspondence-games: ${errText(e)}`); }
+    } catch (e) { noList("me/correspondence-games", e); }
     // ... and the player's own game list, unfinished games first (the app's "Currently Playing", whoever is to move)
     const doLists = full || now() - this.listsAt > 60;
     if (doLists) {
@@ -798,7 +813,7 @@ export class PlayGo implements Adapter {
           this.listed.set(gid, { ...this.listed.get(gid), active: true, color, size: typeof it.size === "number" ? it.size : this.listed.get(gid)?.size,
                                  opponent: color === "black" ? it.playerWhiteName : it.playerBlackName });
         }
-      } catch (e) { this.hub.platform.log.info(`PlayGo users/games: ${errText(e)}`); }
+      } catch (e) { noList("users/games", e); }
     }
     // ... and our challenges accepted while we were away (not marked seen: that's the PlayGo app's own notice)
     try {
@@ -809,9 +824,10 @@ export class PlayGo implements Adapter {
         was = this.sentCh.delete(String(it.gameId)) || was;
       }
       if (was) await this.hub.broadcast(this.seeksMsg());
-    } catch (e) { this.hub.platform.log.info(`PlayGo challenges/accepted: ${errText(e)}`); }
+    } catch (e) { noList("challenges/accepted", e); }
     // (after the accepted ones: one accepted is gone from the sent list too, and isn't "not open any more")
-    if (doLists) try { await this.loadSent(); } catch (e) { this.hub.platform.log.info(`PlayGo challenges/sent: ${errText(e)}`); }
+    if (doLists) try { await this.loadSent(); } catch (e) { noList("challenges/sent", e); }
+    if (gen === this.loginGen && this.connected) { if (missed) this.listsAgain.failed(); else if (doLists) this.listsAgain.stop(); }
     for (const gid of ids) {
       this.logMine(gid, "in PlayGo's list of our games");
       if (!this.games.has(gid)) {

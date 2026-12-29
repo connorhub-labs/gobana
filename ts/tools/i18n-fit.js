@@ -217,6 +217,7 @@ const SCREENS = [
   { name: "me", main: true, at: ["#upd", "#msnd", "#lklang", "#report"], go: `${tab("profile")} S.meOpen=null; renderProfile();` },
   { name: "me-ogs", go: `${tab("profile")} S.meOpen="ogs"; renderProfile();` },
   { name: "me-login", go: `${tab("profile")} S.meOpen=(CAT.get("kgs")?"kgs":"dgs"); renderProfile();` },
+  { name: "me-igs", go: `${tab("profile")} S.meOpen="igs"; renderProfile();` },
   { name: "game-play", main: true, at: ["#gactions", "#gchat"], go: `await openGame("ogs",2001);` },
   { name: "game-wait", go: `await openGame("ogs",2002);` },
   { name: "game-scoring", main: true, at: ["#gactions"], go: `await openGame("ogs",2003);` },

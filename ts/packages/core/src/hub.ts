@@ -212,6 +212,13 @@ const GIVE_UP_S = 6 * 3600;
  *  a correspondence one a week. */
 export const INVITE_KEEP_MS = 10 * 60_000, INVITE_KEEP_CORR_MS = 7 * 24 * 3600_000;
 
+/** The server said no to the saved login (not: busy, out of reach, or in use somewhere else). */
+function refused(st: Json): boolean {
+  const said = [st.error, st.note].filter((x) => typeof x === "string").join(" ");
+  return /login failed|refused your saved login|didn't accept|blocked this account|signs in with your email/i.test(said)
+    && !netFailure(said) && !/timed? ?out|\b(429|5\d\d)\b|TooManyRequests|InternalError|ServiceUnavailable/i.test(said);
+}
+
 export class Hub {
   readonly clients = new Set<Client>();
   readonly adapters = new Map<string, Adapter>();
@@ -483,6 +490,7 @@ export class Hub {
         if (typeof st.error === "string" && /login|sign|account|password/i.test(st.error)) st.error = null;
       }
       st.available = this.available(k) && Boolean(st.signed_in);
+      if (!st.signed_in && refused(st)) st.refused = true;
       // a network failure in plain words, not "connection: UnknownHostException: Unable to resolve host…"
       const net = typeof st.error === "string" && !st.connected ? netFailure(st.error) : null;
       if (net) { st.error = net === "offline" ? "offline — reconnects when the internet is back" : "can't reach the server — trying again"; st.offline = true; }
@@ -675,6 +683,7 @@ export class Hub {
     const a = this.adapters.get(server);
     if (!a) return;
     if (changed) { const u = a.status().user; if (u) this.leaving.set(server, u); this.accounts.set(server, null); }
+    (a as { error?: string | null }).error = null;          // (what the last login ended with: a refusal from here on is this one's)
     await a.relogin();
     if (changed) await this.nothingOf(server, a);
   }
