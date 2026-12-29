@@ -12,10 +12,14 @@ import { update as upd, type Hub } from "@gobana/core";
 import { APP_DIR, ENTRY, HOME, INSTALLED, NODE } from "./paths";
 import { winVbs } from "./autostart";
 
-export const ASSET = "gobana-app.tar.gz";
-// GOBANA_RELEASE_API / GOBANA_UPDATE_RAW: the install tests point these at a local copy of a newer release
+export const ASSET = upd.APP_ASSET;
+// GOBANA_RELEASE_API / GOBANA_UPDATE_RAW / GOBANA_RELEASES_LIST: the install tests point these at a local copy of a
+// newer release (tools/fake-release.js)
 const API = process.env.GOBANA_RELEASE_API || `https://api.github.com/repos/${upd.REPO}/releases/tags/`;
 export const RAW = process.env.GOBANA_UPDATE_RAW || upd.RAW;
+export const RELEASES_LIST = process.env.GOBANA_RELEASES_LIST || upd.RELEASES_LIST;
+/** Where checkUpdate looks (main's files for Stable, the releases list for Beta). */
+export const CHECK = { raw: RAW, releases: RELEASES_LIST };
 
 function say(m: string) {
   try { mkdirSync(HOME, { recursive: true }); appendFileSync(join(HOME, "update.log"), `${new Date().toISOString().replace("T", " ").slice(0, 19)} ${m}\n`); }
@@ -42,16 +46,31 @@ async function download(url: string, accept = "application/octet-stream"): Promi
   return Buffer.from(await r.arrayBuffer());
 }
 
-/** Fetch, check and unpack the release next to the app. Returns the folder with the new files. */
-export async function fetchRelease(version: string): Promise<string> {
-  const rel = JSON.parse((await download(API + "v" + version, "application/vnd.github+json")).toString("utf8"));
+/** Fetch, check and unpack a release next to the app: by tag (Beta: the release offered) or v<version> (Stable).
+ *  `build`: the build the check offered; the release's gobana-app.json must say the same (never another, older one).
+ *  The archive's sha256 must match gobana-app.json and SHA256SUMS (each one the release has; at least one).
+ *  Returns the folder with the new files. */
+export async function fetchRelease(version: string, o: { tag?: string | null; build?: number | null } = {}): Promise<string> {
+  const rel = JSON.parse((await download(API + (o.tag || "v" + version), "application/vnd.github+json")).toString("utf8"));
   const asset = (n: string) => (rel.assets || []).find((a: any) => a.name === n);
-  const a = asset(ASSET), sums = asset("SHA256SUMS");
-  if (!a || !sums) throw new Error("the new version is still being built; try again in a few minutes");
+  const a = asset(ASSET), sums = asset("SHA256SUMS"), info = asset(upd.APP_INFO);
+  if (!a || (!sums && !info)) throw new Error("the new version is still being built; try again in a few minutes");
+  const wants: string[] = [];
+  if (info) {
+    let j: any = null;
+    try { j = JSON.parse((await download(info.browser_download_url)).toString("utf8")); } catch { /* checked below */ }
+    if (!j || !/^[0-9a-f]{64}$/i.test(String(j.sha256 || ""))) throw new Error(`the release's ${upd.APP_INFO} isn't readable`);
+    if (o.build && j.build !== o.build) throw new Error(`the release now holds build ${j.build}, not ${o.build}: check again`);
+    wants.push(String(j.sha256).toLowerCase());
+  }
+  if (sums) {
+    const s = /^([0-9a-f]{64})\s+\*?gobana-app\.tar\.gz\s*$/mi.exec((await download(sums.browser_download_url)).toString("utf8"))?.[1];
+    if (s) wants.push(s.toLowerCase());
+    else if (!info) throw new Error("the download didn't match its checksum");
+  }
   const data = await download(a.browser_download_url);
-  const want = /^([0-9a-f]{64})\s+\*?gobana-app\.tar\.gz$/m.exec((await download(sums.browser_download_url)).toString("utf8"))?.[1];
   const got = createHash("sha256").update(data).digest("hex");
-  if (!want || want !== got) throw new Error("the download didn't match its checksum");
+  if (!wants.length || wants.some((w) => w !== got)) throw new Error("the download didn't match its checksum");
   const dir = join(HOME, "update");
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, "new"), { recursive: true });
@@ -91,12 +110,13 @@ function relaunch() {
 export async function runUpdate(hub: Hub): Promise<{ ok: boolean; error?: string }> {
   const [can, why] = howInstalled();
   if (!can) return { ok: false, error: why };
-  const latest = hub.update.latest;
+  const { latest, tag, latest_build } = hub.update;
   if (!latest || !hub.update.available) return { ok: false, error: "no newer version found; check again first" };
+  const beta = hub.update.channel === "beta" && !!tag;
   const mode = restartMode();
-  say(`update requested (${mode}): ${hub.platform.version} -> ${latest}`);
+  say(`update requested (${mode}, ${beta ? "beta" : "stable"}): ${hub.platform.build?.name || hub.platform.version} -> ${latest}${beta ? ` (build ${latest_build}, ${tag})` : ""}`);
   try {
-    swapIn(await fetchRelease(latest));
+    swapIn(await fetchRelease(latest, beta ? { tag, build: latest_build } : {}));
   } catch (e) {
     const msg = (e as Error).message || String(e);
     say("update FAILED: " + msg);

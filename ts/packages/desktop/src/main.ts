@@ -9,7 +9,7 @@ import { makeServer } from "./server";
 import { diagnostics, tail } from "./diag-node";
 import { autostart } from "./autostart";
 import { HOME, PORT, build, buildLabel, findStatic, version } from "./paths";
-import { RAW, howInstalled } from "./updater";
+import { CHECK, howInstalled } from "./updater";
 
 export { findStatic } from "./paths";
 
@@ -30,7 +30,7 @@ export function listen(server: Server, port: number, host: string, waitMs = 2000
 
 function updateLoop(hub: Hub) {
   const tick = async () => {
-    if (process.env.GOBANA_NO_UPDATE_CHECK !== "1" && (await upd.updateChecksOn(hub))) await upd.checkUpdate(hub, RAW);
+    if (process.env.GOBANA_NO_UPDATE_CHECK !== "1" && (await upd.updateChecksOn(hub))) await upd.checkUpdate(hub, CHECK);
   };
   setTimeout(() => { void tick(); setInterval(() => void tick(), upd.CHECK_EVERY_MS).unref(); }, 30000).unref();
 }
@@ -54,10 +54,13 @@ export async function main() {
   platform.engine = nodeEngine(HOME);             // Play the computer (KataGo), where there's a build for this computer
   const hub = await startCore(platform);
   [hub.update.can_update, hub.update.why_not] = howInstalled();
+  // the update channel shows on the Updates card before the first check (Beta for a beta or test build)
+  try { const ch = await upd.desktopChannel(hub); Object.assign(hub.update, { channel: ch.channel, channel_chosen: ch.chosen }); }
+  catch (e) { log.warn(`update channel: ${(e as Error).message}`); }
   const server = makeServer({ hub, staticDir: findStatic(), port: PORT });
   await listen(server, PORT, host);
-  log.info(`Gobana ${buildLabel()} (desktop, Node ${process.version}) on http://localhost:${PORT}`);
-  process.stdout.write(`\n  Gobana ${buildLabel()} is running: open http://localhost:${PORT}\n  Your data: ${HOME}\n\n`);
+  log.info(`Gobana ${v} (desktop, Node ${process.version}) on http://localhost:${PORT}`);
+  process.stdout.write(`\n  Gobana ${v} is running: open http://localhost:${PORT}\n  Your data: ${HOME}\n\n`);
   updateLoop(hub);
   const quit = () => { server.close(); process.exit(0); };
   process.on("SIGTERM", quit);

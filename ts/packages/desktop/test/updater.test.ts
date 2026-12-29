@@ -47,3 +47,42 @@ test("an update downloads the release, checks it and swaps the app files", async
     await assert.rejects(fetchRelease("1.0.0"), /HTTP 404/);
   } finally { globalThis.fetch = real; }
 });
+
+test("Beta: the update downloads the offered release by tag; its gobana-app.json must name the build offered and match", async () => {
+  const work = mkdtempSync(join(tmpdir(), "cgup-"));
+  process.env.GOBANA_HOME = join(work, "home");
+  const { fetchRelease } = require("../src/updater") as typeof import("../src/updater");
+  const src = join(work, "src");
+  mkdirSync(src, { recursive: true });
+  writeFileSync(join(src, "gobana.js"), "// build 313");
+  writeFileSync(join(src, ".gobana-app"), "x");
+  const tgz = join(work, "a.tar.gz");
+  execFileSync("tar", ["-czf", tgz, "-C", src, "."]);
+  const data = readFileSync(tgz);
+  const sum = createHash("sha256").update(data).digest("hex");
+  let info: any = { version: "1.0.0-test.313", build: 100000313, sha256: sum };
+  let withSums = false;
+  const real = globalThis.fetch;
+  const asked: string[] = [];
+  globalThis.fetch = (async (url: string) => {
+    const u = String(url); asked.push(u);
+    const assets = [{ name: "gobana-app.tar.gz", browser_download_url: "https://x/a" }, { name: "gobana-app.json", browser_download_url: "https://x/j" },
+                    ...(withSums ? [{ name: "SHA256SUMS", browser_download_url: "https://x/s" }] : [])];
+    const body = u.endsWith("/v1.0.0-beta.3") ? JSON.stringify({ assets }) : u === "https://x/a" ? data : u === "https://x/j" ? JSON.stringify(info)
+      : u === "https://x/s" ? `${"0".repeat(64)}  gobana-app.tar.gz\n` : null;
+    return body === null ? new Response("no", { status: 404 }) : new Response(body);
+  }) as typeof fetch;
+  try {
+    const neu = await fetchRelease("1.0.0-test.313", { tag: "v1.0.0-beta.3", build: 100000313 });
+    assert.equal(readFileSync(join(neu, "gobana.js"), "utf8"), "// build 313");
+    assert.ok(asked.some((u) => u.endsWith("/releases/tags/v1.0.0-beta.3") || u.endsWith("/v1.0.0-beta.3")));
+    // the release was changed since the check: another build there now
+    await assert.rejects(fetchRelease("1.0.0-test.313", { tag: "v1.0.0-beta.3", build: 100000312 }), /holds build 100000313, not 100000312/);
+    // SHA256SUMS disagreeing with gobana-app.json: refused
+    withSums = true;
+    await assert.rejects(fetchRelease("1.0.0-test.313", { tag: "v1.0.0-beta.3", build: 100000313 }), /checksum/);
+    withSums = false;
+    info = { ...info, sha256: "f".repeat(64) };
+    await assert.rejects(fetchRelease("1.0.0-test.313", { tag: "v1.0.0-beta.3", build: 100000313 }), /checksum/);
+  } finally { globalThis.fetch = real; }
+});
