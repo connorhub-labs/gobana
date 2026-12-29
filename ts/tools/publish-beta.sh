@@ -166,9 +166,9 @@ for p in windows mac linux; do case " $INCLUDED " in *" $p "*) COMPUTERS="${COMP
 
 # ---------- 2. the runs: each included platform's jobs succeeded ----------
 for r in "${RUN_IDS[@]}"; do
-  gh run view "$r" --repo "$REPO" --json databaseId,number,event,headBranch,headSha,workflowName,jobs > "$WORK/run-$r.json" \
+  gh run view "$r" --repo "$REPO" --json databaseId,number,event,headBranch,headSha,name,jobs > "$WORK/run-$r.json" \
     || die "couldn't read run $r"
-  eval "$(jvars '({W: j.workflowName, N: j.number, E: j.event, S: j.headSha, B: j.headBranch})' < "$WORK/run-$r.json")"
+  eval "$(jvars '({W: j.name, N: j.number, E: j.event, S: j.headSha, B: j.headBranch})' < "$WORK/run-$r.json")"
   [ "$W" = "$WORKFLOW" ] || die "run $r is a \"$W\" run, not \"$WORKFLOW\""
   [[ "$N" =~ ^[0-9]+$ ]] && [[ "$S" =~ ^[0-9a-f]{40}$ ]] && [[ "$E" =~ ^[a-z_]+$ ]] || die "run $r has no run number, event or head commit"
   jget '(j.jobs||[]).map(x=>x.name+"\t"+x.status+"/"+(x.conclusion||"")).join("\n")' < "$WORK/run-$r.json" > "$WORK/jobs-$r.txt"
@@ -310,7 +310,7 @@ fetch() {   # run artifact
   mkdir -p "$WORK/dl/$2"
   gh run download "$1" --repo "$REPO" --name "$2" --dir "$WORK/dl/$2" >/dev/null || die "couldn't download the $2 artifact of run $1 (artifacts expire after 90 days)"
 }
-find1() { find "$WORK/dl/$1" -name "$2" -type f ! -path '*/next/*' | head -1; }
+find1() { find "$WORK/dl/$1" -name "$2" -type f ! -path "*/next/*" ! -path "*/beta-next/*" | head -1; }
 SKIP=""          # platforms --add-to finds already in the release
 GROUPS_IN=""
 for p in $INCLUDED; do

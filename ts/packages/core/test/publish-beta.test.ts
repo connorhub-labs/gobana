@@ -133,6 +133,7 @@ function artifacts(stub: string, id: number, run: number, o: Opts, parts: { andr
     A("ts-app", "SHA256SUMS", `${s}  gobana-app.tar.gz\n`);
     A("ts-app", "app/BUILD.json", readFileSync(join(src, "BUILD.json")));
     A("ts-app", "next/gobana-app.tar.gz", gzipSync(Buffer.from("a decoy: the update test's newer archive")));
+    A("ts-app", "beta-next/gobana-app.json", Buffer.from("{}"));
     A("ts-windows-installer", "Gobana-Setup.exe", o.magic === "exe" ? big("PK") : big("MZ"));
     A("ts-mac-installer", "Gobana.pkg", big("xar!"));
     for (const a of ["x64", "arm64"]) A(`ts-linux-${a}`, `gobana-linux-${a}.tar.gz`, o.small === a ? Buffer.from([0x1f, 0x8b]) : gzipSync(big("linux " + a)));
@@ -148,7 +149,7 @@ function setup(o: Opts = {}) {
   const run = o.run ?? 301;
   const jobs = (failed: string[]) => JOBS.map((n) => ({ name: n, status: "completed", conclusion: failed.includes(n) ? "failure" : "success" }));
   const runJson = (id: number, number: number, head: string, failed: string[]) => writeFileSync(join(stub, `run-${id}.json`), JSON.stringify({
-    databaseId: id, number, event: o.event ?? "pull_request", headBranch: "claude/example", headSha: head, workflowName: "Installers (TypeScript)", jobs: jobs(failed) }));
+    databaseId: id, number, event: o.event ?? "pull_request", headBranch: "claude/example", headSha: head, name: "Installers (TypeScript)", jobs: jobs(failed) }));
   if (o.second) {
     runJson(9001, run, HEAD, ["Windows installer", "Mac installer", "Linux x64"]);                   // the computers failed here
     runJson(9002, o.second.run, o.second.head ?? HEAD, []);
