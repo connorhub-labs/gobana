@@ -11,18 +11,18 @@ const ticks = async (n = 8) => { for (let i = 0; i < n; i++) await new Promise((
 const GL = (id: number, w: string, b: string) =>
   `7 [${String(id).padStart(3)}]  ${w.padStart(10)} [ 3k*] vs.  ${b.padStart(10)} [ 5k*] (  2 19  0   6.5 10  I) (  0)`;
 
-/** signed in as chris; our game 12, chris white against xeno; IGS's answers scripted per command */
+/** signed in as chris; our game 12, chris white against xylo; IGS's answers scripted per command */
 async function game(answers: Record<string, string[]> = {}) {
   const f = fakePlatform([]);
   const hub = new Hub(f.platform);
   const g = new IGS(hub);
   g.user = { id: "chris", username: "chris" }; g.guest = false; g.connected = true;
   const sent: string[] = [];
-  const all: Record<string, string[]> = { "games 12": [GL(12, "chris", "xeno")], ...answers };
+  const all: Record<string, string[]> = { "games 12": [GL(12, "chris", "xylo")], ...answers };
   (g as any).cmd = async (text: string) => { sent.push(text); return [...(all[text] ?? [])]; };
   const page = fakeClient();
   hub.clients.add(page);
-  for (const l of ["15 Game 12 I: chris (0 600 -1) vs xeno (0 600 -1)", "15   0(B): C3", "15   1(W): G7"]) await g.onLine(l);
+  for (const l of ["15 Game 12 I: chris (0 600 -1) vs xylo (0 600 -1)", "15   0(B): C3", "15   1(W): G7"]) await g.onLine(l);
   await ticks();
   delete all["games 12"];   // then the game is gone from IGS
   return { g, sent, page, all, f };
@@ -38,15 +38,15 @@ test("IGS result text: only what plainly says who won", () => {
 });
 
 test("IGS result lookup: strict on the game number and both players", () => {
-  const lines = ["9 {Game 7: chris vs xeno : B+Resign}", "9 {Game 12: xeno vs chris : B+Resign}",
-                 "{Game 12: chris vs xeno : has adjourned.}", "21 {Game 12: chris vs xeno : Black resigns.}"];
-  assert.equal(resultFromLookup(lines, 12, "chris", "xeno"), "W+Resign", "only the line for game 12, chris white, xeno black");
-  assert.equal(resultFromLookup(lines.slice(0, 3), 12, "chris", "xeno"), null, "another game between the same two isn't taken");
-  assert.equal(resultFromLookup(["5 Unknown command."], 12, "chris", "xeno"), null);
+  const lines = ["9 {Game 7: chris vs xylo : B+Resign}", "9 {Game 12: xylo vs chris : B+Resign}",
+                 "{Game 12: chris vs xylo : has adjourned.}", "21 {Game 12: chris vs xylo : Black resigns.}"];
+  assert.equal(resultFromLookup(lines, 12, "chris", "xylo"), "W+Resign", "only the line for game 12, chris white, xylo black");
+  assert.equal(resultFromLookup(lines.slice(0, 3), 12, "chris", "xylo"), null, "another game between the same two isn't taken");
+  assert.equal(resultFromLookup(["5 Unknown command."], 12, "chris", "xylo"), null);
 });
 
 test("IGS: a game gone without its result is looked up once; IGS's line for it fills in the winner", async () => {
-  const t = await game({ [`${IGS_RESULT_LOOKUP} xeno`]: ["9 {Game 12: chris vs xeno : Black resigns.}"] });
+  const t = await game({ [`${IGS_RESULT_LOOKUP} xylo`]: ["9 {Game 12: chris vs xylo : Black resigns.}"] });
   await t.g.verify(12, true);
   await ticks();
   assert.equal(t.sent.filter((s) => s.startsWith(IGS_RESULT_LOOKUP)).length, 1);
@@ -61,7 +61,7 @@ test("IGS: a game gone without its result is looked up once; IGS's line for it f
 });
 
 test("IGS: a lookup reply that doesn't name this game leaves the result unknown, no winner", async () => {
-  const t = await game({ [`${IGS_RESULT_LOOKUP} xeno`]: ["5 Unknown command: results"] });
+  const t = await game({ [`${IGS_RESULT_LOOKUP} xylo`]: ["5 Unknown command: results"] });
   await t.g.verify(12, true);
   await ticks();
   const n = t.g.norm(12);
@@ -75,7 +75,7 @@ test("IGS: the opponent's resign line arriving after the game was found gone sti
   await t.g.verify(12, true);
   await ticks();
   assert.equal(t.g.norm(12).outcome, IGS_UNKNOWN_RESULT);
-  await t.g.onLine("9 xeno has resigned the game.");
+  await t.g.onLine("9 xylo has resigned the game.");
   assert.equal(t.g.norm(12).winner, "white");
   assert.equal(t.g.norm(12).outcome, "W+Resign");
   // a finished game with a real result isn't changed by a later line
@@ -87,6 +87,6 @@ test("IGS: a late count line fills in an unknown result too", async () => {
   const t = await game();
   await t.g.verify(12, true);
   await ticks();
-  await t.g.onLine("20 chris (W:O): 70.5 to xeno (B:#): 60.0");
+  await t.g.onLine("20 chris (W:O): 70.5 to xylo (B:#): 60.0");
   assert.equal(t.g.norm(12).outcome, "W+10.5");
 });

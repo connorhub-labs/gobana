@@ -25,7 +25,7 @@ and 50 games); an account sign-in and a game through a working server's name wer
 
 ## Capture 2026-12-04: official Android app during a game against Gobana
 
-Official Tygem Android app (`com.tyo.lite.tygem`), account aoeui1, Global server `101.33.79.65:12420` (WebSocket),
+Official Tygem Android app (`com.tyo.lite.tygem`), account acorn1, Global server `101.33.79.65:12420` (WebSocket),
 08:44-08:47. A 5-minute 9×9 game against Gobana: the app accepted Gobana's challenge, 9 moves, about a minute idle
 on each side, then the app resigned. Packets the app **sent**, by command (bodies are XOR'd with the session key, so
 only commands and timing are known):
@@ -59,9 +59,9 @@ Gobana now does the same: `PlaySession.joinRoom(room, masterkey)` sends 58 when 
 the main server's answer on as 56; with no answer in 3 s it sends 56 directly (how it joined before, which Tygem
 accepted). With no working servers known it sends 56 directly.
 
-## 2026-12-04 (test26): "'xenograph' is currently negotiating another game"
+## 2026-12-04 (test26): "'xylophone' is currently negotiating another game"
 
-The Tygem Android app couldn't challenge Gobana: its "9-Line Request (Friendly)" showed at once "'xenograph' is
+The Tygem Android app couldn't challenge Gobana: its "9-Line Request (Friendly)" showed at once "'xylophone' is
 currently negotiating another game. Please try again later." — with Gobana Active or Watching alike.
 
 - That text is the requester's `WARN_REJECT_REQ_OTHERINVITE`, shown for an INVITE_RSP with response
@@ -87,9 +87,9 @@ currently negotiating another game. Please try again later." — with Gobana Act
 
 ## 2026-12-04: cmd 220 = PK_GAME_IMMEDIATE_IND (the server's auto-match offer)
 
-Capture of the official Android app (account aoeui1): a stranger, sunwoolim, "sent a game request"; the box closed by
+Capture of the official Android app (account acorn1): a stranger, stranger1, "sent a game request"; the box closed by
 itself after ~4.6 s and the app sent **cmd 220**, not 68. Body (XOR key 02 39 90 80, first 48 bytes decoded):
-`01 04 00 00 | 'sunwoolim' (15) | 0b | 'aoeui1' (10) | …`, ~200 bytes.
+`01 04 00 00 | 'stranger1' (15) | 0b | 'acorn1' (10) | …`, ~200 bytes.
 
 - In the web client, 220 is `PK_GAME_IMMEDIATE_IND`: `m_Type` (0 = TYPE_PACKET_REQ, 1 = TYPE_PACKET_RSP),
   `m_PlayType` (4 = PLAY_TYPE_SERVER_AUTO_MATCH_LINE19, 5 = …_LINE9), `m_Response`, `m_bAutoReject`, `m_RecvID[15]`
@@ -101,7 +101,7 @@ itself after ~4.6 s and the app sent **cmd 220**, not 68. Body (XOR key 02 39 90
   초대가 되었다"). The client shows a box with a 5 s timeout (`MB_PROGRESSTIMEOUT5`) and answers with the same packet
   (`SCMD_GameImmediateInd_ForAutoMatch`): m_Type 1, m_Response 1 (yes) or 0 (no / ran out), m_bAutoReject (1 when
   its settings refuse game invitations, sent at once without a box), m_RecvID := m_SendID, the rest as it came. The
-  capture is exactly that: `01 04 00 00`, RecvID = sunwoolim, RecvNick still aoeui1.
+  capture is exactly that: `01 04 00 00`, RecvID = stranger1, RecvNick still acorn1.
 - Gobana didn't handle 220 at all, so those offers went unanswered. It now answers each offer at once with a no
   and m_bAutoReject 1, as the client does with game invitations turned off. Gobana can't follow an auto-match
   through: after a yes the client waits for the creator's "join my room" in its auto-match steps. Each offer goes in
@@ -188,7 +188,7 @@ From the web client (`RCMD_GameDeadReq`, `ID_GAME_GEGA`, `ShowAfterBoth_ResultCo
   SKI and WIT, so they're not taken for moves.
 - **The bug**: on their no, Gobana went back to play without sending its own answer. The app never got both
   answers, stayed in counting with GEGA_ON set, and from then on ignored Gobana's requests (B), ignored Gobana's
-  yes to its own request and closed that leftover round as "aoeui1 disagreed" (C), and its own Counting button did
+  yes to its own request and closed that leftover round as "acorn1 disagreed" (C), and its own Counting button did
   nothing (its request flags were still set). Fixed: Gobana always sends its answer (its no when theirs came first,
   or when its own 20 s run out), then SHOW_AUTOGEGA 0 as the client does when going back to play.
 - Gobana now asks by the client's rules (own turn, 10 / 100 moves, one at a time, not while theirs is open); a

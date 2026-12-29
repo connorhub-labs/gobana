@@ -150,18 +150,18 @@ test("KGS: when someone answers our open game we send the owner's CHALLENGE_PROP
     // must still be the game we posted, Gobana black
     const proposal = { gameType: "free", nigiri: true,
                        rules: { rules: "japanese", size: 9, komi: 6.5, timeSystem: "byo_yomi", mainTime: 600, byoYomiTime: 30, byoYomiPeriods: 5 },
-                       players: [{ role: "black", user: { name: "xenograph" } }, { role: "white", user: { name: "chris" } }] };
-    queue.push([{ type: "CHALLENGE_SUBMIT", channelId: 555, user: { name: "xenograph" }, proposal }]);
+                       players: [{ role: "black", user: { name: "xylophone" } }, { role: "white", user: { name: "chris" } }] };
+    queue.push([{ type: "CHALLENGE_SUBMIT", channelId: 555, user: { name: "xylophone" }, proposal }]);
     const posted = () => f.requests.filter((q) => q.method === "POST").map((q) => JSON.parse(q.body!));
     // different terms: nothing starts by itself; the person sees what changed and decides
-    await until(() => k.answers.has("xenograph"));
-    assert.deepEqual(k.answers.get("xenograph").diff, ["random colours"]);
+    await until(() => k.answers.has("xylophone"));
+    assert.deepEqual(k.answers.get("xylophone").diff, ["random colours"]);
     assert.ok(!posted().some((m) => m.type === "CHALLENGE_PROPOSAL"), "a changed game doesn't start by itself");
     // playing them gives them back exactly their terms (their client leaves on anything else)
-    await k.act("answer_accept", { name: "xenograph" });
+    await k.act("answer_accept", { name: "xylophone" });
     const p = posted().find((m) => m.type === "CHALLENGE_PROPOSAL");
     assert.equal(p.channelId, 555); assert.equal(p.nigiri, true);
-    assert.deepEqual(p.players, [{ role: "black", name: "xenograph" }, { role: "white", name: "chris" }]);
+    assert.deepEqual(p.players, [{ role: "black", name: "xylophone" }, { role: "white", name: "chris" }]);
     // the same terms as posted start at once
     queue.push([{ type: "CHALLENGE_SUBMIT", channelId: 555, user: { name: "bob" }, proposal: { ...proposal, nigiri: false,
       rules: { rules: "japanese", size: 9, komi: 6.5, timeSystem: "byo_yomi", mainTime: 600, byoYomiTime: 30, byoYomiPeriods: 5 },
@@ -197,7 +197,7 @@ test("KGS: after signing in again, our unfinished games in the active list are j
       }
       if (msg.type === "GLOBAL_LIST_JOIN_REQUEST" && msg.list === "ACTIVES")
         queue.push([{ type: "GLOBAL_GAMES_JOIN", channelId: 40, containerType: "ACTIVES", games: [
-          { channelId: 900, gameType: "free", players: { black: { name: "chris" }, white: { name: "xenograph" } } },
+          { channelId: 900, gameType: "free", players: { black: { name: "chris" }, white: { name: "xylophone" } } },
           { channelId: 901, gameType: "free", players: { black: { name: "a" }, white: { name: "b" } } }] }]);
       return {};
     },
@@ -226,7 +226,7 @@ test("KGS: undo requests both ways, chat, and adding time to the opponent's cloc
   const page = fakeClient();
   hub.clients.add(page);
   const props = (n: number, extra: any[] = []) => ({ type: "PROP_GROUP_ADDED", nodeId: n, props: extra });
-  await k.onMessage({ type: "GAME_JOIN", channelId: 5, gameSummary: { players: { black: { name: "chris" }, white: { name: "xeno" } }, gameType: "free" },
+  await k.onMessage({ type: "GAME_JOIN", channelId: 5, gameSummary: { players: { black: { name: "chris" }, white: { name: "xylo" } }, gameType: "free" },
     sgfEvents: [{ type: "PROP_GROUP_ADDED", nodeId: 0, props: [{ name: "RULES", size: 9, komi: 6.5, timeSystem: "byo_yomi", mainTime: 60, byoYomiTime: 10, byoYomiPeriods: 5 }] },
                 { type: "CHILD_ADDED", nodeId: 0, childNodeId: 1 }, { type: "ACTIVATED", nodeId: 1, prevNodeId: 0 },
                 props(1, [{ name: "MOVE", color: "black", loc: { x: 4, y: 4 } }])] });
@@ -238,7 +238,7 @@ test("KGS: undo requests both ways, chat, and adding time to the opponent's cloc
   assert.deepEqual(posted.at(-1), { type: "GAME_UNDO_REQUEST", channelId: 5 });
   assert.deepEqual(page.got.at(-1), { ev: "undo", server: "kgs", game_id: 5, undo: { by: "chris", role: "black", state: "asked" } });
   // a chat line (KGS sends it as the move's COMMENT) leaves the request open
-  await k.onMessage({ type: "GAME_UPDATE", channelId: 5, sgfEvents: [{ type: "PROP_ADDED", nodeId: 1, prop: { name: "COMMENT", text: "xeno [3k]: hmm\n" } }] });
+  await k.onMessage({ type: "GAME_UPDATE", channelId: 5, sgfEvents: [{ type: "PROP_ADDED", nodeId: 1, prop: { name: "COMMENT", text: "xylo [3k]: hmm\n" } }] });
   assert.equal((k as any).norm(5).undo.state, "asked");
   // the board changes (the undo happened, or a move): the request is closed
   await k.onMessage({ type: "GAME_UPDATE", channelId: 5, sgfEvents: [{ type: "CHILD_ADDED", nodeId: 1, childNodeId: 2 }, { type: "ACTIVATED", nodeId: 2, prevNodeId: 1 },
@@ -246,11 +246,11 @@ test("KGS: undo requests both ways, chat, and adding time to the opponent's cloc
   assert.equal((k as any).norm(5).undo, null);
   // the opponent asks; we allow it
   await k.onMessage({ type: "GAME_UNDO_REQUEST", channelId: 5, role: "white" });
-  assert.deepEqual((k as any).norm(5).undo, { by: "xeno", role: "white", state: "asked" });
+  assert.deepEqual((k as any).norm(5).undo, { by: "xylo", role: "white", state: "asked" });
   await k.act("undo_accept", { game_id: 5 });
   assert.deepEqual(posted.at(-1), { type: "GAME_UNDO_ACCEPT", channelId: 5 });
   // asked again; this time we decline (KGS has no "no", so a line goes to the chat)
-  await k.onMessage({ type: "GAME_UNDO_REQUEST", channelId: 5, user: { name: "xeno" } });
+  await k.onMessage({ type: "GAME_UNDO_REQUEST", channelId: 5, user: { name: "xylo" } });
   await k.act("undo_decline", { game_id: 5 });
   assert.equal(posted.at(-1).type, "CHAT");
   assert.equal((k as any).norm(5).undo, null);
@@ -258,20 +258,20 @@ test("KGS: undo requests both ways, chat, and adding time to the opponent's cloc
   await k.act("chat", { game_id: 5, text: "  have a good game  " });
   assert.deepEqual(posted.at(-1), { type: "CHAT", channelId: 5, text: "have a good game" });
   await assert.rejects(k.act("chat", { game_id: 5, text: "   " }), /Nothing to send/);
-  await k.onMessage({ type: "CHAT", channelId: 5, user: { name: "xeno" }, text: "you too" });
+  await k.onMessage({ type: "CHAT", channelId: 5, user: { name: "xylo" }, text: "you too" });
   const ev = page.got.filter((e: any) => e.ev === "chat").at(-1);
-  assert.equal(ev.line.user, "xeno"); assert.equal(ev.line.mine, false); assert.equal(ev.line.text, "you too");
+  assert.equal(ev.line.user, "xylo"); assert.equal(ev.line.mine, false); assert.equal(ev.line.text, "you too");
   assert.equal((k as any).norm(5).chat.at(-1).text, "you too");
   // players' chat comes back as the COMMENT of the current move, re-sent whole as it grows
   const chats = () => page.got.filter((e: any) => e.ev === "chat").map((e: any) => [e.line.user, e.line.text, e.line.mine]);
   const n0 = chats().length;
   await k.onMessage({ type: "GAME_UPDATE", channelId: 5, sgfEvents: [{ type: "PROP_ADDED", nodeId: 2, prop: { name: "COMMENT", text: "chris [5k]: have a good game\n" } }] });
-  await k.onMessage({ type: "GAME_UPDATE", channelId: 5, sgfEvents: [{ type: "PROP_ADDED", nodeId: 2, prop: { name: "COMMENT", text: "chris [5k]: have a good game\nxeno [3k]: thanks: you too\n" } }] });
-  await k.onMessage({ type: "GAME_UPDATE", channelId: 5, sgfEvents: [{ type: "PROP_ADDED", nodeId: 2, prop: { name: "COMMENT", text: "chris [5k]: have a good game\nxeno [3k]: thanks: you too\n" } }] });
-  assert.deepEqual(chats().slice(n0), [["chris", "have a good game", true], ["xeno", "thanks: you too", false]]);
+  await k.onMessage({ type: "GAME_UPDATE", channelId: 5, sgfEvents: [{ type: "PROP_ADDED", nodeId: 2, prop: { name: "COMMENT", text: "chris [5k]: have a good game\nxylo [3k]: thanks: you too\n" } }] });
+  await k.onMessage({ type: "GAME_UPDATE", channelId: 5, sgfEvents: [{ type: "PROP_ADDED", nodeId: 2, prop: { name: "COMMENT", text: "chris [5k]: have a good game\nxylo [3k]: thanks: you too\n" } }] });
+  assert.deepEqual(chats().slice(n0), [["chris", "have a good game", true], ["xylo", "thanks: you too", false]]);
   // reopening the game reads the chat already in it
-  await k.onMessage({ type: "GAME_JOIN", channelId: 5, gameSummary: { players: { black: { name: "chris" }, white: { name: "xeno" } }, gameType: "free" },
-    sgfEvents: [{ type: "PROP_GROUP_ADDED", nodeId: 0, props: [{ name: "RULES", size: 9 }, { name: "COMMENT", text: "xeno [3k]: hi\n" }] }] });
+  await k.onMessage({ type: "GAME_JOIN", channelId: 5, gameSummary: { players: { black: { name: "chris" }, white: { name: "xylo" } }, gameType: "free" },
+    sgfEvents: [{ type: "PROP_GROUP_ADDED", nodeId: 0, props: [{ name: "RULES", size: 9 }, { name: "COMMENT", text: "xylo [3k]: hi\n" }] }] });
   assert.deepEqual((k as any).norm(5).chat.map((l: any) => l.text), ["hi"]);
   // time goes to the opponent's clock
   await k.act("add_time", { game_id: 5, seconds: 60 });
@@ -286,9 +286,9 @@ test("KGS: new-game options become a proposal KGS accepts", () => {
   // ranked isn't possible on 9x9, with 7+ stones or private: it becomes free
   assert.equal(kgsProposal("chris", { size: 9, ranked: true }).gameType, "free");
   assert.equal(kgsProposal("chris", { ranked: true, handicap: 7 }).gameType, "free");
-  const pr = kgsProposal("chris", { ranked: true, private: true, opponent: " xeno ", main_time: 300, byo_time: 0 });
+  const pr = kgsProposal("chris", { ranked: true, private: true, opponent: " xylo ", main_time: 300, byo_time: 0 });
   assert.equal(pr.gameType, "free"); assert.equal(pr.private, true);
-  assert.deepEqual(pr.players[1], { role: "black", name: "xeno" });
+  assert.deepEqual(pr.players[1], { role: "black", name: "xylo" });
   assert.deepEqual([pr.rules.timeSystem, pr.rules.mainTime], ["absolute", 300]);
   assert.equal(kgsProposal("chris", { main_time: 0, byo_time: 0 }).rules.timeSystem, "none");
   // nonsense is clamped, not passed on
@@ -347,11 +347,11 @@ test("KGS: inviting one player (private game + access + a private message), and 
   };
   const page = fakeClient();
   hub.clients.add(page);
-  await k.act("create_seek", { size: 13, opponent: "xeno", color: "black" });
+  await k.act("create_seek", { size: 13, opponent: "xylo", color: "black" });
   const create = posted.find((p) => p.type === "CHALLENGE_CREATE");
   assert.equal(create.global, false); assert.equal(create.proposal.private, true);
   assert.deepEqual(create.proposal.players, [{ role: "black", name: "chris" }, { role: "white" }]);   // no named seat
-  assert.deepEqual(posted.find((p) => p.type === "CHANNEL_ADD_ACCESS"), { type: "CHANNEL_ADD_ACCESS", channelId: 88, name: "xeno" });
+  assert.deepEqual(posted.find((p) => p.type === "CHANNEL_ADD_ACCESS"), { type: "CHANNEL_ADD_ACCESS", channelId: 88, name: "xylo" });
   const msg = posted.at(-1);
   assert.equal(msg.type, "CHAT"); assert.equal(msg.channelId, 500);
   assert.match(msg.text, /chris invites you to a 13x13 free game.*\(KGS challenge 88 in room 13\)/);
@@ -359,7 +359,7 @@ test("KGS: inviting one player (private game + access + a private message), and 
   const prop = (who: string) => ({ ...create.proposal, players: [{ role: "black", user: { name: "chris" } }, { role: "white", user: { name: who } }] });
   await k.onMessage({ type: "CHALLENGE_SUBMIT", channelId: 88, user: { name: "bob" }, proposal: prop("bob") });
   assert.deepEqual(posted.at(-1), { type: "CHALLENGE_DECLINE", channelId: 88, name: "bob" });
-  await k.onMessage({ type: "CHALLENGE_SUBMIT", channelId: 88, user: { name: "xeno" }, proposal: prop("xeno") });
+  await k.onMessage({ type: "CHALLENGE_SUBMIT", channelId: 88, user: { name: "xylo" }, proposal: prop("xylo") });
   assert.equal(posted.at(-1).type, "CHALLENGE_PROPOSAL");
   // the other side: the private message becomes an invitation the page can accept
   await k.onMessage({ type: "CONVO_JOIN", channelId: 501, user: { name: "ann" } });
@@ -382,7 +382,7 @@ test("KGS: a ranked invitation or rematch is never ranked and private (KGS: priv
     if (msg.type === "CHALLENGE_CREATE") await k.onMessage({ type: "CHALLENGE_CREATED", callbackKey: msg.callbackKey, game: { channelId: 90 } });
     if (msg.type === "CONVO_REQUEST") setTimeout(() => k.onMessage({ type: "CONVO_JOIN", callbackKey: msg.callbackKey, channelId: 600, user: { name: msg.name } }), 5);
   };
-  await k.act("create_seek", { size: 19, ranked: true, opponent: "xeno", color: "black" });
+  await k.act("create_seek", { size: 19, ranked: true, opponent: "xylo", color: "black" });
   let create = posted.find((p) => p.type === "CHALLENGE_CREATE");
   assert.equal(create.proposal.gameType, "ranked");
   assert.equal(create.proposal.private, undefined, "ranked stays public");
@@ -395,13 +395,13 @@ test("KGS: a ranked invitation or rematch is never ranked and private (KGS: priv
   await k.act("cancel_seek", { challenge_id: 90 });
   // asked to be private: a free private game
   posted.length = 0;
-  await k.act("create_seek", { size: 19, ranked: true, private: true, opponent: "xeno" });
+  await k.act("create_seek", { size: 19, ranked: true, private: true, opponent: "xylo" });
   create = posted.find((p) => p.type === "CHALLENGE_CREATE");
   assert.deepEqual([create.proposal.gameType, create.proposal.private], ["free", true]);
   await k.act("cancel_seek", { challenge_id: 90 });
   // a rematch of a finished ranked game
   posted.length = 0;
-  await k.onMessage({ type: "GAME_JOIN", channelId: 70, gameSummary: { players: { black: { name: "chris" }, white: { name: "xeno" } }, gameType: "ranked" },
+  await k.onMessage({ type: "GAME_JOIN", channelId: 70, gameSummary: { players: { black: { name: "chris" }, white: { name: "xylo" } }, gameType: "ranked" },
     sgfEvents: [{ type: "PROP_GROUP_ADDED", nodeId: 0, props: [{ name: "RULES", size: 19, komi: 6.5, rules: "japanese", timeSystem: "byo_yomi", mainTime: 600, byoYomiTime: 30, byoYomiPeriods: 5 }] }] });
   await k.onMessage({ type: "GAME_OVER", channelId: 70, score: "W+RESIGN" });
   await k.act("rematch", { game_id: 70 });

@@ -140,7 +140,7 @@ test("#73 Fox: Fox's count waiting for our yes is our turn; after our yes only t
   const page = fakeClient();
   hub.clients.add(page);
   const gid = "31000-61-562-1796101195", key = idKey(gid);
-  await f.startMyGame(gid, 31000, 61, { users: [cat(fInt(1, 4242), fBytes(3, "me"), fInt(6, 1)), cat(fInt(1, 77), fBytes(3, "xeno"), fInt(6, 2))] });
+  await f.startMyGame(gid, 31000, 61, { users: [cat(fInt(1, 4242), fBytes(3, "me"), fInt(6, 1)), cat(fInt(1, 77), fBytes(3, "xylo"), fInt(6, 2))] });
   f.games.get(gid).chinese = true;
   const card = () => f.overview.find((e: any) => e.id === gid);
   const before = card().my_turn;

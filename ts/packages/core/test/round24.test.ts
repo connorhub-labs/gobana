@@ -27,14 +27,14 @@ async function signedIn() {
   const f = fakePlatform([(r) => r.url.endsWith("/en/go/") ? { text: "<script>window.ge = 1;\nwindow.ap = 2;</script>" }
     : r.url.includes("login.phtml?js=1") ? { text: '{ "ksession": "s3ss" }' } : undefined]);
   const hub = new Hub(f.platform);
-  await hub.store.saveCred("playok", "aoeui1", "secret");
+  await hub.store.saveCred("playok", "acorn1", "secret");
   const a = new PlayOK(hub);
   a.openWaitMs = 200;
   hub.adapters.set("playok", a);
   await a.start();
   await until(() => f.sockets.length === 1 && a.connected);
   const ws = f.sockets[0];
-  ws.push({ i: [18, 0, 0], s: ["aoeui1", "en", "", "go"] });
+  ws.push({ i: [18, 0, 0], s: ["acorn1", "en", "", "go"] });
   ws.push({ i: [30], s: ["set_cols", "3"] });
   ws.push({ i: [32, 0], s: [ROOMS] });                               // we're in bogart (#100), which is full
   ws.push({ i: [71, 4, 3, 111, 0, 1, 1], s: ["5+5m, 9", "park01", "lcw"] });
@@ -122,7 +122,7 @@ function fox() {
   hub.clients.add(fakeClient());
   return { f, sent };
 }
-const USERS = { users: [cat(fInt(1, 4242), fBytes(3, "me"), fInt(6, 1)), cat(fInt(1, 77), fBytes(3, "xeno"), fInt(6, 2))] };
+const USERS = { users: [cat(fInt(1, 4242), fBytes(3, "me"), fInt(6, 1)), cat(fInt(1, 77), fBytes(3, "xylo"), fInt(6, 2))] };
 
 test("Fox: a move Fox never shows back fails after the wait ('try again'), and the game is read again from Fox", async () => {
   const { f, sent } = fox();

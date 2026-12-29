@@ -28,7 +28,7 @@ test("PlayOK moves: colour, captures taken off, passes, handicap stones", () => 
 
 test("PlayOK: connects as a guest, lists tables with two players, watches one live", async () => {
   const f = fakePlatform([(r) => r.url.endsWith("/en/go/")
-    ? { text: "<script>window.ge = 15297314;\nwindow.ap = 2643783810;</script>", setCookies: ["kt=cckn; path=/; domain=.playok.com"] } : undefined]);
+    ? { text: "<script>window.ge = 10000001;\nwindow.ap = 2000000001;</script>", setCookies: ["kt=cckn; path=/; domain=.playok.com"] } : undefined]);
   const hub = new Hub(f.platform);
   const a = new PlayOK(hub);
   hub.adapters.set("playok", a);
@@ -39,7 +39,7 @@ test("PlayOK: connects as a guest, lists tables with two players, watches one li
   assert.match(ws.headers.Cookie, /kt=cckn/);
   assert.equal(ws.headers.Origin, "https://www.playok.com");
   assert.deepEqual((ws.sent[0] as any).i, [1721]);
-  assert.equal((ws.sent[0] as any).s[0], "+|2643783810|15297314");
+  assert.equal((ws.sent[0] as any).s[0], "+|2000000001|10000001");
   ws.push(TABLES); ws.push(USERS);
   const wl = await a.act("watchlist", { size: "all" });
   assert.deepEqual(wl.games.map((g: any) => [g.id, g.size, g.black.name, g.black.rank, g.white.name]),

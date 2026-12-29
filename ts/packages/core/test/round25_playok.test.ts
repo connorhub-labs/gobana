@@ -17,7 +17,7 @@ async function atTable(opp = "guest_x") {
   const f = fakePlatform([(r) => r.url.endsWith("/en/go/") ? { text: "<script>window.ge = 1;\nwindow.ap = 2;</script>" }
     : r.url.includes("login.phtml?js=1") ? { text: '{ "ksession": "s3ss" }' } : undefined]);
   const hub = new Hub(f.platform);
-  await hub.store.saveCred("playok", "aoeui1", "secret");
+  await hub.store.saveCred("playok", "acorn1", "secret");
   const a = new PlayOK(hub);
   made.push(a);
   a.openWaitMs = 300; a.startGapMs = 0;
@@ -27,7 +27,7 @@ async function atTable(opp = "guest_x") {
   await a.start();
   await until(() => f.sockets.length === 1 && a.connected);
   const ws = f.sockets[0];
-  ws.push({ i: [18, 0, 0], s: ["aoeui1", "en", "", "go"] });
+  ws.push({ i: [18, 0, 0], s: ["acorn1", "en", "", "go"] });
   await until(() => a.status().signed_in === true);
   const opening = a.act("create_seek", { size: 9, main_time: 900, byo_minutes: 5, rated: false, ...(opp ? { opponent: opp } : {}) });
   await until(() => ws.sent.some((m: any) => m.i[0] === 71));
@@ -41,7 +41,7 @@ const starts = (ws: any) => ws.sent.filter((m: any) => m.i[0] === 85 && m.i[1] =
 
 test("PlayOK: start is pressed every time PlayOK waits for it — the guest's second try after missing the countdown starts the game", async () => {
   const { a, ws } = await atTable();
-  ws.push({ i: [70, 149, 2, 1, 1], s: ["15+5m, 9, x", "aoeui1", "guest_x"] });
+  ws.push({ i: [70, 149, 2, 1, 1], s: ["15+5m, 9, x", "acorn1", "guest_x"] });
   ws.push({ i: [88, 149, 4, 8, 0] });                               // the guest sat down: waiting for start
   await until(() => starts(ws) === 1);
   ws.push({ i: [88, 149, 12, 8, 0] });                              // we pressed; the guest hasn't
@@ -70,7 +70,7 @@ test("PlayOK: our seat taken while the table waits → sit again once; taken aga
 
 test("PlayOK: a table that closed before any move shows no result (it said 'Game over. <you> wins')", async () => {
   const { a, ws } = await atTable("");
-  ws.push({ i: [70, 149, 0, 1, 1], s: ["15+5m, 9, x", "aoeui1", "stranger"] });
+  ws.push({ i: [70, 149, 0, 1, 1], s: ["15+5m, 9, x", "acorn1", "stranger"] });
   ws.push({ i: [88, 149, 4, 8, 0] });
   await until(() => starts(ws) === 1);
   ws.push({ i: [88, 149, 12, 9, 0] });                              // the game started…

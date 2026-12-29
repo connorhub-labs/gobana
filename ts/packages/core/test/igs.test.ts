@@ -112,7 +112,7 @@ test("IGS: while a game of ours is in play, reconnecting stays well inside IGS's
   await g.start();
   try {
     await until(() => g.connected);
-    g.games.set(16, { moves: new Map(), removed: new Map(), phase: "play", white: "xeno", black: "chris" });
+    g.games.set(16, { moves: new Map(), removed: new Map(), phase: "play", white: "xylo", black: "chris" });
     g.mine.add(16);
     assert.equal(g.liveGame(), true);
     f.conns[0].conn.close();
@@ -161,7 +161,7 @@ test("IGS: no character can become a line break and start a command of its own",
     // the chat and message paths: the text arrives as one plain-ASCII line
     const t: string[] = [];
     (g as any).cmd = async (text: string) => { t.push(text); return []; };
-    g.mine.add(16); g.games.set(16, { moves: new Map(), removed: new Map(), phase: "play", white: "xeno", black: "chris" });
+    g.mine.add(16); g.games.set(16, { moves: new Map(), removed: new Map(), phase: "play", white: "xylo", black: "chris" });
     await g.act("chat", { game_id: 16, text: "hiĊresignč\rpass" });
     await g.act("pm", { name: "bob", text: "aĊresign" });
     for (const s of t) assert.ok(!/[\r\n]/.test(latin1.decode(latin1.encode(s))), s);
@@ -294,20 +294,20 @@ test("IGS: undo (ask, allow, decline), say and add time from the telnet lines", 
   const page = fakeClient();
   hub.clients.add(page);
   g.mine.add(16);
-  (g as any).offered.set("xeno", ["B", 9, 1, 10]);
-  for (const l of ["9 Match [16] with xeno in 1 accepted.", "15 Game 16 I: xeno (0 60 -1) vs chris (0 60 -1)", "15   0(B): C3",
-                   "15 Game 16 I: xeno (0 59 -1) vs chris (0 60 -1)", "15   1(W): G7"]) await g.onLine(l);
+  (g as any).offered.set("xylo", ["B", 9, 1, 10]);
+  for (const l of ["9 Match [16] with xylo in 1 accepted.", "15 Game 16 I: xylo (0 60 -1) vs chris (0 60 -1)", "15   0(B): C3",
+                   "15 Game 16 I: xylo (0 59 -1) vs chris (0 60 -1)", "15   1(W): G7"]) await g.onLine(l);
   g.games.get(16)!.loaded = true; g.watching.add(16);
   assert.equal(g.norm(16).moves.length, 2);
   // the opponent asks; we allow it; their move comes off
-  await g.onLine("24 *SYSTEM*: xeno requests undo.");
-  assert.deepEqual(g.norm(16).undo, { by: "xeno", role: "white", state: "asked" });
+  await g.onLine("24 *SYSTEM*: xylo requests undo.");
+  assert.deepEqual(g.norm(16).undo, { by: "xylo", role: "white", state: "asked" });
   await g.act("undo_accept", { game_id: 16 });
   assert.equal(sent.at(-1), "undo");
   await g.onLine("28 chris undid the last move (G7) .");
   assert.equal(g.norm(16).moves.length, 1); assert.equal(g.norm(16).undo, null);
   // they ask again; we decline: no more undos in this game
-  await g.onLine("24 *SYSTEM*: xeno requests undo.");
+  await g.onLine("24 *SYSTEM*: xylo requests undo.");
   await g.act("undo_decline", { game_id: 16 });
   assert.equal(sent.at(-1), "noundo");
   await g.onLine("9 chris declines undo.");
@@ -316,8 +316,8 @@ test("IGS: undo (ask, allow, decline), say and add time from the telnet lines", 
   // say: ours is shown at once (IGS doesn't echo it); theirs arrives as 51 + 19
   await g.act("chat", { game_id: 16, text: "have fun" });
   assert.equal(sent.at(-1), "say have fun");
-  await g.onLine("51 Say in game 16"); await g.onLine("19 *xeno*: you too");
-  assert.deepEqual(g.norm(16).chat.map((l: any) => [l.user, l.text, l.mine]), [["chris", "have fun", true], ["xeno", "you too", false]]);
+  await g.onLine("51 Say in game 16"); await g.onLine("19 *xylo*: you too");
+  assert.deepEqual(g.norm(16).chat.map((l: any) => [l.user, l.text, l.mine]), [["chris", "have fun", true], ["xylo", "you too", false]]);
   // accepting a challenge clears it from the list and keeps its settings for a rematch
   await g.onLine("9 Use <match bob W 13 5 10> or <decline bob> to respond.");
   await g.onLine("9 Creating match [17] with bob.");
@@ -327,11 +327,11 @@ test("IGS: undo (ask, allow, decline), say and add time from the telnet lines", 
   assert.equal(sent.at(-1), "addtime 1");
   // the count after both 'done': black wins by 5.5 (white's score includes IGS's negative komi)
   g.games.get(16)!.phase = "stone removal";
-  await g.onLine("20 xeno (W:O): -5.5 to chris (B:#):  0.0");
+  await g.onLine("20 xylo (W:O): -5.5 to chris (B:#):  0.0");
   assert.deepEqual([g.norm(16).phase, g.norm(16).winner, g.norm(16).outcome], ["finished", "black", "B+5.5"]);
   // rematch asks for the other colour with the same settings
   await g.act("rematch", { game_id: 16 });
-  assert.equal(sent.at(-1), "match xeno W 9 1 10");
+  assert.equal(sent.at(-1), "match xylo W 9 1 10");
 });
 
 test("IGS: player_info gives a card from stats and who (Watch with the game number); an unknown name says so", async () => {
@@ -385,7 +385,7 @@ test("IGS: automatch with 'seek' (time settings from IGS, entry, paired, cancel)
   assert.ok(page.got.some((e: any) => e.ev === "automatch" && e.on === true));
   // paired: the search is over (the game itself arrives as a normal match)
   page.got.length = 0;
-  await g.onLine("63 OPPONENT_FOUND xeno");
+  await g.onLine("63 OPPONENT_FOUND xylo");
   assert.equal(g.status().automatch, false);
   assert.ok(page.got.some((e: any) => e.ev === "automatch" && e.on === false));
   // refused: said, not searching

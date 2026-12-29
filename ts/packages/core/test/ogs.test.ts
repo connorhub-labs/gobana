@@ -161,7 +161,7 @@ test("the hub answers unknown servers with an error and keeps a game open while 
 
 test("OGS: undo, chat, pause and challenges in a game", async () => {
   const f = fakePlatform([
-    (r) => r.url.includes("/api/v1/players/?username=") ? { text: JSON.stringify({ results: [{ id: 42, username: "Xeno" }] }) } : undefined,
+    (r) => r.url.includes("/api/v1/players/?username=") ? { text: JSON.stringify({ results: [{ id: 42, username: "Xylo" }] }) } : undefined,
     (r) => r.url.endsWith("/api/v1/players/42/challenge") ? { text: JSON.stringify({ challenge: 5, game: 6 }) } : undefined,
     (r) => r.url.endsWith("/api/v1/me/challenges/77/accept") ? { text: JSON.stringify({ game: 88 }) } : undefined,
   ]);
@@ -173,21 +173,21 @@ test("OGS: undo, chat, pause and challenges in a game", async () => {
   (ogs as any).send = async (cmd: string, data: any) => { sent.push([cmd, data]); return null; };
   const page = fakeClient();
   hub.clients.add(page);
-  const gd = { game_id: 9, phase: "play", width: 9, height: 9, players: { black: { id: 7, username: "chris" }, white: { id: 42, username: "Xeno" } },
+  const gd = { game_id: 9, phase: "play", width: 9, height: 9, players: { black: { id: 7, username: "chris" }, white: { id: 42, username: "Xylo" } },
                moves: [[2, 2, 100], [6, 6, 100]], time_control: {} };
   await ogs.onMessage(["game/9/gamedata", gd]);
   // chat comes in on "main"; a replay after reconnecting isn't shown twice; the opponent's malkovich notes aren't shown to us
   const line = (id: string, who: number, name: string, body: string, ch = "main") => ["game/9/chat", { channel: ch, line: { chat_id: id, player_id: who, username: name, body, date: 1 } }];
-  await ogs.onMessage(line("a", 42, "Xeno", "hi"));
-  await ogs.onMessage(line("a", 42, "Xeno", "hi"));
-  await ogs.onMessage(line("b", 42, "Xeno", "secret plan", "malkovich"));
+  await ogs.onMessage(line("a", 42, "Xylo", "hi"));
+  await ogs.onMessage(line("a", 42, "Xylo", "hi"));
+  await ogs.onMessage(line("b", 42, "Xylo", "secret plan", "malkovich"));
   await ogs.onMessage(line("c", 7, "chris", "hello"));
-  assert.deepEqual(ogs.norm(9).chat.map((l: any) => [l.user, l.text, l.mine]), [["Xeno", "hi", false], ["chris", "hello", true]]);
+  assert.deepEqual(ogs.norm(9).chat.map((l: any) => [l.user, l.text, l.mine]), [["Xylo", "hi", false], ["chris", "hello", true]]);
   await ogs.act("chat", { game_id: 9, text: " gg " });
   assert.deepEqual(sent.at(-1), ["game/chat", { game_id: 9, body: "gg", type: "main", move_number: 2 }]);
   // the opponent asks to undo; we allow it and their move comes off
   await ogs.onMessage(["game/9/undo_requested", { move_number: 2, requested_by: 42, undo_move_count: 1 }]);
-  assert.deepEqual(ogs.norm(9).undo, { by: "Xeno", role: "white", state: "asked", move_number: 2 });
+  assert.deepEqual(ogs.norm(9).undo, { by: "Xylo", role: "white", state: "asked", move_number: 2 });
   await ogs.act("undo_accept", { game_id: 9 });
   assert.deepEqual(sent.at(-1), ["game/undo/accept", { game_id: 9, move_number: 2 }]);
   await ogs.onMessage(["game/9/undo_accepted", { move_number: 2, undo_move_count: 1 }]);
@@ -208,7 +208,7 @@ test("OGS: undo, chat, pause and challenges in a game", async () => {
   await ogs.onMessage(["game/9/clock", { current_player: 7, black_player_id: 7, white_player_id: 42, paused_since: 5, pause: { paused: false, pause_control: {} } }]);
   assert.equal(ogs.norm(9).clock.paused, false);
   // challenge a player by name
-  const r = await ogs.act("create_seek", { size: 13, opponent: "xeno", handicap: 2, komi: 0.5, rules: "aga", private: true, ranked: true });
+  const r = await ogs.act("create_seek", { size: 13, opponent: "xylo", handicap: 2, komi: 0.5, rules: "aga", private: true, ranked: true });
   assert.deepEqual(r, { challenge_id: 5, game_id: 6 });
   const body = JSON.parse(f.requests.find((q) => q.url.endsWith("/players/42/challenge"))!.body!);
   assert.deepEqual([body.game.handicap, body.game.komi_auto, body.game.komi, body.game.rules, body.game.private, body.game.ranked], [2, "custom", 0.5, "aga", true, false]);
@@ -221,7 +221,7 @@ test("OGS: undo, chat, pause and challenges in a game", async () => {
 
 test("OGS live challenges: connect to the challenge's game while waiting, leave it when withdrawn; dead invites drop", async () => {
   const f = fakePlatform([
-    (r) => r.url.includes("/api/v1/players/?username=") ? { text: JSON.stringify({ results: [{ id: 42, username: "Xeno" }] }) } : undefined,
+    (r) => r.url.includes("/api/v1/players/?username=") ? { text: JSON.stringify({ results: [{ id: 42, username: "Xylo" }] }) } : undefined,
     (r) => r.url.endsWith("/api/v1/players/42/challenge") ? { text: JSON.stringify({ challenge: 5, game: 6 }) } : undefined,
     (r) => r.method === "DELETE" && r.url.endsWith("/api/v1/me/challenges/5") ? { text: "{}" } : undefined,
     (r) => r.url.endsWith("/api/v1/me/challenges/78/accept") ? { status: 404, text: JSON.stringify({ error: "Challenge does not exist" }) } : undefined,
@@ -235,7 +235,7 @@ test("OGS live challenges: connect to the challenge's game while waiting, leave 
   (ogs as any).send = async (cmd: string, data: any) => { sent.push([cmd, data]); return null; };
   hub.clients.add(fakeClient());
   // a live challenge: keepalive + game/connect (as the official client does)
-  await ogs.act("create_seek", { size: 9, opponent: "xeno", time_control: { speed: "live", system: "byoyomi", main_time: 600, periods: 5, period_time: 30 } });
+  await ogs.act("create_seek", { size: 9, opponent: "xylo", time_control: { speed: "live", system: "byoyomi", main_time: 600, periods: 5, period_time: 30 } });
   assert.deepEqual(sent.find((m) => m[0] === "game/connect"), ["game/connect", { game_id: 6, chat: true }]);
   assert.ok(ogs.keepalive.has(5));
   // closing the game page while still waiting doesn't leave the game
@@ -249,7 +249,7 @@ test("OGS live challenges: connect to the challenge's game while waiting, leave 
   assert.deepEqual(f.requests.filter((q) => q.method === "DELETE").map((q) => q.url.replace(/^.*\/api\/v1/, "")), ["/me/challenges/5"]);
   assert.deepEqual(sent.at(-1), ["game/disconnect", { game_id: 6 }]);
   // accepted: the game stays connected for the player to open
-  await ogs.act("create_seek", { size: 9, opponent: "xeno", time_control: { speed: "blitz", system: "byoyomi", main_time: 60, periods: 5, period_time: 10 } });
+  await ogs.act("create_seek", { size: 9, opponent: "xylo", time_control: { speed: "blitz", system: "byoyomi", main_time: 60, periods: 5, period_time: 10 } });
   sent.length = 0;
   // an active_game for the challenge's game before anyone accepted (no phase, or not both players) keeps it alive
   await ogs.onMessage(["active_game", { id: 6 }]);
@@ -262,7 +262,7 @@ test("OGS live challenges: connect to the challenge's game while waiting, leave 
   assert.ok(f.logs.some((l: string) => /challenge 5 \(game 6\): keepalive stopped, game started \(gamedata, phase play\)/.test(l)));
   assert.ok(f.logs.some((l: string) => /active_game 6 .*keepalive continues/.test(l)));
   // or an active_game in play with both players
-  await ogs.act("create_seek", { size: 9, opponent: "xeno", time_control: { speed: "blitz", system: "byoyomi", main_time: 60, periods: 5, period_time: 10 } });
+  await ogs.act("create_seek", { size: 9, opponent: "xylo", time_control: { speed: "blitz", system: "byoyomi", main_time: 60, periods: 5, period_time: 10 } });
   ogs.games.delete(6);
   await ogs.onMessage(["active_game", { id: 6, phase: "play", black: { id: 7 }, white: { id: 42 } }]);
   assert.ok(!ogs.keepalive.has(5));
@@ -491,16 +491,16 @@ test("OGS friends_list: our OGS friends (ui/friends) with ranks; who's online is
 });
 
 test("OGS player card from a game: the opponent's id from the game data, not the page's request number (gobana-reports#11)", async () => {
-  // game 93229157: AliceWolf (1654319) Black, Chris (2155819) White. The card came up with player 57's old account:
+  // game 90000002: AmberFinch (900021) Black, Chris (900022) White. The card came up with player 57's old account:
   // the page's call() puts its request number in `id`, over the player's id.
   const f = playerServer();
   const routes = f.platform.http.request.bind(f.platform.http);
   const json = (r: any, v: unknown) => ({ status: 200, url: r.url, headers: {}, setCookies: [], text: JSON.stringify(v) });
   (f.platform.http as any).request = async (r: any) => {
     const u: string = r.url.replace(/^https:\/\/online-go\.com/, "");
-    if (/^\/api\/v1\/players\/(1654319|57)\//.test(u)) f.requests.push(r);
-    if (u === "/api/v1/players/1654319/") return json(r, { id: 1654319, username: "AliceWolf", ranking: 13.5, country: "ua" });
-    if (u.startsWith("/api/v1/players/1654319/")) return json(r, u.includes("/games/") ? { results: [] } : {});
+    if (/^\/api\/v1\/players\/(900021|57)\//.test(u)) f.requests.push(r);
+    if (u === "/api/v1/players/900021/") return json(r, { id: 900021, username: "AmberFinch", ranking: 13.5, country: "ua" });
+    if (u.startsWith("/api/v1/players/900021/")) return json(r, u.includes("/games/") ? { results: [] } : {});
     if (/^\/api\/v1\/players\/57\//.test(u)) return json(r, { id: 57, username: "someone-else", ranking: 24, country: "us" });
     return routes(r);
   };
@@ -510,28 +510,28 @@ test("OGS player card from a game: the opponent's id from the game data, not the
   await ogs.start();
   try {
     await until(() => ogs.connected && ogs.status().signed_in);
-    ogs.user = { id: 2155819, username: "chris", ranking: 20 };
-    await ogs.onMessage(["game/93229157/gamedata", { game_id: 93229157, phase: "play", width: 9, height: 9, moves: [],
-      players: { black: { id: 1654319, username: "AliceWolf" }, white: { id: 2155819, username: "chris" } },
-      clock: { black_player_id: 1654319, white_player_id: 2155819 }, time_control: {} }]);
-    const g = ogs.norm(93229157);
-    assert.equal(g.black.id, 1654319);
+    ogs.user = { id: 900022, username: "chris", ranking: 20 };
+    await ogs.onMessage(["game/90000002/gamedata", { game_id: 90000002, phase: "play", width: 9, height: 9, moves: [],
+      players: { black: { id: 900021, username: "AmberFinch" }, white: { id: 900022, username: "chris" } },
+      clock: { black_player_id: 900021, white_player_id: 900022 }, time_control: {} }]);
+    const g = ogs.norm(90000002);
+    assert.equal(g.black.id, 900021);
     assert.equal(g.me, "white");
     // what the page sends when the opponent's name is tapped (call() sets id last: the request number)
     const page = fakeClient();
     const card = hub.handle(page, { server: "ogs", name: g.black.name, player_id: g.black.id, id: 57, op: "player_info" });
     await until(() => f.sockets[0].sent.some((m: any) => m[0] === "user/monitor"));
-    f.sockets[0].push(["user/state", { "1654319": 0 }]);
+    f.sockets[0].push(["user/state", { "900021": 0 }]);
     await card;
     const d = page.got.at(-1).data;
     assert.equal(page.got.at(-1).re, 57);
     assert.deepEqual([d.id, d.name, d.rank, d.country, d.profile_url, d.report_url],
-      [1654319, "AliceWolf", "17k", "UA", "https://online-go.com/player/1654319", "https://online-go.com/player/1654319"]);
+      [900021, "AmberFinch", "17k", "UA", "https://online-go.com/player/900021", "https://online-go.com/player/900021"]);
     assert.ok(!f.requests.some((q) => /players\/57\//.test(q.url)), "nothing about player 57 was asked");
-    assert.ok(f.requests.some((q) => q.url.includes("/api/v1/players/1654319/games/")), "the card's games are AliceWolf's");
+    assert.ok(f.requests.some((q) => q.url.includes("/api/v1/players/900021/games/")), "the card's games are AmberFinch's");
     // friend / block from the card go to the same player
-    await hub.handle(page, { server: "ogs", name: "AliceWolf", player_id: 1654319, on: true, id: 58, op: "player_friend" });
-    assert.deepEqual(JSON.parse(f.requests.filter((q) => q.url.endsWith("/me/friends")).at(-1)!.body!), { player_id: 1654319 });
+    await hub.handle(page, { server: "ogs", name: "AmberFinch", player_id: 900021, on: true, id: 58, op: "player_friend" });
+    assert.deepEqual(JSON.parse(f.requests.filter((q) => q.url.endsWith("/me/friends")).at(-1)!.body!), { player_id: 900021 });
   } finally { await ogs.stop(); }
 });
 

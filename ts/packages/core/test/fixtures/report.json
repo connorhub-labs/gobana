@@ -5,7 +5,7 @@
 "plain text with nothing"
 ],
 [
-"signed in as chrisc, token=abc123 and password: hunter22 then user=bob; uid 12345",
+"signed in as annab, token=abc123 and password: hunter22 then user=bob; uid 12345",
 "signed in as <name>, token=<secret> and password=<secret> then user=<name>; uid <n>"
 ],
 [

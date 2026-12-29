@@ -38,13 +38,13 @@ async function setup(answers: Record<string, any> = {}, log = false) {
   // game b0d5835eaa8d as in the live test: we're Black on 9×9, two moves in, our move
   await p.onMessage({ type: "joined", gameId: "b0d5835eaa8d", size: 9, color: 1, isFriendGame: true, gameEnded: false,
                       moves: [{ x: 4, y: 4, color: 1 }, { x: 6, y: 6, color: 2 }], turn: 0,
-                      players: { black: { username: "test" }, white: { username: "aoeui1" } } });
+                      players: { black: { username: "test" }, white: { username: "acorn1" } } });
   return { f, hub, p, asked, sent, page };
 }
 
 test("PlayGo: after our resign the game ends in Gobana from PlayGo's record when no end comes on the socket", async () => {
   const { p, asked, sent, page } = await setup({
-    "/games/b0d5835eaa8d": { ok: true, game: { gameId: "b0d5835eaa8d", gameEnded: true, winner: "aoeui1", winnerColor: "white", winReason: "resign",
+    "/games/b0d5835eaa8d": { ok: true, game: { gameId: "b0d5835eaa8d", gameEnded: true, winner: "acorn1", winnerColor: "white", winReason: "resign",
                                                moves: [[4, 4], [6, 6]] } },
   });
   assert.equal(p.norm("b0d5835eaa8d").phase, "play");
@@ -91,8 +91,8 @@ test("PlayGo: a 'gameOver' message (reason, won) ends the game with the right wi
 
 test("PlayGo: a game Home still has but PlayGo's own list shows over is ended from its record", async () => {
   const { p } = await setup({
-    "/users/test/games?limit=50": { ok: true, games: [{ gameId: "b0d5835eaa8d", size: 9, playerBlackName: "test", playerWhiteName: "aoeui1", gameEnded: true, winner: "aoeui1" }] },
-    "/games/b0d5835eaa8d": { ok: true, game: { gameEnded: true, winner: "aoeui1", winReason: "resign" } },
+    "/users/test/games?limit=50": { ok: true, games: [{ gameId: "b0d5835eaa8d", size: 9, playerBlackName: "test", playerWhiteName: "acorn1", gameEnded: true, winner: "acorn1" }] },
+    "/games/b0d5835eaa8d": { ok: true, game: { gameEnded: true, winner: "acorn1", winReason: "resign" } },
     "/challenges/sent": { ok: true, challenges: [] },
   });
   await p.refreshOverview(0, true);
@@ -122,7 +122,7 @@ test("PlayGo games get a game log: the Connection log shows the frames and the r
 
 test("PlayGo: withdrawing our challenge is the web client's Revoke (POST /challenges/revoke), not decline or resign", async () => {
   const { p, asked, sent } = await setup({ "/challenges/revoke": { ok: true } });
-  p.sentCh.set("ch9", { to: "aoeui1", text: "9×9" });
+  p.sentCh.set("ch9", { to: "acorn1", text: "9×9" });
   await p.act("cancel_seek", { challenge_id: "ch:ch9" });
   assert.deepEqual(asked.filter((a) => a.startsWith("POST")), ['POST /challenges/revoke {"gameId":"ch9"}']);
   assert.ok(!sent.some((m) => m.action === "resign" || m.action === "abort"));

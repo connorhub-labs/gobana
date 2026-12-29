@@ -19,7 +19,7 @@ async function atTable(opp = "guest_x") {
   const f = fakePlatform([(r) => r.url.endsWith("/en/go/") ? { text: "<script>window.ge = 1;\nwindow.ap = 2;</script>" }
     : r.url.includes("login.phtml?js=1") ? { text: '{ "ksession": "s3ss" }' } : undefined]);
   const hub = new Hub(f.platform);
-  await hub.store.saveCred("playok", "aoeui1", "secret");
+  await hub.store.saveCred("playok", "acorn1", "secret");
   const a = new PlayOK(hub);
   made.push(a);
   a.openWaitMs = 300; a.startGapMs = 0;
@@ -29,7 +29,7 @@ async function atTable(opp = "guest_x") {
   await a.start();
   await until(() => f.sockets.length === 1 && a.connected);
   const ws = f.sockets[0];
-  ws.push({ i: [18, 0, 0], s: ["aoeui1", "en", "", "go"] });
+  ws.push({ i: [18, 0, 0], s: ["acorn1", "en", "", "go"] });
   await until(() => a.status().signed_in === true);
   const opening = a.act("create_seek", { size: 9, main_time: 900, byo_minutes: 5, rated: false, ...(opp ? { opponent: opp } : {}) });
   await until(() => ws.sent.some((m: any) => m.i[0] === 71));
@@ -43,7 +43,7 @@ const starts = (ws: any) => ws.sent.filter((m: any) => m.i[0] === 85 && m.i[1] =
 
 test("PlayOK: start is pressed every time PlayOK waits for it — the guest's second try after missing the countdown starts the game", async () => {
   const { a, ws } = await atTable();
-  ws.push({ i: [70, 149, 2, 1, 1], s: ["15+5m, 9, x", "aoeui1", "guest_x"] });
+  ws.push({ i: [70, 149, 2, 1, 1], s: ["15+5m, 9, x", "acorn1", "guest_x"] });
   ws.push({ i: [88, 149, 4, 8, 0] });                               // the guest sat down: waiting for start
   await until(() => starts(ws) === 1);
   ws.push({ i: [88, 149, 12, 8, 0] });                              // we pressed; the guest hasn't
@@ -74,7 +74,7 @@ test("PlayOK: our seat taken while the table waits → sit again once; taken aga
 
 test("PlayOK: a table that closed before any move shows no result (it said 'Game over. <you> wins')", async () => {
   const { a, ws } = await atTable("");
-  ws.push({ i: [70, 149, 0, 1, 1], s: ["15+5m, 9, x", "aoeui1", "stranger"] });
+  ws.push({ i: [70, 149, 0, 1, 1], s: ["15+5m, 9, x", "acorn1", "stranger"] });
   ws.push({ i: [88, 149, 4, 8, 0] });
   await until(() => starts(ws) === 1);
   ws.push({ i: [88, 149, 12, 9, 0] });                              // the game started…
@@ -112,7 +112,7 @@ test("Fox byo-yomi (5m + 3×30s): out of main time shows 3 periods of 30 s, not 
   (f as any).request = async () => { throw new Error("not in this test"); };
   (f as any).joinChat = async () => {};
   const gid = "31000-61-600-1796200000";
-  await f.startMyGame(gid, 31000, 61, { users: [cat(fInt(1, 4242), fBytes(3, "me"), fInt(6, 1)), cat(fInt(1, 77), fBytes(3, "xeno"), fInt(6, 2))] });
+  await f.startMyGame(gid, 31000, 61, { users: [cat(fInt(1, 4242), fBytes(3, "me"), fInt(6, 1)), cat(fInt(1, 77), fBytes(3, "xylo"), fInt(6, 2))] });
   const g = f.games.get(gid);
   g.main_time = 300; g.period_time = 30; g.periods = 3;
   // the opponent's clock from the live test: main time gone, field 6 = 90 (3 × 30)
@@ -124,7 +124,7 @@ test("Fox byo-yomi (5m + 3×30s): out of main time shows 3 periods of 30 s, not 
   // Fox blitz, as captured (a "10m + 3×30s" rule): field 6 never more than one period, the one bank that doesn't
   // reset — unchanged
   const gid2 = "31000-61-601-1796200001";
-  await f.startMyGame(gid2, 31000, 61, { users: [cat(fInt(1, 4242), fBytes(3, "me"), fInt(6, 1)), cat(fInt(1, 77), fBytes(3, "xeno"), fInt(6, 2))] });
+  await f.startMyGame(gid2, 31000, 61, { users: [cat(fInt(1, 4242), fBytes(3, "me"), fInt(6, 1)), cat(fInt(1, 77), fBytes(3, "xylo"), fInt(6, 2))] });
   const g2 = f.games.get(gid2);
   g2.main_time = 600; g2.period_time = 30; g2.periods = 3;
   f.setClock(g2, cat(fInt(2, 0), fInt(5, 77), fInt(6, 24)));

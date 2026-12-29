@@ -48,20 +48,20 @@ const tick = () => new Promise((r) => setImmediate(r));
 
 test("a live game on Home: the opponent moves → one notification that opens that game; not again for the same move", async () => {
   const t = load();
-  const g = (my: boolean) => ({ id: 110234291, my_turn: my, opponent: "rival", speed: "live", phase: "play" });
+  const g = (my: boolean) => ({ id: 110000291, my_turn: my, opponent: "rival", speed: "live", phase: "play" });
   t.set("kgs", [g(false)]);                       // first list: nothing to tell (Gobana just started)
   t.set("kgs", [g(true)]);                        // they moved
   t.set("kgs", [g(true)]);                        // the same move, the list sent again
   await tick();
   assert.equal(t.notes.length, 1);
-  assert.deepEqual({ ...t.notes[0], id: 0 }, { id: 0, title: "Your move on KGS", text: "against rival", open: "kgs/110234291" });
+  assert.deepEqual({ ...t.notes[0], id: 0 }, { id: 0, title: "Your move on KGS", text: "against rival", open: "kgs/110000291" });
   t.set("kgs", [g(false)]);                       // we played
   t.set("kgs", [g(true)]);                        // their next move: a new notification
   await tick();
   assert.equal(t.notes.length, 2);
-  // the tap: Android hands the page "kgs/110234291"
-  t.ctx.GobanaOpenGame("kgs/110234291");
-  assert.deepEqual(t.opened, [["kgs", 110234291]]);
+  // the tap: Android hands the page "kgs/110000291"
+  t.ctx.GobanaOpenGame("kgs/110000291");
+  assert.deepEqual(t.opened, [["kgs", 110000291]]);
   assert.deepEqual(t.asked, [true], "Android's permission question once there's a game to hear about");
   t.set("kgs", [g(false)]); t.set("kgs", [g(true)]);
   assert.equal(t.asked.length, 1, "asked once");

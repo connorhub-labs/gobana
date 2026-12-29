@@ -142,13 +142,13 @@ test("#23: an IGS rematch (a request from the opponent) and a Fox one (rematch:<
 
 test("#24/#25: Home lists every offer with Accept and Decline; an IGS request's Decline is cancel_seek, an invitation's decline_invite", async () => {
   const { ctx, calls, reply } = page();
-  ctx.S.invites.push(ogsRematch, { ev: "invite", server: "tygem", from: "aoeui1", challenge_id: "req:aoeui1", direct: true, text: "19×19 · 7k", _until: Date.now() + 14000 });
+  ctx.S.invites.push(ogsRematch, { ev: "invite", server: "tygem", from: "acorn1", challenge_id: "req:acorn1", direct: true, text: "19×19 · 7k", _until: Date.now() + 14000 });
   ctx.S.seeks.set("igs", [{ id: "kato", user: "kato", request: true, size: "19×19" }, { id: "x", user: "x", player: true }]);
-  ctx.S.seeks.set("tygem", [{ id: "req:aoeui1", user: "aoeui1", request: true }]);       // (also an invitation: listed once)
+  ctx.S.seeks.set("tygem", [{ id: "req:acorn1", user: "acorn1", request: true }]);       // (also an invitation: listed once)
   const html = ctx.api.homeOffersHTML();
   assert.equal(ctx.S.homeOffers.length, 3);
   assert.match(html, /rival offers a rematch/);
-  assert.match(html, /aoeui1 invites you to play/);
+  assert.match(html, /acorn1 invites you to play/);
   assert.match(html, /1[34] s left to answer/);
   assert.match(html, /kato wants to play you/);
   assert.match(html, /<span class="pill">IGS<\/span>/);
@@ -163,10 +163,10 @@ test("#24/#25: Home lists every offer with Accept and Decline; an IGS request's 
   assert.equal(ctx.S.offerSt.get("igs|kato").st, "decd");
   const tg = ctx.S.homeOffers.find((o: any) => o.server === "tygem");
   void ctx.api.answerOffer(tg, true, redraw);
-  assert.deepEqual(plain([calls.at(-1).op, calls.at(-1).args]), ["accept_seek", { server: "tygem", challenge_id: "req:aoeui1", direct: true }]);
+  assert.deepEqual(plain([calls.at(-1).op, calls.at(-1).args]), ["accept_seek", { server: "tygem", challenge_id: "req:acorn1", direct: true }]);
   // the offer ran out on the server meanwhile: it goes instead of offering a retry
   await reply(false, null, "That request has expired");
-  assert.equal(ctx.S.offerSt.has("tygem|req:aoeui1"), false);
+  assert.equal(ctx.S.offerSt.has("tygem|req:acorn1"), false);
   assert.ok(!ctx.api.offersToMe().some((o: any) => o.server === "tygem"));
 });
 
@@ -176,12 +176,12 @@ test("the hub hands open invitations to a page that connects later, quietly; ans
   (hub as any).adapters.set("tygem", { name: "tygem", overview: [], status: () => ({}), act: async () => null });
   hub.modes = { ogs: "play", tygem: "play" };
   await hub.broadcast(ogsRematch);
-  await hub.broadcast({ ev: "invite", server: "tygem", from: "aoeui1", challenge_id: "req:aoeui1", secs: 14, silent: true });
+  await hub.broadcast({ ev: "invite", server: "tygem", from: "acorn1", challenge_id: "req:acorn1", secs: 14, silent: true });
   await hub.broadcast({ ev: "invite", server: "ogs", from: "other", challenge_id: 600, text: "19x19" });
   const got = async () => { const sent: any[] = []; await hub.connect({ send: async (d: string) => { sent.push(JSON.parse(d)); }, close() {}, closed: false } as any);
                             return sent.filter((m) => m.ev === "invite"); };
   let inv = await got();
-  assert.deepEqual(inv.map((m) => m.challenge_id), [555, "req:aoeui1", 600]);
+  assert.deepEqual(inv.map((m) => m.challenge_id), [555, "req:acorn1", 600]);
   assert.ok(inv.every((m) => m.silent && m.replay));
   assert.ok(inv[1].secs <= 14 && inv[1].secs >= 13);
   assert.equal(inv[0].rematch_of, 81234567);
@@ -190,7 +190,7 @@ test("the hub hands open invitations to a page that connects later, quietly; ans
   await hub.handle(c, { id: 1, op: "accept_seek", server: "ogs", challenge_id: 555 });
   await hub.broadcast({ ev: "invite_gone", server: "ogs", challenge_id: 600 });
   inv = await got();
-  assert.deepEqual(inv.map((m) => m.challenge_id), ["req:aoeui1"]);
+  assert.deepEqual(inv.map((m) => m.challenge_id), ["req:acorn1"]);
   // its answer window over: gone too
   assert.deepEqual(hub.pendingInvites(Date.now() + 15000), []);
 });

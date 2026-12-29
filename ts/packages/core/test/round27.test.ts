@@ -75,7 +75,7 @@ async function playgo() {
   stops.push(() => p.stop());
   await until(() => p.connected && f.sockets.length === 1);
   const joined = (moves: any[]) => ({ type: "joined", gameId: "g9", size: 9, color: 1, gameEnded: false, moves, turn: moves.length % 2,
-                                      players: { black: { username: "test" }, white: { username: "aoeui1" } } });
+                                      players: { black: { username: "test" }, white: { username: "acorn1" } } });
   f.sockets[0].push(joined([{ x: 4, y: 4, color: 1 }, { x: 6, y: 6, color: 2 }]));
   await until(() => p.games.has("g9"));
   // the server's side of a new socket: answer connectToGame with the game as it stands

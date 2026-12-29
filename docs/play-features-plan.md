@@ -40,5 +40,5 @@ shows no undo button.
 8. **PlayOK** (playing, after watching): undo, draw, chat, tables. Account.
 9. New servers once accounts exist: Little Golem, BadukPop, then GoQuest and WBaduk (protocol recording first).
 
-Each step ends with: unit tests, a two-sided test script on the Pi (aoeui1 through the VPN, the second account from
+Each step ends with: unit tests, a two-sided test script on the Pi (acorn1 through the VPN, the second account from
 home), an Android build, and a short note to Chris of what was found and fixed.

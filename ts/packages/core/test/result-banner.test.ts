@@ -32,14 +32,14 @@ function page() {
 
 test("the colour and the player that won, then how, from each server's own result", () => {
   const { R } = page();
-  const n = { black: "OppPlayer", white: "aoeui1" };
+  const n = { black: "OppPlayer", white: "acorn1" };
   const line = (w: string | null, o: string, me?: string) => { const r = R(w, n, o, me); return [r.line, r.mine]; };
-  assert.deepEqual(line("white", "Resignation", "white"), ["White (aoeui1) wins by resignation", "won"]);     // OGS, the report's game
-  assert.deepEqual(line("white", "Resignation", "black"), ["White (aoeui1) wins by resignation", "lost"]);
+  assert.deepEqual(line("white", "Resignation", "white"), ["White (acorn1) wins by resignation", "won"]);     // OGS, the report's game
+  assert.deepEqual(line("white", "Resignation", "black"), ["White (acorn1) wins by resignation", "lost"]);
   assert.deepEqual(line("black", "6.5 points"), ["Black (OppPlayer) wins by 6.5 points", ""]);
   assert.deepEqual(line("black", "B+12.5"), ["Black (OppPlayer) wins by 12.5 points", ""]);                  // IGS / SGF style
   assert.deepEqual(line("black", "B+R"), ["Black (OppPlayer) wins by resignation", ""]);
-  assert.deepEqual(line("white", "Timeout", "black"), ["White (aoeui1) wins on time", "lost"]);
+  assert.deepEqual(line("white", "Timeout", "black"), ["White (acorn1) wins on time", "lost"]);
   assert.deepEqual(line("black", ""), ["Black (OppPlayer) wins", ""]);
   assert.deepEqual(line(null, "Cancellation"), ["Game over · Game cancelled", ""]);
   assert.deepEqual(line(null, ""), ["Game over", ""]);
@@ -51,12 +51,12 @@ test("the colour and the player that won, then how, from each server's own resul
 
 test("the toast and the banner say the same", () => {
   const { T, B, R } = page();
-  const g = { black: { name: "OppPlayer" }, white: { name: "aoeui1" }, winner: "white", outcome: "Resignation", me: "white" };
-  assert.equal(T(g), "You won — White (aoeui1) wins by resignation");
-  assert.equal(T({ ...g, me: null }), "Game over — White (aoeui1) wins by resignation");
+  const g = { black: { name: "OppPlayer" }, white: { name: "acorn1" }, winner: "white", outcome: "Resignation", me: "white" };
+  assert.equal(T(g), "You won — White (acorn1) wins by resignation");
+  assert.equal(T({ ...g, me: null }), "Game over — White (acorn1) wins by resignation");
   assert.equal(T({ ...g, winner: null, outcome: "Cancellation", me: null }), "Game over · Game cancelled");
-  const won = B(R("white", { black: "OppPlayer", white: "aoeui1" }, "Resignation", "white"));
-  assert.match(won, /^<div class="rbanner won" role="status" data-noi18n><div class="rbig">You won<\/div><div class="rline"><span aria-hidden="true" class="rstone white"><\/span>White \(aoeui1\) wins by resignation<\/div><\/div>$/);
+  const won = B(R("white", { black: "OppPlayer", white: "acorn1" }, "Resignation", "white"));
+  assert.match(won, /^<div class="rbanner won" role="status" data-noi18n><div class="rbig">You won<\/div><div class="rline"><span aria-hidden="true" class="rstone white"><\/span>White \(acorn1\) wins by resignation<\/div><\/div>$/);
   assert.match(B(R("black", { black: "x", white: "y" }, "B+R", null)), /class="rbanner seen"[\s\S]*<div class="rbig"><span aria-hidden="true" class="rstone black"><\/span>Black \(x\) wins by resignation<\/div>/);
   assert.match(B(R("black", { black: "x", white: "y" }, "B+R", "white")), /class="rbanner lost"[\s\S]*You lost/);
 });

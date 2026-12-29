@@ -12,7 +12,7 @@ async function signedIn() {
   const f = fakePlatform([(r) => r.url.endsWith("/en/go/") ? { text: "<script>window.ge = 1;\nwindow.ap = 2;</script>" }
     : r.url.includes("login.phtml?js=1") ? { text: '{ "ksession": "s3ss" }' } : undefined]);
   const hub = new Hub(f.platform);
-  await hub.store.saveCred("playok", "aoeui1", "secret");
+  await hub.store.saveCred("playok", "acorn1", "secret");
   const a = new PlayOK(hub);
   a.openWaitMs = 30;
   hub.adapters.set("playok", a);
@@ -22,7 +22,7 @@ async function signedIn() {
   await a.start();
   await until(() => f.sockets.length === 1 && a.connected);
   const ws = f.sockets[0];
-  ws.push({ i: [18, 0, 0], s: ["aoeui1", "en", "", "go"] });
+  ws.push({ i: [18, 0, 0], s: ["acorn1", "en", "", "go"] });
   // the room's tables, as in the live test: bogart, #100–199
   ws.push({ i: [71, 4, 3, 111, 0, 1, 1, 164, 0, 1, 0], s: ["5+5m, 9", "park01", "lcw", "15+5m, 19", "someone", ""] });
   await until(() => a.status().signed_in === true);

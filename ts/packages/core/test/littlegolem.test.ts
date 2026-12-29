@@ -16,10 +16,10 @@ test("Little Golem points: columns from the left, rows from the bottom", () => {
 
 test("Little Golem chat page and count line", () => {
   const html = '<p class="lg-muted">Private conversation between the players.</p><div class="lg-chat-messages">' +
-    '<article class="lg-chat-message" data-message-id="4566203" data-incoming="false"><div class="lg-chat-meta"><a href="/web/players/178302">aoeui1</a><span>2026-12-01 22:16 UTC</span></div><div class="markdown"><p>hello &amp; gl</p>\n</div></article>' +
-    '<article class="lg-chat-message" data-message-id="4566204" data-incoming="true"><div class="lg-chat-meta"><a href="/web/players/2"></a><span>2026-12-01 22:22 UTC</span></div><div class="markdown"><p>white won by 0.5 points</p> </div></article></div>';
-  const lines = lgChat(html, "aoeui1");
-  assert.deepEqual(lines.map((l) => [l.id, l.user, l.text, l.mine]), [[4566203, "aoeui1", "hello & gl", true], [4566204, "Little Golem", "white won by 0.5 points", false]]);
+    '<article class="lg-chat-message" data-message-id="4000001" data-incoming="false"><div class="lg-chat-meta"><a href="/web/players/100001">acorn1</a><span>2026-12-01 22:16 UTC</span></div><div class="markdown"><p>hello &amp; gl</p>\n</div></article>' +
+    '<article class="lg-chat-message" data-message-id="4000002" data-incoming="true"><div class="lg-chat-meta"><a href="/web/players/2"></a><span>2026-12-01 22:22 UTC</span></div><div class="markdown"><p>white won by 0.5 points</p> </div></article></div>';
+  const lines = lgChat(html, "acorn1");
+  assert.deepEqual(lines.map((l) => [l.id, l.user, l.text, l.mine]), [[4000001, "acorn1", "hello & gl", true], [4000002, "Little Golem", "white won by 0.5 points", false]]);
   assert.equal(lines[0].t, Date.UTC(2026, 11, 1, 22, 16) / 1000);
   assert.deepEqual(lgCount(lines[1].text), { winner: "white", margin: "0.5 points" });
   assert.equal(lgCount("hello"), null);
@@ -28,9 +28,9 @@ test("Little Golem chat page and count line", () => {
 // API answers as Little Golem sent them (2026-12-01), trimmed
 const P = (plid: number, name: string) => ({ player: { plid, real_name: name, membership: false, country: "" }, rating: 1500 });
 const GAME = (moves: string[], extra = {}) => ({
-  gid: 2574512, gtid: "go19", variant: "GO9", players: [P(178302, "aoeui1"), P(178303, "xenograph")], status: 0, results: [0, 0],
-  onmove: moves.length % 2 ? 178303 : 178302, expire_time: 1797026108153,
-  moves: [{ nmove: 0, plid: 1, jmove: "6.5|0", dmove: "" }, ...moves.map((j, i) => ({ nmove: i + 1, plid: i % 2 ? 178303 : 178302, jmove: j, dmove: "" }))],
+  gid: 2000012, gtid: "go19", variant: "GO9", players: [P(100001, "acorn1"), P(100002, "xylophone")], status: 0, results: [0, 0],
+  onmove: moves.length % 2 ? 100002 : 100001, expire_time: 1797026108153,
+  moves: [{ nmove: 0, plid: 1, jmove: "6.5|0", dmove: "" }, ...moves.map((j, i) => ({ nmove: i + 1, plid: i % 2 ? 100002 : 100001, jmove: j, dmove: "" }))],
   ...extra,
 });
 
@@ -45,14 +45,14 @@ test("Little Golem: sign in, my games, moves (with a stale count retried), invit
     if (r.url.endsWith("/admin/loginPassword")) {
       logins++;
       if (logins === 1) return { status: 500, text: "" };           // Little Golem's occasional hiccup
-      return { status: 200, text: JSON.stringify({ token: "t0k", player: { plid: 178302, real_name: "aoeui1" } }) };
+      return { status: 200, text: JSON.stringify({ token: "t0k", player: { plid: 100001, real_name: "acorn1" } }) };
     }
-    if (r.url.endsWith("/web/session")) return r.headers?.Authorization === "Bearer t0k" ? { text: '{"token":"x","player":178302}', setCookies: ["lg_web=c00k; Path=/"] } : { status: 401, text: "" };
+    if (r.url.endsWith("/web/session")) return r.headers?.Authorization === "Bearer t0k" ? { text: '{"token":"x","player":100001}', setCookies: ["lg_web=c00k; Path=/"] } : { status: 401, text: "" };
     if (r.url.includes("/web/game-chat")) return r.headers?.Cookie?.includes("lg_web=c00k") ? { text: chatHtml } : { status: 200, url: "https://www.littlegolem.net/web/login", text: "login" };
     if (r.url.endsWith("/web/invitations") && r.method === "POST") { if (r.headers?.Cookie?.includes("lg_web=c00k") && r.body?.includes("action=cancel")) invitations.splice(0); return { text: "ok" }; }
     if (r.headers?.Authorization !== "Bearer t0k") return { status: 401, text: "{}" };
     if (r.url.endsWith("/games/mygames")) return { text: JSON.stringify({ onmove: [game], waiting: [], recent: [] }) };
-    if (r.url.endsWith("/games/gamedetail/2574512")) return { text: JSON.stringify(game) };
+    if (r.url.endsWith("/games/gamedetail/2000012")) return { text: JSON.stringify(game) };
     if (r.url.endsWith("/games/sendmove")) {
       sent.push(body);
       if (body.nmove !== game.moves.length) return { status: 409, text: '{"message":"game state changed"}' };
@@ -61,16 +61,16 @@ test("Little Golem: sign in, my games, moves (with a stale count retried), invit
     }
     if (r.url.endsWith("/invitations") && r.method === "GET") return { text: JSON.stringify(invitations) };
     if (r.url.endsWith("/invitations") && r.method === "POST") {
-      const inv = { id: 189826, from: { plid: 178302, real_name: "aoeui1" }, to: { plid: body.player, real_name: "xenograph" }, gtype: body.gtype,
+      const inv = { id: 100826, from: { plid: 100001, real_name: "acorn1" }, to: { plid: body.player, real_name: "xylophone" }, gtype: body.gtype,
                     variant: body.variant, first_player: body.first_player, rated: body.rated, message: body.message };
       invitations.push(inv);
       return { text: JSON.stringify(inv) };
     }
-    if (r.url.endsWith("/players/search")) return { text: JSON.stringify(body.name === "xenograph" ? [{ plid: 178303, real_name: "xenograph" }] : []) };
-    if (/\/invitations\/\d+\/response$/.test(r.url)) return { text: JSON.stringify({ game_id: body.accept ? 2574512 : 0 }) };
+    if (r.url.endsWith("/players/search")) return { text: JSON.stringify(body.name === "xylophone" ? [{ plid: 100002, real_name: "xylophone" }] : []) };
+    if (/\/invitations\/\d+\/response$/.test(r.url)) return { text: JSON.stringify({ game_id: body.accept ? 2000012 : 0 }) };
     if (r.url.endsWith("/games/message")) {
       sent.push(body);
-      chatHtml = `<article data-message-id="1" data-incoming="false"><div class="lg-chat-meta"><a href="/web/players/178302">aoeui1</a><span>2026-12-01 22:16 UTC</span></div><div class="markdown"><p>${body.message}</p></div></article>`;
+      chatHtml = `<article data-message-id="1" data-incoming="false"><div class="lg-chat-meta"><a href="/web/players/100001">acorn1</a><span>2026-12-01 22:16 UTC</span></div><div class="markdown"><p>${body.message}</p></div></article>`;
       return { text: JSON.stringify(game) };
     }
     return { status: 404, text: "" };
@@ -82,62 +82,62 @@ test("Little Golem: sign in, my games, moves (with a stale count retried), invit
   hub.adapters.set("littlegolem", a);
   await a.refresh();
   assert.equal(logins, 2, "signs in again after the 500");
-  assert.deepEqual(a.status().user, { id: 178302, username: "aoeui1", rank: "" });
-  assert.deepEqual(a.overview.map((o: any) => [o.id, o.opponent, o.color, o.my_turn, o.size]), [["2574512", "xenograph", "black", true, "9x9"]]);
+  assert.deepEqual(a.status().user, { id: 100001, username: "acorn1", rank: "" });
+  assert.deepEqual(a.overview.map((o: any) => [o.id, o.opponent, o.color, o.my_turn, o.size]), [["2000012", "xylophone", "black", true, "9x9"]]);
 
-  let g = await a.act("open", { game_id: "2574512" });
-  assert.deepEqual([g.me, g.black.name, g.white.name, g.komi, g.width, g.clock.to_move, g.phase], ["black", "aoeui1", "xenograph", 6.5, 9, "black", "play"]);
+  let g = await a.act("open", { game_id: "2000012" });
+  assert.deepEqual([g.me, g.black.name, g.white.name, g.komi, g.width, g.clock.to_move, g.phase], ["black", "acorn1", "xylophone", 6.5, 9, "black", "play"]);
   assert.match(g.clock.black.text, /^move by 2026-12-1\d \d\d:\d\d UTC$/);
-  await a.act("move", { game_id: "2574512", x: 2, y: 6 });
-  assert.deepEqual(sent.at(-1), { gameid: 2574512, jmove: "cc", nmove: 1 });
+  await a.act("move", { game_id: "2000012", x: 2, y: 6 });
+  assert.deepEqual(sent.at(-1), { gameid: 2000012, jmove: "cc", nmove: 1 });
   // the opponent moved meanwhile: the stale count gets a 409, Gobana reloads and sends again with the new count
   game = GAME(["cc", "gg"]);
-  a.games.set(2574512, { ...GAME(["cc"]), onmove: 178302 });      // what Gobana last saw claims it's our turn
-  await a.act("move", { game_id: "2574512", x: 4, y: 4 });
+  a.games.set(2000012, { ...GAME(["cc"]), onmove: 100001 });      // what Gobana last saw claims it's our turn
+  await a.act("move", { game_id: "2000012", x: 4, y: 4 });
   assert.deepEqual(sent.slice(-2).map((s) => s.nmove), [2, 3]);
-  assert.deepEqual(a.norm(2574512).moves, [[2, 6], [6, 2], [4, 4]]);
-  await assert.rejects(a.act("move", { game_id: "2574512", x: 1, y: 1 }), /your opponent's turn/);
-  await assert.rejects(a.act("resign", { game_id: "2574512" }), /only lets you resign on your turn/);
+  assert.deepEqual(a.norm(2000012).moves, [[2, 6], [6, 2], [4, 4]]);
+  await assert.rejects(a.act("move", { game_id: "2000012", x: 1, y: 1 }), /your opponent's turn/);
+  await assert.rejects(a.act("resign", { game_id: "2000012" }), /only lets you resign on your turn/);
   game = GAME(["cc", "gg", "ee", "dd"]);
-  await a.act("pass", { game_id: "2574512" });
+  await a.act("pass", { game_id: "2000012" });
   assert.equal(sent.at(-1).jmove, "pass");
-  await a.act("chat", { game_id: "2574512", text: " hello " });
-  assert.deepEqual(sent.at(-1), { gameid: 2574512, message: "hello" });
-  assert.deepEqual(a.norm(2574512).chat.map((l: any) => [l.user, l.text, l.mine]), [["aoeui1", "hello", true]]);
+  await a.act("chat", { game_id: "2000012", text: " hello " });
+  assert.deepEqual(sent.at(-1), { gameid: 2000012, message: "hello" });
+  assert.deepEqual(a.norm(2000012).chat.map((l: any) => [l.user, l.text, l.mine]), [["acorn1", "hello", true]]);
 
   // invite someone by name
   await assert.rejects(a.act("create_seek", { opponent: "nobody", size: 9 }), /No Little Golem player called nobody/);
-  const r = await a.act("create_seek", { opponent: "xenograph", size: 13, color: "white", rated: false, message: "hi" });
-  assert.deepEqual(r, { challenge_id: "189826" });
+  const r = await a.act("create_seek", { opponent: "xylophone", size: 13, color: "white", rated: false, message: "hi" });
+  assert.deepEqual(r, { challenge_id: "100826" });
   assert.deepEqual(invitations[0].variant + "/" + invitations[0].first_player, "GO13/2");
-  assert.deepEqual(a.seeksMsg().seeks.map((s: any) => [s.id, s.user, s.mine, s.size]), [["189826", "waiting for xenograph", true, "13x13"]]);
-  assert.equal(await a.act("cancel_seek", { challenge_id: "189826" }), null);      // withdrawn through the website
+  assert.deepEqual(a.seeksMsg().seeks.map((s: any) => [s.id, s.user, s.mine, s.size]), [["100826", "waiting for xylophone", true, "13x13"]]);
+  assert.equal(await a.act("cancel_seek", { challenge_id: "100826" }), null);      // withdrawn through the website
   assert.deepEqual(a.seeksMsg().seeks, []);
 
   // Little Golem counts after two passes and posts the result in the chat
   game = GAME(["cc", "gg", "ee", "dd", "pass", "pass"], { status: 2, results: [0, 2] });
   chatHtml += '<article data-message-id="2" data-incoming="true"><div class="lg-chat-meta"><a href="/web/players/2"></a><span>2026-12-01 22:22 UTC</span></div><div class="markdown"><p>white won by 3.5 points</p></div></article>';
   await a.refresh();
-  assert.deepEqual([a.norm(2574512).winner, a.norm(2574512).outcome], ["white", "W+3.5"]);
+  assert.deepEqual([a.norm(2000012).winner, a.norm(2000012).outcome], ["white", "W+3.5"]);
   // a finished game is never fetched again
   const fetched = f.requests.filter((r: any) => r.url.includes("/gamedetail/")).length;
   await a.refresh();
   assert.equal(f.requests.filter((r: any) => r.url.includes("/gamedetail/")).length, fetched);
   // the game ends by resignation (seen by a fresh start: what we had is forgotten)
   game = GAME(["cc", "gg", "ee", "dd", "pass", "resign"], { status: 2, results: [2, 0] });
-  a.games.delete(2574512);
+  a.games.delete(2000012);
   await a.refresh();
-  g = a.norm(2574512);
+  g = a.norm(2000012);
   assert.deepEqual([g.phase, g.winner, g.outcome, g.clock.to_move], ["finished", "black", "B+Resign", null]);
   assert.deepEqual(a.overview, []);
 });
 
 test("Little Golem: an invitation to us is announced and can be accepted or declined", async () => {
-  const inv = { id: 7, from: { plid: 178302, real_name: "aoeui1" }, to: { plid: 178303, real_name: "xenograph" }, gtype: "go19", variant: "DEFAULT",
+  const inv = { id: 7, from: { plid: 100001, real_name: "acorn1" }, to: { plid: 100002, real_name: "xylophone" }, gtype: "go19", variant: "DEFAULT",
                 first_player: 1, rated: false, message: "gl" };
   const answers: any[] = [];
   const f = fakePlatform([(r) => {
-    if (r.url.endsWith("/admin/loginPassword")) return { text: JSON.stringify({ token: "t", player: { plid: 178303, real_name: "xenograph" } }) };
+    if (r.url.endsWith("/admin/loginPassword")) return { text: JSON.stringify({ token: "t", player: { plid: 100002, real_name: "xylophone" } }) };
     if (r.url.endsWith("/games/mygames")) return { text: '{"onmove":[],"waiting":[],"recent":[]}' };
     if (r.url.endsWith("/invitations")) return { text: JSON.stringify(answers.length ? [] : [inv, { ...inv, id: 8, gtype: "hex" }]) };
     if (r.url.endsWith("/invitations/7/response")) { answers.push(JSON.parse(r.body!)); return { text: '{"game_id":0}' }; }
@@ -150,7 +150,7 @@ test("Little Golem: an invitation to us is announced and can be accepted or decl
   hub.clients.add(page as any);
   await a.refresh();
   const ev = page.got.filter((e) => e.ev === "invite");
-  assert.deepEqual(ev, [{ ev: "invite", server: "littlegolem", from: "aoeui1", challenge_id: "7", speed: "correspondence", text: "19×19 · unrated · they play Black · gl" }]);
+  assert.deepEqual(ev, [{ ev: "invite", server: "littlegolem", from: "acorn1", challenge_id: "7", speed: "correspondence", text: "19×19 · unrated · they play Black · gl" }]);
   assert.equal(await a.act("decline_invite", { challenge_id: "7" }), null);
   assert.deepEqual(answers, [{ accept: false }]);
 });
@@ -159,7 +159,7 @@ test("Little Golem: a login name instead of an email gets a clear message, with 
   let calls = 0;
   const f = fakePlatform([(r) => { calls++; return { status: 400, text: "{}" }; }]);
   const hub = new Hub(f.platform);
-  await hub.store.saveCred("littlegolem", "aoeui1", "pw");
+  await hub.store.saveCred("littlegolem", "acorn1", "pw");
   const a = new LittleGolem(hub, "https://api.test");
   await assert.rejects(a.call("GET", "/games/mygames"), /email address/);
   assert.equal(calls, 0);
@@ -183,12 +183,12 @@ test("Little Golem: the minute poll fetches a game's detail only when mygames sa
   const RATED = (g: any) => ({ ...g, players: g.players.map((e: any) => ({ ...e, rating_available: true })) });
   let game: any = RATED(GAME(["cc"]));                             // their turn
   const done: any = { ...GAME(["cc", "resign"], { status: 2, results: [2, 0] }), gid: 2500000 };
-  const lists = () => game.onmove === 178302 ? { onmove: [game], waiting: [], recent: [done] } : { onmove: [], waiting: [game], recent: [done] };
+  const lists = () => game.onmove === 100001 ? { onmove: [game], waiting: [], recent: [done] } : { onmove: [], waiting: [game], recent: [done] };
   const f = fakePlatform([(r) => {
     if (r.url.endsWith("/admin/loginPassword"))
-      return { text: JSON.stringify({ token: "t", vacation: 3, player: { plid: 178302, real_name: "aoeui1", country: "cz" } }) };
+      return { text: JSON.stringify({ token: "t", vacation: 3, player: { plid: 100001, real_name: "acorn1", country: "cz" } }) };
     if (r.url.endsWith("/games/mygames")) return { text: JSON.stringify(lists()) };
-    if (r.url.endsWith("/games/gamedetail/2574512")) return { text: JSON.stringify(game) };
+    if (r.url.endsWith("/games/gamedetail/2000012")) return { text: JSON.stringify(game) };
     if (r.url.endsWith("/games/gamedetail/2500000")) return { text: JSON.stringify(done) };
     if (r.url.endsWith("/invitations")) return { text: "[]" };
     if (r.url.endsWith("/players/search")) return { text: JSON.stringify([{ plid: 5, real_name: "someone" }]) };
@@ -199,31 +199,31 @@ test("Little Golem: the minute poll fetches a game's detail only when mygames sa
   const a = new LittleGolem(hub, "https://api.test");
   const details = () => f.requests.filter((r) => r.url.includes("/gamedetail/")).map((r) => r.url.split("/").pop());
   await a.refresh();
-  assert.deepEqual(details(), ["2574512"], "a game already over when first seen isn't fetched");
+  assert.deepEqual(details(), ["2000012"], "a game already over when first seen isn't fetched");
   await a.refresh();
   await a.refresh();
-  assert.deepEqual(details(), ["2574512"], "nothing changed: no detail fetches");
+  assert.deepEqual(details(), ["2000012"], "nothing changed: no detail fetches");
   game = RATED(GAME(["cc", "gg"]));                                // they moved: it's in onmove now
   await a.refresh();
-  assert.deepEqual(details(), ["2574512", "2574512"]);
-  assert.equal(a.norm(2574512).moves.length, 2);
+  assert.deepEqual(details(), ["2000012", "2000012"]);
+  assert.equal(a.norm(2000012).moves.length, 2);
   await a.refresh();
   assert.equal(details().length, 2);
   game = RATED(GAME(["cc", "gg", "resign"], { status: 2, results: [0, 2] }));
   await a.refresh();                                               // it ended: fetched once…
   await a.refresh();                                               // …and never again
   assert.equal(details().length, 3);
-  assert.equal(a.norm(2574512).winner, "white");
+  assert.equal(a.norm(2000012).winner, "white");
 
   // the player card from what we have: rating, games between us, our own country and vacation
-  const card = await a.act("player_info", { name: "xenograph" });
-  assert.deepEqual([card.name, card.id, card.rank, card.profile_url], ["xenograph", "178303", "1500", "https://www.littlegolem.net/web/players/178303"]);
-  assert.deepEqual(card.recent, [{ opponent: "aoeui1", opponent_rank: "1500", color: "W", result: "won", game_id: "2574512", size: 9 }]);
+  const card = await a.act("player_info", { name: "xylophone" });
+  assert.deepEqual([card.name, card.id, card.rank, card.profile_url], ["xylophone", "100002", "1500", "https://www.littlegolem.net/web/players/100002"]);
+  assert.deepEqual(card.recent, [{ opponent: "acorn1", opponent_rank: "1500", color: "W", result: "won", game_id: "2000012", size: 9 }]);
   assert.deepEqual(card.playing, []);
-  const own = await a.act("player_info", { name: "aoeui1" });
+  const own = await a.act("player_info", { name: "acorn1" });
   // the login reply's vacation: 3 is the vacation days left, not "on vacation"
-  assert.deepEqual([own.id, own.country, own.about, own.vacation_days_left], ["178302", "CZ", undefined, 3]);
-  assert.equal(a.norm(2574512).clock.paused, false);
+  assert.deepEqual([own.id, own.country, own.about, own.vacation_days_left], ["100001", "CZ", undefined, 3]);
+  assert.equal(a.norm(2000012).clock.paused, false);
   const other = await a.act("player_info", { name: "someone" });
   assert.deepEqual([other.id, other.recent.length], ["5", 0]);
   await assert.rejects(a.act("player_info", { name: "nobody" }), /No Little Golem player called nobody/);

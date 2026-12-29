@@ -71,7 +71,7 @@ async function atTable() {
     : r.url.includes("login.phtml?js=1") ? { text: '{ "ksession": "s3ss" }' } : undefined]);
   const hub = new Hub(f.platform);
   hub.gamelog = await StorageGameLog.open(f.platform.storage, f.platform.log);
-  await hub.store.saveCred("playok", "aoeui1", "secret");
+  await hub.store.saveCred("playok", "acorn1", "secret");
   const a = new PlayOK(hub);
   a.openWaitMs = 300; a.startGapMs = 0; a.reinviteGapS = 0;
   hub.adapters.set("playok", a);
@@ -81,7 +81,7 @@ async function atTable() {
   stops.push(() => a.stop());
   await until(() => f.sockets.length === 1 && a.connected);
   const ws = f.sockets[0];
-  ws.push({ i: [18, 0, 0], s: ["aoeui1", "en", "", "go"] });
+  ws.push({ i: [18, 0, 0], s: ["acorn1", "en", "", "go"] });
   await until(() => a.status().signed_in === true);
   const opening = a.act("create_seek", { size: 9, main_time: 900, byo_minutes: 5, rated: false });
   await until(() => ws.sent.some((m: any) => m.i[0] === 71));
@@ -89,7 +89,7 @@ async function atTable() {
   await opening;
   ws.push({ i: [88, 113, 4, 4, 0] });
   await until(() => a.my?.seat === 0);
-  ws.push({ i: [70, 113, 0, 1, 1], s: ["15+5m, 9, x", "aoeui1", "guest_x"] });
+  ws.push({ i: [70, 113, 0, 1, 1], s: ["15+5m, 9, x", "acorn1", "guest_x"] });
   ws.push({ i: [88, 113, 12, 9, 0] });
   await until(() => a.my?.started === true);
   ws.push({ i: [92, 113, (2 * 19 + 2) << 2] });
@@ -108,7 +108,7 @@ test("PlayOK: the Rematch status follows the seats — PlayOK frees the opponent
   await until(() => /Waiting for your opponent to sit down again/.test(a.normMine().finish_note));
   ws.push({ i: [88, 113, 12, 8, 0] });                               // they sat down: it waits for start again
   await until(() => /Your opponent must press start too/.test(a.normMine().finish_note));
-  ws.push({ i: [70, 113, 0, 1, 1], s: ["15+5m, 9, x", "aoeui1", ""] });       // the table list: their seat is empty
+  ws.push({ i: [70, 113, 0, 1, 1], s: ["15+5m, 9, x", "acorn1", ""] });       // the table list: their seat is empty
   await until(() => pg.got.some((e: any) => e.ev === "game" && /sit down again/.test(e.game.finish_note ?? "")));
   assert.equal(a.normMine().white.name, "guest_x", "the finished game keeps its players' names");
 });

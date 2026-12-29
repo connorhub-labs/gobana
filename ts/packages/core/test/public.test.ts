@@ -21,7 +21,7 @@ test("public OGS reader only opens the listed read-only pages", () => {
 });
 
 test("rating history text becomes rows", () => {
-  const r = ratingRows("ended\tgame_id\tplayed_black\thandicap\trating\tdeviation\tvolatility\topponent_id\topponent_rating\topponent_deviation\toutcome\textra\tannulled\tresult\n1781518235\t85305864\t0\t0\t1191.36\t62.88\t0.06\t1\t973\t67\t0\tnull\t0\t12.5 points\nbad line\n") as any;
+  const r = ratingRows("ended\tgame_id\tplayed_black\thandicap\trating\tdeviation\tvolatility\topponent_id\topponent_rating\topponent_deviation\toutcome\textra\tannulled\tresult\n1781518235\t90000004\t0\t0\t1191.36\t62.88\t0.06\t1\t973\t67\t0\tnull\t0\t12.5 points\nbad line\n") as any;
   assert.equal(r.rows.length, 1);
-  assert.deepEqual(r.rows[0], { t: 1781518235, rating: 1191.36, deviation: 62.88, won: false, annulled: false, game_id: 85305864 });
+  assert.deepEqual(r.rows[0], { t: 1781518235, rating: 1191.36, deviation: 62.88, won: false, annulled: false, game_id: 90000004 });
 });
