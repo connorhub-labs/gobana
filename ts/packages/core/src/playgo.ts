@@ -1009,9 +1009,9 @@ export class PlayGo implements Adapter {
         return null;
       case "decline_invite": {
         const gid = String(m.challenge_id);
-        this.received.delete(gid);
         try { await this.rest("POST", "/challenges/decline", { gameId: gid }); }
         catch (e) { if (!/not_found|not_pending/.test(errText(e))) throw e; }
+        this.received.delete(gid);                      // (only now: an answer that didn't get through can be given again)
         await this.hub.broadcast(this.seeksMsg());
         return null;
       }
@@ -1041,11 +1041,14 @@ export class PlayGo implements Adapter {
       case "accept_seek": {
         const gid = String(m.challenge_id ?? "");
         if (!this.received.has(gid)) throw new Error("That challenge isn't open any more");
-        this.received.delete(gid);
-        await this.hub.broadcast(this.seeksMsg());
         let d: Json;
         try { d = await this.rest("POST", "/challenges/accept", { gameId: gid }); }
-        catch (e) { throw new Error(errWords(errText(e).replace(/^PlayGo: /, ""))); }
+        catch (e) {
+          if (/not_found|not_pending/.test(errText(e))) { this.received.delete(gid); await this.hub.broadcast(this.seeksMsg()); }
+          throw new Error(errWords(errText(e).replace(/^PlayGo: /, "")));
+        }
+        this.received.delete(gid);
+        await this.hub.broadcast(this.seeksMsg());
         const game = d.gameId || gid;
         this.logMine(game, "we accepted a challenge");
         this.watching.add(game);
