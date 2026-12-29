@@ -21,9 +21,10 @@ keeping track of your games on:
 | [Yike / 弈客](https://home.yikeweiqi.com) | ⚠️ Experimental | The website's own API; watching only. |
 
 Gobana runs on **your own computer** (or an always-on box like a Raspberry Pi). Your server logins are saved only
-there and only ever sent to their own Go server. The only other things Gobana contacts: GitHub, about once a day, to
-see whether there's an update (a few plain file downloads, no account, nothing about you), and the report service, only
-when you send a problem report after seeing it.
+there and only ever sent to their own Go server. Gobana also contacts GitHub for updates (computers once a day, phones
+every few hours: a few plain file downloads, no account, nothing about you) and for the computer player's program;
+katagotraining.org for the computer player's networks, only when you first play it; and the report service, only when
+you send a report.
 
 ## Features
 
@@ -125,8 +126,7 @@ Expect some rough edges, and send us what you find.
 
 ### iPhone and iPad
 
-Not in the App Store yet. Until it is, use Gobana on your iPhone or iPad through a computer running it (see
-[Using it on your phone or tablet](#using-it-on-your-phone-or-tablet)).
+Not in the App Store yet, so there is nothing to install on an iPhone or iPad for now.
 
 ### After installing
 
@@ -203,7 +203,7 @@ their own apps and websites do; for Little Golem it reads the website where its 
 
 ## Updates
 
-Gobana checks GitHub once a day for a new version (Stable: two small files; Beta: the list of releases and a small file
+Gobana checks GitHub once a day for a new version, and again after half an hour when a check fails (Stable: two small files; Beta: the list of releases and a small file
 from up to four of them; no account or tracking, and you can turn it off in Me → Updates). When one is out, the Me tab shows a dot and **Me → Updates** lists what changed with an
 **Update now** button. Updating downloads the new version, checks it, and restarts Gobana, which takes a few seconds.
 **Me → Updates → Channel** picks **Stable** (each normal version) or **Beta** (each beta too; see [The beta](#the-beta)).

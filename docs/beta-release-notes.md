@@ -1,16 +1,30 @@
 <!--
 Template for a beta's release notes (ts/tools/publish-beta.sh <run id> <n> <this file, filled in>).
-Copy it, fill in the parts in [brackets], delete this comment. Keep it short and plain.
+This is beta 3's text. Copy it, fill in the parts in [brackets], delete this comment; for the next beta change the number
+and What's new (one line per change a tester will notice). Keep it short and plain. Updating from an earlier beta: 1 and 2
+go once nobody can still be on beta 2.
 The app shows only the lines starting with "- " (or "* ") before it installs, so use those for What's new only:
 the rest stays numbered or plain lines. Left a platform out with --without? Delete its install steps.
 -->
-Gobana 1.0 beta [n] for Windows, Mac, Linux and Android: a test version before 1.0. Things may break; please tell us
+Gobana 1.0 beta 3 for Windows, Mac, Linux and Android: a test version before 1.0. Things may break; please tell us
 when they do.
 
 ## What's new
 
-- [One line per change a tester will notice]
-- [...]
+- After a lost connection, games on every server come back with the right board and clock
+- Scoring: marks are never accepted without you having seen them
+- Wi-Fi games: both devices and every window come back to the same position after an interruption
+- Rematches and invitations keep the time and terms you chose on OGS, KGS and IGS
+- The computer player starts again by itself if it stops, and the game offers Try again, Take back or Download
+- Signing out empties Home, and a new login starts clean
+- Windows: updates also work when your account name has accents or other scripts
+- Android: on mobile data, a new version waits for Wi-Fi or for your yes
+- Desktop: the whole board and both players are in view, and you can play from the keyboard
+- Game records (.sgf) open in more encodings and unusual forms
+- New command: gobana stop
+- When the disk is full, Gobana says so, also in a game against the computer
+- Problem reports leave out more names, including ones you used before
+- Clearer messages, in all 14 languages
 
 ## Install
 
@@ -39,10 +53,9 @@ Then add your logins under **Me → Servers** (tap a server, then **Save a login
 ## Updating from an earlier beta
 
 1. **Windows, Update now says "couldn't unpack it":** download **Gobana-Setup.exe** and run it over the installed copy;
-   your logins and settings stay. From this version on Gobana unpacks its updates itself. [Leave out once nobody can
-   still be on beta 2.]
+   your logins and settings stay. From this version on Gobana unpacks its updates itself.
 2. **Windows, an account name with special letters:** if Gobana doesn't come back by itself after the update, open it
-   once from the Start menu; after that it starts by itself again. [As above.]
+   once from the Start menu; after that it starts by itself again.
 3. **Android on mobile data:** a new version waits for Wi-Fi, or tap **Download and install** in Me → Updates.
 
 ## Report a bug
@@ -60,7 +73,7 @@ shows what is sent before you send it. The screenshot can show other players' na
    include them or your settings. To move them, use Me → Copy to another device.
 4. Copying to another device doesn't bring the update channel and update choices along: each device keeps its own.
 5. To leave the beta, choose Me → Updates → Channel → Stable: you keep this version until a newer release comes.
-6. [Anything known to be broken in this build]
+   (On Android, Stable still gets new betas until 1.0 is out.)
+6. The computer player downloads its files the first time you play it.
 
-Build [version name, e.g. 1.0.0-test.312] (build [100000312]) [if the Android app came from another run: "computers;
-Android 1.0.0-test.310 (versionCode 100000310)"]. SHA256SUMS lists the files' checksums.
+Build [version name] (build [number]). SHA256SUMS lists the files' checksums.
