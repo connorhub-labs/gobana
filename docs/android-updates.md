@@ -169,5 +169,8 @@ has them.
   a card in the app (on screen), at most once a day. The Updates card always has the **Install** button.
 - After an update Android doesn't reopen the app: a notification **Gobana updated to X** opens it, and the app shows
   **Updated to X** with the notes once.
+- **On mobile data** nothing downloads by itself: the card says the new version waits for Wi-Fi, and **Download and
+  install** gets it right away. It goes on by itself once the phone is on Wi-Fi.
+- **No connection** at the time of a check: it checks again when there is one.
 - **Update automatically** off: it still checks and shows the new version; **Download and install** does the rest.
 - If the install fails (another signing key, no space, cancelled), the card says why and the current version stays.
