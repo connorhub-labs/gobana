@@ -14,14 +14,14 @@
 import { spawn, spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { createInterface } from "node:readline/promises";
-import { autostart, managedStop, repairStartup, windowsStopAll, winVbs } from "./autostart";
+import { autostart, repairStartup, stopRunning, windowsStopAll, winVbs } from "./autostart";
 import { openApp } from "./appwindow";
 import { stashSgf } from "./opensgf";
 import { finishSwap } from "./updater";
 import { diagnostics } from "./diag-node";
 import { ENTRY, HOME, NODE, PORT, PROBE, URL_, build, buildLabel, migrateHome, running, version } from "./paths";
 import { report } from "@gobana/core";
-import { main, portTaken } from "./main";
+import { main, makeHome, portTaken } from "./main";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -44,9 +44,13 @@ const HELP = `Gobana ${buildLabel()}
 async function startIfNeeded(): Promise<boolean> {
   if (await running()) return true;
   repairStartup();
-  if (process.platform === "win32" && existsSync(winVbs())) spawn("wscript", [winVbs()], { detached: true, stdio: "ignore", windowsHide: true }).unref();
-  else spawn(NODE, [ENTRY, "serve"], { detached: true, stdio: "ignore", windowsHide: true, cwd: HOME }).unref();
-  for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 500)); if (await running()) return true; }
+  makeHome(HOME);                                   // (it's started in that folder)
+  let failed = false;
+  const kid = process.platform === "win32" && existsSync(winVbs()) ? spawn("wscript", [winVbs()], { detached: true, stdio: "ignore", windowsHide: true })
+    : spawn(NODE, [ENTRY, "serve"], { detached: true, stdio: "ignore", windowsHide: true, cwd: HOME });
+  kid.on("error", (e) => { failed = true; console.error(`Couldn't start Gobana: ${e.message}`); });
+  kid.unref();
+  for (let i = 0; i < 60 && !failed; i++) { await new Promise((r) => setTimeout(r, 500)); if (await running()) return true; }
   return false;
 }
 
@@ -130,14 +134,7 @@ async function sendReport(args: string[]): Promise<number> {
 /** Stop the running copy only: its login item, and the tray icon, stay. */
 async function stop(): Promise<number> {
   if (!(await running())) { console.log("Gobana is not running"); return 0; }
-  let r: any = null;
-  try { r = await (await fetch(PROBE + "/api/stop", { method: "POST", headers: { Origin: PROBE }, signal: AbortSignal.timeout(5000) })).json(); }
-  catch { /* an older copy doesn't know it: below */ }
-  if (r?.ok && (!r.managed || managedStop()))
-    for (let i = 0; i < 20; i++) {
-      if (!(await running())) { console.log("Gobana is stopped. Start it again with: gobana open"); return 0; }
-      await new Promise((s) => setTimeout(s, 250));
-    }
+  if (await stopRunning()) { console.log("Gobana is stopped. Start it again with: gobana open"); return 0; }
   console.log("Couldn't stop Gobana. `gobana autostart off` stops it, and also stops starting it at login.");
   return 1;
 }

@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
-import { APP_DIR, ENTRY, HOME, INSTALLED, LABEL, NODE, TRAY_LABEL, URL_, findTray, running } from "./paths";
+import { APP_DIR, ENTRY, HOME, INSTALLED, LABEL, NODE, PROBE, TRAY_LABEL, URL_, findTray, running } from "./paths";
 
 const envVars = () => Object.entries(process.env).filter(([k]) => k.startsWith("GOBANA_")) as [string, string][];
 
@@ -144,6 +144,19 @@ export function managedStop(): boolean {
   return false;
 }
 
+/** Ask the running copy to end itself (through its service manager when it has one); true once nothing answers any more. */
+export async function stopRunning(): Promise<boolean> {
+  let r: any = null;
+  try { r = await (await fetch(PROBE + "/api/stop", { method: "POST", headers: { Origin: PROBE }, signal: AbortSignal.timeout(5000) })).json(); }
+  catch { /* an older copy doesn't know it */ }
+  if (!r?.ok || (r.managed && !managedStop())) return !(await running());
+  for (let i = 0; i < 20; i++) {
+    if (!(await running())) return true;
+    await new Promise((s) => setTimeout(s, 250));
+  }
+  return false;
+}
+
 async function windows(action: string, say: (m: string) => void): Promise<number> {
   const vbs = newVbs(), tvbs = winTrayVbs();
   if (action === "status") { say(existsSync(vbs) || existsSync(LEGACY.vbs()) ? "on" : "off"); return 0; }
@@ -170,7 +183,7 @@ async function windows(action: string, say: (m: string) => void): Promise<number
   return 0;
 }
 
-function linux(action: string, say: (m: string) => void): number {
+async function linux(action: string, say: (m: string) => void): Promise<number> {
   const unit = linuxUnit();
   if (action === "status") { say(existsSync(unit) || existsSync(LEGACY.unit()) ? "on" : "off"); return 0; }
   if (action === "on" && underLegacyItem()) { say(`Gobana is running and will start at login. Open ${URL_}`); return 0; }
@@ -179,6 +192,11 @@ function linux(action: string, say: (m: string) => void): number {
     spawnSync("systemctl", ["--user", "disable", "--now", "gobana"]);
     rmSync(unit, { force: true });
     spawnSync("systemctl", ["--user", "daemon-reload"]);
+    // (a copy started by hand, or systemctl doesn't work here: in some containers, WSL or after su)
+    if ((await running()) && !(await stopRunning())) {
+      say("Gobana will no longer start at login, but the running copy couldn't be stopped: end it yourself.");
+      return 1;
+    }
     say("Gobana will no longer start at login, and the running copy was stopped.");
     return 0;
   }
