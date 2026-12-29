@@ -22,6 +22,8 @@ export async function logins(hub: Hub): Promise<ApiResult> {
     const c = await hub.store.readCred(k);
     out[k] = { saved: Boolean(c), username: c ? c[0] : null };
   }
+  // an OGS sign-in by OAuth is a login too (the page tells "no login anywhere" from "not signed in yet")
+  if ((await hub.store.readOauth())?.access_token) out.ogs.oauth = true;
   return ok(out);
 }
 

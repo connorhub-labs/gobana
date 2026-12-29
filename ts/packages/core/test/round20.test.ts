@@ -130,7 +130,7 @@ test("Little Golem: a wrong email or password ('sql: no rows in result set') is 
   await a.refresh();
   await a.refresh();
   assert.equal(t.logins(), 1, "the minute loop doesn't try it again either");
-  // the login is changed (Me → Manage logins): signs in again at once
+  // the login is changed (Me → Servers): signs in again at once
   await apiLogin(t.hub, { server: "littlegolem", username: "me@example.com", password: "right" });
   assert.equal(t.logins(), 2);
   assert.equal(a.status().signed_in, true);

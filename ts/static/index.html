@@ -181,6 +181,8 @@ button.b{border-radius:12px;min-height:44px}
 .seg button.on{background:#2f3945;color:var(--text);font-weight:600}
 #playseg{max-width:760px;margin:0 auto;padding:4px 12px 0}
 .sect{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin:16px 2px 8px}
+/* the header is sticky: a card or section scrolled to stops below it, not under it */
+#mesrv,[data-card]{scroll-margin-top:calc(84px + env(safe-area-inset-top))}
 .gc{display:flex;align-items:center;gap:12px}
 .gc.mine{background:#1f3a33;border-color:#2f6b5d}
 .gc .sub{margin-top:2px}
@@ -568,12 +570,13 @@ const signupLink=(k,txt)=>SIGNUP[k]?`<a href="${SIGNUP[k][0]}" target="_blank" r
 function openLogins(k){
   if(k) S.meOpen=k;
   if(S.tab!=="profile"){ S.tab="profile"; showTab("profile"); } else renderProfile();
-  if(k) setTimeout(()=>{ const c=document.querySelector(`[data-card="${k}"]`); if(c) c.scrollIntoView({block:"start",behavior:"smooth"}); },60);
+  setTimeout(()=>{ const c=k?document.querySelector(`[data-card="${k}"]`):$("#mesrv"); if(c) c.scrollIntoView({block:"start",behavior:"smooth"}); },60);
 }
 async function loadSaved(){
   try{ const r=await fetch("/api/logins",{cache:"no-store"}); S.saved=await r.json(); S.savedErr=null; }
   catch(e){ S.savedErr="Couldn't read the saved logins"; }
   if(S.tab==="profile"&&!S.game) renderProfile();
+  refreshActiveCard();
 }
 function altLogin(k){
   if(k==="ogs") return `<details style="margin-top:8px"><summary class="sub" style="cursor:pointer">Signed up with Google, GitHub or Facebook? Connect with OGS instead</summary>
@@ -768,7 +771,7 @@ function onEvent(m){
         const got=v.mailbox.filter(x=>x&&typeof x.from==="string"&&typeof x.id==="string");
         got.forEach(x=>{ try{ onPm({...x,ev:"pm",server:k}); }catch(e){ console.error(e); } }); mailboxDone(k,got.map(x=>x.id)); }
       if(S.tab==="watch"&&!S.game&&W.srv&&W.srv!=="all"&&W.srv===S.srv&&srvState(W.srv)[0]!==W.st){ W.srv=null; renderWatch(); }
-      renderStatus(); updDot(); renderOffline(); appUpdNotices();
+      renderStatus(); updDot(); renderOffline(); appUpdNotices(); refreshActiveCard();
       // the open game's server dropped (or came back): say so in the game view at once, not "Waiting for opponent…"
       if(S.game&&!S.game.archived&&S.game.server&&ready(S.game)&&S.game.phase!=="finished"){ const off=srvState(S.game.server)[0]==="off";
         if(off!==!!S.gameOff){ const was=!!S.gameOff; S.gameOff=off;
@@ -1006,7 +1009,7 @@ function renderProfileNow(){
   const head=`<div class="row" style="justify-content:space-between;margin-bottom:2px"><h2 style="margin:0;font-size:22px">Me</h2><button class="b" id="pref">Refresh</button></div>
     <div class="sub" style="margin-bottom:10px"><span>${signed} signed in</span>${need?` · <span>${need} need${need===1?"s":""} a login</span>`:""}${hid.length?` · <span>${hid.length} hidden</span>`:""}${S.profLoading?` · <span>checking each server…</span>`:""}</div>`;
   const main=vis.filter(c=>!c.experimental), exp=vis.filter(c=>c.experimental);
-  el.innerHTML=head+activeCard()+`<div class="sect">Servers</div>`+main.map(serverCard).join("")+
+  el.innerHTML=head+activeCard()+`<div class="sect" id="mesrv">Servers</div>`+main.map(serverCard).join("")+
     (exp.length?`<div class="sect">Experimental</div><div class="sub" style="margin:-4px 2px 8px">Gobana connects to these the way their own apps do. They can break when the apps update, and may suspend accounts that sign in this way. Fox and Tygem aren't encrypted: use a password you don't use anywhere else.</div>`+exp.map(serverCard).join(""):"")+
     proCard(cat)+
     (hid.length?`<button class="b" id="mehid" style="width:100%;justify-content:space-between;display:flex;border-style:dashed;margin-bottom:10px"><span>Hidden: ${esc(srvList(hid.map(c=>c.label)))}</span><span class="sub">${S.meHidden?"Close":"Show"}</span></button>`+(S.meHidden?hid.map(serverCard).join(""):""):"")+
@@ -1295,10 +1298,54 @@ const MODE_LABEL={play:"Signed in",watch:"Signed out",hidden:"Hidden"};
 // or refused by the server itself on IGS and Tygem); signed out = a guest, or nothing where the server has no guests
 const ACC=()=>{ const a=S.status?.accept; return Array.isArray(a)?new Set(a):null; };
 const isActive=()=>S.status?.active!==false;
+/* Can anyone offer this person a game yet? A fresh install with no login read "Active: taking games" as if it were
+   already being offered to players. srvs: the servers that can play and aren't hidden; servers: each one's status;
+   saved: /api/logins, or null while it isn't read yet (then nothing says "sign in": someone with logins mustn't see
+   that flash up while the app connects).
+     ready       signed in on at least one server: the Active / Watching switch, as before (the saved choice stands)
+     connecting  a saved login is still signing in (or the logins aren't read yet: signing empty)
+     out         logins saved, but each is signed out (Signed out chosen on Me) or failing
+     none        no login saved anywhere */
+function takingState(srvs,servers,saved){
+  const o=k=>servers?.[k]||{};
+  const signed=srvs.filter(c=>c.mode==="play"&&o(c.key).connected&&o(c.key).signed_in&&!o(c.key).elsewhere);
+  if(signed.length) return {kind:"ready",signed};
+  if(!saved) return {kind:"connecting",signing:[],failing:[],out:[]};
+  const mine=srvs.filter(c=>saved[c.key]&&(saved[c.key].saved||saved[c.key].oauth));
+  if(!mine.length) return {kind:"none",signing:[],failing:[],out:[]};
+  const failed=c=>!!(o(c.key).error||o(c.key).elsewhere);
+  const signing=mine.filter(c=>c.mode==="play"&&!failed(c)), failing=mine.filter(c=>c.mode==="play"&&failed(c)), out=mine.filter(c=>c.mode==="watch");
+  return {kind:signing.length?"connecting":"out",signing,failing,out};
+}
+/* not signed in anywhere: a plain card (no green), and the way to Me → Servers where logins are saved */
+function notTakingCard(t){
+  const names=l=>esc(srvList(l.map(c=>c.label)));
+  const errs=t.failing.map(c=>{ const o=S.status.servers?.[c.key]||{}; return `<span>${esc(c.label)}: ${esc(tr(o.elsewhere?"in use on another device":o.error||"not signed in"))}</span>`; });
+  let title, sub;
+  if(t.kind==="none"){ title="Sign in to play";
+    sub="<span>Save your login for a Go server to play there. Until then you can watch games as a guest.</span>"; }
+  else if(t.kind==="connecting"){ title=t.signing.length?"Signing in…":"Connecting…";
+    sub=t.signing.length?listDot([`<span>Signing in to ${names(t.signing)}</span>`,...errs]):"<span>Connecting to the servers…</span>"; }
+  else { title="Not signed in";
+    sub=listDot([...errs,...(t.out.length?[`<span>Signed out on ${names(t.out)}</span>`]:[]),"<span>Sign in to a server to play.</span>"]); }
+  const btn=t.kind==="connecting"?"":`<div class="actions"><button class="b pri" data-golog="1">${t.kind==="none"?"Sign in to a server":"Check your logins"}</button></div>`;
+  return `<div class="card" id="activecard" data-state="${t.kind}"><div class="row" style="gap:10px;align-items:center;min-height:44px;font-size:18px"><span class="sd"></span><b>${title}</b></div>
+    <div class="sub" style="margin-top:6px">${sub}</div>${btn}</div>`;
+}
+const listDot=a=>a.join(" · ");
+document.addEventListener("click",e=>{ if(e.target.closest("[data-golog]")) openLogins(); });
+/* Play doesn't redraw on every status (it has forms): its card follows on its own */
+function refreshActiveCard(){
+  const a=$("#v-play #activecard"); if(!a||S.tab!=="play"||S.game) return;
+  const was=S.actLast, h=activeCard(); if(h!==was) a.outerHTML=h||"<div id=\"activecard\" hidden></div>";
+}
 function activeCard(){
   if(!S.status||!CAT.size) return "";
+  if(S.saved===undefined){ S.saved=null; loadSaved(); }
   const on=isActive(), acc=ACC();
   const srvs=[...CAT.values()].filter(c=>c.play!==false&&c.mode!=="hidden");
+  const t=takingState(srvs,S.status.servers,S.saved);
+  if(t.kind!=="ready") return S.actLast=notTakingCard(t);
   const signed=srvs.filter(c=>c.mode==="play");
   const taking=signed.filter(c=>!acc||acc.has(c.key));
   const live=taking.filter(c=>S.status.servers?.[c.key]?.available);
@@ -1306,7 +1353,7 @@ function activeCard(){
     :taking.length?`<span>Taking games on ${esc(srvList(taking.map(c=>c.label)))}</span>${signed.length>taking.length?` · <span>watching on ${esc(srvList(signed.filter(c=>!taking.includes(c)).map(c=>c.label)))}</span>`:""}${live.length<taking.length?` · <span>${taking.length-live.length} not signed in yet</span>`:""}`
     :"No servers chosen for games: tick the ones you want below.";
   const dec=(S.status.declined||[]).filter(d=>Date.now()-d.at<86400000);
-  return `<div class="card" id="activecard"><button class="b ${on?"pri":""}" data-actsw="1" style="width:100%;min-height:56px;font-size:18px;display:flex;justify-content:center;gap:10px;align-items:center">
+  return S.actLast=`<div class="card" id="activecard" data-state="ready"><button class="b ${on?"pri":""}" data-actsw="1" style="width:100%;min-height:56px;font-size:18px;display:flex;justify-content:center;gap:10px;align-items:center">
       <span class="sd ${on?"ok":"off"}"></span>${on?"Active: taking games":"Watching: not taking games"}</button>
     <div class="sub" style="margin-top:6px">${sub}</div>
     <details style="margin-top:6px"${S.accOpen?" open":""} ontoggle="S.accOpen=this.open"><summary class="sub" style="cursor:pointer">Take games on…</summary>
@@ -1410,7 +1457,7 @@ function bindCopy(){
     rv.disabled=true; rv.textContent="Receiving…"; toast("Receiving your logins…","wait",0); $("#cpres").textContent="";
     try{ const r=await (await fetch("/api/copy/receive",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(off?{code,passphrase:pass}:{code})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
-      $("#cpcode").value=""; if($("#cppass")) $("#cppass").value=""; showPass();
+      $("#cpcode").value=""; if($("#cppass")) $("#cppass").value=""; showPass(); loadSaved();
       toast(`Copied ✓ ${r.servers.length} login${r.servers.length===1?"":"s"}`,"ok",5000);
       $("#cpres").textContent=r.settings?`Copied: ${copiedList(r)} and settings. Signing in now.`:`Copied: ${copiedList(r)}. Signing in now.`;
       rv.disabled=false; btnSay(rv,"Received ✓","Receive"); }
@@ -1824,7 +1871,7 @@ function drawLgTournaments(d){
       <div class="row" style="gap:6px">${out(c.url,"↗")}</div></div>`:"";
     return lad+champ; }).join("");
   el.innerHTML=`<div style="margin-bottom:6px">A ladder: Little Golem pairs you with players a little above you and starts the games when you join, a few at a time. A championship: leagues, with a new one for each board size about twice a year; you sign up for it on Little Golem's website.</div>${rows}
-    ${d.signed_in?"":`<div style="margin-top:6px">Save a Little Golem login (Me → Manage logins) to join a ladder from here.</div>`}
+    ${d.signed_in?"":`<div style="margin-top:6px">Save a Little Golem login (Me → Servers) to join a ladder from here.</div>`}
     <div class="actions">${out(d.ladders_url,tr("Ladders on Little Golem ↗"))}${out(d.championships_url,tr("Championships on Little Golem ↗"))}</div>`;
   el.querySelectorAll("[data-lglad]").forEach(b=>b.onclick=()=>{ const size=+b.dataset.lglad, join=b.dataset.join==="1", sz=`${size}×${size}`;
     el.querySelectorAll("[data-lglad]").forEach(x=>x.disabled=true);
@@ -1840,7 +1887,7 @@ const LGO={size:19,games:1,range:10000,rated:1};
 async function loadLgLobby(){
   if(!$("#lgwrb")) return;
   try{ drawLgLobby(await call("lg_lobby",{server:"littlegolem"})); }
-  catch(e){ const el=$("#lgwrb"); if(el) el.innerHTML=esc(/login/i.test(e.message)?tr("Save a Little Golem login (Me → Manage logins) to see and answer the offers here."):trT("Couldn't load the Waiting Room: {0}",tr(e.message))); }
+  catch(e){ const el=$("#lgwrb"); if(el) el.innerHTML=esc(/login/i.test(e.message)?tr("Save a Little Golem login (Me → Servers) to see and answer the offers here."):trT("Couldn't load the Waiting Room: {0}",tr(e.message))); }
 }
 function drawLgLobby(d){
   const el=$("#lgwrb"); if(!el||!d) return;

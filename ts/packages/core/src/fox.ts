@@ -1304,7 +1304,7 @@ export class Fox implements Adapter {
   }
 
   needLogin() {
-    if (!this.user) throw new Error("Save a Fox login first (Me → Manage logins)");
+    if (!this.user) throw new Error("Save a Fox login first (Me → Servers)");
   }
 
   async lookupBsvr(gid: string): Promise<[number, number]> {

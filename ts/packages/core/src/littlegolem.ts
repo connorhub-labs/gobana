@@ -286,7 +286,7 @@ export class LittleGolem implements Adapter {
     if (!cred) { this.user = null; this.token = ""; this.connected = true; this.error = null; return false; }   // watching needs no login
     if (!cred[0].includes("@")) {
       this.connected = false; this.user = null;
-      this.error = "Little Golem signs in with your email address now, not the login name: edit the saved login (Me → Manage logins)";
+      this.error = "Little Golem signs in with your email address now, not the login name: edit the saved login (Me → Servers)";
       await this.hub.broadcast(this.hub.status());
       return false;
     }
@@ -318,7 +318,7 @@ export class LittleGolem implements Adapter {
       if (/sql: no rows in result set/i.test(r.text) || (r.status >= 400 && r.status < 500 && r.status !== 429)) {
         this.refused = key;
         this.connected = false; this.user = null;
-        this.error = "Little Golem didn't accept the email or password — check the saved login (Me → Manage logins)";
+        this.error = "Little Golem didn't accept the email or password — check the saved login (Me → Servers)";
         this.hub.platform.log.warn(`Little Golem refused the saved login (${r.status}); not trying it again until it's changed`);
         await this.hub.broadcast(this.hub.status());
         return false;
@@ -350,7 +350,7 @@ export class LittleGolem implements Adapter {
 
   /** An API call; signs in first, and again once if the token has lapsed. */
   async call(method: string, path: string, body?: Json): Promise<Json> {
-    if (!this.token && !(await this.login())) throw new Error(this.error || "Save a Little Golem login first (Me → Manage logins)");
+    if (!this.token && !(await this.login())) throw new Error(this.error || "Save a Little Golem login first (Me → Servers)");
     for (let attempt = 0; attempt < 2; attempt++) {
       const r = await this.http.request(method, `${this.api}${path}`, { json: body, headers: { Authorization: `Bearer ${this.token}` } });
       if (r.status === 401 && attempt === 0) { await this.dropToken(); if (!(await this.login())) break; continue; }
@@ -403,7 +403,7 @@ export class LittleGolem implements Adapter {
 
   /** The Waiting Room's open Go offers (lgLobby). Needs a login: the lobby is only for signed-in players. */
   async lobby(): Promise<Json> {
-    if (!this.token && !(await this.login())) throw new Error(this.error || "Save a Little Golem login first (Me → Manage logins)");
+    if (!this.token && !(await this.login())) throw new Error(this.error || "Save a Little Golem login first (Me → Servers)");
     return lgLobby(await this.webApi("daily/lobby"));
   }
 
@@ -759,7 +759,7 @@ export class LittleGolem implements Adapter {
         // ladder games right away
         const variant = SIZE_VARIANT[Number(m.size)];
         if (!variant) throw new Error("Little Golem's Go ladders are 9×9, 13×13 and 19×19");
-        if (!this.token && !(await this.login())) throw new Error(this.error || "Save a Little Golem login first (Me → Manage logins)");
+        if (!this.token && !(await this.login())) throw new Error(this.error || "Save a Little Golem login first (Me → Servers)");
         const join = m.join !== false;
         const reply = await this.call("POST", "/trn/register", { gtype: "go19", register: join, trntyp: "ld", variant });
         // the app's own reply is {trninfo: {ladder: {players, position, registered}, …}}: the state right after the call

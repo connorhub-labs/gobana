@@ -824,7 +824,7 @@ export class Tygem implements Adapter {
   }
 
   async challengeAi(m: Json): Promise<Json> {
-    if (!(await this.hub.loginFor(this.name))) throw new Error("Save your Tygem login first (Me → Manage logins)");
+    if (!(await this.hub.loginFor(this.name))) throw new Error("Save your Tygem login first (Me → Servers)");
     const level = pyInt(m.bot_id, 10);
     if (!LEVELS.includes(level)) throw new Error("Pick a strength from 18k to 1k");
     const size = pyInt(m.size, 19);

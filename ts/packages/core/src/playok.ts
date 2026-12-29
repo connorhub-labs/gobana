@@ -990,7 +990,7 @@ export class PlayOK implements Adapter {
   }
 
   private async playActs(op: string, m: Json): Promise<Json> {
-    if (!this.user) throw new Error("Save a PlayOK login first (Me → Manage logins)");
+    if (!this.user) throw new Error("Save a PlayOK login first (Me → Servers)");
     switch (op) {
       case "create_seek": {
         if (this.my && (this.my.z & 1) && this.my.seat >= 0) throw new Error("You're already playing at a PlayOK table");
