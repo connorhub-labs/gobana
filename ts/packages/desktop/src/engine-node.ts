@@ -10,6 +10,7 @@ import { createWriteStream, existsSync, promises as fsp } from "node:fs";
 import { cpus, setPriority } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
+import { pipeline } from "node:stream/promises";
 import { gunzipSync } from "node:zlib";
 import { katago, type Engine, type EngineFile, type EngineProcess } from "@gobana/core";
 
@@ -80,17 +81,16 @@ export function nodeEngine(home: string): Engine | undefined {
         if (!r.ok || !r.body) throw new Error(`HTTP ${r.status} from ${new URL(f.url).host}`);
         const total = Number(r.headers.get("content-length")) || f.size || 0;
         const hash = createHash("sha256");
-        const file = createWriteStream(part);
-        const closed = new Promise<void>((res, rej) => { file.on("close", () => res()); file.on("error", rej); });
         let done = 0;
-        try {
-          for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
+        // (pipeline: an error on either side, a full disk for one, ends both and is thrown here)
+        await pipeline(r.body as unknown as AsyncIterable<Uint8Array>, async function* (src: AsyncIterable<Uint8Array>) {
+          for await (const chunk of src) {
             alive();
             hash.update(chunk); done += chunk.length;
-            if (!file.write(chunk)) await new Promise<void>((res) => file.once("drain", () => res()));
             progress(done, total);
+            yield chunk;
           }
-        } finally { file.end(); await closed; }
+        }, createWriteStream(part));
         if (hash.digest("hex") !== f.sha256.toLowerCase()) throw new Error("the download was damaged (its checksum didn't match): try again");
         if (f.program) {
           const folder = folderOf(name), tmp = folder + ".new";
@@ -112,6 +112,7 @@ export function nodeEngine(home: string): Engine | undefined {
       } catch (e) {
         await fsp.rm(part, { force: true }).catch(() => {});
         if (ctl.signal.aborted) throw new Error("the download stalled: check the internet connection and try again");
+        if ((e as NodeJS.ErrnoException)?.code === "ENOSPC") throw new Error("there isn't enough free space on the disk");
         throw e;
       } finally { clearTimeout(stall); }
     },
