@@ -116,3 +116,47 @@ test("Little Golem: the Active tab's request right after a cold start shares the
   assert.equal(calls, 1, "one refresh, not two");
   assert.deepEqual(games, [{ id: "1", speed: "correspondence" }]);
 });
+
+test("a game its server says nothing about is asked about less and less often; one it doesn't have any more is closed", async () => {
+  const f = fakePlatform([]), now = Date.now;
+  await earlierRun(f, [game("dgs", "42", { speed: "correspondence" })], DAY_AGO);
+  const { hub, a, calls } = await nextRun(f, "dgs", [], async (op) => { if (op === "open") throw new Error("no answer"); return null; });
+  try {
+    let t = now(); Date.now = () => t; const asked = () => calls.filter(([op]) => op === "open").length;
+    for (let m = 0; m < 24 * 60; m++) { await hub.settleUnfinished("dgs"); t += 60_000; }
+    assert.ok(asked() >= 8 && asked() <= 14, `${asked()} times in a day`);
+    (a as any).quotaLow = () => true; const n = asked(); t += 86_400_000; await hub.settleUnfinished("dgs"); assert.equal(asked(), n, "not while the allowance is low");
+    (a as any).quotaLow = () => false; (a as any).act = async () => { throw Object.assign(new Error("gone"), { noGame: true }); };
+    assert.equal(await hub.settleUnfinished("dgs"), 1);
+    assert.deepEqual((await hub.gamelog.history!()).map((r: any) => r.outcome), ["Cancellation"]);
+  } finally { Date.now = now; }
+});
+
+test("many games with no answer are asked about a few at a time", async () => {
+  const f = fakePlatform([]);
+  await earlierRun(f, Array.from({ length: 12 }, (_, i) => game("dgs", String(i), { speed: "correspondence" })), DAY_AGO);
+  const { hub, calls } = await nextRun(f, "dgs");
+  const asked = () => new Set(calls.filter(([op]) => op === "open").map(([, m]) => m.game_id)).size;
+  await hub.settleUnfinished("dgs"); assert.equal(asked(), 5); await hub.settleUnfinished("dgs"); assert.equal(asked(), 10); await hub.settleUnfinished("dgs"); assert.equal(asked(), 12);
+});
+
+test("finished logs are remembered: after a start they aren't read again; damaged or wrong memory never loses a game", async () => {
+  const f = fakePlatform([]), over = { phase: "finished", winner: "white", outcome: "W+Resign" };
+  await earlierRun(f, [...Array.from({ length: 30 }, (_, i) => game("ogs", String(100 + i), over)), game("ogs", "7")]);
+  let read: string[] = [], stats = 0; const s = f.platform.storage, get = s.get.bind(s), stat = s.stat.bind(s);
+  s.get = async (k) => { if (k.endsWith(".jsonl")) read.push(k); return get(k); }; s.stat = async (k) => { stats++; return stat(k); };
+  const look = async (g: StorageGameLog) => { read = []; stats = 0; return (await g.unfinished("ogs")).map((u) => u.id).sort(); };
+  const open = () => StorageGameLog.open(s, f.platform.log);
+  const g1 = await open(); assert.deepEqual(await look(g1), ["7"]); assert.ok(read.length >= 31);
+  assert.deepEqual(await look(g1), ["7"]); assert.equal(stats, 1, "only the one still going is looked at");
+  const g2 = await open(); assert.deepEqual(await look(g2), ["7"]); assert.ok(read.every((k) => k.endsWith("-ogs-7.jsonl")), "the finished ones aren't read");
+  // one of them has news in this run, or had some from a run that didn't know of the memory
+  g2.onBroadcast(game("ogs", "7", over)); assert.deepEqual(await look(g2), []);
+  const log = [...f.files.keys()].find((k) => k.endsWith("-ogs-105.jsonl"))!;
+  await s.append(log, JSON.stringify({ t: 1, iso: "x", kind: "event", ...game("ogs", "105") }) + "\n");
+  assert.deepEqual(await look(await open()), ["105"]);
+  for (const bad of ["{", "[]", "null", '{"x":1}']) { await s.set("gamelogs/.settled.json", bad); assert.deepEqual(await look(await open()), ["105"], bad); }
+  // the work of one look is limited: the rest comes with the next ones
+  await s.remove("gamelogs/.settled.json"); const g3 = await open(); g3.unfinishedWork = 60; let n = 0;
+  while (!(await look(g3)).length) { assert.ok(read.length <= 8); assert.ok(++n < 10); }
+});

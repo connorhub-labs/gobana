@@ -34,6 +34,8 @@ export interface Adapter {
   relogin(): Promise<void>;
   /** Servers that allow one sign-in per account: sign in here again after stepping aside for another device. */
   takeBack?(): Promise<void>;
+  /** The server's allowance of requests is nearly used up: Gobana's own checks wait, so the person's moves still go. */
+  quotaLow?(): boolean;
   /** Servers with their own "open for games" flag (IGS toggle open): taking games here switched on or off. */
   setAvailable?(on: boolean): Promise<void>;
   act(op: string, m: Json): Promise<Json>;
@@ -195,6 +197,10 @@ const STABLE_IDS = new Set(["ogs", "dgs", "littlegolem", "fox", "playgo"]);
 const UNIQUE_IDS = new Set(["ogs", "dgs", "littlegolem", "playgo"]);
 // i18n: the result of a game of the person's that ended while Gobana wasn't running (or had lost the connection)
 export const ENDED_AWAY = "Ended while Gobana was closed";
+/** a game taken back before it got going, or deleted on its server: no result (the word OGS uses) */
+export const CANCELLED = "Cancellation";
+/** games settleUnfinished asks one server about in one go */
+const SETTLE_ASKS = 5;
 /** a live game on a server with lasting ids that the server can't tell us about is closed after this long (s) */
 const GIVE_UP_S = 6 * 3600;
 /** How long an open invitation stays offered (on Home, and to pages that connect later) when the server doesn't say
@@ -353,7 +359,7 @@ export class Hub {
     if (!st.connected || !st.signed_in) return 0;                     // (its own list of games isn't known yet)
     const ongoing = new Set((a.overview || []).map((g) => String(g?.id)));
     const nowS = Date.now() / 1000;
-    let settled = 0;
+    let settled = 0, asks = 0;
     for (const u of await gl.unfinished(server)) {
       if (ongoing.has(u.id)) continue;
       const quiet = u.t === null ? Infinity : nowS - u.t;
@@ -362,14 +368,21 @@ export class Hub {
       const corr = u.game.speed === "correspondence" || CORRESPONDENCE_ONLY.has(server);
       let end: Json = null, at = { t: u.t, iso: u.iso };
       if (STABLE_IDS.has(server)) {
-        let still = false;
+        // asked less and less often while there's no end to it (until the log has news), a few at a time, and not at all
+        // while the server's allowance is low: a person's moves come first
+        const key = `${server}|${u.log}`, had = this.settleAsked.get(key), n = had && had.t === u.t ? had.n : 0;
+        if ((n && nowS < had!.next) || asks >= SETTLE_ASKS || a.quotaLow?.()) continue;
+        asks++;
+        this.settleAsked.set(key, { t: u.t, n: n + 1, next: nowS + Math.min(corr ? 6 * 3600 : 600, 60 * 2 ** Math.min(n, 12)) });
+        let still = false, gone = false;
         try {
           const g = await withTimeout(a.act("open", { game_id: u.game.id }), 20000);
           if (g && typeof g === "object" && String(g.id) === u.id) {
             if (g.phase === "finished") { end = { ...g, me: g.me ?? u.game.me }; at = { t: null, iso: null }; }
             else still = true;
           }
-        } catch { /* the server couldn't say */ }
+        } catch (e) { gone = Boolean((e as Json)?.noGame); /* (else the server couldn't say) */ }
+        if (gone) end = { ...u.game, phase: "finished", winner: null, outcome: CANCELLED, undo: null };    // (deleted there)
         // (a page has it open: closing would stop its moves coming in)
         const seen = [...(this.viewers.get(`${server}|${u.id}`) ?? [])].some((c) => !c.closed);
         if (!seen) try { await a.act("close", { game_id: u.game.id }); } catch { /* not open */ }
@@ -384,6 +397,8 @@ export class Hub {
     if (settled) await this.broadcast({ ev: "history_stale", server });
     return settled;
   }
+  /** what settleUnfinished asked and got no end for: how often, and when it may ask again */
+  private settleAsked = new Map<string, { t: number | null; n: number; next: number }>();
   /** how long a game's log must have been quiet before settleUnfinished looks at it (s) */
   unfinishedGraceS = 120;
   private settling: ReturnType<typeof setInterval> | null = null;

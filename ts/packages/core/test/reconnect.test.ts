@@ -210,7 +210,7 @@ test("DGS: Accept agrees only to the marks the page showed", async () => {
   const { hub, page } = setup(); const d = new DGS(hub); d.user = { username: "tester", id: 11 }; d.connected = true;
   let id = 40; const sent: any[] = [];
   (d as any).load = async (gid: number) => { const g = { info: { id: 77, status: "SCORE", move_color: "B", move_id: id, my_id: 11, size: 9, black_user: { id: 11, handle: "tester" },
-    white_user: { id: 12, handle: "xena" }, handicap: 0, komi: 6.5, ruleset: "JAPANESE", time_limit: "F: 7d", score: "" }, root: { SZ: ["9"] }, moves: [], chat: [] }; d.games.set(gid, g as any); return g; };
+    white_user: { id: 12, handle: "xena" }, handicap: 0, komi: 6.5, ruleset: "JAPANESE", time_limit: "F: 7d", score: "" }, root: { SZ: ["9"] }, moves: [], chat: [], score: { black_dead: "" } }; d.games.set(gid, g as any); return g; };
   (d as any).q = async (p: any) => { sent.push(p); return {}; }; (d as any).refreshOverview = async () => {};
   const shown = await d.act("open", { game_id: 77 });
   assert.equal(shown.done_id, 40);

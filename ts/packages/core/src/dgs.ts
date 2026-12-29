@@ -5,7 +5,7 @@
  * quota_count is watched: below QUOTA_LOW polling slows right down, at QUOTA_STOP nothing more is sent until it resets.
  * Needs an account. The quick suite can't post game offers or invitations: those go through DGS's own web forms.
  */
-import type { Adapter, BackgroundCheck, Hub } from "./hub";
+import { CANCELLED, type Adapter, type BackgroundCheck, type Hub } from "./hub";
 import { checkHeaders, HttpSession, parseJson } from "./session";
 import { nodes, resultCode, toSnapshot } from "./sgf";
 import { errText, isObj, localShort, MARKS_CHANGED, playerIdArg, pyInt, qs, same, Signal, sleep, stripTags, unescapeHtml, type Json } from "./util";
@@ -66,6 +66,7 @@ export function dgsError(code: string, msg: string): string {
     [/invalid_action.*delete|tried to delete/, "It's too late to delete this game (only in its first 10 moves)"],
     [/wrong_number_of_handicap_stone/, "That's the wrong number of handicap stones"],
     [/unknown_user/, "There's no DGS player by that name"],
+    [/unknown_game/, "DGS doesn't have this game any more"],
     [/move_id|already_played/, "The game moved on in the meantime: check the board and try again"],
   ];
   for (const [re, words] of known) if (re.test(t)) return words;
@@ -385,9 +386,11 @@ export function dgsFormResult(r: { status: number; url: string; text: string }):
 
 const ALL_GAMES_PARAMS ={ uid: "all", sort1: "13", rsf13: "1", rsf13tu: "16" };   // last move within a day, newest first
 
-interface DgsGame { info: Json; root: Record<string, string[]>; moves: [string, [number, number]][]; score?: Json; chat?: Json[] }
+interface DgsGame { info: Json; root: Record<string, string[]>; moves: [string, [number, number]][]; score?: Json; chat?: Json[]; seq?: number }
 
 export const DGS_CAPS = { chat: true, cancel: true, chat_with_move: true };
+
+const isScoring = (info: Json) => info?.status === "SCORE" || info?.status === "SCORE2";
 
 export class DGS implements Adapter {
   readonly name = "dgs";
@@ -434,7 +437,7 @@ export class DGS implements Adapter {
   }
 
   /** Polling that can wait (open games, invitations) stops while the allowance is low. */
-  private quotaLow(): boolean {
+  quotaLow(): boolean {
     const left = this.quotaLeft();
     return left !== null && left <= QUOTA_LOW;
   }
@@ -466,7 +469,7 @@ export class DGS implements Adapter {
     this.loginGen++;
     this.connected = false; this.user = null; this.overview = [];
     // (the login may be another account's: nothing kept for the last one is its own)
-    this.history_ = null; this.pendingMsg.clear(); this.seenInvites.clear(); this.openInvites.clear();
+    this.history_ = null; this.contactsList = null; this.pendingMsg.clear(); this.seenInvites.clear(); this.openInvites.clear();
     this.kick.set();
   }
 
@@ -539,7 +542,7 @@ export class DGS implements Adapter {
       this.noteQuota(d);
       if (gid !== undefined) this.hub.gamelog.raw(this.name, gid, "in", { resp: d });
       if (d.error === "not_logged_in" && attempt === 1) { await this.login(); continue; }
-      if (d.error) throw new Error(dgsError(String(d.error), String(d.error_msg || "")));
+      if (d.error) throw Object.assign(new Error(dgsError(String(d.error), String(d.error_msg || ""))), d.error === "unknown_game" ? { noGame: true } : {});
       return untable(d);
     }
     throw new Error("DGS: not signed in");
@@ -581,7 +584,8 @@ export class DGS implements Adapter {
   private async watchTick() {
     if (this.quotaLow()) return;          // open boards wait while the hour's allowance is low; Refresh still works
     for (const gid of [...this.watching]) {
-      try { await this.load(gid, true); } catch (e) { this.hub.platform.log.info(`DGS load ${gid}: ${errText(e)}`); }
+      if (this.games.get(gid)?.info.status === "FINISHED") continue;      // (over: nothing changes)
+      try { await this.load(gid); } catch (e) { this.hub.platform.log.info(`DGS load ${gid}: ${errText(e)}`); }
     }
   }
 
@@ -691,15 +695,19 @@ export class DGS implements Adapter {
     return playerCard(u, finished);
   }
 
-  async load(gid: number, push = false): Promise<DgsGame> {
+  private loads = 0;
+  /** The game as DGS has it now. What's new goes to the pages that show the game (push: not when the caller sends them
+   *  the whole game right after): whoever asked, another window's board follows. */
+  async load(gid: number, push = true): Promise<DgsGame> {
+    const seq = ++this.loads;
     // with notes: the start of our private notes on this game (no extra request; the whole text is game_notes)
     const info = await this.q({ obj: "game", cmd: "info", gid: String(gid), with: "user_id,notes" });
     const old = this.games.get(gid);
     // nothing has happened since the last look (same move_id and status): no game record or score to fetch again
+    // (but the dead stones, when they couldn't be fetched then)
     if (old && old.info.move_id === info.move_id && old.info.status === info.status && old.info.move_id !== undefined) {
-      const g: DgsGame = { ...old, info };
-      this.games.set(gid, g);
-      return g;
+      const score = old.score || !isScoring(info) ? old.score : await this.deadStones(gid, info);
+      return this.keep(gid, { ...old, info, score, seq }, push);
     }
     // players see the game messages (private to them during the game) only with owned_comments=1
     const mine = info.my_id && ((info.black_user || {}).id === info.my_id || (info.white_user || {}).id === info.my_id);
@@ -710,16 +718,25 @@ export class DGS implements Adapter {
       throw new Error(`DGS didn't send the game record (${r.status})`);
     }
     const [root, moves] = parseSgf(r.text);
-    const g: DgsGame = { info, root, moves };
+    const g: DgsGame = { info, root, moves, seq };
     const bn = (info.black_user || {}).handle ?? (root.PB || [""])[0], wn = (info.white_user || {}).handle ?? (root.PW || [""])[0];
     const me = this.user?.username;
     g.chat = dgsComments(r.text, bn, wn).map((c) => ({ user: c.user, text: c.text, mine: c.user === me, t: 0, move: c.node }));
-    if (info.status === "SCORE" || info.status === "SCORE2") {
-      try { g.score = await this.q({ obj: "game", cmd: "status_score", gid: String(gid), move_id: String(info.move_id) }); }
-      catch { g.score = null; }
-    }
+    if (isScoring(info)) g.score = await this.deadStones(gid, info);
+    return this.keep(gid, g, push);
+  }
+
+  /** The stones marked dead; null when DGS didn't say (asked again at the next look; until then Accept is refused). */
+  private async deadStones(gid: number, info: Json): Promise<Json> {
+    try { return await this.q({ obj: "game", cmd: "status_score", gid: String(gid), move_id: String(info.move_id) }); }
+    catch (e) { this.hub.platform.log.info(`DGS dead stones ${gid}: ${errText(e)}`); return null; }
+  }
+
+  private async keep(gid: number, g: DgsGame, push: boolean): Promise<DgsGame> {
+    const old = this.games.get(gid), { info, moves } = g;
+    if (old && (old.seq ?? 0) > (g.seq ?? 0)) return old;            // (asked later, answered sooner: that one is newer)
     this.games.set(gid, g);
-    if (push && old) {
+    if (push && old && this.watching.has(gid)) {
       for (const line of (g.chat || []).slice((old.chat || []).length))
         await this.hub.broadcast({ ev: "chat", server: this.name, game_id: gid, line });
       if (moves.length === old.moves.length + 1 && info.status === old.info.status) {
@@ -798,7 +815,8 @@ export class DGS implements Adapter {
     if (op === "close") { this.watching.delete(pyInt(m.game_id)); return null; }
     if (["move", "pass", "resign", "mark_dead", "accept_score"].includes(op)) {
       const gid = pyInt(m.game_id);
-      const info = (await this.load(gid)).info;
+      const before = this.games.get(gid), now = await this.load(gid), info = now.info;
+      const marks = (s: Json) => String(s?.black_dead ?? "") + String(s?.white_dead ?? "");
       // marking stones on DGS is your answer too, so the game can already be over when you tap Accept
       if (op === "accept_score" && info.status === "FINISHED") {
         await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
@@ -810,6 +828,10 @@ export class DGS implements Adapter {
         await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
         throw new Error(MARKS_CHANGED);
       }
+      if (op === "accept_score" && isScoring(info)) {               // (never agree to marks that weren't on the board)
+        if (!now.score) throw new Error("DGS didn't say which stones are marked dead: try again in a moment");
+        if (before && isScoring(before.info) && !before.score && marks(now.score)) throw new Error(MARKS_CHANGED);
+      }
       const msg = this.pendingMsg.get(gid);
       const base: Record<string, string> = { obj: "game", gid: String(gid), move_id: mid };
       if (msg && op !== "mark_dead") base.msg = msg;
@@ -820,7 +842,7 @@ export class DGS implements Adapter {
       else await this.q({ ...base, cmd: "score", move: "", agree: "1" });
       if (base.msg) this.pendingMsg.delete(gid);
       try {
-        await this.load(gid);
+        await this.load(gid, false);
         await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
       } catch (e) {                       // DGS took the action; the board catches up on the next poll
         this.hub.platform.log.info(`DGS ${op} ${gid} done, but the refresh failed: ${errText(e)}`);
@@ -842,7 +864,7 @@ export class DGS implements Adapter {
       const msg = this.pendingMsg.get(gid);
       await this.q({ obj: "game", cmd: "set_handicap", gid: String(gid), move_id: String(info.move_id), move, ...(msg ? { msg } : {}) });
       if (msg) this.pendingMsg.delete(gid);
-      await this.load(gid);
+      await this.load(gid, false);
       await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
       void this.refreshOverview().catch(() => {});
       return null;
@@ -860,9 +882,11 @@ export class DGS implements Adapter {
     }
     if (op === "cancel_game") {
       const gid = pyInt(m.game_id);
-      const info = (await this.load(gid)).info;
+      const info = (await this.load(gid)).info, g = this.norm(gid);
       await this.q({ obj: "game", cmd: "delete", gid: String(gid), move_id: String(info.move_id) });
-      this.watching.delete(gid);
+      this.watching.delete(gid); this.games.delete(gid);
+      // DGS has no such game from now on: its log and the pages hear it's over here, or it would be asked about for ever
+      await this.hub.broadcast({ ev: "game", server: this.name, game: { ...g, phase: "finished", winner: null, outcome: CANCELLED, can_cancel: false } });
       void this.refreshOverview().catch(() => {});
       return null;
     }
