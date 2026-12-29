@@ -4059,7 +4059,7 @@ function setLook(k,v){ LOOK[k]=v; try{ localStorage.setItem("cg_look",JSON.strin
 applyLook();
 function lookCard(){
   let cur="auto"; try{ cur=localStorage.getItem("cg_lang")||"auto"; }catch(e){}
-  return `<div class="row srow" style="margin-top:12px"><div class="grow"><b>Language</b><div class="sub">Automatic follows your phone or browser</div></div>
+  return `<div class="row srow" style="margin-top:12px"><div class="grow"><b>Language</b><div class="sub">Automatic follows this device's language</div></div>
     <div class="ctl"><select id="lklang" aria-label="Language" data-noi18n><option value="auto"${cur==="auto"?" selected":""}>Automatic · ${esc((LANGS.find(([k])=>k===langPick())||LANGS[0])[1])}</option>${LANGS.map(([k,l])=>`<option value="${k}"${cur===k?" selected":""}>${esc(l)}</option>`).join("")}</select></div></div>
     <div class="row srow" style="margin-top:12px"><div class="grow"><b>Board</b><div class="sub">How boards look everywhere</div></div>
     <div class="ctl"><select id="lkboard" aria-label="Board colour">${Object.entries(BOARDS).map(([k,[l]])=>`<option value="${k}"${LOOK.board===k?" selected":""}>${l}</option>`).join("")}</select>
@@ -4273,7 +4273,7 @@ function renderLocalGame(el,chips,rv){
     if(L.over&&!L.resigned){ if(!pos.b[y][x]) return; const k=x+","+y, g=group(pos.b,x,y,rv.W,rv.H), keys=g.st.map(([a,d])=>a+","+d);
       L.dead=(L.dead||[]).some(d=>keys.includes(d))?L.dead.filter(d=>!keys.includes(d)):(L.dead||[]).concat(k);
       L.result=localResultText(rv); rvSave(); return renderReview(); }
-    if(!mine()) return toast(!linked?"The other phone isn't connected":L.kind==="bot"?"Wait for the bot":"Wait for your friend's move","wait",1500);
+    if(!mine()) return toast(!linked?"The other device isn't connected":L.kind==="bot"?"Wait for the bot":"Wait for your friend's move","wait",1500);
     if(localMove(rv,[x,y])){ if(L.kind==="net") netSend(rv,{t:"move",m:[x,y],n:pos.n+1}); renderReview(); if(L.kind==="bot") setTimeout(()=>botTurn(rv),350); } };
   const by=id=>$("#"+id);
   if(by("lppass")) by("lppass").onclick=()=>{ if(!mine()) return; if(localMove(rv,[-1,-1])){ if(L.kind==="net") netSend(rv,{t:"move",m:[-1,-1],n:pos.n+1}); renderReview(); if(L.kind==="bot") setTimeout(()=>botTurn(rv),350); } };

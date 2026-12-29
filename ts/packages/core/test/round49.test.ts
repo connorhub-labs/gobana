@@ -62,8 +62,9 @@ test("Friends: nothing to check without friends; the copy code's hint is words; 
 });
 
 test("words that were wrong on a computer, or left in English", () => {
+  assert.doesNotMatch(PAGE, /follows your phone|The other phone isn't connected/);
   const ru = dict("ru");
   for (const k of ["All live", "{0} live games on {1}", "{0} live games across all live servers"]) assert.doesNotMatch(ru[k], /live/i, k);
-  for (const l of LANGS) for (const k of ["Guest on {0} server{1}", "You need an account to play on {0}."])
+  for (const l of LANGS) for (const k of ["Guest on {0} server{1}", "You need an account to play on {0}.", "Automatic follows this device's language"])
     assert.ok(dict(l)[k], `${l}: ${k}`);
 });
