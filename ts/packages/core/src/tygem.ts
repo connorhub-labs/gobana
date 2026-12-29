@@ -227,6 +227,18 @@ const PREDICTION_ROOM = "That Tygem room is a result-prediction room, not a game
 // i18n: Tygem joined the room but sent no game
 const NOTHING_SENT = "Tygem sent nothing for that game (it may have ended, or not started yet)";
 
+/** What Tygem's settings mean, the same for the settings card, the start of a game and the running game. rule 0 = an even
+ *  game (6.5 komi, 7.5 with Chinese rules, less Black's points), 1 = no komi, more = that many handicap stones; dum =
+ *  points to Black. Handicap games have no komi (the Tygem client shows KM 0). fischer 1 = sec is added at each move. */
+export function tygemTerms(m: Json): { komi: number; handicap: number; time_text: string; rated: boolean } {
+  const rule = m.rule ?? 0, dum = m.dum ?? 0, t = m.time ?? 0;
+  const main = t ? (t % 60 ? `${t}s` : `${t / 60} min`) : "";
+  const time_text = m.fischer ? (m.sec ? `${main || "0s"}, +${m.sec}s per move` : main)
+    : [main, m.sec && m.seccnt ? `${m.seccnt}×${m.sec}s` : ""].filter(Boolean).join(" + ");
+  return { komi: rule === 0 ? (m.china ? 7.5 : 6.5) - dum : dum === 0 ? (rule > 1 ? 0 : 0.5) : -dum,
+           handicap: rule > 1 ? rule : 0, time_text, rated: m.kind === 0 };
+}
+
 /** PK_GAME_MATCH_IND (113): the game's settings. dolsel 0 = receiver plays White. */
 export function parseMatch(d: Uint8Array): Json {
   let p = 4;
@@ -240,12 +252,8 @@ export function parseMatch(d: Uint8Array): Json {
   m.china = d[p]; p += 1;
   m.r_nick = tygemText(d.slice(p, p + 10)); p += 12;
   m.s_nick = tygemText(d.slice(p, p + 10)); p += 12;
-  if (m.rule === 0) { m.komi = (m.china ? 7.5 : 6.5) - m.dum; m.handicap = 0; }
-  else { m.komi = m.dum === 0 ? (m.rule > 1 ? 0 : 0.5) : -m.dum; m.handicap = m.rule > 1 ? m.rule : 0; }   // handicap games: no komi (the Tygem client shows KM 0)
-  const t = m.time, sec = m.sec, cnt = m.seccnt;
-  const main = t ? (t >= 60 ? `${Math.floor(t / 60)} min` : `${t}s`) : "";
-  const byo = sec && cnt ? `${cnt}×${sec}s` : "";
-  m.time_text = [main, byo].filter(Boolean).join(" + ");
+  const u = tygemTerms({ ...m, fischer: d.length > 99 ? d[96] : 0 });
+  m.komi = u.komi; m.handicap = u.handicap; m.time_text = u.time_text;
   m.rules = m.china ? "Chinese" : "Korean";
   return m;
 }

@@ -7,7 +7,7 @@
 import type { WebSocketConn } from "./platform";
 import type { Hub } from "./hub";
 import { cat, hex, utf8 } from "./bytes";
-import { addCrc, be, loginBody, PacketSplitter, parseMatch, pongValue, RESULTS, textSc, tygemRank, tygemText, u16, u32, u32le } from "./tygem";
+import { addCrc, be, loginBody, PacketSplitter, parseMatch, pongValue, RESULTS, textSc, tygemRank, tygemTerms, tygemText, u16, u32, u32le } from "./tygem";
 import { Board } from "./tygem_ai";
 import { steadyS } from "./clock";
 import { Deferred, errText, Mutex, sleep, stamp, withTimeout, type Json } from "./util";
@@ -1908,12 +1908,8 @@ export class PlaySession {
       const out = this.pendingSettings.get(room), ev = this.joined.get(room);
       if (out && ev && includes(d, rstripNul(out.person.raw))) {
         if (d.length > 12 && d[12] === 1 && cmd === 103) {     // entry mode 1: they left my room
-          this.pendingSettings.delete(room);
-          this.outgoing.delete(out.person.nick);
-          this.fixed = null;
           await this.notice(`${out.person.nick} left the game room`);
-          await this.send(P.UNJOIN_REQ, be([room, 2], [0, 1], [0, 1]));
-          await this.o.hub.broadcast(this.o.seeksMsg());
+          await this.closeRoom(room);
         } else ev.resolve(true);
       }
       // a game going on in this room: the opponent leaving (or coming back) is all the other side hears when their app dies
@@ -2240,10 +2236,11 @@ export class PlaySession {
     try { await withTimeout(ev!.promise, this.offerWaitMs, "never joined"); } catch { this.log(`Tygem room ${room}: partner never joined`); }
     for (const wait of [30, 60]) {
       if (this.liveGame(room) || !this.pendingSettings.has(room)) return;
+      if (this.pendingSettings.get(room)!.modifies) return;            // (their changes have waits of their own)
       await this.sendMatchReq(room);
       for (let i = 0; i < wait; i++) {
         await sleep(1000);
-        if (this.liveGame(room) || !this.pendingSettings.has(room)) return;
+        if (this.liveGame(room) || !this.pendingSettings.has(room) || this.pendingSettings.get(room)!.modifies) return;
       }
     }
     const out = this.pendingSettings.get(room);
@@ -2314,21 +2311,27 @@ export class PlaySession {
       await this.o.hub.broadcast(this.o.seeksMsg());
       return;
     }
-    const size = this.fixedSize;
-    // dolsel 1 = the host (the sender) plays White, so we (the receiver) play Black; handicap stones are Black's
+    await this.showSettings(m, d, this.fixedSize, false);
+  }
+
+  /** Settings someone sent us, as the page's card: the host's offer, or (counter) the changes a player we invited wants. */
+  private async showSettings(m: Json, d: Uint8Array, size: number, counter: boolean) {
+    const terms = tygemTerms(m);
+    // dolsel 1 = the sender plays White, so we (the receiver) play Black; handicap stones are Black's
     const mine = m.dolsel === 1 ? "black" : m.dolsel === 0 ? "white" : null;
     const colour = mine === "black" ? "you play Black" : mine === "white" ? "you play White" : "colours by lot";
     const stonesFor = mine === "black" ? " for you" : mine === "white" ? ` for ${m.s_nick}` : "";
-    const extra = m.rule > 1 ? `${m.rule} handicap stones${stonesFor}${m.rule > 9 ? " (Gobana plays 2 to 9: Accept asks for an even game instead)" : ""}` : `komi ${fmtG(6.5 - m.dum)}`;
-    const text = `${size}×${size} · ${Math.floor(m.time / 60)} min + ${m.seccnt}×${m.sec}s · ${m.kind === 0 ? "rated" : "friendly"} · ${colour} · ${extra}`;
+    const komi = `komi ${fmtG(terms.komi)}`;
+    const extra = m.rule > 1 ? `${m.rule} handicap stones${stonesFor}${m.rule > 9 ? " (Gobana plays 2 to 9: Accept asks for an even game instead)" : terms.komi ? ` · ${komi}` : ""}` : komi;
+    const text = `${size}×${size} · ${terms.time_text} · ${terms.rated ? "rated" : "friendly"} · ${colour} · ${extra}`;
     const old = this.offers.get(m.s_nick), card = this.newCard("set:", m.s_nick, Boolean(old));
     if (old?.timer) clearTimeout(old.timer);
-    const o: Json = { d: d.slice(), t: now(), text, room: m.room };
+    const o: Json = { d: d.slice(), t: now(), text, room: m.room, counter };
     // not answered in time: say no (MATCH_RSP 0 and leave the room), as when it's declined
     o.timer = setTimeout(() => { void this.expireOffer(m.s_nick, o); }, this.offerAnswerMs);
     (o.timer as { unref?: () => void }).unref?.();
     this.offers.set(m.s_nick, o);
-    await this.notice(`${m.s_nick}'s game settings: ${text} — Accept or Decline in the Play tab`);
+    await this.notice(counter ? `${m.s_nick} wants other game settings: ${text} — Accept or Decline in the Play tab` : `${m.s_nick}'s game settings: ${text} — Accept or Decline in the Play tab`);
     // the page's card, in the same place as the request was (whatever server Play shows)
     await this.o.hub.broadcast({ ev: "invite", server: this.o.name, from: m.s_nick, challenge_id: card, direct: true,
                                  kind: "settings", text, secs: Math.round(this.offerAnswerMs / 1000), silent: true,
@@ -2355,6 +2358,7 @@ export class PlaySession {
     if (off.timer) clearTimeout(off.timer);
     const d: Uint8Array = off.d;
     const m = this.parseQcn(d);
+    if (off.counter) { await this.answerCounter(nick, off, m, accept); return; }
     // more than 9 handicap stones: accepting sends the settings back without the stones, at komi 6.5
     // (the Tygem app's "change the conditions" answer; the host's app shows them to accept)
     const even = accept && m.rule > 9;
@@ -2377,6 +2381,46 @@ export class PlaySession {
     if (even) await this.notice(`Asked ${nick} for an even game (no handicap stones, komi 6.5) — waiting for them to agree`);
     if (!accept) { this.fixed = null; await this.send(P.UNJOIN_REQ, be([m.room, 2], [0, 1], [0, 1])); }
     else if (!even) this.watchStart(m.room, nick, off.text);
+    await this.o.hub.broadcast(this.o.seeksMsg());
+  }
+
+  /** The player we invited wants other settings, and the person has answered. Yes: they go back as our offer (the Tygem
+   *  app's "retry"), which the other app accepts; the game starts with exactly these. No: the room closes on both sides. */
+  private async answerCounter(nick: string, off: Json, m: Json, accept: boolean) {
+    const room: number = off.room, out = this.pendingSettings.get(room);
+    if (!out) throw new Error("Those settings are no longer on offer");
+    const d: Uint8Array = off.d, b = d.slice(4);
+    // to them, from us; their dolsel is from their side (1 = they, the sender, play White): ours is the other one
+    b.set(d.slice(4 + 16, 4 + 32), 0); b.set(d.slice(4, 4 + 16), 16);
+    b.set(d.slice(4 + 72, 4 + 84), 60); b.set(d.slice(4 + 60, 4 + 72), 72);
+    if (b[40] < 2) b[40] = 1 - b[40];
+    if (!accept) { b[43] = 3; await this.send(P.MATCH_REQ, b).catch(() => {}); await this.closeRoom(room); return; }    // (3 = the host gave up)
+    if (m.rule > 9) b[38] = b[39] = 0;                         // (more stones than Gobana plays: an even game, komi 6.5)
+    b[43] = 2;
+    out.agreed = this.parseQcn(cat(new Uint8Array(4), b));
+    await this.send(P.MATCH_REQ, b);
+    if (m.rule > 9) await this.notice(`Asked ${nick} for an even game (no handicap stones, komi 6.5) — waiting for them to agree`);
+    const n = out.modifies, t = setTimeout(() => {
+      if (this.pendingSettings.get(room) !== out || out.modifies !== n || out.started) return;
+      void this.closeRoom(room).then(() => this.notice(`${nick} didn't start the game — room closed`)).catch(() => {});
+    }, this.counterWaitMs);
+    (t as { unref?: () => void }).unref?.();
+    await this.o.hub.broadcast(this.o.seeksMsg());
+  }
+  /** after we agreed to their settings: how long their app has to say yes */
+  counterWaitMs = 60000;
+
+  /** A room being set up is given up: nothing of it stays, here or on Tygem. */
+  private async closeRoom(room: number) {
+    const out = this.pendingSettings.get(room);
+    this.pendingSettings.delete(room);
+    if (out) {
+      const nick = out.person.nick, off = this.offers.get(nick);
+      this.outgoing.delete(nick);
+      if (this.fixed === nick) this.fixed = null;
+      if (off?.counter && off.room === room) { clearTimeout(off.timer); this.offers.delete(nick); await this.offerGone(nick).catch(() => {}); }
+    }
+    await this.send(P.UNJOIN_REQ, be([room, 2], [0, 1], [0, 1])).catch(() => {});
     await this.o.hub.broadcast(this.o.seeksMsg());
   }
 
@@ -2406,44 +2450,34 @@ export class PlaySession {
     const out = this.pendingSettings.get(room);
     if (!out) return;
     if (m.response === 2 && (out.modifies ?? 0) < 3) {
-      // MATCH_RSP_MODIFY: they changed the conditions. Take theirs and offer them back (the Tygem app's "retry").
-      // Their dolsel is from their side (1 = they, the sender, play White): ours is the other one.
-      out.modifies = (out.modifies ?? 0) + 1;
-      const st = out.settings;
-      st._dolsel = m.dolsel === 0 || m.dolsel === 1 ? 1 - m.dolsel : m.dolsel;
-      st._time = [m.time, m.sec, m.seccnt];
-      st.ranked = m.kind === 0;
-      const b = d.slice(4);
-      b.set(d.slice(4 + 16, 4 + 32), 0); b.set(d.slice(4, 4 + 16), 16);
-      b.set(d.slice(4 + 72, 4 + 84), 60); b.set(d.slice(4 + 60, 4 + 72), 72);
-      b[40] = st._dolsel;
-      b[43] = 2;
-      this.log(`Tygem room ${room}: ${out.person.nick} changed the settings; offering them back`);
-      await this.send(P.MATCH_REQ, b);
+      // MATCH_RSP_MODIFY: they want other conditions. The person sees them and decides (answerCounter).
+      out.modifies = (out.modifies ?? 0) + 1; out.agreed = null;
+      this.log(`Tygem room ${room}: ${out.person.nick} changed the settings`);
+      await this.showSettings({ ...m, s_nick: out.person.nick }, d, out.settings.size ?? 19, true);
       return;
     }
+    // (a yes while their own change is still open here is a yes to nothing we said)
+    if (m.response === 1 && out.modifies && !out.agreed) return;
     if (m.response !== 1) {
-      this.pendingSettings.delete(room);
-      this.outgoing.delete(out.person.nick);
-      this.fixed = null;
       await this.notice(`${out.person.nick} didn't agree to the game settings`);
-      await this.send(P.UNJOIN_REQ, be([room, 2], [0, 1], [0, 1]));
-      await this.o.hub.broadcast(this.o.seeksMsg());
+      await this.closeRoom(room);
       return;
     }
+    out.started = true;
     // MATCH_IND: sender = host (me), receiver = partner; dolsel as in our settings (1 = the host plays White)
     const st = out.settings;
     const size = st.size ?? 19;
-    const [main, per, cnt] = st._time ?? TIMES[st.time ?? "live"] ?? TIMES.live;
-    const dolsel = st._dolsel ?? 0;
-    const kind = st.ranked ? 0 : 1;
+    // what was last on the table: our own settings, or theirs that we agreed to
+    const [t0, p0, c0] = TIMES[st.time ?? "live"] ?? TIMES.live;
+    const a: Json = out.agreed ?? { time: t0, sec: p0, seccnt: c0, rule: 0, dum: 0, dolsel: st._dolsel ?? 0, back: 0, kind: st.ranked ? 0 : 1, fischer: 0 };
+    const { time: main, sec: per, seccnt: cnt, dolsel, kind } = a;
     const rcv: Person = out.person, snd = this.me!;
-    this.watchStart(room, rcv.nick, `${size}×${size}, ${Math.floor(main / 60)} min + ${cnt}×${per}s`);
+    this.watchStart(room, rcv.nick, `${size}×${size}, ${tygemTerms(a).time_text}`);
     await this.send(P.MATCH_IND, cat(be([room, 2], [0, 1], [1, 1]), rcv.raw, Uint8Array.from([rcv.geuk]), snd.raw, Uint8Array.from([snd.geuk]),
-      be([main, 2], [per, 1], [cnt, 1], [0, 1], [0, 1], [dolsel, 1], [0, 1], [1, 1], [kind, 1], [0, 1], [0, 1]),
+      be([main, 2], [per, 1], [cnt, 1], [a.rule, 1], [a.dum, 1], [dolsel, 1], [a.back, 1], [1, 1], [kind, 1], [0, 1], [0, 1]),
       be([0, 4], [0, 4]), Uint8Array.from([0, 0, 0, 0]),
       pad(utf8(rcv.nick), 10), Uint8Array.from([0, rcv.scode]), pad(utf8(snd.nick), 10), Uint8Array.from([0, snd.scode]),
-      be([0, 2], [0, 2], [0, 4], [0, 1], [15, 1], [15, 1], [size, 1], [0, 2], [0, 2], [0, 1], [0, 1], [0, 1], [0, 1], [0, 4])));
+      be([0, 2], [0, 2], [0, 4], [a.fischer, 1], [15, 1], [15, 1], [size, 1], [0, 2], [0, 2], [0, 1], [0, 1], [0, 1], [0, 1], [0, 4])));
   }
 
   async onMatchInd(d: Uint8Array) {
