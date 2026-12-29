@@ -240,6 +240,24 @@ test("up to date, Testing unreachable, Update automatically off", async () => {
   assert.ok(!r.calls.some((c) => c.startsWith("download")));
 });
 
+const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((x) => setImmediate(x)); };
+test("Update automatically off, on mobile data: a check the person asked for waits for Wi-Fi and is then downloaded", async () => {
+  const r = rig({ settings: { app_auto: false } }); let mobile = true; (r.u as any).d.native.metered = async () => mobile;
+  await r.u.start(); await r.u.check(); await settle(); assert.equal(r.u.state.waiting, null);
+  await r.u.check(true); await settle(); assert.equal(r.u.state.waiting, APP_TEXT.mobileData);
+  mobile = false; r.u.networkChanged(); await settle(); await r.u.whenIdle(); assert.ok(r.calls.some((c) => c.startsWith("download"))); r.u.stop();
+  // turned off while it waits: nothing comes by itself, so nothing is promised
+  const s = rig(); (s.u as any).d.native.metered = async () => true; await s.u.start(); await settle(); assert.equal(s.u.state.waiting, APP_TEXT.mobileData);
+  await s.u.setAuto(false); assert.equal(s.u.state.waiting, null); s.u.stop();
+});
+
+test("a check that failed without a connection is made again when there's one; a refused install isn't", async () => {
+  let up = false; const r = rig({ http: (u) => (up && u.startsWith(TESTING_URL) ? { text: JSON.stringify(manifest) } : undefined) });
+  await r.u.start(); await settle(); assert.equal(r.u.state.status, "failed");
+  up = true; r.u.networkChanged(); await settle(); await r.u.whenIdle(); await settle(); assert.equal(r.u.state.status, "installing");
+  r.result({ status: "failed", code: 5 }); const n = r.calls.length; r.u.networkChanged(); await settle(); assert.equal(r.calls.length, n); assert.equal(r.u.state.status, "failed"); r.u.stop();
+});
+
 test("Stable reads the release's Gobana.apk.json; the channel is a setting", async () => {
   const base = "https://github.com/connorhub-labs/gobana/releases/download/v1.1.0/";
   const r = rig({ settings: { app_channel: "stable", app_auto: false }, http: (u) => {
