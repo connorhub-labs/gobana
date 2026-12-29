@@ -1,7 +1,6 @@
 # Gobana
 
-**In public beta for Android: [download Gobana.apk](https://github.com/connorhub-labs/gobana/releases/latest/download/Gobana.apk)**
-([install steps](#install)). Formerly ConnorGo.
+**In public beta for Windows, Mac, Linux and Android: [install it](#install).** Formerly ConnorGo.
 
 A client for the online Go (baduk / weiqi) servers. One app for playing, watching and keeping track of your games on:
 
@@ -15,9 +14,10 @@ A client for the online Go (baduk / weiqi) servers. One app for playing, watchin
 | [Fox / 野狐](https://www.foxwq.com) | ⚠️ Experimental | Worked out from the Fox app. |
 | [Tygem](https://www.tygem.com) | ⚠️ Experimental | Worked out from the Tygem web client. |
 
-Everything runs on **your own phone**; there's no Gobana server or account. Your server logins are saved only there and
-only ever sent to their own Go server. The only other things Gobana contacts: GitHub, to see whether there's an update
-(no account, nothing about you), and the report service, only when you send a problem report after seeing it.
+Gobana runs on **your own computer or phone** (or an always-on box like a Raspberry Pi). Your server logins are saved only
+there and only ever sent to their own Go server. The only other things Gobana contacts: GitHub, about once a day, to
+see whether there's an update (two plain file downloads, no account, nothing about you), and the report service, only
+when you send a problem report after seeing it.
 
 ## Features
 
@@ -27,14 +27,54 @@ only ever sent to their own Go server. The only other things Gobana contacts: Gi
 - **Watch**: live games on every server in one list ("All live"), filtered by stage (opening, middle game, endgame,
   finished, by the usual move counts for the board's size) with how many games each server has going on.
 - **Game screen** with clocks, move navigation, scoring and sounds (stone, capture, pass, start, end).
-- **Me**: rank and record on every server, logins, settings.
+- **Me**: rank and record on every server, logins, phone access, settings.
 - In 14 languages besides English (**Me → Settings → Language**).
 
 ## Install
 
-### Android
+Download Gobana for your device from the [latest release](https://github.com/connorhub-labs/gobana/releases/latest).
+Gobana 1.0 is in public beta, so the latest release, and every link below, is the newest beta (see [The beta](#the-beta)).
+Everything it needs is in the download, so installing takes a moment. Your logins and game history stay on your device.
+The downloads aren't signed by Apple or Microsoft yet, so the first time your device asks whether to trust them; the
+steps below show what to tap.
 
-Gobana is in beta: expect some rough edges, and please send us what you find.
+### Windows
+
+1. Download [Gobana-Setup.exe](https://github.com/connorhub-labs/gobana/releases/latest/download/Gobana-Setup.exe) and open it.
+2. If you see "Windows protected your PC", click **More info**, then **Run anyway**.
+3. Click through the setup. No administrator password is needed.
+
+Gobana opens in its own window, starts by itself when you log in, and has a Go stone icon in the tray. Open it later
+from the Start menu. To remove it: Settings → Apps → Gobana → Uninstall.
+
+### Mac
+
+1. Download [Gobana.pkg](https://github.com/connorhub-labs/gobana/releases/latest/download/Gobana.pkg) (Apple silicon and Intel) and open it.
+2. If the Mac says it can't verify the installer, open **System Settings → Privacy & Security**, scroll down to the
+   message about Gobana.pkg, click **Open Anyway**, and confirm. (On older macOS, right-click the file and choose
+   **Open**.)
+3. Click through the installer; it asks for your Mac password once.
+
+Gobana opens in its own window, starts by itself when you log in, and has a Go stone in the menu bar. It's also in
+your Applications folder. To remove it, run `gobana uninstall` in Terminal.
+
+### Linux (x64 or ARM64, including a Raspberry Pi)
+
+1. Download [gobana-linux-x64.tar.gz](https://github.com/connorhub-labs/gobana/releases/latest/download/gobana-linux-x64.tar.gz)
+   (most PCs) or [gobana-linux-arm64.tar.gz](https://github.com/connorhub-labs/gobana/releases/latest/download/gobana-linux-arm64.tar.gz)
+   (Raspberry Pi and other ARM computers).
+2. Unpack it, then run `gobana/install.sh` from the unpacked folder. It installs for your account only (no `sudo`).
+
+Or do both in one line; it picks the right file and checks it against the release's `SHA256SUMS` first:
+
+```sh
+curl -fsSL https://github.com/connorhub-labs/gobana/releases/latest/download/get-gobana.sh | sh
+```
+
+Gobana starts now and when you log in, and appears in your app menu. On a Raspberry Pi with no one logged in, run
+`sudo loginctl enable-linger $USER` once so it also starts at boot. To remove it, run `gobana uninstall`.
+
+### Android
 
 1. On the phone, open [Gobana.apk](https://github.com/connorhub-labs/gobana/releases/latest/download/Gobana.apk)
    to download it.
@@ -45,27 +85,62 @@ Gobana is in beta: expect some rough edges, and please send us what you find.
    **Install anyway**.
 5. Open Gobana and add your server logins under **Me → Servers** (tap a server, then **Save a login to play**).
 
+Everything runs on the phone; no computer is needed. A game keeps its connection when you switch to another app.
 The app updates itself: it checks for a new version at start and every few hours, downloads it, and installs it while
 Gobana is in the background, never during a game. The first time, Android asks you to allow Gobana to install apps
 and to confirm the update; after that, on Android 12 and newer, updates install without asking. **Me → Updates**
 shows what it's doing and has **Check now** and an **Update automatically** switch. It keeps your logins. To remove
 it, uninstall it like any app (this deletes the logins saved in it).
 
-### Windows, Mac, Linux, iPhone and iPad
+### The beta
 
-Not ready to download yet. The ConnorGo 0.9 installers on the releases page are an older version that is no longer
-worked on.
+Gobana 1.0 is in public beta on Windows, Mac, Linux and Android: new things to try, and bugs we haven't found yet.
+Expect some rough edges, and send us what you find.
+
+- **Where:** each beta is a normal release named like *Gobana 1.0.0 beta 3*, marked **Latest** on the
+  [releases page](https://github.com/connorhub-labs/gobana/releases), so the links above give the newest beta.
+- **Install:** follow the steps for your device above. If you already have Gobana, the beta installs over it and
+  keeps your logins.
+- **Updates:** a beta install uses the **Beta** channel (**Me → Updates → Channel**). It gets each new beta, and each
+  normal release when that's newer, never an older version. Phones update by themselves; computers show what's new
+  with an **Update now** button.
+- **Report a bug:** click or tap **🐞 Bug** at the top of any screen and say what went wrong. No GitHub account is
+  needed. It sends what you write, a screenshot of the screen you were on, Gobana's recent log lines and a short
+  summary (version and build, phone or computer system, which servers are connected), with passwords, emails, IP
+  addresses and your usernames removed.
+  The screenshot can show other players' names, as on your screen; untick **Include the screenshot** if you'd rather
+  not send it. **See everything** shows exactly what will be sent before you tap Send.
+- **Experimental servers** (PlayGo, Fox, Tygem) stay off unless you turn them on, and those services may suspend an
+  account that signs in through an unofficial app (see [Experimental servers](#experimental-servers)).
+- **Leaving the beta:** choose **Stable** under **Me → Updates → Channel**. Gobana never goes back to an older
+  version, so you stay on the version you have until a newer normal release is out. (On Android, while every release
+  is a beta, Stable still gets the newest one.)
+
+### iPhone and iPad
+
+Not in the App Store yet. Until it is, use Gobana on your iPhone or iPad through a computer running it (see
+[Using it on your phone or tablet](#using-it-on-your-phone-or-tablet)).
 
 ### After installing
 
-Tap **🐞 Bug** at the top of any screen to tell us what went wrong; no GitHub account is needed. It sends what you write,
-a screenshot of the screen you were on, the app's recent log lines and a short summary (version, phone, which servers
-are connected), with passwords, emails, IP addresses and your usernames removed. The screenshot can show other players'
-names; untick **Include the screenshot** to leave it out. **See everything** shows exactly what will be sent first.
+Add your Go server logins under **Me → Servers** (tap a server, then **Save a login to play**). If something goes wrong, **Me → Report a problem** sends the
+developers a report (shown to you first, with personal details removed). Coming from the older Python version (archived at the
+git tag `python-final`)? Install over it: your logins, settings and game history carry over.
+
+### Settings
+
+All optional, as environment variables:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GOBANA_PORT` | `8101` | Port to listen on |
+| `GOBANA_HOST` | `127.0.0.1` | Address to listen on. Keep it local; use the phone app for your phone. |
+| `GOBANA_HOME` | `~/.gobana` | Where logins, game logs and settings are kept |
 
 ## Signing in to each server
 
-Open **Me → Servers** and tap a server. Logins are saved only on your phone and are never shown again in the app.
+Open **Me → Servers** and tap a server. Saved logins live in `~/.gobana/logins/` (readable only by you) and are never shown
+again in the page.
 
 - **OGS**: username and password, or, if you signed up with Google, GitHub or Facebook, **Connect with OGS**:
   1. On OGS go to *Settings → OAuth applications* (https://online-go.com/oauth2/applications/) and register an app:
@@ -82,12 +157,25 @@ Open **Me → Servers** and tap a server. Logins are saved only on your phone an
 - **Tygem** *(experimental)*: user ID and password from Tygem's international site. Tygem allows one sign-in per
   account, so the Tygem app can't sign in while Gobana is online (Gobana signs out after 20 idle minutes).
 
-## Copying your logins to another phone
+## Copying your logins to another device
 
-Open **Me → Copy to another device → Make copy code**. It shows a code (as a QR code and **Copy code as text**) and a
-passphrase. On the other phone, paste or scan the code in **Me → Receive from another device**, then type the
-passphrase. The passphrase is only shown on screen, never copied; the code is encrypted with it and expires after 15
-minutes.
+Your logins live only on the device where you saved them. To put them on your phone (or another computer) without
+typing them again:
+
+1. On the computer that has them, open **Me → Copy to another device → Show copy code**. It shows a QR code.
+2. In the Gobana app on your phone, open **Me → Receive from another device → Scan code**, and point it at the QR
+   code. (On another computer, use **Copy code as text** and paste it there instead.)
+
+Both devices must be on the same home network. The copy is encrypted, works once, and expires after 5 minutes; the key
+is only in the code, so the network never sees your logins. It includes your saved logins and settings, not your game
+history (that stays on the Go servers). Windows may ask whether Gobana can use your network the first time: allow it
+on private networks.
+
+**From the phone app** (to another phone, a computer, or another Gobana app on the same phone; no computer or network
+needed): open **Me → Copy to another device → Make copy code**. It shows a code (as a QR code and **Copy code as
+text**) and a passphrase. On the other device, paste or scan the code in **Me → Receive from another device**, then
+type the passphrase. The passphrase is only shown on screen, never copied; the code is encrypted with it and expires
+after 15 minutes.
 
 ## Experimental servers
 
@@ -102,6 +190,14 @@ apps and websites do. They are **off by default**; turn them on under **Me → E
   anywhere else. PlayGo uses an encrypted connection. Watching as a guest sends no login at all.
 - Gobana never works around paid features or limits, and it doesn't automate play. Please keep it that way in forks.
 
+## Updates
+
+Gobana checks GitHub once a day for a new version (just two file downloads, no account or tracking; you can turn it
+off in Me → Updates). When one is out, the Me tab shows a dot and **Me → Updates** lists what changed with an
+**Update now** button. Updating downloads the new version, checks it, and restarts Gobana, which takes a few seconds.
+**Me → Updates → Channel** picks **Stable** (each normal version) or **Beta** (each beta too; see [The beta](#the-beta)).
+The phone app updates by itself.
+
 ## Reporting a problem
 
 In the app, open **Me → Report a problem**, describe what happened, tap **Preview** to see exactly what will be sent
@@ -112,17 +208,33 @@ also open an issue here.
 
 ## Security
 
-- **Copy to another device** is the one way logins leave your phone, and only when you start it: an encrypted copy that
-  expires after 15 minutes.
-- Found a security problem? Please use **Me → Report a problem** rather than a public issue.
+- Gobana has **no password of its own**. Anyone who can open the page can use your accounts, so it only listens on
+  this computer by default and refuses requests that arrive through public tunnels and proxies (Cloudflare Tunnel,
+  ngrok, or an nginx/Caddy proxy passing a public client address). On your phone, use the app.
+- **Copy to another device** is the one way logins leave a device, and only when you start it: an encrypted, one-time
+  copy that expires in 5 minutes, served only to your home network.
+- It only accepts its own page: other websites open in your browser can't talk to it. It also only answers to names a
+  website can't take over (localhost, IP addresses, `.local` names, this computer's name), which
+  stops "DNS rebinding" tricks.
+- **Using your own domain** through a reverse proxy on your home network? Add the name to
+  `GOBANA_HOSTS` (comma-separated, for example `GOBANA_HOSTS=go.example.com`). Your proxy must pass the real client
+  address in `X-Forwarded-For` (Caddy and nginx do by default).
+- If you really want a public address, put your own sign-in (for example a reverse proxy with authentication) in front
+  of it and start it with `GOBANA_ALLOW_PUBLIC=1`, plus `GOBANA_HOSTS` with its name.
+- Found a security problem? Please use **Me → Report a problem** rather
+  than a public issue.
 
 ## How it works
 
-The app's code is TypeScript with a small Android part. While it's in beta, each version's code is at its tag on the
+While Gobana 1.0 is in beta, each version's code is at its tag on the
 [releases page](https://github.com/connorhub-labs/gobana/releases) (folder `ts/`); the `main` branch still holds the
-older Python version until the first full release. Each server has an adapter that signs in, keeps that server's
-connection and turns its protocol into common events, so the page doesn't care which server a game is on. Every game
-you play is logged on your phone for history and debugging.
+older Python version until the first full release.
+
+One TypeScript core (`ts/packages/core`) runs everywhere: on a computer inside a small local server, on a phone inside
+the app. The page talks only to that core, over a WebSocket (`/ws`) on a computer and directly in the app. Each server has an adapter that signs in,
+keeps that server's connection and turns its protocol into common events (`games`, `game`, `move`, `clock`, `phase`,
+...), so the page doesn't care which server a game is on. Every game you play is logged to
+`~/.gobana/gamelogs/` (one JSON-lines file per game) for history and debugging.
 
 ## License
 
