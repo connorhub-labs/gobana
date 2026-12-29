@@ -841,7 +841,12 @@ export class DGS implements Adapter {
       if (op === "move") await this.q({ ...base, cmd: "move", move: xy() });
       else if (op === "pass") await this.q({ ...base, cmd: "move", move: "pass" });
       else if (op === "resign") await this.q({ ...base, cmd: "resign" });
-      else if (op === "mark_dead") await this.q({ ...base, cmd: "score", toggle: "uniq", move: xy() });
+      else if (op === "mark_dead") {
+        // (DGS switches the stone: not when it already is what the page asks for)
+        const s = marks(now.score), at = xy(); let dead = false;
+        for (let i = 0; i + 1 < s.length; i += 2) if (s.slice(i, i + 2) === at) dead = true;
+        if (typeof m.dead !== "boolean" || !now.score || dead !== m.dead) await this.q({ ...base, cmd: "score", toggle: "uniq", move: at });
+      }
       else await this.q({ ...base, cmd: "score", move: "", agree: "1" });
       if (base.msg) this.pendingMsg.delete(gid);
       try {

@@ -930,6 +930,8 @@ function onEvent(m){
         else if(Array.isArray(S.game.moves) && (m.game.moves||[]).length===S.game.moves.length+1){   // servers that send the whole game
           moveSound(m.game); }
         const keepView=S.view, was=S.game, same=ready(was)&&m.game.phase===was.phase&&(m.game.moves||[]).length===(was.moves||[]).length; if(S.game.phase&&S.game.phase!=="finished"&&m.game.phase==="finished") endedNow(m.game);
+        marksCame(gameKey(m.server,m.game.id),m.game.removed);
+        chatKeep(was,m.game);
         S.game=m.server==="computer"?compNames(m.game):m.game; S.clockT=0; if(!same) S.sel=null; S.view=keepView; renderGame();   // (nothing played since: a stone placed but not confirmed stays)
         if(!m.game.me&&S.bgw) bgDrop();   // (another game to watch, sent after opening it: it takes the kept one's place)
       } else if(m.game && m.game.me && m.game.phase!=="finished" && m.game.rematch_of!=null && S.game && !S.game.archived && S.game.server===m.server && S.game.id==m.game.rematch_of){
@@ -966,9 +968,9 @@ function onEvent(m){
         // a changed set of dead stones undoes an accept (IGS, OGS and KGS want it again)
         if(typeof m.accepted==="boolean") S.game.accepted=m.accepted;
         else if(S.game.accepted && JSON.stringify(m.removed)!==JSON.stringify(S.game.removed)) S.game.accepted=false;
-        marksCame(m.removed); S.game.removed=m.removed; if(typeof m.score_note==="string") S.game.score_note=m.score_note; renderGame(); } break;
+        marksCame(gameKey(m.server,m.game_id),m.removed); S.game.removed=m.removed; if(typeof m.score_note==="string") S.game.score_note=m.score_note; renderGame(); } break;
     // the dead-stone marks moved on (KGS doneId): Accept approves these
-    case "marks": if(isCur(m,m.game_id)){ S.game.done_id=m.done_id; if(Array.isArray(m.removed)) S.game.removed=m.removed; renderGame(); } break;
+    case "marks": if(isCur(m,m.game_id)){ S.game.done_id=m.done_id; if(Array.isArray(m.removed)){ marksCame(gameKey(m.server,m.game_id),m.removed); S.game.removed=m.removed; } renderGame(); } break;
     case "chat": if(isCur(m,m.game_id)){ const c=S.game.chat||(S.game.chat=[]);
         // a line we already have, sent again (OGS replays a game's whole chat when the game is opened again, e.g.
         // right after it ends, and on reconnect): not a new line
@@ -3505,20 +3507,27 @@ function boardTap(ev,pad,c){
   if(x<0||y<0||x>=g.width||y>=g.height) return;
   boardPoint(g,x,y);
 }
-/* Marking dead stones: one tap after the other, each sent when the one before is answered. A second tap on a stone
-   turns it back also while the board still shows the marks from before the first (MARKS: what each tap asked for,
-   until the marks that come say the same). */
+/* Marking dead stones: one tap after the other, each sent when the one before is answered. What a tap asks for is the
+   opposite of the newest marks the server gave with the taps they don't show yet put on top. MARKS: those taps, oldest
+   first, for each group of stones (a tap marks the whole group). */
 const MARKS=new Map();
+/** The group a stone is in, by its first stone */
+function markGroup(g,x,y){ const b=g._st&&g._st.b; let m=[x,y];
+  if(b&&b[y]&&b[y][x]) for(const p of group(b,x,y,g.width,g.height).st) if(p[1]<m[1]||(p[1]===m[1]&&p[0]<m[0])) m=p;
+  return gameKey(g.server,g.id)+":"+m[0]+","+m[1]; }
 let markQ=Promise.resolve();
 function markStone(g,x,y){
-  const pt=coord(g,x,y), key=gameKey(g.server,g.id)+":"+x+","+y, t=MARKS.get(key);
-  const wasDead=t&&Date.now()-t.at<8000?t.dead:(g.removed||[]).some(([rx,ry])=>rx===x&&ry===y);
-  const mine={dead:!wasDead,at:Date.now(),x,y}; MARKS.set(key,mine);
+  const pt=coord(g,x,y), key=markGroup(g,x,y), taps=(MARKS.get(key)||[]).filter(t=>!(t.end<mono()));
+  const wasDead=taps.length?taps[taps.length-1].dead:(g.removed||[]).some(([rx,ry])=>rx===x&&ry===y);
+  const mine={game:gameKey(g.server,g.id),dead:!wasDead,x,y,end:Infinity}; MARKS.set(key,[...taps,mine]);
+  const gone=()=>{ const l=(MARKS.get(key)||[]).filter(t=>t!==mine); l.length?MARKS.set(key,l):MARKS.delete(key); };
   const go=()=>submit(`Marking ${pt}`,"mark_dead",{server:g.server,game_id:g.id,x,y,dead:!wasDead},wasDead?trT("Marked {0} alive ✓",pt):trT("Marked {0} dead ✓",pt))
-    .catch(e=>{ if(!e.lost&&MARKS.get(key)===mine) MARKS.delete(key); });
+    .then(()=>{ mine.end=mono()+8000; },e=>{ if(e&&e.lost) mine.end=mono()+8000; else gone(); });      // (answered: its marks are here by then, or changed since)
   markQ=markQ.then(()=>Promise.race([go(),new Promise(r=>setTimeout(r,5000))]));
 }
-function marksCame(removed){ for(const [k,t] of MARKS) if((removed||[]).some(([x,y])=>x===t.x&&y===t.y)===t.dead) MARKS.delete(k); }
+/** New marks from the server: the oldest tap on a group they now show is done */
+function marksCame(game,removed){ for(const [k,l] of MARKS){ const t=l[0]; if(t.game!==game||(removed||[]).some(([x,y])=>x===t.x&&y===t.y)!==t.dead) continue;
+  l.shift(); if(!l.length) MARKS.delete(k); } }
 /** A point chosen, by a tap or from the keyboard */
 function boardPoint(g,x,y){
   if(g.phase==="stone removal" && g.me && g.can_mark){

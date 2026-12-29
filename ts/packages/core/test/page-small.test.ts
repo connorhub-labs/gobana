@@ -44,18 +44,24 @@ test("the same thing asked for again while the first waits: it says so", () => {
 
 test("marking: a second quick tap on the stone turns it back, in order", async () => {
   const out: any[] = [], g: any = { server: "ogs", id: 7, removed: [] };
-  const c = run(["MARKS", "markQ", "markStone", "marksCame"], { setTimeout: () => 1, coord: () => "D4", gameKey: () => "ogs:7",
+  const c = run(["MARKS", "markQ", "markGroup", "markStone", "marksCame", "MONO", "mono", "group", "nb"], { performance, setTimeout: () => 1, coord: () => "D4", gameKey: () => "ogs:7",
     submit: (_l: string, _op: string, a: any, ok: string) => new Promise((res, rej) => out.push({ a, ok, res, rej })) });
   c.markStone(g, 3, 3); c.markStone(g, 3, 3); await tick();
   assert.equal(out.length, 1, "the second waits for the first"); assert.equal(out[0].a.dead, true);
   out[0].res(); await tick();
   assert.equal(out.length, 2); assert.equal(out[1].a.dead, false); assert.equal(out[1].ok, "Marked D4 alive ✓");
   out[1].res(); await tick();
-  // other marks that come meanwhile don't say this one is there; once it is, the marks as the server has them count
-  c.marksCame([[3, 3], [8, 8]]); assert.equal(c.MARKS.size, 1); c.marksCame([[8, 8]]); assert.equal(c.MARKS.size, 0);
+  // other marks that come meanwhile don't say these are there; each set of marks answers one tap, the oldest
+  c.marksCame("ogs:7", [[8, 8]]); assert.equal(c.MARKS.size, 1); c.marksCame("kgs:7", [[3, 3]]); c.marksCame("ogs:7", [[3, 3], [8, 8]]); assert.equal(c.MARKS.size, 1); c.marksCame("ogs:7", [[8, 8]]); assert.equal(c.MARKS.size, 0);
   g.removed = [[3, 3]]; c.markStone(g, 3, 3); await tick(); assert.equal(out[2].a.dead, false); out[2].rej({}); await tick();
-  c.markStone(g, 3, 3); await tick(); assert.equal(out[3].a.dead, false, "refused: the same again");
-  assert.ok(PAGE.includes("marksCame(m.removed); S.game.removed=m.removed;"), "and at each new set of marks");
+  c.markStone(g, 3, 3); await tick(); assert.equal(out[3].a.dead, false, "refused: the same again"); out[3].res(); await tick();
+  assert.equal(PAGE.match(/marksCame\(gameKey\(m\.server,/g)!.length, 3, "at every kind of news with marks");
+  // another stone of the same group; and the opponent changing it back after its marks came
+  const b = Array.from({ length: 9 }, () => Array(9).fill(0)); b[5][5] = b[5][6] = 1; const h: any = { server: "ogs", id: 7, width: 9, height: 9, removed: [], _st: { b } }; c.MARKS.clear(); out.length = 0;
+  for (const x of [5, 6, 5]) { c.markStone(h, x, 5); await tick(); out[out.length - 1].res(); await tick(); }
+  assert.deepEqual(out.map((o) => o.a.dead), [true, false, true]);
+  for (const r of [[[5, 5], [6, 5]], [], [[5, 5], [6, 5]], []]) { c.marksCame("ogs:7", r); h.removed = r; }
+  c.markStone(h, 5, 5); await tick(); assert.equal(out[3].a.dead, true, "put back to alive by them: dead again");
 });
 
 test("problems: a tap before the reply waits for it", () => {
