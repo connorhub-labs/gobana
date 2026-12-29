@@ -141,7 +141,7 @@ test("a game against the computer: its move, mine, take back, two passes, its de
   assert.deepEqual(g.d.moves, [[4, 4]]);
   // pass; it passes (no more moves scripted): counting, with its dead stones
   await c.act("pass", { game_id: id });
-  await until(() => g.d.phase === "stone removal");
+  await until(() => g.d.phase === "stone removal" && !g.thinking);     // (the phase changes before its dead stones arrive)
   assert.ok(e.sent.filter((s) => s === "boardsize 9").length >= 2, "after a take back the engine's board starts again");
   assert.ok(e.sent.includes("final_status_list dead"));
   assert.deepEqual(g.d.removed, [[4, 4]]);
