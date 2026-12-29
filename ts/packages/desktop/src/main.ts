@@ -59,8 +59,8 @@ export async function main() {
   catch (e) { log.warn(`update channel: ${(e as Error).message}`); }
   const server = makeServer({ hub, staticDir: findStatic(), port: PORT });
   await listen(server, PORT, host);
-  log.info(`Gobana ${v} (desktop, Node ${process.version}) on http://localhost:${PORT}`);
-  process.stdout.write(`\n  Gobana ${v} is running: open http://localhost:${PORT}\n  Your data: ${HOME}\n\n`);
+  log.info(`Gobana ${buildLabel()} (desktop, Node ${process.version}) on http://localhost:${PORT}`);
+  process.stdout.write(`\n  Gobana ${buildLabel()} is running: open http://localhost:${PORT}\n  Your data: ${HOME}\n\n`);
   updateLoop(hub);
   const quit = () => { server.close(); process.exit(0); };
   process.on("SIGTERM", quit);
