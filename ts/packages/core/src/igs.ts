@@ -6,6 +6,7 @@
  */
 import type { Adapter, Hub } from "./hub";
 import type { SocketConn } from "./platform";
+import { steady } from "./clock";
 import { Deferred, errText, latin1, Mutex, pyInt, pyRound, pyStr, same, SEARCH_LOST, Signal, sleep, stamp, withTimeout, type Json } from "./util";
 
 export const IGS_HOST = "igs.joyjoy.net";
@@ -391,16 +392,19 @@ export class IGS implements Adapter {
     return st;
   }
 
-  async takeBack() { this.elsewhere = false; this.drops = []; await this.relogin(); }
+  async takeBack() { this.elsewhere = false; this.drops = []; this.takenAt = steady(); await this.relogin(); }
+  /** when the person took the connection back here ("Use it here") */
+  private takenAt = 0;
 
-  /** Dropped soon after signing in, twice within 10 minutes: another device is using this account. Unless this one is
-   *  the device in use (its page was on screen lately), step aside instead of throwing the other one off in turn. */
+  /** Dropped soon after signing in, again and again within 10 minutes: another device is using this account. Step aside
+   *  instead of throwing it off in turn: at the second time, or, if this device's page was on screen lately, at the third.
+   *  Where the person just chose "Use it here" it takes five, so the other device is the one that gives way. */
   private displaced(): boolean {
-    const t = Date.now();
+    const t = steady();
     if (this.guest || !this.signedInAt || t - this.signedInAt > 120_000) return false;
     this.drops = this.drops.filter((d) => t - d < 600_000);
     this.drops.push(t);
-    return this.drops.length >= 2 && !this.hub.inUse();
+    return this.drops.length >= (this.takenAt && t - this.takenAt < 600_000 ? 5 : this.hub.inUse() ? 3 : 2);
   }
 
   async start() { this.stopped = false; void this.run(); }
@@ -530,8 +534,8 @@ export class IGS implements Adapter {
         }
         // only now: a request sent before client mode is on would get output we can't read
         this.connected = true;
-        this.signedInAt = this.guest ? 0 : Date.now();
-        attempt = 0;
+        this.signedInAt = this.guest ? 0 : steady();
+        if (this.guest) attempt = 0;
         await this.hub.broadcast(this.hub.status());
         for (const g of [...this.watching]) if (!this.mine.has(g)) {
           // ('observe' alone sends only what's played from now on)
@@ -577,6 +581,7 @@ export class IGS implements Adapter {
         this.elsewhere = false;
         continue;
       }
+      if (this.signedInAt && steady() - this.signedInAt > 120_000) attempt = 0;      // (one that lasted: the delay starts over)
       this.signedInAt = 0;
       // our connection dropped with a game of ours going: IGS holds it for us for 5 minutes once we're back
       this.dropBefore = this.liveGame();

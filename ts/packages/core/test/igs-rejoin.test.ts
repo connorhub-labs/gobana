@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Hub } from "../src/hub";
 import { IGS } from "../src/igs";
+import { steady } from "../src/clock";
 import { latin1 } from "../src/util";
 import type { SocketConn } from "../src/platform";
 import { fakePlatform, fakeClient, until } from "./fake";
@@ -20,6 +21,14 @@ function igs(answers: Record<string, string[] | null>) {
   return { hub, g, page, sent, answers };
 }
 const play = async (g: IGS, id: number, ...moves: string[]) => { await g.onLine(HDR(id)); for (const m of moves) await g.onLine("15   " + m); g.games.get(id)!.loaded = true; g.watching.add(id); await ticks(); };
+
+test("two devices with their pages on screen: one steps aside, the one just chosen last", () => {
+  const { hub, g } = igs({}); const drop = () => { (g as any).signedInAt = steady() - 5000; return (g as any).displaced(); };
+  hub.foregroundAt = 0; assert.deepEqual([drop(), drop()], [false, true], "nobody looks at this one");
+  (g as any).drops = []; hub.foregroundAt = Date.now(); assert.deepEqual([drop(), drop(), drop()], [false, false, true]);
+  (g as any).drops = []; (g as any).takenAt = steady(); assert.deepEqual([drop(), drop(), drop(), drop(), drop()], [false, false, false, false, true]);
+  (g as any).signedInAt = steady() - 300000; (g as any).drops = []; assert.equal((g as any).displaced(), false, "a connection that lasted"); assert.equal((g as any).drops.length, 0);
+});
 
 test("a command without an answer fails; the connection is given up", async () => {
   const g = new IGS(new Hub(fakePlatform([]).platform)); let closed = 0;
