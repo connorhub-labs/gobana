@@ -1980,7 +1980,7 @@ export class KGS implements Adapter {
       case "mark_dead": {
         const gid = pyInt(gidRaw);
         const x = pyInt(m.x), y = pyInt(m.y);
-        const alive = this.dead(gid).some((d) => d[0] === x && d[1] === y);
+        const alive = typeof m.dead === "boolean" ? !m.dead : this.dead(gid).some((d) => d[0] === x && d[1] === y);
         await this.post({ type: "GAME_MARK_LIFE", channelId: gid, x, y, alive });
         return null;
       }

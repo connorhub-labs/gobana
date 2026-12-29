@@ -41,7 +41,7 @@ test("a review follows the game after moves are taken back, and keeps what was w
 });
 
 test("two windows: each keeps the reviews, notes and closings of the other", () => {
-  const names = ["rvStored", "rvJson", "rvKnown", "rvNode", "rvMerge", "rvCut", "rvSaveT", "rvSave"];
+  const names = ["rvStored", "rvJson", "rvKnown", "rvNode", "rvMerge", "rvCut", "rvSaveT", "rvSave", "rvSaveNow"];
   const a = run(names), b = run(names, { localStorage: a.localStorage });
   const rv = (id: string, created: number) => ({ id, created, W: 9, H: 9, path: [], root: { ch: [], mk: {}, cm: "" } });
   const ids = (x: any) => x.RV.list.map((r: any) => r.id), saved = () => JSON.parse(a.store.get("cg_reviews")!).list.map((r: any) => r.id);

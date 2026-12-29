@@ -1653,6 +1653,7 @@ export class OGS implements Adapter {
         let isDead = false;
         for (let i = 0; i + 1 < cur.length; i += 2) if (cur.slice(i, i + 2) === pt) isDead = true;
         const grp = ogsGroup(ogsBoard(g), x, y).stones;
+        if (typeof m.dead === "boolean") isDead = !m.dead;        // (what the page asked for: our copy may be from before its last tap)
         const stones = grp.length ? grp.map(([a, b]) => enc(a, b)).join("") : pt;
         await this.send("game/removed_stones/set", { game_id: pyInt(gidRaw), removed: !isDead, stones });
         return null;

@@ -7,7 +7,7 @@ import { until } from "./fake";
 import { FakeNet } from "./fake-net";
 import { plain, run } from "./page";
 
-const FNS = ["nb", "group", "isPassMove", "newReview", "rvStored", "rvJson", "rvKnown", "rvMerge", "rvSaveT", "rvSave", "rvNow", "rvNode", "rvPos", "rvToPlay",
+const FNS = ["nb", "group", "isPassMove", "newReview", "rvStored", "rvJson", "rvKnown", "rvMerge", "rvSaveT", "rvSave", "rvSaveNow", "rvNow", "rvNode", "rvPos", "rvToPlay",
   "rvOldest", "rvTitle", "PNAMES", "pName", "rvCut", "rvAdd", "myGameOn", "wifiGameOn", "localMove", "lastPasses", "localEnd", "mainMoves", "lanEv", "netRv", "netReview", "netState", "netShown", "netLinked", "netSend"];
 type Dev = ReturnType<FakeNet["device"]>;
 
