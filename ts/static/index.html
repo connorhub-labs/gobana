@@ -3251,7 +3251,7 @@ const isPassMove=m=>!!m&&(m[0]<0||m[1]<0);
 const MONO={at:null,wall:0,slept:0,jumped:()=>{ const g=S.game; if(ready(g)&&!g.archived&&g.clock&&ws&&ws.readyState===1) reopened(g); }};
 function mono(){ const p=performance.now(), w=Date.now();
   if(MONO.at!=null){ const ahead=(w-MONO.wall)-(p-MONO.at); if(ahead>2000){ MONO.slept+=ahead; if(MONO.jumped) setTimeout(MONO.jumped,0); } }
-  MONO.at=p; MONO.wall=w; return p+MONO.slept; }
+  MONO.at=p; MONO.wall=w; return 1e9+p+MONO.slept; }      // (1e9: "never", which is 0, is long ago for a page just opened too)
 /** "Black passed" / "White passed", for the one who played the move (1 black, 2 white) */
 const passText=by=>by===2?tr("White passed"):tr("Black passed");
 function nb(x,y,W,H){const r=[];if(x>0)r.push([x-1,y]);if(x<W-1)r.push([x+1,y]);if(y>0)r.push([x,y-1]);if(y<H-1)r.push([x,y+1]);return r}
