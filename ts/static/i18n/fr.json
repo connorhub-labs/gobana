@@ -3333,5 +3333,22 @@
 "This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "Cette partie Wi-Fi est toujours en cours. La fermer ici n’y met pas fin : elle revient au prochain coup, sans tes notes.",
 "Your game against the computer has started": "Ta partie contre l'ordinateur a commencé",
 "Your Wi-Fi game has started": "Ta partie Wi-Fi a commencé",
-"DGS doesn't have this game any more": "DGS n’a plus cette partie"
+"DGS doesn't have this game any more": "DGS n’a plus cette partie",
+": turned on ✓": " : activé ✓",
+"{0}: turned on ✓": "{0} : activé ✓",
+"{0} wants other game settings: {1} — Accept or Decline in the Play tab": "{0} veut d'autres réglages de partie : {1} — accepte ou refuse dans l'onglet Jouer",
+"wants other game settings:": "veut d'autres réglages de partie :",
+"An undo has been asked for, but the server doesn't say by whom. Playing on declines it.": "Une annulation de coup a été demandée, mais le serveur ne dit pas par qui. Continuer à jouer la refuse.",
+"Draw": "Partie nulle",
+"No result": "Sans résultat",
+"On this Wi-Fi": "Sur ce Wi-Fi",
+"They aren't in the lobby any more": "Cette personne n'est plus dans le salon",
+"This move was deleted in another window: the note can't be saved": "Ce coup a été supprimé dans une autre fenêtre : la note ne peut pas être enregistrée",
+"Your opponent left the game": "Ton adversaire a quitté la partie",
+"Gobana can't change its own files: another program may have them open, or your account isn't allowed to": "Gobana ne peut pas modifier ses propres fichiers : un autre programme les a peut-être ouverts, ou ton compte n'en a pas le droit",
+"Nothing was copied:": "Rien n'a été copié :",
+"Nothing was copied: {0}. Make a new code and try again": "Rien n'a été copié : {0}. Crée un nouveau code et réessaie",
+"The copy stopped half way:": "La copie s'est arrêtée en cours de route :",
+"The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "La copie s'est arrêtée en cours de route : {0}. Vérifie tes comptes, puis crée un nouveau code et réessaie",
+"This game isn't saved: {0}": "Cette partie n'est pas enregistrée : {0}"
 }

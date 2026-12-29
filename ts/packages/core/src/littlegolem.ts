@@ -39,6 +39,7 @@
  *   POST /web/api/daily/accept     {game, variant, offerId}                                   -> {id: <game>}
  *   401 = the cookie lapsed; 404 = the service is off. Daily offers have no time setting of their own.
  */
+import { steady } from "./clock";
 import type { Adapter, BackgroundCheck, Hub } from "./hub";
 import { checkHeaders, HttpSession, parseJson } from "./session";
 import { resultCode } from "./sgf";
@@ -297,7 +298,7 @@ export class LittleGolem implements Adapter {
     const key = this.credKey(cred);
     if (this.refused === key) return false;              // refused: the error says so; waits for a changed login
     if (await this.resume(cred)) return true;
-    if (Date.now() < this.limitedUntil) return false;   // rate limited: wait it out (the error already says so)
+    if (steady() < this.limitedUntil) return false;   // rate limited: wait it out (the error already says so)
     for (let i = 0; i < 4; i++) {
       const r = await this.http.request("POST", `${this.api}/admin/loginPassword`, { json: { email: cred[0], password: cred[1] } });
       let d: Json = null;
@@ -330,7 +331,7 @@ export class LittleGolem implements Adapter {
       // "too many requests" (it comes as a 500 too): trying again now only makes it worse, so back off for minutes
       if (r.status === 429 || /too many requests/i.test(r.text)) {
         this.limitStep = Math.min(this.limitStep + 1, LIMIT_BACKOFF_MIN.length);
-        this.limitedUntil = Date.now() + LIMIT_BACKOFF_MIN[this.limitStep - 1] * 60_000;
+        this.limitedUntil = steady() + LIMIT_BACKOFF_MIN[this.limitStep - 1] * 60_000;
         this.connected = false; this.user = null;
         this.error = "Little Golem is limiting sign-ins right now — trying again in a few minutes";
         await this.hub.broadcast(this.hub.status());
@@ -554,10 +555,10 @@ export class LittleGolem implements Adapter {
     }
     // a game still going here that's in none of the lists any more has ended (or was taken back): ask how (now and then)
     for (const [gid, g] of [...this.games]) {
-      if (g.status !== 0 || entries.has(gid) || Date.now() - (this.missingAsked.get(gid) ?? 0) < 30 * 60_000 || !(g.players || []).some((e: Json) => e?.player?.plid === this.user?.id)) continue;
+      if (g.status !== 0 || entries.has(gid) || steady() - (this.missingAsked.get(gid) ?? 0) < 30 * 60_000 || !(g.players || []).some((e: Json) => e?.player?.plid === this.user?.id)) continue;
       const d = await this.call("GET", `/games/gamedetail/${gid}`).catch((e) => ((e as Json)?.status === 404 ? { gone: true } : null));
       if (!isObj(d)) continue;                                                  // (couldn't ask: next time)
-      this.missingAsked.set(gid, Date.now());
+      this.missingAsked.set(gid, steady());
       if (!d.gone && d.gid && d.status !== 0) { this.games.set(gid, d); await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) }); }
       else if (d.gone) this.games.delete(gid);
     }
@@ -761,7 +762,7 @@ export class LittleGolem implements Adapter {
    * signed-in player). Kept TOURNEY_MS: it changes over days, and Little Golem limits requests.
    */
   async tournaments(fresh = false): Promise<Json> {
-    const now = Date.now();
+    const now = steady();
     if (!fresh && this.tourneyCache && now - this.tourneyCache[0] < TOURNEY_MS) return this.tourneyCache[1];
     const path = "/tournaments/overview?personal_only=false";
     const signedIn = Boolean(this.token) || await this.login();     // no saved login: the public overview

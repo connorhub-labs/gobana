@@ -1,4 +1,5 @@
 /** Back after a dropped connection, a busy server or a changed login: OGS, KGS, PlayGo, PlayOK and Fox. */
+import { steadyS } from "../src/clock";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Hub } from "../src/hub";
@@ -65,7 +66,7 @@ test("OGS: an undo request answered while away is gone; a closed game that isn't
 
 test("PlayGo: an undo changes whose move it is on Home", async () => {
   const { hub } = hubOf(), p = new PlayGo(hub) as any; let asked = 0; p.refreshOverviewSoon = () => { asked++; };
-  const t = Date.now() / 1000; assert.ok(Math.abs(tokenEnd({ iat: t - 90000, exp: t - 86400 }) - t - 3600) < 2, "a device clock a day ahead: still an hour");
+  const t = Date.now() / 1000; assert.ok(Math.abs(tokenEnd({ iat: t - 90000, exp: t - 86400 }) - steadyS() - 3600) < 2, "a device clock a day ahead: still an hour");
   p.user = { id: "u1", username: "tester" };
   await p.onMessage({ type: "joined", gameId: "g", size: 9, color: 1, moves: [{ x: 1, y: 1, color: 1 }] }); asked = 0;
   await p.onMessage({ type: "gameReverted", gameId: "g", moves: [] }); assert.equal(asked, 1);

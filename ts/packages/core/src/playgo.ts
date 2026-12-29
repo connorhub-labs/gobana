@@ -5,6 +5,7 @@
  * Login: Amazon Cognito USER_SRP_AUTH (cognito.ts); tokens refreshed before they expire. PlayGo scores games itself.
  */
 import { authenticate, refresh, type CognitoTokens } from "./cognito";
+import { steady, steadyS } from "./clock";
 import { redact } from "./gamelog";
 import type { Adapter, Hub } from "./hub";
 import type { WebSocketConn } from "./platform";
@@ -59,7 +60,7 @@ export function playgoRank(elo: number): string {
 
 /** When this token runs out, by this device's clock (which may be wrong): from how long it's good for. */
 export function tokenEnd(cl: Json): number {
-  return cl.exp ? now() + (typeof cl.iat === "number" && cl.iat < cl.exp ? cl.exp - cl.iat : cl.exp - now()) : now() + 3000;
+  return cl.exp ? now() + (typeof cl.iat === "number" && cl.iat < cl.exp ? cl.exp - cl.iat : cl.exp - Date.now() / 1000) : now() + 3000;
 }
 /** The payload of a JWT (no signature check: PlayGo's servers do that). */
 export function jwtClaims(tok: string): Json {
@@ -74,7 +75,7 @@ export function jwtClaims(tok: string): Json {
   }
 }
 
-const now = () => Date.now() / 1000;
+const now = steadyS;
 /** A failure that passes by itself (no network, the sign-in service busy), not a refused login. */
 const temporary = (err: string) => Boolean(netFailure(err)) || /timed? ?out|\b(429|5\d\d)\b|TooManyRequests|InternalError|ServiceUnavailable/i.test(err);
 
@@ -361,8 +362,8 @@ export class PlayGo implements Adapter {
   async waitConnected(ms = this.reconnectWaitMs): Promise<boolean> {
     if (this.connected && this.ws) return true;
     this.kick.set();                                      // reconnect now, not after the back-off
-    const until = Date.now() + ms;
-    while (Date.now() < until && !this.stopped) {
+    const until = steady() + ms;
+    while (steady() < until && !this.stopped) {
       if (this.connected && this.ws) return true;
       await sleep(50);
     }
@@ -377,21 +378,21 @@ export class PlayGo implements Adapter {
     if (gid) this.watching.add(gid);                      // (the new connection joins every watched game first thing)
     if (old) { this.quick = true; try { old.close(); } catch { /* gone */ } }
     else this.kick.set();
-    const until = Date.now() + this.reconnectWaitMs;
-    while (Date.now() < until && !this.stopped && !(this.ws && this.ws !== old && this.connected)) await sleep(50);
+    const until = steady() + this.reconnectWaitMs;
+    while (steady() < until && !this.stopped && !(this.ws && this.ws !== old && this.connected)) await sleep(50);
     if (!(this.ws && this.ws !== old && this.connected)) return false;
     if (!gid) return true;
-    while (Date.now() < until && !this.stopped && !((this.games.get(gid)?._recv ?? 0) >= t0)) await sleep(50);
+    while (steady() < until && !this.stopped && !((this.games.get(gid)?._recv ?? 0) >= t0)) await sleep(50);
     return (this.games.get(gid)?._recv ?? 0) >= t0;
   }
 
   /** PlayGo shows our move back (or the game ends) within the wait. */
   private async moveTaken(gid: string, before: number, ms = this.moveWaitMs): Promise<boolean> {
-    const until = Date.now() + ms;
+    const until = steady() + ms;
     for (;;) {
       const g = this.games.get(gid);
       if (!g || (g.moves || []).length > before || g.gameEnded) return true;
-      if (Date.now() >= until || this.stopped) return false;
+      if (steady() >= until || this.stopped) return false;
       await sleep(Math.min(50, ms));
     }
   }
@@ -845,7 +846,7 @@ export class PlayGo implements Adapter {
     const out: Json[] = [];
     for (const [gid, c] of this.sentCh) {
       // how long it has waited, from PlayGo's own list (it keeps a challenge open until it's answered or withdrawn)
-      const age = c.at ? Math.max(0, now() - c.at) : null;
+      const age = c.at ? Math.max(0, Date.now() / 1000 - c.at) : null;
       const ago = age === null ? "" : age < 3600 ? `${Math.max(1, Math.round(age / 60))} min` : age < 172800 ? `${Math.round(age / 3600)} h` : `${Math.round(age / 86400)} days`;
       out.push({ id: `ch:${gid}`, user: `Waiting for ${c.to} to answer…`, rank: "", size: c.text, width: null, ranked: false,
                  handicap: 0, rules: "", speed: "live", time: c.checked ? (ago ? `challenge sent ${ago} ago — still open on PlayGo` : "challenge sent — still open on PlayGo") : "challenge sent",
@@ -1009,9 +1010,9 @@ export class PlayGo implements Adapter {
         return null;
       case "decline_invite": {
         const gid = String(m.challenge_id);
-        this.received.delete(gid);
         try { await this.rest("POST", "/challenges/decline", { gameId: gid }); }
         catch (e) { if (!/not_found|not_pending/.test(errText(e))) throw e; }
+        this.received.delete(gid);                      // (only now: an answer that didn't get through can be given again)
         await this.hub.broadcast(this.seeksMsg());
         return null;
       }
@@ -1041,11 +1042,14 @@ export class PlayGo implements Adapter {
       case "accept_seek": {
         const gid = String(m.challenge_id ?? "");
         if (!this.received.has(gid)) throw new Error("That challenge isn't open any more");
-        this.received.delete(gid);
-        await this.hub.broadcast(this.seeksMsg());
         let d: Json;
         try { d = await this.rest("POST", "/challenges/accept", { gameId: gid }); }
-        catch (e) { throw new Error(errWords(errText(e).replace(/^PlayGo: /, ""))); }
+        catch (e) {
+          if (/not_found|not_pending/.test(errText(e))) { this.received.delete(gid); await this.hub.broadcast(this.seeksMsg()); }
+          throw new Error(errWords(errText(e).replace(/^PlayGo: /, "")));
+        }
+        this.received.delete(gid);
+        await this.hub.broadcast(this.seeksMsg());
         const game = d.gameId || gid;
         this.logMine(game, "we accepted a challenge");
         this.watching.add(game);

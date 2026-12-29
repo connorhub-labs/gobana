@@ -188,6 +188,7 @@ public class ConnorNetPlugin extends Plugin {
                 if (tls) {
                     raw.setSoTimeout(timeout);              // a server that takes the connection and then says nothing
                     SSLSocket ss = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault()).createSocket(raw, host, port, true);
+                    ss.setSoTimeout(timeout);               // (it may not use the inner one's)
                     ss.startHandshake();
                     ss.setSoTimeout(0);
                     s = ss;

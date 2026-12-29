@@ -3333,5 +3333,22 @@
 "This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "Ván Wi-Fi này vẫn đang diễn ra. Đóng ở đây không kết thúc ván: ván sẽ trở lại khi có nước đi tiếp theo, nhưng không còn ghi chú của bạn.",
 "Your game against the computer has started": "Ván của bạn với máy đã bắt đầu",
 "Your Wi-Fi game has started": "Ván Wi-Fi của bạn đã bắt đầu",
-"DGS doesn't have this game any more": "DGS không còn ván này nữa"
+"DGS doesn't have this game any more": "DGS không còn ván này nữa",
+": turned on ✓": ": đã bật ✓",
+"{0}: turned on ✓": "{0}: đã bật ✓",
+"{0} wants other game settings: {1} — Accept or Decline in the Play tab": "{0} muốn thiết lập ván khác: {1} — Chấp nhận hoặc Từ chối trong tab Chơi",
+"wants other game settings:": "muốn thiết lập ván khác:",
+"An undo has been asked for, but the server doesn't say by whom. Playing on declines it.": "Có yêu cầu đi lại, nhưng máy chủ không cho biết của ai. Đánh tiếp là từ chối.",
+"Draw": "Hòa",
+"No result": "Không có kết quả",
+"On this Wi-Fi": "Trên Wi-Fi này",
+"They aren't in the lobby any more": "Người đó không còn trong sảnh",
+"This move was deleted in another window: the note can't be saved": "Nước này đã bị xóa ở cửa sổ khác: không lưu được ghi chú",
+"Your opponent left the game": "Đối thủ đã rời ván",
+"Gobana can't change its own files: another program may have them open, or your account isn't allowed to": "Gobana không thể thay đổi tệp của chính mình: có thể chương trình khác đang mở chúng, hoặc tài khoản của bạn không có quyền",
+"Nothing was copied:": "Chưa sao chép gì:",
+"Nothing was copied: {0}. Make a new code and try again": "Chưa sao chép gì: {0}. Hãy tạo mã mới rồi thử lại",
+"The copy stopped half way:": "Việc sao chép dừng giữa chừng:",
+"The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "Việc sao chép dừng giữa chừng: {0}. Hãy kiểm tra các tài khoản, rồi tạo mã mới và thử lại",
+"This game isn't saved: {0}": "Ván này chưa được lưu: {0}"
 }

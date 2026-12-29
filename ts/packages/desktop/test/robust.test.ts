@@ -15,11 +15,11 @@ import { Hub, api } from "@gobana/core";
 import { pickLan, routeAddress } from "../src/lanip";
 import { cleanTemps, nodePlatform, fileLogger } from "../src/platform-node";
 import { makeServer } from "../src/server";
-import { findStatic, makeHome, underLoginItem } from "../src/main";
+import { findStatic, makeHome, underLoginItem, updateLoop } from "../src/main";
 import { nodeEngine } from "../src/engine-node";
 import { migrateHome } from "../src/paths";
 import { detached } from "../src/appwindow";
-import { finishSwap, swapIn, underSystemd } from "../src/updater";
+import { finishSwap, swapIn, underSystemd, updateFailure } from "../src/updater";
 import { ownProcesses, repairStartup, startupDir } from "../src/autostart";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "cg-"));
@@ -92,6 +92,49 @@ test("server: a data folder that can't be written to is said in words", async ()
     const r = await fetch(`http://127.0.0.1:${port}/api/settings`, { method: "POST", headers: { "Content-Type": "application/json", Origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ update_check: false }) });
     assert.equal(r.status, 500); assert.match((await r.json() as any).error, /can't write to its data folder/);
   } finally { server.close(); server.closeAllConnections(); }
+});
+
+test("server: changing the update channel with a full disk is said in words", async () => {
+  const home = tmp(), hub = new Hub(nodePlatform(home, "9.9.9-test", fileLogger(home, true)));
+  hub.platform.storage.set = async () => { throw Object.assign(new Error("ENOSPC: no space left on device, open 'C:\\\\Users\\\\madeup'"), { code: "ENOSPC", syscall: "open" }); };
+  const server = makeServer({ hub, staticDir: findStatic(), port: 0, env: {}, home });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const port = (server.address() as AddressInfo).port;
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/api/update/channel`, { method: "POST", headers: { "Content-Type": "application/json", Origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ channel: "beta" }) });
+    assert.equal((await r.json() as any).error, "there isn't enough free space on this computer");
+  } finally { server.close(); server.closeAllConnections(); }
+});
+
+test("a record another program holds for a moment is read a little later; one that isn't there is just not there", async () => {
+  const s = nodePlatform(tmp(), "9.9.9-test", { info() {}, warn() {}, error() {} }).storage, fsp = require("node:fs").promises, real = fsp.readFile;
+  await s.set("settings.json", "{}");
+  let held = 3, reads = 0;
+  fsp.readFile = async (...a: any[]) => { reads++; if (held-- > 0) throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" }); return real(...a); };
+  try {
+    assert.equal(await s.get("settings.json"), "{}");
+    assert.equal(reads, 4);
+    held = 1e9; await assert.rejects(s.get("settings.json"), /EBUSY/, "and not for ever");
+    held = 0; reads = 0; assert.equal(await s.get("nothing.json"), null); assert.equal(reads, 1);
+  } finally { fsp.readFile = real; }
+});
+
+test("the update check: settings that can't be read just then end nothing, and it's tried again", async () => {
+  const home = tmp(), logs: string[] = [], log = { info: (m: string) => { logs.push(m); }, warn: (m: string) => { logs.push(m); }, error: (m: string) => { logs.push(m); } };
+  const hub = new Hub(nodePlatform(home, "9.9.9-test", log)), failed: unknown[] = [], seen = (e: unknown) => { failed.push(e); };
+  let asked = 0, checked = 0;
+  hub.store.settings = async () => { if (++asked < 3) throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" }); return {}; };
+  hub.platform.http.request = async () => { checked++; throw new Error("fetch failed"); };
+  const was = process.env.GOBANA_NO_UPDATE_CHECK; delete process.env.GOBANA_NO_UPDATE_CHECK;
+  process.on("unhandledRejection", seen);
+  const awake = setInterval(() => {}, 20);
+  try {
+    updateLoop(hub, 5, 20);
+    for (let i = 0; i < 100 && checked < 2; i++) await new Promise((r) => setTimeout(r, 20));
+  } finally { process.env.GOBANA_NO_UPDATE_CHECK = "1"; await new Promise((r) => setTimeout(r, 60)); clearInterval(awake); process.off("unhandledRejection", seen); if (was === undefined) delete process.env.GOBANA_NO_UPDATE_CHECK; }
+  assert.deepEqual(failed, []);
+  assert.ok(checked >= 2, "a check that failed is tried again too");
+  assert.ok(logs.some((l) => /^update check: EBUSY/.test(l)));
 });
 
 /** One raw request; the first line of the answer. */
@@ -219,6 +262,35 @@ test("the new files may be on another drive than the program", () => {
   (fs as any).renameSync = (a: string, b: string) => { if (String(a).startsWith(x.n)) throw Object.assign(new Error("EXDEV: cross-device link not permitted"), { code: "EXDEV" }); real(a, b); };
   try { swapIn(x.n, x.a); } finally { (fs as any).renameSync = real; }
   assert.deepEqual(x.read(), ["new", "new", "new", "runtime"]);
+});
+
+test("an update that fails while it's put in place: the old files are back, now or at the next start", () => {
+  const fs = require("node:fs") as typeof import("node:fs"), real = fs.renameSync;
+  for (const stuck of [2, 1e9]) {                                       // a program holds the old page: for a moment, or for good
+    const x = app(); let n = stuck;
+    (fs as any).renameSync = (a: string, b: string) => {
+      const to = String(b), from = String(a);
+      if (from.endsWith(join(".new", "static"))) throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM", syscall: "rename", path: from, dest: to });
+      if (from.endsWith(join(".old", "static")) && n-- > 0) throw Object.assign(new Error("EBUSY: resource busy or locked, rename"), { code: "EBUSY" });
+      real(a, b);
+    };
+    try { assert.throws(() => swapIn(x.n, x.a), /EPERM/); } finally { (fs as any).renameSync = real; }
+    if (stuck > 2) { assert.ok(!existsSync(join(x.a, "static"))); assert.equal(finishSwap(x.a), "back"); }
+    assert.deepEqual(x.read(), ["old", "old", "old", "runtime"]);
+    assert.equal(finishSwap(x.a), null);
+  }
+});
+
+test("why an update failed is said without the names of folders", () => {
+  const err = (code: string, path?: string, dest?: string) => Object.assign(new Error(`${code}: something, rename '${path}'`), { code, syscall: "rename", ...(path ? { path } : {}), ...(dest ? { dest } : {}) });
+  const dir = join("C:", "made", "app");
+  assert.equal(updateFailure(err("ENOSPC", join("C:", "made", "x")), dir), "there isn't enough free space on this computer");
+  assert.match(updateFailure(err("EBUSY", join(dir, "static")), dir), /can't change its own files/);
+  assert.match(updateFailure(err("EPERM", join("C:", "else"), join(dir, ".new")), dir), /can't change its own files/);
+  assert.match(updateFailure(err("EACCES", join("C:", "else")), dir), /can't write to its data folder/);
+  assert.equal(updateFailure(err("EIO", join("C:", "else")), dir), "EIO: rename");
+  assert.equal(updateFailure(new Error("fetch failed"), dir), "You're offline — try again once you're connected");
+  assert.equal(updateFailure(new Error("the download didn't match its checksum"), dir), "the download didn't match its checksum");
 });
 
 test("started by systemd itself, or only from a desktop or terminal that systemd runs", () => {

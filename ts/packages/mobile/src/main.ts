@@ -4,7 +4,7 @@ import { startCore, api, backgroundChecks, type Hub } from "@gobana/core";
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import { CapacitorBarcodeScanner, CapacitorBarcodeScannerTypeHint } from "@capacitor/barcode-scanner";
-import { appStorage, capacitorPlatform, fileLog, memoryLogger } from "./platform-capacitor";
+import { appStorage, capacitorPlatform, clearLeftovers, fileLog, memoryLogger } from "./platform-capacitor";
 import { installBridge } from "./bridge";
 import { ConnorNet } from "./connornet";
 import { Capacitor } from "@capacitor/core";
@@ -80,6 +80,7 @@ const hubReady: Promise<Hub> = (async () => {
   // the computer player (gobana-reports#52): Android only; an iPhone/iPad app can't start KataGo (docs/katago.md)
   if (Capacitor.getPlatform() === "android")
     platform.engine = await androidEngine().catch((e) => { log.warn(`computer player: ${String(e?.message ?? e)}`); return undefined; });
+  await clearLeftovers(platform.storage).catch((e) => log.warn(`old files: ${String(e?.message ?? e)}`));
   return startCore(platform);
 })();
 installBridge(hubReady);

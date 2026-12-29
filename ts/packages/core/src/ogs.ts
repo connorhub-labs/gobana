@@ -1,5 +1,6 @@
 /** OGS (online-go.com): REST + its WebSocket. */
 import type { Adapter, BackgroundCheck, Hub } from "./hub";
+import { steady } from "./clock";
 import { Liveness } from "./live";
 import type { WebSocketConn } from "./platform";
 import { checkHeaders, HttpSession, parseJson } from "./session";
@@ -8,9 +9,32 @@ import { challengeBody, decList, enc, errText, isObj, playerIdArg, pyInt, rankSt
 
 export const OGS_OAUTH = "https://online-go.com/oauth2/";
 
+/** A refreshed token that couldn't be saved: the refresh token it replaces (still the one on the disk), and the new values. */
+const unsaved = new WeakMap<Hub, { was: string; now: Json; timer?: any }>();
+/** Save it, unless the person disconnected or connected again meanwhile; tried again every few minutes until it works. */
+async function saveToken(hub: Hub, was: string, now: Json, again = 300_000): Promise<void> {
+  const cur = await hub.store.readOauth();
+  clearTimeout(unsaved.get(hub)?.timer);
+  if (cur?.refresh_token !== was) { unsaved.delete(hub); return; }
+  try { await hub.store.writeOauth({ ...cur, ...now }); unsaved.delete(hub); }
+  catch (e) {
+    hub.platform.log.warn(`OGS token not saved: ${errText(e)}`);
+    const timer: any = setTimeout(() => { if (unsaved.get(hub)?.now === now) void saveToken(hub, was, now, again).catch(() => {}); }, again);
+    timer.unref?.();
+    unsaved.set(hub, { was, now, timer });
+  }
+}
+
 /** The saved OGS OAuth access token, refreshed when within a few days of expiring (tokens last 30 days). */
 export async function ogsToken(hub: Hub, session?: HttpSession): Promise<string | null> {
   const d = await hub.store.readOauth();
+  const kept = unsaved.get(hub);
+  let was = d?.refresh_token;                       // (the one on the disk)
+  if (d && kept && kept.was === was) {
+    Object.assign(d, kept.now);
+    await saveToken(hub, kept.was, kept.now);
+    if (!unsaved.has(hub)) was = d.refresh_token;
+  }
   if (!d || !d.access_token) return null;
   if (d.refresh_token && Date.now() / 1000 > (d.expires_at || 0) - 3 * 86400) {
     const s = session ?? new HttpSession(hub.platform.http);
@@ -19,13 +43,13 @@ export async function ogsToken(hub: Hub, session?: HttpSession): Promise<string 
         form: { grant_type: "refresh_token", refresh_token: d.refresh_token, client_id: d.client_id } });
       if (r.status === 200) {
         const t = parseJson(r.text) as Json;
-        const oldRefresh = d.refresh_token;
-        Object.assign(d, { access_token: t.access_token, refresh_token: t.refresh_token ?? oldRefresh,
-                           expires_at: Date.now() / 1000 + Number(t.expires_in ?? 2592000) });
+        const now = { access_token: t.access_token, refresh_token: t.refresh_token ?? d.refresh_token,
+                      expires_at: Date.now() / 1000 + Number(t.expires_in ?? 2592000) };
+        Object.assign(d, now);
         // only if still connected: a "Disconnect" that happened during the refresh must stay disconnected
         const cur = await hub.store.readOauth();
-        if (cur && cur.refresh_token === oldRefresh) await hub.store.writeOauth(d);
-        else return null;
+        if (cur?.refresh_token !== was) return null;
+        await saveToken(hub, was, now);
       } else {
         hub.platform.log.warn(`OGS token refresh failed: ${r.status} ${r.text.slice(0, 200)}`);
       }
@@ -381,7 +405,7 @@ export class OGS implements Adapter {
         const pulse = new Liveness({ quietMs: this.quietMs, deadMs: this.deadMs, tickMs: Math.max(5, Math.min(1000, this.quietMs / 4)),
           when: () => Boolean(this.hub.liveGameOn?.(this.name)),
           probe: () => { this.send("net/ping", { client: Date.now(), drift: 0, latency: 0 }).catch(() => {}); },
-          dead: () => { this.hub.platform.log.warn(`OGS: nothing from the server for ${this.deadMs / 1000} s — reconnecting`); this.deadAt = Date.now(); ws.close(); } });
+          dead: () => { this.hub.platform.log.warn(`OGS: nothing from the server for ${this.deadMs / 1000} s — reconnecting`); this.deadAt = steady(); ws.close(); } });
         ws.onMessage((text) => {
           pulse.seen();
           queue = queue.then(async () => {
@@ -397,7 +421,7 @@ export class OGS implements Adapter {
           await this.send("authenticate", { jwt: this.jwt, client: "gobana", client_version: this.hub.platform.version,
                                              device_id: "connorgo" });   // (an id, kept from before the rename to Gobana)
           this.connected = true;
-          backoff = 2; upAt = Date.now();
+          backoff = 2; upAt = steady();
           // the open games come again from here: one that went away meanwhile isn't in the new list
           if (this.seeks.size) { this.seeks.clear(); await this.hub.broadcast(this.seeksMsg()); }
           // a search from before the drop was ended here (see lostConnection): make sure OGS ended it too
@@ -432,7 +456,7 @@ export class OGS implements Adapter {
       // OGS drops a live challenge a few seconds after its keepalives stop: come back at once while one is waiting
       if (this.keepalive.size) {
         // (at once the first time; each try signs in again, so tries that keep failing wait longer and longer)
-        if (upAt && Date.now() - upAt > 10000) quick = 500;
+        if (upAt && steady() - upAt > 10000) quick = 500;
         this.hub.platform.log.info(`OGS reconnecting in ${quick / 1000} s: ${this.keepalive.size} live challenge(s) waiting`);
         await this.nap(quick);
         quick = Math.min(quick * 2, 30000);
@@ -440,7 +464,7 @@ export class OGS implements Adapter {
       }
       // a socket found dead (no close frame): straight back; with a live game of ours, never wait long between tries
       // (a phone back from a dead spot shouldn't sit a minute offline with its clock running)
-      if (this.deadAt && Date.now() - this.deadAt < 5000) { this.deadAt = 0; await this.nap(300); continue; }
+      if (this.deadAt && steady() - this.deadAt < 5000) { this.deadAt = 0; await this.nap(300); continue; }
       await this.nap(backoff * 1000);
       backoff = Math.min(backoff * 2, this.hub.liveGameOn?.(this.name) ? 8 : 60);
     }
@@ -468,7 +492,7 @@ export class OGS implements Adapter {
 
   private async keepaliveTick(): Promise<void> {
     // Live challenges we created must be kept alive about once a second until accepted.
-    const now = Date.now();
+    const now = steady();
     for (const [cid, [gid, until]] of [...this.keepalive]) {
       if (now > until) this.dropKeepalive(cid);
       else if (this.connected) {
@@ -487,7 +511,7 @@ export class OGS implements Adapter {
   /** A live challenge of ours: OGS only keeps it while the challenger is connected to its game (as the official client
    *  does, ChallengeModal active_check) as well as sending challenge/keepalive. */
   private waitForChallenge(cid: Json, gid: Json): void {
-    this.keepalive.set(cid, [gid, Date.now() + 900000]);
+    this.keepalive.set(cid, [gid, steady() + 900000]);
     this.hub.platform.log.info(`OGS challenge ${cid} (game ${gid}): keepalive started`);
     if (gid) this.send("game/connect", { game_id: gid, chat: true }).catch((e) => this.hub.platform.log.info(`OGS game/connect: ${errText(e)}`));
   }
@@ -516,7 +540,7 @@ export class OGS implements Adapter {
     if (!e) return;
     this.keepalive.delete(cid);
     this.kaCount.delete(cid);
-    const reason = why || (started ? "game started" : Date.now() > e[1] ? "expired" : "cancelled");
+    const reason = why || (started ? "game started" : steady() > e[1] ? "expired" : "cancelled");
     this.hub.platform.log.info(`OGS challenge ${cid} (game ${e[0]}): keepalive stopped, ${reason}`);
     const gid = e[0];
     if (!started && gid && !this.watching.has(pyInt(gid)) && this.connected)
@@ -656,7 +680,7 @@ export class OGS implements Adapter {
           if (!id || !col.got.some((x) => x.id === id))
             col.got.push({ from: String(from.username), to: String(to.username ?? ""), mine: Boolean(mine), text: text.slice(0, 1000),
                            at: t > 1e9 && t < 1e11 ? t * 1000 : Date.now(), ...(id ? { id } : {}) });
-          col.last = Date.now();
+          col.last = steady();
           if (id) this.pmSeen.add(id);
           return;
         }
@@ -841,8 +865,12 @@ export class OGS implements Adapter {
         // a new counting needs a new accept, from both: every trace of the last one goes
         delete this.ex(gid).acceptedMarks;
         for (const c of ["black", "white"]) if (isObj(g.players?.[c])) delete g.players[c].accepted_stones;
+        // (and the marks: OGS proposes new ones for each counting)
+        const marks = data !== "finished" && Boolean(g.removed);
+        if (marks) g.removed = "";
         if (data === "play") this.challengeGameStarted(gid, "game started (phase play)");
         await this.hub.broadcast({ ev: "phase", server: this.name, game_id: gid, phase: data });
+        if (marks) await this.hub.broadcast({ ev: "removed", server: this.name, game_id: gid, removed: [] });
         await this.homeAgain(gid);
       } else if (kind === "removed_stones_accepted") {
         // a player accepted the marks (player_id 0: both, as goban reads it): kept per colour, as gamedata has it
@@ -931,11 +959,11 @@ export class OGS implements Adapter {
     let toMove = cur === c.black_player_id ? "black" : cur === c.white_player_id ? "white" : null;
     // rengo: whoever's team the player to move is on (the clock may name a team's first player only)
     if (teams && cur != null) toMove = teams.black.includes(Number(cur)) ? "black" : teams.white.includes(Number(cur)) ? "white" : toMove;
-    const now = Date.now();
+    const now = Date.now(), seen = steady();
     // OGS's own "now" is from when it sent this clock: shown again later (a rank came in, another page opened), the time
     // since then has been used as well
-    if (!this.clockAt.has(c)) this.clockAt.set(c, now);
-    const age = c.now ? now - this.clockAt.get(c)! : 0, late = age >= 500 ? age : 0;
+    if (!this.clockAt.has(c)) this.clockAt.set(c, seen);
+    const age = c.now ? seen - this.clockAt.get(c)! : 0, late = age >= 500 ? age : 0;
     // OGS keeps paused_since after a resume; pause.paused says whether it's paused now
     const paused = isObj(c.pause) ? Boolean(c.pause.paused) : Boolean(c.paused_since);
     const why = paused ? OGS.pauseWhy(c) : null;
@@ -1001,15 +1029,16 @@ export class OGS implements Adapter {
     return x;
   }
 
-  /** An undo asked for, or answered, while we were away. OGS's game data names only the move it was asked at: it's open
-   *  while that's still the last move, and the player who isn't to move asked for it. */
+  /** An undo asked for, or answered, while we were away: it's open while the move it was asked at is still the last one.
+   *  Who asked: as OGS says (undo_requested_by), or as we know it from before; else nobody is named, and the page doesn't
+   *  offer to answer what may be our own request. */
   private undoFromGame(gid: number, data: Json): void {
     const x = this.ex(gid), at = Number(data.undo_requested);
-    if (!data.undo_requested) { x.undo = null; return; }
-    if (x.undo || data.phase !== "play" || at !== (data.moves || []).length) return;
-    const p = data.players || {}, next = data.clock?.current_player;
-    const role = next === undefined || next === null ? null : next === p.black?.id ? "white" : next === p.white?.id ? "black" : null;
-    if (role) x.undo = { by: p[role]?.username ?? null, role, state: "asked", move_number: at };
+    if (!data.undo_requested || data.phase !== "play" || at !== (data.moves || []).length) { x.undo = null; return; }
+    const p = data.players || {}, by = data.undo_requested_by;
+    const role = by === undefined || by === null ? null : by === p.black?.id ? "black" : by === p.white?.id ? "white" : null;
+    if (!role && x.undo && x.undo.move_number === at) return;
+    x.undo = role ? { by: p[role]?.username ?? null, role, state: "asked", move_number: at } : { by: null, role: null, state: "unsure", move_number: at };
   }
 
   meIn(gid: number): "black" | "white" | null {
@@ -1054,7 +1083,7 @@ export class OGS implements Adapter {
 
   /** Fetch the current ranking of players we haven't asked about lately, then show games and Home again with it. */
   private async askRanks(ids: Json[]): Promise<void> {
-    const now = Date.now();
+    const now = steady();
     const want = [...new Set(ids.filter((i) => typeof i === "number" && i > 0))]
       .filter((i) => now - (this.rankAsked.get(i) ?? 0) > 1800000).slice(0, 10);
     if (!want.length || !this.session) return;
@@ -1214,8 +1243,8 @@ export class OGS implements Adapter {
       this.monitored.add(id);
       try { await this.monitor(); } catch { return null; }
     }
-    const t0 = Date.now();
-    while (Date.now() - t0 < 2000 && !this.onlineIds.has(id)) await sleep(100);
+    const t0 = steady();
+    while (steady() - t0 < 2000 && !this.onlineIds.has(id)) await sleep(100);
     return this.onlineIds.has(id) ? this.onlineIds.get(id)! : null;
   }
 
@@ -1451,8 +1480,8 @@ export class OGS implements Adapter {
           for (const i of want) this.onlineIds.delete(i);
           this.monitored = new Set(want);
           await this.monitor();
-          const t0 = Date.now();
-          while (Date.now() - t0 < 3000 && want.some((i) => !this.onlineIds.has(i))) await sleep(100);
+          const t0 = steady();
+          while (steady() - t0 < 3000 && want.some((i) => !this.onlineIds.has(i))) await sleep(100);
         }
         const out: Json = {};
         for (const n of names) { const i = ids[n]; out[n] = { online: i == null ? null : this.onlineIds.has(i) ? this.onlineIds.get(i) : null, exists: i != null, ...(this.infoOf.get(n.toLowerCase()) || {}) }; }
@@ -1504,12 +1533,12 @@ export class OGS implements Adapter {
         // as private-message events, which go back here; done when they stop coming (or after 2.5 s)
         if (!this.user) throw new Error("Sign in to OGS first");
         const id = await this.playerId(String(m.name ?? "").trim());
-        const col = { id, got: [] as Json[], last: Date.now() };
+        const col = { id, got: [] as Json[], last: steady() };
         this.pmLoad = col;
         try {
           await this.send("chat/pm/load", { player_id: id });
-          const t0 = Date.now();
-          while (Date.now() - t0 < 2500 && !(col.got.length && Date.now() - col.last > 400)) await sleep(50);
+          const t0 = steady();
+          while (steady() - t0 < 2500 && !(col.got.length && steady() - col.last > 400)) await sleep(50);
         } finally { if (this.pmLoad === col) this.pmLoad = null; }
         return { messages: col.got.sort((a, b) => a.at - b.at).slice(-200) };
       }

@@ -133,8 +133,8 @@ test("KGS: an incoming handicap invitation shows its stones and komi; accepting 
 test("the page: KGS's challenge dialog has Handicap and Komi (0.5 with a handicap) and sends them", () => {
   const p = page();
   assert.ok(p.includes('<select id="chhc">'));
-  assert.ok(p.includes('<input id="chkomi" type="number" step="0.5"'));
-  assert.ok(p.includes('k==="kgs"?{handicap:+$("#chhc").value,komi:Number($("#chkomi").value||($("#chhc").value>0?0.5:6.5))}:{}'));
+  assert.ok(p.includes('<input id="chkomi" inputmode="decimal" data-dec'));
+  assert.ok(p.includes('k==="kgs"?{handicap:+$("#chhc").value,komi:Number.isNaN(decIn($("#chkomi")))?($("#chhc").value>0?0.5:6.5):decIn($("#chkomi"))}:{}'));
 });
 
 test("Little Golem: both passed → nobody to move and 'Little Golem is scoring the game', then the result", () => {

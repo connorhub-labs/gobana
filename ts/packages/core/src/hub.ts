@@ -10,9 +10,10 @@ import { Clubs } from "./clubs";
 import { learnBias, overall, type ServerRank } from "./ranks";
 import type { Platform } from "./platform";
 import { Store } from "./store";
-import { errText, MARKS_CHANGED, NET_UNSURE, netFailure, plainNetError, rankStr, READ_OPS, sleep, withTimeout, type Json } from "./util";
+import { diskError, errText, MARKS_CHANGED, NET_UNSURE, netFailure, plainNetError, rankStr, READ_OPS, sleep, withTimeout, type Json } from "./util";
 import { CATALOG, SERVER_ORDER, type Mode } from "./servers";
 import { gameBusy, type AppUpdater } from "./appupdate";
+import { steady, useUptime } from "./clock";
 
 export const PROTOCOL_VERSION = 1;
 /** How long opening a game may take (and how long it waits for its server to connect first). */
@@ -231,7 +232,7 @@ export class Hub {
     if (msg?.ev === "invite") {
       // a player's newest invitation replaces their older one (as the page does)
       for (const [k, v] of this.invites) if (v.msg.server === msg.server && msg.from && v.msg.from === msg.from) this.invites.delete(k);
-      const now = Date.now();
+      const now = steady();
       const until = msg.secs ? now + Number(msg.secs) * 1000 : now + (msg.speed === "correspondence" ? INVITE_KEEP_CORR_MS : INVITE_KEEP_MS);
       this.invites.set(`${msg.server}|${msg.challenge_id}`, { msg, until });
       while (this.invites.size > 50) this.invites.delete(this.invites.keys().next().value as string);
@@ -242,7 +243,7 @@ export class Hub {
 
   /** The open invitations as the page gets them on connecting: quiet (no toast or sound), with the seconds left (an
    *  answer window: secs; otherwise how long it's still offered: expires_in, so the page doesn't keep it longer). */
-  pendingInvites(now = Date.now()): Json[] {
+  pendingInvites(now = steady()): Json[] {
     const out: Json[] = [];
     for (const [k, v] of this.invites) {
       if (v.until <= now) { this.invites.delete(k); continue; }
@@ -290,7 +291,7 @@ export class Hub {
   /** When a page on this device was last on screen (take_back, and the page's "visible" beat while it stays on screen):
    *  the device in use doesn't step aside for another. */
   foregroundAt = 0;
-  inUse(): boolean { return Date.now() - this.foregroundAt < 600_000; }
+  inUse(): boolean { return steady() - this.foregroundAt < 600_000; }
   /** Does this device have a live game in progress on this server (being played or counted, not correspondence)? */
   liveGameOn(name: string): boolean {
     const a = this.adapters.get(name);
@@ -304,8 +305,19 @@ export class Hub {
   appUpdater: AppUpdater | null = null;
   /** The person's own usernames, as the servers write them (a problem report leaves them out: report.ts). */
   readonly ownNames = new Set<string>();
+  /** The account each server's login is for, as last signed in here (null: none; not in it: not known yet), so the page
+   *  keeps what belongs to one account with it. */
+  readonly accounts = new Map<string, string | null>();
+  /** the user a server still names while it signs out of an account */
+  private leaving = new Map<string, Json>();
+  private accountOf(k: string): string | null | undefined {
+    if ((this.modes[k] ?? "play") !== "play") return null;                  // (watching, or hidden: nobody's)
+    const st = this.adapters.get(k)?.status(), own = st?.user?.username;
+    if (st?.signed_in && typeof own === "string" && own && st.user !== this.leaving.get(k)) { this.accounts.set(k, own); this.leaving.delete(k); }
+    return this.accounts.get(k);
+  }
   /** Why closing Gobana now would cut a game short (a live or Wi-Fi game, a search, a move just played), or null. */
-  gameBusy(now = Date.now()): string | null {
+  gameBusy(now = steady()): string | null {
     const names = [...this.adapters.keys()];
     return gameBusy({
       live: names.some((n) => this.liveGameOn(n)),
@@ -339,6 +351,7 @@ export class Hub {
 
   constructor(public platform: Platform) {
     this.store = new Store(platform.storage, platform.log);
+    if (platform.uptime) useUptime(() => platform.uptime!());
     this.update = { current: platform.version, latest: null, available: false, notes: [], checked: null,
                     error: null, can_update: false, why_not: "", ...(platform.build ? { build: platform.build } : {}) };
   }
@@ -424,7 +437,8 @@ export class Hub {
         && !CORRESPONDENCE_ONLY.has(msg.server)) { void this.declineAway(msg); return; }
     this.noteInvite(msg);
     try { this.gamelog.onBroadcast(msg); } catch (e) { this.platform.log.error("game log", e); }
-    const data = JSON.stringify(msg);
+    const me = msg?.ev === "pm" ? this.adapters.get(msg.server)?.status().user?.username : undefined;
+    const data = JSON.stringify(me ? { ...msg, me } : msg);
     await Promise.all([...this.clients].map(async (c) => {
       try {
         // a page that stopped reading must not hold up everyone else
@@ -458,7 +472,9 @@ export class Hub {
     for (const [k, v] of Object.entries(EXPERIMENTAL)) experimental[k] = { label: v, on: this.adapters.has(k) };
     // every known server, what it offers and what the person chose (Me > Servers); the page builds its lists from this
     const catalog: Json = SERVER_ORDER.map((k) => ({ key: k, ...CATALOG[k], mode: this.modes[k] ?? "hidden", on: this.adapters.has(k) }));
-    return { ev: "status", version: this.platform.version, protocol: PROTOCOL_VERSION, servers,
+    const accounts: Json = {};
+    for (const k of SERVER_ORDER) { const a = this.accountOf(k); if (a !== undefined) accounts[k] = a; }
+    return { ev: "status", version: this.platform.version, protocol: PROTOCOL_VERSION, servers, accounts,
              update: this.appUpdater ? { ...this.update, app: this.appUpdater.state as unknown as Json } : this.update,
              experimental, catalog, active: this.active, accept: this.accept ? [...this.accept] : null,
              declined: this.declined.slice(0, 10) };
@@ -490,7 +506,7 @@ export class Hub {
     const t0 = Date.now();
     let res: Json = null, err: string | null = null, lost = false;
     const op = req?.op;
-    if (op === "move" || op === "pass" || op === "lan_game_send") this.lastPlayAt = t0;
+    if (op === "move" || op === "pass" || op === "lan_game_send") this.lastPlayAt = steady();
     try {
       if (op === "clientlog") {
         this.gamelog.client(req.server, req.game_id, String(req.text ?? "").slice(0, 500), req.extra);
@@ -514,12 +530,12 @@ export class Hub {
         res = await ogsPublic(this, req.path);
       } else if (op === "visible") {
         // the page is still on screen: this device stays the one in use (IGS doesn't step aside while it is)
-        this.foregroundAt = Date.now();
+        this.foregroundAt = steady();
       } else if (op === "take_back") {
         // the page is on screen: this device is the one in use. It takes back accounts another device had: the one the
         // person asked for, or with live_only (the page coming to the front) only where a live game is in progress here;
         // elsewhere the other device keeps it and the page shows "in use on another device" with Use it here
-        this.foregroundAt = Date.now();
+        this.foregroundAt = steady();
         const taken: string[] = [];
         for (const [n, a] of this.adapters) {
           if ((req.server === "all" || req.server === n) && a.takeBack && a.status().elsewhere
@@ -584,7 +600,7 @@ export class Hub {
       // "connection: UnknownHostException: Unable to resolve host…" -> "You're offline — the move wasn't sent"
       const label = this.adapters.get(req?.server ?? "ogs")?.label ?? String(req?.server ?? "the server");
       lost = !READ_OPS.has(String(op)) && NET_UNSURE.test(err);                  // (it may have worked: the page doesn't call it failed)
-      err = plainNetError(err, String(op), label) ?? err;
+      err = diskError(e, this.platform.kind === "mobile") ?? plainNetError(err, String(op), label) ?? err;
     }
     const out = err === null ? { re: rid, ok: true, data: res ?? null } : { re: rid, ok: false, error: err, ...(lost ? { lost } : {}) };
     if (!["status", "clientlog", "history", "history_game", "connection_log", "profiles", "take_back", "visible", "player_info", "friends_list", "ownership"].includes(op) && !/^(lan|club)_/.test(String(op)) && op !== "pm" && op !== "presence") {
@@ -609,8 +625,8 @@ export class Hub {
       const st = a.status();
       if (st.connected || st.elsewhere || errText(e) === tooLong) throw e;
       // not connected yet: wait for the connection, then try once more
-      const end = Date.now() + OPEN_MS;
-      while (Date.now() < end && !a.status().connected) await sleep(250);
+      const end = steady() + OPEN_MS;
+      while (steady() < end && !a.status().connected) await sleep(250);
       if (!a.status().connected) throw new Error(`${a.label} isn't connected yet — try again in a moment`);
       return await withTimeout(a.act("open", req), OPEN_MS, tooLong);
     }
@@ -633,6 +649,7 @@ export class Hub {
   async signInAgain(server: string, changed: boolean): Promise<void> {
     const a = this.adapters.get(server);
     if (!a) return;
+    if (changed) { const u = a.status().user; if (u) this.leaving.set(server, u); this.accounts.set(server, null); }
     await a.relogin();
     if (changed) await this.nothingOf(server, a);
   }
@@ -757,7 +774,7 @@ export class Hub {
     const key = JSON.stringify([names, phase, base]);
     const frm = Number(req.from ?? 0) | 0, limit = Number(req.limit ?? 50) | 0;
     let hit = this.watchCache.get(key);
-    const now = Date.now();
+    const now = steady();
     if (frm === 0 || !hit || now - hit[0] > 120000) {
       const res = await Promise.allSettled(names.map((k) => this.fetchWatch(this.adapters.get(k)!, base)));
       const per: Record<string, Json[]> = {}, counts: Json = {}, errors: Json = {};

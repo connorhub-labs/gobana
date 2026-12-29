@@ -18,10 +18,11 @@
  * (test/katago.test.ts, fixtures/katago.json).
  */
 import type { Adapter, Hub } from "./hub";
+import { steady } from "./clock";
 import type { EngineFile, EngineProcess } from "./platform";
 import { Board, gtpVertex, parseVertex } from "./tygem_ai";
 import { resultCode } from "./sgf";
-import { errText, Mutex, pyInt, same, withTimeout, type Json } from "./util";
+import { diskError, errText, Mutex, pyInt, same, withTimeout, type Json } from "./util";
 import { releasesWith } from "./releases";
 import { APP_INFO, BETA_LOOK, RELEASES_LIST } from "./update";
 
@@ -183,7 +184,7 @@ function ownershipBoard(b: Json): number {
 const now = () => Date.now();
 const fmt = (x: number) => String(Number(x.toPrecision(6)));
 // i18n: the game page shows these (status_note with status_vars; score_note while counting)
-const NOTES = { thinking: "The computer is thinking…", fetching: "Downloading the computer player…", stopped: "The computer stopped: {0}", stoppedPlain: "The computer stopped", count: "Gobana's count: {0}", draw: "Gobana's count: a draw" };
+const NOTES = { thinking: "The computer is thinking…", fetching: "Downloading the computer player…", stopped: "The computer stopped: {0}", stoppedPlain: "The computer stopped", unsaved: "This game isn't saved: {0}", count: "Gobana's count: {0}", draw: "Gobana's count: a draw" };
 
 /** One game against the computer. */
 export interface GameData {
@@ -338,6 +339,8 @@ export class Computer implements Adapter {
     { busy: false, name: "", done: 0, total: 0, error: null, level: null };
   have: Record<string, boolean> = {};
   private saving = Promise.resolve();
+  /** why the games couldn't be saved the last time, until a save works again */
+  private unsaved: string | null = null;
   private lastProgress = 0;
   /** the newest ownership request (older ones still waiting for the engine are dropped) */
   private ownSeq = 0;
@@ -468,7 +471,7 @@ export class Computer implements Adapter {
         await e.download(f, (done, tot) => {
           this.dl.done = before + done;
           this.dl.total = Math.max(total, before + tot);
-          if (now() - this.lastProgress > 250) { this.lastProgress = now(); void this.push({ dl: this.dl }); }
+          if (steady() - this.lastProgress > 250) { this.lastProgress = steady(); void this.push({ dl: this.dl }); }
         });
         before += f.size ?? this.dl.done - before;
       }
@@ -489,7 +492,7 @@ export class Computer implements Adapter {
     const players: Json = { [d.me]: { id: "me", name: "You", rank: "" }, [g.ai]: { id: "katago", name: "KataGo", rank: L.rank } };
     const tm = d.phase === "play" ? g.toMove() : null;
     const why = g.error && /^the computer stopped(?: \((.*)\))?$/s.exec(g.error), reason = why ? why[1] ?? "" : g.error;   // (said once)
-    const note = d.phase !== "play" ? null : g.fetching ? NOTES.fetching : g.error ? (reason ? NOTES.stopped : NOTES.stoppedPlain) : tm === g.ai ? NOTES.thinking : null;
+    const note = d.phase !== "play" ? null : g.fetching ? NOTES.fetching : g.error ? (reason ? NOTES.stopped : NOTES.stoppedPlain) : this.unsaved ? NOTES.unsaved : tm === g.ai ? NOTES.thinking : null;
     return { server: this.name, id: d.id, name: null, width: d.n, height: d.n, black: players.black, white: players.white,
              initial: { black: handicapPoints(d.n, d.handicap), white: [] }, initial_player: d.handicap > 1 ? "white" : "black",
              handicap: d.handicap > 1 ? d.handicap : 0, free_handicap: false, komi: d.komi, rules: d.rules === "chinese" ? "Chinese" : "Japanese",
@@ -497,7 +500,7 @@ export class Computer implements Adapter {
              outcome: resultCode(d.winner, d.outcome), winner: d.winner, clock: { to_move: tm }, time: "", me: d.me, url: "",
              level: d.level, can_mark: d.phase === "stone removal",
              caps: { undo: true, undo_my_turn: true, undo_now: true, keep_playing: true },
-             ...(note ? { status_note: note, status_vars: reason && !g.fetching ? [reason] : [] } : {}),
+             ...(note ? { status_note: note, status_vars: note === NOTES.unsaved ? [this.unsaved] : reason && !g.fetching ? [reason] : [] } : {}),
              ...(d.phase === "play" && g.error && !g.fetching ? { stopped: g.noFiles ? "files" : "engine" } : {}),
              ...(d.phase === "stone removal" ? { score_note: this.scoreNote(g) } : {}) };
   }
@@ -532,7 +535,13 @@ export class Computer implements Adapter {
     const done = all.filter((g) => g.d.phase === "finished").sort((a, b) => (b.d.ended ?? 0) - (a.d.ended ?? 0));
     for (const g of done.slice(KEEP_FINISHED)) this.games.delete(g.id);
     const text = JSON.stringify([...this.games.values()].map((g) => g.d));
-    this.saving = this.saving.then(() => this.hub.platform.storage.set(KEY, text)).catch((e) => this.hub.platform.log.warn(`saving computer games: ${errText(e)}`));
+    this.saving = this.saving.then(async () => {
+      try { await this.hub.platform.storage.set(KEY, text); this.unsaved = null; }
+      catch (e) {
+        this.hub.platform.log.warn(`saving computer games: ${errText(e)}`);
+        this.unsaved = diskError(e, this.hub.platform.kind === "mobile") ?? errText(e).slice(0, 80);
+      }
+    });
     return this.saving;
   }
 

@@ -10,6 +10,7 @@
  *   GET /v2/golive/dtl/?id=<id>                                       one broadcast: live.Content is the SGF
  * A game being broadcast is checked again every 10 s while someone has it open.
  */
+import { steady } from "./clock";
 import { md5 } from "./bytes";
 import type { Adapter, Hub } from "./hub";
 import { HttpSession, parseJson } from "./session";
@@ -146,9 +147,9 @@ export class Yike implements Adapter {
   /** A game's detail, kept 30 s (the watch list asks again on each refresh). */
   private async checked(id: string) {
     const c = this.checks.get(id);
-    if (c && Date.now() - c[0] < 30000) return c[1];
+    if (c && steady() - c[0] < 30000) return c[1];
     const d = await this.detail(id);
-    this.checks.set(id, [Date.now(), d]);
+    this.checks.set(id, [steady(), d]);
     if (this.checks.size > 200) this.checks.delete(this.checks.keys().next().value!);
     return d;
   }

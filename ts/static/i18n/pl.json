@@ -3333,5 +3333,22 @@
 "This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "Ta partia przez Wi-Fi jeszcze trwa. Zamknięcie jej tutaj jej nie kończy: wróci z następnym ruchem, ale bez twoich notatek.",
 "Your game against the computer has started": "Twoja partia z komputerem się rozpoczęła",
 "Your Wi-Fi game has started": "Twoja partia przez Wi-Fi się rozpoczęła",
-"DGS doesn't have this game any more": "DGS nie ma już tej partii"
+"DGS doesn't have this game any more": "DGS nie ma już tej partii",
+": turned on ✓": ": włączono ✓",
+"{0}: turned on ✓": "{0}: włączono ✓",
+"{0} wants other game settings: {1} — Accept or Decline in the Play tab": "{0} chce innych ustawień partii: {1} — przyjmij lub odrzuć na karcie Graj",
+"wants other game settings:": "chce innych ustawień partii:",
+"An undo has been asked for, but the server doesn't say by whom. Playing on declines it.": "Poproszono o cofnięcie ruchu, ale serwer nie mówi kto. Dalsza gra oznacza odmowę.",
+"Draw": "Remis",
+"No result": "Bez wyniku",
+"On this Wi-Fi": "W tej sieci Wi-Fi",
+"They aren't in the lobby any more": "Tej osoby nie ma już w lobby",
+"This move was deleted in another window: the note can't be saved": "Ten ruch usunięto w innym oknie: notatki nie można zapisać",
+"Your opponent left the game": "Przeciwnik opuścił partię",
+"Gobana can't change its own files: another program may have them open, or your account isn't allowed to": "Gobana nie może zmienić własnych plików: może ma je otwarte inny program albo twoje konto nie ma uprawnień",
+"Nothing was copied:": "Nic nie skopiowano:",
+"Nothing was copied: {0}. Make a new code and try again": "Nic nie skopiowano: {0}. Utwórz nowy kod i spróbuj ponownie",
+"The copy stopped half way:": "Kopiowanie zatrzymało się w połowie:",
+"The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "Kopiowanie zatrzymało się w połowie: {0}. Sprawdź swoje konta, potem utwórz nowy kod i spróbuj ponownie",
+"This game isn't saved: {0}": "Ta partia nie jest zapisana: {0}"
 }

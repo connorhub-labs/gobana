@@ -3333,5 +3333,22 @@
 "This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "Tato Wi-Fi partie ještě běží. Zavřením zde neskončí: vrátí se s dalším tahem, ale bez tvých poznámek.",
 "Your game against the computer has started": "Tvoje partie proti počítači začala",
 "Your Wi-Fi game has started": "Tvoje Wi-Fi partie začala",
-"DGS doesn't have this game any more": "DGS už tuto partii nemá"
+"DGS doesn't have this game any more": "DGS už tuto partii nemá",
+": turned on ✓": ": zapnuto ✓",
+"{0}: turned on ✓": "{0}: zapnuto ✓",
+"{0} wants other game settings: {1} — Accept or Decline in the Play tab": "{0} chce jiné nastavení partie: {1} — přijmi nebo odmítni na kartě Hrát",
+"wants other game settings:": "chce jiné nastavení partie:",
+"An undo has been asked for, but the server doesn't say by whom. Playing on declines it.": "Někdo požádal o vrácení tahu, ale server neříká kdo. Když budeš hrát dál, žádost se odmítne.",
+"Draw": "Remíza",
+"No result": "Bez výsledku",
+"On this Wi-Fi": "Na této Wi-Fi",
+"They aren't in the lobby any more": "Už není v lobby",
+"This move was deleted in another window: the note can't be saved": "Tento tah byl smazán v jiném okně: poznámku nelze uložit",
+"Your opponent left the game": "Soupeř opustil partii",
+"Gobana can't change its own files: another program may have them open, or your account isn't allowed to": "Gobana nemůže měnit své vlastní soubory: možná je má otevřené jiný program, nebo to tvůj účet nesmí",
+"Nothing was copied:": "Nic se nezkopírovalo:",
+"Nothing was copied: {0}. Make a new code and try again": "Nic se nezkopírovalo: {0}. Vytvoř nový kód a zkus to znovu",
+"The copy stopped half way:": "Kopírování se zastavilo v půlce:",
+"The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "Kopírování se zastavilo v půlce: {0}. Zkontroluj své účty, pak vytvoř nový kód a zkus to znovu",
+"This game isn't saved: {0}": "Tato partie není uložená: {0}"
 }

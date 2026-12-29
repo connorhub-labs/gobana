@@ -2,7 +2,7 @@
 import { mkdirSync, openSync, fstatSync, writeSync, closeSync, renameSync, promises as fsp } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import * as net from "node:net";
-import { hostname } from "node:os";
+import { hostname, uptime } from "node:os";
 import * as tls from "node:tls";
 import * as dgram from "node:dgram";
 import { lanAddress } from "./lanip";
@@ -34,7 +34,8 @@ export function fileStorage(home: string): Storage {
   const secret = (key: string) => key.startsWith("logins/");
   return {
     async get(key) {
-      try { return await fsp.readFile(pathOf(key), "utf8"); }
+      const p = pathOf(key);
+      try { return await whileHeld(() => fsp.readFile(p, "utf8")); }
       catch (e: any) { if (e.code === "ENOENT") return null; throw e; }
     },
     async set(key, value) {
@@ -75,11 +76,14 @@ export function fileStorage(home: string): Storage {
   };
 }
 
-/** Rename over the file that's there. Windows refuses while another program (or our own next write) has it open for a
- *  moment: tried again for up to about a second. */
-async function renameOver(from: string, to: string): Promise<void> {
+/** Rename over the file that's there. */
+const renameOver = (from: string, to: string) => whileHeld(() => fsp.rename(from, to));
+
+/** Windows refuses while another program (or our own next write) has the file open for a moment: tried again for up to
+ *  about a second. */
+async function whileHeld<T>(fn: () => Promise<T>): Promise<T> {
   for (let i = 0; ; i++) {
-    try { return await fsp.rename(from, to); }
+    try { return await fn(); }
     catch (e: any) { if (i >= 10 || !["EPERM", "EACCES", "EBUSY"].includes(e.code)) throw e; }
     await new Promise((r) => setTimeout(r, 20 * (i + 1)));
   }
@@ -119,6 +123,7 @@ export function nodePlatform(home: string, version: string, log: Logger): Platfo
     kind: "desktop",
     version,
     deviceName: hostname(),
+    uptime,
     log,
     storage: fileStorage(home),
     http: {

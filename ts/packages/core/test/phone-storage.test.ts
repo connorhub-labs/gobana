@@ -15,13 +15,14 @@ function phone() {
     async rename(o: any) { files.delete(o.to); await wait(); files.set(o.to, files.get(o.from) ?? none()); files.delete(o.from); },      // (as Capacitor does it)
     async appendFile(o: any) { await wait(); if (fail.append > 0) { fail.append--; throw new Error("busy"); } files.set(o.path, (files.get(o.path) ?? none()) + o.data); },
     async deleteFile(o: any) { await wait(); if (fail.del > 0) { fail.del--; throw new Error("busy"); } if (!files.delete(o.path)) none(); },
+    async readdir(o: any) { return { files: [...files.keys()].filter((k) => k.startsWith(o.path + "/") && !k.slice(o.path.length + 1).includes("/")).map((k) => ({ name: k.slice(o.path.length + 1), type: "file" })) }; },
     async stat(o: any) { if (!files.has(o.path)) none(); return { mtime: 1, size: files.get(o.path)!.length }; },
   };
   const src = readFileSync(join(__dirname, "..", "..", "..", "mobile", "src", "platform-capacitor.ts"), "utf8");
   const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const mod: any = { exports: {} };
   new Function("require", "module", "exports", js)(() => ({ Filesystem, Directory: { Data: "D" }, Encoding: { UTF8: "utf8" } }), mod, mod.exports);
-  return { s: mod.exports.appStorage(), files, fail };
+  return { s: mod.exports.appStorage(), files, fail, clearLeftovers: mod.exports.clearLeftovers };
 }
 
 test("records on a phone: saves and reads at the same moment take turns", async () => {
@@ -46,6 +47,16 @@ test("records on a phone: a save that was cut off just before its last step is s
   files.set("gobana/a.json.tmp", '{"x":1}'); assert.equal(await s.get("a.json"), '{"x":1}');
   files.set("gobana/b.json.tmp", '{"x":'); assert.equal(await s.get("b.json"), null, "not a half one");
   await s.set("a.json", "2"); assert.equal(await s.get("a.json"), "2");
+});
+
+test("records on a phone: what older versions left is cleared once", async () => {
+  const { s, files, clearLeftovers } = phone();
+  files.set("gobana/logins/a.cred.tmp", "x\ny\n"); files.set("gobana/logins/b.cred", "kept\nz\n"); files.set("gobana/logins/b.cred.tmp", "p\nq\n");
+  await clearLeftovers(s);
+  assert.deepEqual([await s.get("logins/a.cred"), await s.get("logins/b.cred")], [null, "kept\nz\n"]);
+  files.set("gobana/logins/a.cred.tmp", "n\nm\n");                        // from now on it's a save that was cut off
+  await clearLeftovers(s);
+  assert.equal(await s.get("logins/a.cred"), "n\nm\n");
 });
 
 test("records on a phone: one that can't be read isn't taken for one that was never saved", async () => {

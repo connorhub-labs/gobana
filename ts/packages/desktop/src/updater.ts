@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { accessSync, appendFileSync, constants, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DISK_FULL, errText, netFailure, update as upd, type Hub } from "@gobana/core";
+import { CANT_CHANGE_APP, DISK_FULL, diskError, errText, netFailure, update as upd, type Hub } from "@gobana/core";
 import { APP_DIR, ENTRY, HOME, INSTALLED, NODE } from "./paths";
 import { repairStartup, winVbs } from "./autostart";
 import { unpack } from "./engine-node";
@@ -93,7 +93,7 @@ export async function fetchRelease(version: string, o: { tag?: string | null; bu
   mkdirSync(neu, { recursive: true });
   // (unpacked here, not by the computer's tar: which one that is, and the folder names it can read, differ)
   try { await unpack(data, neu); }
-  catch (e) { throw new Error("couldn't unpack it: " + ((e as NodeJS.ErrnoException).code === "ENOSPC" ? DISK_FULL : errText(e)).slice(0, 200)); }
+  catch (e) { throw new Error("couldn't unpack it: " + (diskError(e) ?? errText(e)).slice(0, 200)); }
   if (!existsSync(join(neu, "gobana.js")) || !existsSync(join(neu, ".gobana-app"))) throw new Error("the download isn't a Gobana app");
   return neu;
 }
@@ -121,13 +121,24 @@ export function swapIn(neu: string, appDir = APP_DIR) {
     }
     if (existsSync(join(near, PROGRAM))) renameSync(join(near, PROGRAM), join(appDir, PROGRAM));
   } catch (e) {
-    for (const n of placed) rmSync(join(appDir, n), { recursive: true, force: true });
-    for (const n of moved) renameSync(join(old, n), join(appDir, n));
-    rmSync(near, { recursive: true, force: true }); rmSync(mark, { force: true });
+    let whole = true;
+    for (const n of placed) if (!moved.includes(n)) try { rmSync(join(appDir, n), { recursive: true, force: true }); } catch { whole = false; }
+    for (const n of moved) if (!putBack(join(old, n), join(appDir, n))) whole = false;
+    // (one that couldn't be put back: the marker stays, and finishSwap does it at the next start)
+    if (whole) { rmSync(near, { recursive: true, force: true }); rmSync(mark, { force: true }); }
     throw e;
   }
   rmSync(mark, { force: true });
   try { rmSync(near, { recursive: true, force: true }); } catch { /* empty by now: gone at the next update */ }
+}
+
+/** Move the old file or folder back over the new one; a program that has it open for a moment is waited for. */
+function putBack(from: string, to: string): boolean {
+  for (let i = 0; i < 5; i++) {
+    if (i) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    try { rmSync(to, { recursive: true, force: true }); renameSync(from, to); return true; } catch { /* again */ }
+  }
+  return false;
 }
 
 /** At the start: an update cut off half way (the computer switched off) is taken back, so the files belong together. */
@@ -147,12 +158,22 @@ export function finishSwap(appDir = APP_DIR): "back" | "done" | null {
   return half ? "back" : "done";
 }
 
-/** Start a new copy (Windows: through the login item; plain: same command line) detached from this one. */
-function relaunch() {
+/** Start a new copy (Windows: through the login item; plain: same command line) detached from this one. False: it
+ *  couldn't be started. */
+function relaunch(): Promise<boolean> {
   const opts = { detached: true, stdio: "ignore" as const, windowsHide: true, cwd: HOME };
   repairStartup();
-  if (process.platform === "win32" && existsSync(winVbs())) spawn("wscript", [winVbs()], opts).unref();
-  else spawn(NODE, [ENTRY, "serve"], opts).unref();
+  const kid = process.platform === "win32" && existsSync(winVbs()) ? spawn("wscript", [winVbs()], opts) : spawn(NODE, [ENTRY, "serve"], opts);
+  kid.unref();
+  return new Promise((done) => { kid.once("spawn", () => done(true)); kid.once("error", (e) => { say("couldn't start the new version: " + e.message); done(false); }); });
+}
+
+/** Why an update failed, without the names of folders. */
+export function updateFailure(e: unknown, appDir = APP_DIR): string {
+  const x = e as NodeJS.ErrnoException & { dest?: string }, full = diskError(e), msg = errText(e), own = [x?.path, x?.dest].some((p) => String(p ?? "").startsWith(appDir));
+  if (full === DISK_FULL) return full;
+  if (["EPERM", "EACCES", "EROFS", "EBUSY", "ENOTEMPTY"].includes(x?.code ?? "") && x.path) return own ? CANT_CHANGE_APP : full ?? `${x.code}: ${x.syscall}`;
+  return netFailure(msg) === "offline" ? "You're offline — try again once you're connected" : x?.code && x.path ? `${x.code}: ${x.syscall}` : msg;
 }
 
 let going: Promise<{ ok: boolean; error?: string }> | null = null;
@@ -172,14 +193,13 @@ async function update(hub: Hub): Promise<{ ok: boolean; error?: string }> {
   try {
     swapIn(await fetchRelease(latest, beta ? { tag, build: latest_build } : {}));
   } catch (e) {
-    const msg = errText(e);
-    say("update FAILED: " + msg);
-    return { ok: false, error: netFailure(msg) === "offline" ? "You're offline — try again once you're connected" : msg };
+    say("update FAILED: " + errText(e));
+    return { ok: false, error: updateFailure(e) };
   }
   say(mode === "managed" ? "restarting (the service manager starts it again)" : "installed; starting the new version");
-  setTimeout(() => {
-    if (mode !== "managed") relaunch();          // the new copy waits for this one to free the port
-    process.exit(0);
+  setTimeout(async () => {
+    // the new copy waits for this one to free the port (when it can't be started, this one goes on)
+    if (mode === "managed" || (await relaunch().catch((e) => { say("couldn't start the new version: " + errText(e)); return false; }))) process.exit(0);
   }, 1000);
   return { ok: true };
 }

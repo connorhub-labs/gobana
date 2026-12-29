@@ -169,6 +169,8 @@ export interface Platform {
   lan?: Lan;
   /** Play the computer (KataGo): missing where it can't run yet (iPhone/iPad: docs/katago.md). */
   engine?: Engine;
+  /** Seconds this device has been on, sleep included: unlike its clock it can't be set (clock.ts). */
+  uptime?(): number;
   /** Gobana's own version, sent to the Go servers as the client version. */
   version: string;
   /** The computers: the build (tools/bundle.js): its name (1.0.0-test.512, or the version) and number (100000000 + the

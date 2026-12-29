@@ -3333,5 +3333,22 @@
 "This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "이 Wi-Fi 대국은 아직 진행 중이에요. 여기서 닫아도 대국은 끝나지 않아요. 다음 수가 두어지면 다시 나타나지만 메모는 남지 않아요.",
 "Your game against the computer has started": "컴퓨터와의 대국이 시작됐어요",
 "Your Wi-Fi game has started": "Wi-Fi 대국이 시작됐어요",
-"DGS doesn't have this game any more": "DGS에 이 대국이 더 이상 없습니다"
+"DGS doesn't have this game any more": "DGS에 이 대국이 더 이상 없습니다",
+": turned on ✓": ": 켰습니다 ✓",
+"{0}: turned on ✓": "{0}: 켰습니다 ✓",
+"{0} wants other game settings: {1} — Accept or Decline in the Play tab": "{0}님이 다른 대국 설정을 원합니다: {1} — ‘대국’ 탭에서 수락하거나 거절하세요",
+"wants other game settings:": "님이 다른 대국 설정을 원합니다:",
+"An undo has been asked for, but the server doesn't say by whom. Playing on declines it.": "무르기 요청이 있지만 누가 했는지는 서버가 알려 주지 않습니다. 계속 두면 거절됩니다.",
+"Draw": "무승부",
+"No result": "무효",
+"On this Wi-Fi": "이 Wi-Fi",
+"They aren't in the lobby any more": "상대가 더 이상 로비에 없습니다",
+"This move was deleted in another window: the note can't be saved": "이 수는 다른 창에서 삭제되어 메모를 저장할 수 없습니다",
+"Your opponent left the game": "상대가 대국을 떠났습니다",
+"Gobana can't change its own files: another program may have them open, or your account isn't allowed to": "Gobana가 자체 파일을 변경할 수 없습니다: 다른 프로그램이 열어 두었거나 계정에 권한이 없을 수 있습니다",
+"Nothing was copied:": "아무것도 복사되지 않았습니다:",
+"Nothing was copied: {0}. Make a new code and try again": "아무것도 복사되지 않았습니다: {0}. 새 코드를 만들어 다시 시도하세요",
+"The copy stopped half way:": "복사가 중간에 멈췄습니다:",
+"The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "복사가 중간에 멈췄습니다: {0}. 계정을 확인한 다음 새 코드를 만들어 다시 시도하세요",
+"This game isn't saved: {0}": "이 대국은 저장되지 않았습니다: {0}"
 }

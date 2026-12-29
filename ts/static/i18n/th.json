@@ -3333,5 +3333,22 @@
 "This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "เกม Wi-Fi นี้ยังเล่นอยู่ การปิดที่นี่ไม่ได้ทำให้เกมจบ เกมจะกลับมาเมื่อมีการเดินหมากครั้งถัดไป แต่ไม่มีบันทึกของคุณ",
 "Your game against the computer has started": "เกมของคุณกับคอมพิวเตอร์เริ่มแล้ว",
 "Your Wi-Fi game has started": "เกม Wi-Fi ของคุณเริ่มแล้ว",
-"DGS doesn't have this game any more": "DGS ไม่มีเกมนี้แล้ว"
+"DGS doesn't have this game any more": "DGS ไม่มีเกมนี้แล้ว",
+": turned on ✓": ": เปิดแล้ว ✓",
+"{0}: turned on ✓": "{0}: เปิดแล้ว ✓",
+"{0} wants other game settings: {1} — Accept or Decline in the Play tab": "{0} ต้องการการตั้งค่าเกมแบบอื่น: {1} — ตอบรับหรือปฏิเสธในแท็บเล่น",
+"wants other game settings:": "ต้องการการตั้งค่าเกมแบบอื่น:",
+"An undo has been asked for, but the server doesn't say by whom. Playing on declines it.": "มีคำขอย้อนหมาก แต่เซิร์ฟเวอร์ไม่บอกว่าใครขอ ถ้าเล่นต่อถือว่าปฏิเสธ",
+"Draw": "เสมอ",
+"No result": "ไม่มีผลแพ้ชนะ",
+"On this Wi-Fi": "บน Wi-Fi นี้",
+"They aren't in the lobby any more": "เขาไม่ได้อยู่ในล็อบบี้แล้ว",
+"This move was deleted in another window: the note can't be saved": "ตานี้ถูกลบในหน้าต่างอื่นแล้ว: บันทึกโน้ตไม่ได้",
+"Your opponent left the game": "คู่ต่อสู้ออกจากเกมแล้ว",
+"Gobana can't change its own files: another program may have them open, or your account isn't allowed to": "Gobana แก้ไขไฟล์ของตัวเองไม่ได้: อาจมีโปรแกรมอื่นเปิดไฟล์อยู่ หรือบัญชีของคุณไม่มีสิทธิ์",
+"Nothing was copied:": "ไม่ได้คัดลอกอะไรเลย:",
+"Nothing was copied: {0}. Make a new code and try again": "ไม่ได้คัดลอกอะไรเลย: {0} สร้างโค้ดใหม่แล้วลองอีกครั้ง",
+"The copy stopped half way:": "การคัดลอกหยุดกลางคัน:",
+"The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "การคัดลอกหยุดกลางคัน: {0} ตรวจสอบบัญชีของคุณ แล้วสร้างโค้ดใหม่และลองอีกครั้ง",
+"This game isn't saved: {0}": "เกมนี้ยังไม่ได้บันทึก: {0}"
 }

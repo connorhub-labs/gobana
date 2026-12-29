@@ -217,7 +217,7 @@ body.ingame #goffer{bottom:calc(10px + env(safe-area-inset-bottom))}
 .card.offer .actions{margin-top:8px}
 #goffer .sub.bad,.card.offer .sub.bad{color:#ffc9c9}
 .undo-ask{margin-top:10px;padding:10px 12px;border:1px solid var(--accent);border-radius:12px;background:rgba(127,208,189,.08)}
-details.more{margin-top:10px}details.more summary{cursor:pointer;color:var(--accent);margin-bottom:8px}details.more input[type=number],details.more input:not([type]){width:100%}
+details.more{margin-top:10px}details.more summary{cursor:pointer;color:var(--accent);margin-bottom:8px}details.more input[type=number],details.more input[data-dec],details.more input:not([type]){width:100%}
 #gchat{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
 #gchatlog{max-height:170px;overflow-y:auto;font-size:14px;line-height:1.4}
 #gchatlog .cl{padding:2px 0;word-wrap:break-word}
@@ -624,7 +624,7 @@ function openLogins(k){
 async function loadSaved(){
   try{ const r=await fetch("/api/logins",{cache:"no-store"}); S.saved=await r.json(); S.savedErr=null; }
   catch(e){ S.savedErr="Couldn't read the saved logins"; }
-  if(S.tab==="profile"&&!S.game) renderProfile();
+  if(S.tab==="profile"&&!S.game) meDraw();
   refreshActiveCard();
   if(S.status) renderStatus();
 }
@@ -675,7 +675,7 @@ async function saveLogin(k,remove,btn){
     const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     const d=await r.json().catch(()=>({}));
     if(!r.ok||!d.ok) throw new Error(d.error||("HTTP "+r.status));
-    $("#p_"+k) && ($("#p_"+k).value="");
+    formDone("p_"+k); if(k==="playgo") formDone("pg_tok");
     const back=()=>loadSaved();                                // redraws Me if the person is still on it
     if(remove){ toast(`${LABEL[k]} login removed ✓`,"ok"); setTimeout(back,1500); return; }
     if(SOON.has(k)){ toast(`${LABEL[k]} login saved ✓ — Gobana will use it once the ${LABEL[k]} connection is ready`,"ok",7000); back(); return; }
@@ -687,8 +687,8 @@ async function saveLogin(k,remove,btn){
   }catch(e){ toast(remove?`Removing failed: ${e.message}`:`Saving failed: ${e.message}`,"bad",7000); btn.disabled=false; btn.textContent=lbl; }
 }
 async function waitSignIn(k,ms){
-  const end=Date.now()+ms;
-  while(Date.now()<end){ await new Promise(r=>setTimeout(r,1500));
+  const end=mono()+ms;
+  while(mono()<end){ await new Promise(r=>setTimeout(r,1500));
     try{ const st=await call("status",{}); S.status=st; renderStatus(); }catch(e){}
     if(srvState(k)[0]==="ok") return true; }
   return false;
@@ -821,6 +821,13 @@ function chatText(l){
   if(l.kind==="review"&&v[0]) return trT("Review: {0}",v[0]);
   return typeof l.text==="string"?l.text:"";
 }
+/** The whole game came again: our chat lines on their way, or not confirmed, stay unless they're in it */
+function chatKeep(was,g){
+  const mine=(ls,t)=>(ls||[]).filter(l=>l.mine&&!l.pending&&l.text===t).length, seen={};
+  for(const l of was.chat||[]) if(l.pending&&!(l.queued&&(g.moves||[]).length>(was.moves||[]).length)){
+    seen[l.text]??=mine(g.chat,l.text)-mine(was.chat,l.text);
+    if(!l.failed&&seen[l.text]>0) seen[l.text]--; else (g.chat=g.chat||[]).push(l); }
+}
 const sameChatLine=(a,b)=>a.id!=null&&b.id!=null?a.id===b.id:(a.user===b.user&&a.text===b.text&&a.t!=null&&b.t!=null&&Math.abs(a.t-b.t)<1000);
 function onEvent(m){
   if(typeof m.ev==="string"&&(m.ev.startsWith("lan")||m.ev==="club")){ try{ lanEv(m); if(S.tab==="players"&&(m.ev==="lan"||m.ev==="club")) renderPlayersTab(); }catch(e){ console.error(e); } return; }
@@ -843,10 +850,11 @@ function onEvent(m){
       const list=tabServers();
       if(S.srv!=="all"&&!list.some(([k])=>k===S.srv)) S.srv=list[0]?.[0]||SERVERS[0]?.[0]||"ogs";
     }
+      if(m.accounts) acctNews(m.accounts);
       // messages left in a server's mailbox while this page wasn't open (KGS): shown like any private message
       for(const [k,v] of Object.entries(m.servers||{})) if(v&&Array.isArray(v.mailbox)&&Object.prototype.hasOwnProperty.call(LABEL,k)){
         const got=v.mailbox.filter(x=>x&&typeof x.from==="string"&&typeof x.id==="string");
-        got.forEach(x=>{ try{ onPm({...x,ev:"pm",server:k}); }catch(e){ console.error(e); } }); mailboxDone(k,got.map(x=>x.id)); }
+        got.forEach(x=>{ try{ onPm({me:v.user?.username,...x,ev:"pm",server:k}); }catch(e){ console.error(e); } }); mailboxDone(k,got.map(x=>x.id)); }
       if(S.tab==="watch"&&!S.game&&W.srv&&W.srv!=="all"&&W.srv===S.srv&&srvState(W.srv)[0]!==W.st){ W.srv=null; renderWatch(); }
       renderStatus(); updDot(); renderOffline(); appUpdNotices(); refreshActiveCard();
       // the open game's server dropped (or came back): say so in the game view at once, not "Waiting for opponent…"
@@ -901,10 +909,10 @@ function onEvent(m){
       break;
     case "invite": // a player's newest invitation replaces their older one (that one was withdrawn or has lapsed)
       // (secs: answer within this many seconds — the card counts down and goes when it's over)
-      if(m.secs) m._until=Date.now()+m.secs*1000;
+      if(m.secs) m._until=mono()+m.secs*1000;
       // (no answer window: it stays offered a few minutes if it's for a live game, days for a correspondence one, or
       // as long as the hub says it still has: gobana-reports#54; the server saying it's withdrawn takes it off sooner)
-      else m._exp=Date.now()+(m.expires_in>0?m.expires_in*1000:m.speed==="correspondence"?INVITE_KEEP.corr:INVITE_KEEP.live);
+      else m._exp=mono()+(m.expires_in>0?m.expires_in*1000:m.speed==="correspondence"?INVITE_KEEP.corr:INVITE_KEEP.live);
       if(S.offerDone.has(offerKey(m.server,m.challenge_id))) break;          // answered already (sent again on reconnecting)
       { const known=(S.invites||[]).some(i=>i.server===m.server&&i.challenge_id===m.challenge_id);
       S.invites=(S.invites||[]).filter(i=>!(i.server===m.server&&(i.challenge_id===m.challenge_id||(m.from&&i.from===m.from)))).concat([m]);
@@ -930,6 +938,8 @@ function onEvent(m){
         else if(Array.isArray(S.game.moves) && (m.game.moves||[]).length===S.game.moves.length+1){   // servers that send the whole game
           moveSound(m.game); }
         const keepView=S.view, was=S.game, same=ready(was)&&m.game.phase===was.phase&&(m.game.moves||[]).length===(was.moves||[]).length; if(S.game.phase&&S.game.phase!=="finished"&&m.game.phase==="finished") endedNow(m.game);
+        marksCame(gameKey(m.server,m.game.id),m.game.removed);
+        chatKeep(was,m.game);
         S.game=m.server==="computer"?compNames(m.game):m.game; S.clockT=0; if(!same) S.sel=null; S.view=keepView; renderGame();   // (nothing played since: a stone placed but not confirmed stays)
         if(!m.game.me&&S.bgw) bgDrop();   // (another game to watch, sent after opening it: it takes the kept one's place)
       } else if(m.game && m.game.me && m.game.phase!=="finished" && m.game.rematch_of!=null && S.game && !S.game.archived && S.game.server===m.server && S.game.id==m.game.rematch_of){
@@ -955,20 +965,20 @@ function onEvent(m){
         else if(m.x<0){ try{ toast(passText(boardState(S.game).lastBy),"wait",4000); }catch(e){} }   // the other side passed (#64)
         else if(S.view!=null) toast("New move played — ▶| for the latest","wait");
         // some servers (OGS) send the clock update — already naming who's next — before the move itself
-        if(S.game.clock && S.game.clock.to_move && !(Date.now()-(S.clockT||0)<1500)){ S.game.clock.to_move = S.game.clock.to_move==="black"?"white":"black";
+        if(S.game.clock && S.game.clock.to_move && !(mono()-(S.clockT||0)<1500)){ S.game.clock.to_move = S.game.clock.to_move==="black"?"white":"black";
           if(S.game.rengo) S.game.clock.rengo_turn=false; }   // (rengo: who of the team plays next comes with the clock)
         S.clockT=0;
         renderGame(); }
       else { const k=gameKey(m.server,m.game_id), p=S.pending.get(k); if(p&&p.x===m.x&&p.y===m.y) moveForget(k); } break;   // (your move in a game you've left meanwhile)
-    case "clock": if(isCur(m,m.game_id)){ S.game.clock=m.clock; S.clockT=Date.now(); renderPlayers(); renderActions(); } break;
+    case "clock": if(isCur(m,m.game_id)){ S.game.clock=m.clock; S.clockT=mono(); renderPlayers(); renderActions(); } break;
     case "phase": rvOnPhase(m); if(m.phase==="finished"){ markHistStale(); turnClear(m.server,m.game_id); } if(isCur(m,m.game_id)){ if(m.phase==="finished"&&S.game.phase!=="finished"){ play("end"); endedNow(S.game); } S.game.phase=m.phase; S.game.accepted=false; renderGame(); askAgain(); } break;   // (counting ended or began: an accept was for the last one)
     case "removed": if(isCur(m,m.game_id)){
         // a changed set of dead stones undoes an accept (IGS, OGS and KGS want it again)
         if(typeof m.accepted==="boolean") S.game.accepted=m.accepted;
         else if(S.game.accepted && JSON.stringify(m.removed)!==JSON.stringify(S.game.removed)) S.game.accepted=false;
-        marksCame(m.removed); S.game.removed=m.removed; if(typeof m.score_note==="string") S.game.score_note=m.score_note; renderGame(); } break;
+        marksCame(gameKey(m.server,m.game_id),m.removed); S.game.removed=m.removed; if(typeof m.score_note==="string") S.game.score_note=m.score_note; renderGame(); } break;
     // the dead-stone marks moved on (KGS doneId): Accept approves these
-    case "marks": if(isCur(m,m.game_id)){ S.game.done_id=m.done_id; if(Array.isArray(m.removed)) S.game.removed=m.removed; renderGame(); } break;
+    case "marks": if(isCur(m,m.game_id)){ S.game.done_id=m.done_id; if(Array.isArray(m.removed)){ marksCame(gameKey(m.server,m.game_id),m.removed); S.game.removed=m.removed; } renderGame(); } break;
     case "chat": if(isCur(m,m.game_id)){ const c=S.game.chat||(S.game.chat=[]);
         // a line we already have, sent again (OGS replays a game's whole chat when the game is opened again, e.g.
         // right after it ends, and on reconnect): not a new line
@@ -1090,7 +1100,7 @@ function renderProfileNow(){
     <div class="sub" style="margin-bottom:10px"><span>${signed} signed in</span>${need?` · <span>${need} need${need===1?"s":""} a login</span>`:""}${hid.length?` · <span>${hid.length} hidden</span>`:""}${S.profLoading?` · <span>checking each server…</span>`:""}</div>`;
   const main=vis.filter(c=>!c.experimental), exp=vis.filter(c=>c.experimental);
   // a copy code on screen (and what was just received) stays through a redraw: it can be used for minutes
-  const kept=[$("#cpout"),$("#cpres")].filter(e=>e&&e.innerHTML&&(e.id==="cpout"?Date.now()<(S.cpEnd||0):Date.now()-(S.cpResAt||0)<60000));
+  const kept=[$("#cpout"),$("#cpres")].filter(e=>e&&e.innerHTML&&(e.id==="cpout"?mono()<(S.cpEnd||0):mono()-(S.cpResAt||0)<60000));
   el.innerHTML=head+activeCard()+`<div class="sect" id="mesrv">Servers</div>`+main.map(serverCard).join("")+
     (exp.length?`<div class="sect">Experimental</div><div class="sub" style="margin:-4px 2px 8px">Gobana connects to these the way their own apps do. They can break when the apps update, and may suspend accounts that sign in this way. Fox and Tygem aren't encrypted: use a password you don't use anywhere else.</div>`+exp.map(serverCard).join(""):"")+
     proCard(cat)+
@@ -1099,10 +1109,22 @@ function renderProfileNow(){
   bindProf();
   for(const e of kept) $("#"+e.id)?.replaceWith(e);
 }
+/* A word being put together on the keyboard (Japanese, Chinese, Korean, and most phone keyboards) would be broken off by a
+   redraw: that waits until the word is done. */
+const IME={on:false,late:null};
+function imeDone(){ IME.on=false; const l=IME.late; IME.late=null; if(l) setTimeout(()=>{ if(!$(l[0])?.hidden) keepForm(...l); },0); }
+document.addEventListener("compositionstart",()=>{ IME.on=true; });
+document.addEventListener("compositionend",imeDone);
+document.addEventListener("focusout",()=>{ if(IME.on) imeDone(); });
+/** These fields are done with (sent, or another club's): a redraw doesn't keep them */
+function formDone(...ids){ for(const id of ids){ const e=$("#"+id); if(e) e.value=e.defaultValue||""; } }
+/** Me, redrawn because something came in or was changed */
+const meDraw=()=>keepForm("#v-profile",renderProfile);
 /** Redraw part of the page because something came in, keeping what was typed or chosen in its fields meanwhile (each by
  *  its id; only what differs from what the page itself put there) */
 function keepForm(root,draw){
   const box=$(root), was=[], at=document.activeElement;
+  if(IME.on&&box&&at&&box.contains(at)){ IME.late=[root,draw]; return; }
   if(box) for(const e of box.querySelectorAll("input[id],select[id],textarea[id],details[id]")){
     if(e.tagName==="DETAILS"){ if(e.open) was.push([e.id,"open",true]); continue; }
     if(e.type==="file") continue;
@@ -1252,9 +1274,9 @@ async function appUpd(what,body,label,okMsg){
   try{ const r=await (await fetch("/api/app-update/"+what,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})})).json();
     if(!r.ok) throw new Error(r.error||"failed");
     if(S.status?.update) S.status.update.app=r.app;
-    if(r.metered){ toastOff(); if(S.tab==="profile"&&!S.game) renderProfile(); appMeteredAsk(); return null; }
-    toast(typeof okMsg==="function"?okMsg(r.app):tr(okMsg),"ok"); updDot(); if(S.tab==="profile"&&!S.game) renderProfile(); return r.app; }
-  catch(x){ toast(trT("{0} failed: {1}",tr(label),tr(x.message)),"bad",7000); if(S.tab==="profile"&&!S.game) renderProfile(); return null; }
+    if(r.metered){ toastOff(); if(S.tab==="profile"&&!S.game) meDraw(); appMeteredAsk(); return null; }
+    toast(typeof okMsg==="function"?okMsg(r.app):tr(okMsg),"ok"); updDot(); if(S.tab==="profile"&&!S.game) meDraw(); return r.app; }
+  catch(x){ toast(trT("{0} failed: {1}",tr(label),tr(x.message)),"bad",7000); if(S.tab==="profile"&&!S.game) meDraw(); return null; }
 }
 /* on mobile data a new version waits for a yes, like the computer player's download */
 function appMeteredAsk(){
@@ -1301,7 +1323,7 @@ function bindUpdate(){
   if(chk) chk.onclick=async()=>{ chk.disabled=true; chk.textContent="Checking…"; S.updChecking=true; toast("Checking for updates…","wait",0);
     try{ const r=await (await fetch("/api/update/check",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
       if(!r.ok) throw new Error(r.error||"failed");
-      S.updChecking=false; S.status.update=r; toast(r.available?`Version ${r.latest} is available ✓`:"You're up to date ✓","ok"); updDot(); renderProfile(); }
+      S.updChecking=false; S.status.update=r; toast(r.available?`Version ${r.latest} is available ✓`:"You're up to date ✓","ok"); updDot(); meDraw(); }
     catch(x){ S.updChecking=false; toast("Couldn't check: "+x.message,"bad",7000); const b=$("#uChk")||chk; b.disabled=false; b.textContent="Check now"; } };
   if(auto) auto.onclick=async()=>{ const on=S.updChecks===false; auto.disabled=true; toast(on?"Turning on update checks…":"Turning off update checks…","wait",0);
     try{ const r=await (await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({update_check:on})})).json();
@@ -1312,7 +1334,7 @@ function bindUpdate(){
     const label=APP_CHANNEL_NAME[c]||APP_CHANNEL_NAME.stable; document.querySelectorAll("[data-uch]").forEach(x=>x.disabled=true); toast(tr(label)+"…","wait",0);
     try{ const r=await (await fetch("/api/update/channel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({channel:c})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
-      S.status.update=r; toast(r.error?trT("Channel switched ✓ but couldn't check: {0}",tr(r.error)):tr("Channel switched ✓"),"ok"); updDot(); renderProfile(); }
+      S.status.update=r; toast(r.error?trT("Channel switched ✓ but couldn't check: {0}",tr(r.error)):tr("Channel switched ✓"),"ok"); updDot(); meDraw(); }
     catch(x){ toast(trT("{0} failed: {1}",tr(label),tr(x.message)),"bad",7000); document.querySelectorAll("[data-uch]").forEach(x=>x.disabled=false); } });
   if(run) run.onclick=async()=>{
     const again=()=>{ const b=$("#uRun")||run; b.disabled=false; b.textContent="Update now"; };      // (Me may have been drawn again meanwhile)
@@ -1323,11 +1345,11 @@ function bindUpdate(){
     try{ const r=await (await fetch("/api/update/run",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
       if(!r.ok) throw new Error(r.error||"failed"); }
     catch(x){ S.updating=false; toast("Update didn't start: "+x.message,"bad",9000); again(); return; }
-    const t0=Date.now(); let wentDown=false;
+    const t0=mono(); let wentDown=false;
     const poll=async()=>{
       let v=null; try{ v=updLabel(await (await fetch("/api/update",{cache:"no-store"})).json()); }catch(e){ wentDown=true; }
       if(v===want){ toast(`Updated to ${want} ✓`,"ok",4000); setTimeout(()=>location.reload(),1200); return; }
-      if(Date.now()-t0>180000){ S.updating=false;
+      if(mono()-t0>180000){ S.updating=false;
         toast(wentDown&&v?"Gobana restarted but the update didn't install. Me → Report a problem includes the update log.":"The update didn't finish. Try again, or send a report from Me → Report a problem.","bad",0);
         again(); return; }
       setTimeout(poll,3000);
@@ -1467,7 +1489,7 @@ document.addEventListener("click",e=>{ if(e.target.closest("[data-golog]")) open
 /* Play doesn't redraw on every status (it has forms): its card follows on its own */
 function refreshActiveCard(){
   const a=$("#v-play #activecard"); if(!a||S.tab!=="play"||S.game) return;
-  if(S.playLocked!==needsLogin(S.srv)) return renderPlay();       // a login was saved, or the logins are read now: its forms come or go
+  if(S.playLocked!==needsLogin(S.srv)) return keepForm("#v-play",renderPlay);       // a login was saved, or the logins are read now: its forms come or go
   const was=S.actLast, h=activeCard(); if(h!==was) a.outerHTML=h||"<div id=\"activecard\" hidden></div>";
 }
 function activeCard(){
@@ -1499,7 +1521,7 @@ async function setTaking(body,msg){
     if(S.status){ S.status.active=r.active; S.status.accept=r.accept; }
     toast(msg+" ✓","ok",3000); }
   catch(x){ toast("Not changed: "+x.message,"bad",8000); }
-  if(S.tab==="profile"&&!S.game) renderProfile(); else if(S.tab==="play"&&!S.game) renderPlay();
+  if(S.tab==="profile"&&!S.game) meDraw(); else if(S.tab==="play"&&!S.game) keepForm("#v-play",renderPlay);
 }
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-actsw]"); if(!b) return;
   const on=!isActive(); setTaking({active:on},on?"Active: taking games":"Watching everywhere"); });
@@ -1512,13 +1534,14 @@ function bindServers(){
     const l=c.label;
     if(c.experimental && c.mode==="hidden" && md==="play" && !await askConfirm(`Turn on ${l}? Gobana connects to ${l} the unofficial way. It can break without notice, and ${l} may suspend accounts that sign in this way.`+(k==="fox"||k==="tygem"?` ${l}'s connection also isn't encrypted, so use a password you don't use anywhere else.`:""))) return;
     const btns=document.querySelectorAll(`[data-smode="${k}"]`); btns.forEach(x=>x.disabled=true);
-    S.srvBusy=true; toast(`${l}: ${md==="hidden"?"hiding":md==="watch"?"signing out":"signing in"}…`,"wait",0);
+    const on=c.mode==="hidden"&&md==="watch";                      // (nobody was signed in: it's only turned on)
+    S.srvBusy=true; toast(`${l}: ${md==="hidden"?"hiding":on?"turning on":md==="watch"?"signing out":"signing in"}…`,"wait",0);
     try{ const r=await (await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({server_modes:{[k]:md}})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
       c.mode=md;
-      toast(md==="hidden"?((r.restart_needed||[]).includes(k)?`${l} is hidden ✓ Restart Gobana to disconnect it`:`${l} is hidden and disconnected ✓`):md==="watch"?`${l}: signed out ✓`:`${l}: signing in ✓`,"ok",5000); }
+      toast(md==="hidden"?((r.restart_needed||[]).includes(k)?`${l} is hidden ✓ Restart Gobana to disconnect it`:`${l} is hidden and disconnected ✓`):on?`${l}: turned on ✓`:md==="watch"?`${l}: signed out ✓`:`${l}: signing in ✓`,"ok",5000); }
     catch(x){ toast(`${l} not changed: `+x.message,"bad",8000); }
-    S.srvBusy=false; if(S.tab==="profile"&&!S.game) renderProfile();
+    S.srvBusy=false; if(S.tab==="profile"&&!S.game) meDraw();
   });
 }
 function copyCard(){
@@ -1542,8 +1565,8 @@ function bindCopy(){
   const st=$("#cpstart"), rv=$("#cprecv"), sc=$("#cpscan"), app=!!window.GOBANA_APP;
   const showPass=()=>{ const f=$("#cppassf"); if(f) f.hidden=!isOfflineCode($("#cpcode")?.value); };
   if($("#cpcode")) $("#cpcode").oninput=showPass;
-  const countdown=(secs)=>{ const end=S.cpEnd=Date.now()+secs*1000; clearInterval(S.cpT);
-    S.cpT=setInterval(()=>{ const t=$("#cptime"); if(!t){ clearInterval(S.cpT); return; } const left=Math.max(0,Math.round((end-Date.now())/1000));
+  const countdown=(secs)=>{ const end=S.cpEnd=mono()+secs*1000; clearInterval(S.cpT);
+    S.cpT=setInterval(()=>{ const t=$("#cptime"); if(!t){ clearInterval(S.cpT); return; } const left=Math.max(0,Math.round((end-mono())/1000));
       t.textContent=left?`Expires in ${Math.floor(left/60)}:${String(left%60).padStart(2,"0")}`:"Expired: make a new one if it wasn't used";
       if(!left){ clearInterval(S.cpT); const q=$("#cpout .qr"); if(q) q.style.opacity=".15"; } },1000); };
   const copyText=async(text,box)=>{ try{ await navigator.clipboard.writeText(text); return true; }
@@ -1590,9 +1613,9 @@ function bindCopy(){
       if(!r.ok) throw new Error(r.error||"failed");
       $("#cpcode").value=""; if($("#cppass")) $("#cppass").value=""; showPass(); loadSaved();
       toast(`Copied ✓ ${r.servers.length} login${r.servers.length===1?"":"s"}`,"ok",5000);
-      S.cpResAt=Date.now(); $("#cpres").textContent=r.settings?`Copied: ${copiedList(r)} and settings. Signing in now.`:`Copied: ${copiedList(r)}. Signing in now.`;
+      S.cpResAt=mono(); $("#cpres").textContent=r.settings?`Copied: ${copiedList(r)} and settings. Signing in now.`:`Copied: ${copiedList(r)}. Signing in now.`;
       rv.disabled=false; btnSay(rv,"Received ✓","Receive"); }
-    catch(x){ toast("Not copied: "+x.message,"bad",9000); S.cpResAt=Date.now(); $("#cpres").textContent="Not copied: "+x.message; rv.disabled=false; btnSay(rv,"Not copied — try again","Receive",6000); } };
+    catch(x){ toast("Not copied: "+x.message,"bad",9000); S.cpResAt=mono(); $("#cpres").textContent="Not copied: "+x.message; rv.disabled=false; btnSay(rv,"Not copied — try again","Receive",6000); } };
   if(rv) rv.onclick=()=>receive($("#cpcode").value);
   if(sc) sc.onclick=async()=>{ try{ const c=await window.GobanaScan(); if(!c) return; $("#cpcode").value=c;
       if(isOfflineCode(c)){ showPass(); $("#cppass").focus(); toast("Code scanned ✓ — now type its passphrase","ok",6000); } else receive(c); }
@@ -1617,7 +1640,7 @@ async function loadProfiles(loud){
   S.profLoading=true;
   try{ S.profiles = loud ? await submit("Refreshing profiles","profiles",{},"Profiles updated ✓") : await call("profiles"); S.profFailed=null; }
   catch(e){ S.profFailed=e.message||"failed"; if(!loud) toast("Couldn't load profiles: "+e.message,"bad",6000); }
-  S.profLoading=false; rkSoon(); lanProfile(); if(S.tab==="profile"&&!S.game) renderProfile();
+  S.profLoading=false; rkSoon(); lanProfile(); if(S.tab==="profile"&&!S.game) meDraw();
   if(S.tab==="play"&&!S.game&&$("#myrank")){ $("#myrank").outerHTML=myRankCard(S.srv);
     const nb=$("#if_near"); if(nb){ const n=rankNum(myRankFor(S.srv)); nb.disabled=n==null; if(n!=null) nb.parentNode.lastChild.textContent=` Within 2 ranks of me (${rankShow(rankName(n-2))}–${rankShow(rankName(n+2))})`; }
     renderSeeks(); }
@@ -1663,7 +1686,8 @@ function renderGames(){
   const el=$("#v-games");
   if(S.gtab==="done") return renderHistory(el);
   const gs=[...S.games.values()].flat().sort((a,b)=>(b.my_turn-a.my_turn)||(a.speed==="correspondence")-(b.speed==="correspondence"));
-  let h=gamesTabs()+`<div class="row" style="margin-bottom:2px"><div class="grow sub">${gs.length} active game${gs.length===1?"":"s"}</div><button class="b" id="refresh">Refresh</button></div>`;
+  const n=gs.length+wifiGames().length;
+  let h=gamesTabs()+`<div class="row" style="margin-bottom:2px"><div class="grow sub">${n} active game${n===1?"":"s"}</div><button class="b" id="refresh">Refresh</button></div>`;
   const card=g=>`<div class="card gc${g.my_turn?" mine":""}" data-g="${esc(g.id)}" data-s="${g.server}"><span class="dot ${g.color==="white"?"w":"k"}" style="width:16px;height:16px"></span>
       <div class="grow"><div><b>vs ${esc(g.opponent)}</b> <span class="sub">${esc(rankShow(g.opponent_rank))}</span></div>
       <div class="sub">${esc(LABEL[g.server])} · ${esc(g.size)}${g.speed?" · "+esc(SPEED_WORD[g.speed]||g.speed):""}${g.moves!=null?` · move ${esc(g.moves)}`:""}</div></div>
@@ -1674,13 +1698,18 @@ function renderGames(){
       <div class="grow"><div><b>vs ${esc(g.opponent)}</b> <span class="sub">${esc(rankShow(g.opponent_rank))}</span></div>
       <div class="sub">${esc(LABEL[g.server])}${g.size?" · "+esc(g.size):""} · <span>Adjourned</span>${g.moves!=null?` · ${esc(trT("move {0}",g.moves))}`:""}${g.started&&!isNaN(Date.parse(g.started))?` · ${esc(new Date(g.started).toLocaleString(I18N.lang==="en"?[]:I18N.lang,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))}`:""}</div></div>
       <button class="b pri" data-adj="${esc(g.timestamp)}" data-s="${g.server}">Resume</button></div>`;
+  const wifi=wifiGames(), wifiCard=rv=>{ const L=rv.local, my=rvToPlay(rv,rvNode(rv))===L.me;
+    return `<div class="card gc${my?" mine":""}" data-wg="${esc(L.gid)}"><span class="dot ${L.me===2?"w":"k"}" style="width:16px;height:16px"></span>
+      <div class="grow"><div><b>vs ${esc((L.me===1?rv.white:rv.black).name)}</b></div><div class="sub"><span>Wi-Fi game</span> · ${rv.W}×${rv.H} · ${esc(trT("move {0}",mainMoves(rv).length))}</div></div>
+      ${my?`<button class="b pri">Play</button>`:`<span class="sub">Waiting</span>`}</div>`; };
   const mine=gs.filter(isYourTurn), theirs=gs.filter(g=>!isYourTurn(g)&&!g.adjourned);
   // game offers to you (invitations, rematch offers, IGS / Tygem requests): answered right here (gobana-reports#24/#25)
   const offers=homeOffersHTML();
   if(offers) h+=`<div class="sect">${esc(tr("Offers to you"))} · ${S.homeOffers.length}</div>`+offers;
   for(const k of Object.keys(S.status?.servers||{})) if(S.status.servers[k].elsewhere && LABEL[k] && CAT.get(k)?.mode!=="hidden") h+=awayCard(k);
   for(const k of Object.keys(S.status?.servers||{})) if(LABEL[k]) h+=quotaCard(k);
-  if(!gs.length) h+=`<div class="empty">No active games yet.</div>`;
+  if(wifi.length) h+=`<div class="sect">${esc(tr("On this Wi-Fi"))} · ${wifi.length}</div>`+wifi.map(wifiCard).join("");
+  if(!gs.length&&!wifi.length) h+=`<div class="empty">No active games yet.</div>`;
   if(mine.length) h+=`<div class="sect">Your move · ${mine.length}</div>`+mine.map(card).join("");
   if(theirs.length) h+=`<div class="sect">Their move · ${theirs.length}</div>`+theirs.map(card).join("");
   if(adj.length) h+=`<div class="sect">Adjourned · ${adj.length}</div>`+adj.map(adjCard).join("");
@@ -1695,6 +1724,7 @@ function renderGames(){
     const r=await Promise.allSettled(LOGINS.filter(([k])=>srvState(k)[0]==="ok"&&(modeOf(k)==="play"||S.games.get(k)?.length)).map(([k])=>call("games",{server:k})));
     const bad=r.filter(x=>x.status==="rejected"); bad.length?toast("Some servers didn't answer: "+bad.map(b=>b.reason.message).join("; "),"bad",6000):toast("Games refreshed ✓","ok"); };
   el.querySelectorAll("[data-g]").forEach(c=>c.onclick=()=>openGame(c.dataset.s, c.dataset.g));
+  el.querySelectorAll("[data-wg]").forEach(c=>c.onclick=()=>netOpen(c.dataset.wg));
   bindOffers(el,S.homeOffers||[],redrawHome);
   el.querySelectorAll("[data-adj]").forEach(b=>b.onclick=async()=>{ if(b.disabled) return; b.disabled=true; b.textContent="Resuming…";
     // the outcome, said: opened (waiting for the opponent, if they're not back), or why not — and a game the server
@@ -1714,9 +1744,9 @@ function formHTML(prefix,k){
   const c=k?playCaps(k):null;
   const more=c?`<details class="more" id="${prefix}more"><summary>More options</summary><div class="grid2">
     ${c.handicap?`<label class="f">Handicap<select id="${prefix}handicap">${[0,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}">${n?`${n} stones`:"None"}</option>`).join("")}</select></label>`:""}
-    ${c.komi?`<label class="f">Komi<input id="${prefix}komi" type="number" step="0.5" min="-100" max="100" placeholder="6.5"></label>`:""}
+    ${c.komi?`<label class="f">Komi<input id="${prefix}komi" inputmode="decimal" data-dec data-min="-100" data-max="100" autocomplete="off" placeholder="6.5"></label>`:""}
     ${c.rules?`<label class="f">Rules<select id="${prefix}rules">${c.rules.map(r=>`<option value="${r}">${({japanese:"Japanese",chinese:"Chinese",aga:"AGA",new_zealand:"New Zealand"})[r]||r}</option>`).join("")}</select></label>`:""}
-    ${c.custom_time?`<label class="f">Main time (min)<input id="${prefix}main" type="number" min="0" max="600" placeholder="as Time"></label>
+    ${c.custom_time?`<label class="f">Main time (min)<input id="${prefix}main" inputmode="decimal" data-dec data-min="0" data-max="600" autocomplete="off" placeholder="as Time"></label>
       <label class="f">Byo-yomi (s × periods)<span class="row" style="gap:4px"><input id="${prefix}byo" type="number" min="0" max="600" placeholder="30" style="width:50%"><input id="${prefix}per" type="number" min="1" max="25" placeholder="5" style="width:50%"></span></label>`:""}
     </div>
     ${c.invite?`<label class="f" style="margin-top:8px">Invite a player (optional)<input id="${prefix}opp" placeholder="their ${esc(LABEL[k])} name" autocomplete="off" autocapitalize="off"></label>`:""}
@@ -1731,13 +1761,20 @@ function formHTML(prefix,k){
     <label class="f">Your colour<select id="${prefix}color"><option value="automatic">Automatic</option><option value="black">Black</option><option value="white">White</option></select></label>
     <label class="f">Ranked<select id="${prefix}ranked"><option value="0">No</option><option value="1">Yes</option></select></label></div>${more}`;
 }
+/* Fields that take fractions (data-dec): a comma is a decimal sign too, in every language. What's typed is put as it will
+   be used when the field is left: a number within its limits, or what was there before. */
+const decimal=s=>{ const t=String(s??"").trim().replace(/^[−–]/,"-").replace(/[,٫]/,"."); return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)?+t:NaN; };
+const decIn=e=>{ const v=decimal(e&&e.value); return Number.isNaN(v)?v:Math.max(+(e.dataset.min??-Infinity),Math.min(+(e.dataset.max??Infinity),v)); };
+document.addEventListener("change",e=>{ const i=e.target; if(!i.matches?.("input[data-dec]")||!i.value.trim()) return;
+  const v=decIn(i); i.value=Number.isNaN(v)?i.defaultValue:String(v); },true);
 function formVals(prefix){
   const v={size:+$("#"+prefix+"size").value, time:$("#"+prefix+"time").value, color:$("#"+prefix+"color").value, ranked:$("#"+prefix+"ranked").value==="1"};
   const val=id=>{ const e=$("#"+prefix+id); return e?e.value.trim():""; }, chk=id=>{ const e=$("#"+prefix+id); return !!(e&&e.checked); };
   if($("#"+prefix+"handicap")) v.handicap=+val("handicap");
-  if(val("komi")!=="") v.komi=+val("komi");
+  const km=decIn($("#"+prefix+"komi")), mn=decIn($("#"+prefix+"main"));
+  if(!Number.isNaN(km)) v.komi=km;
   if($("#"+prefix+"rules")) v.rules=val("rules");
-  if(val("main")!==""||val("byo")!==""){ if(val("main")!=="") v.main_time=Math.round(+val("main")*60); v.byo_time=+(val("byo")||0); v.byo_periods=+(val("per")||5); }
+  if(!Number.isNaN(mn)||val("byo")!==""){ if(!Number.isNaN(mn)) v.main_time=Math.round(mn*60); v.byo_time=+(val("byo")||0); v.byo_periods=+(val("per")||5); }
   if(val("opp")) v.opponent=val("opp");
   if($("#"+prefix+"private")) v.private=chk("private");
   if($("#"+prefix+"choose")) v.auto_accept=!chk("choose");
@@ -1756,7 +1793,7 @@ function dgsFormHTML(p,offer){
     <label class="f">Handicap<select id="${p}htype">${opt("manual","Even, or set below",1)}${opt("conventional","Conventional (by rank)")}${opt("proper","Proper (by rank)")}</select></label>
     <label class="f">Rules<select id="${p}rules">${opt("japanese","Japanese",1)}${opt("chinese","Chinese")}</select></label>
     <label class="f" id="${p}hcw">Handicap stones<select id="${p}hc">${[0,2,3,4,5,6,7,8,9].map(n=>opt(n,n?`${n} stones`:"None",!n)).join("")}</select></label>
-    <label class="f" id="${p}komiw">Komi<input id="${p}komi" type="number" step="0.5" min="-200" max="200" value="6.5"></label></div>
+    <label class="f" id="${p}komiw">Komi<input id="${p}komi" inputmode="decimal" data-dec data-min="-200" data-max="200" autocomplete="off" value="6.5"></label></div>
     <div class="sub" id="${p}hnote" hidden>DGS works out the handicap and komi from both ranks; you both need a DGS rating.</div>
     ${offer?`<label class="f">Comment, or message with an invitation (optional)<input id="${p}comment" maxlength="40"></label>
     <label class="f">Invite a player (optional)<input id="${p}opp" placeholder="their DGS name" autocomplete="off" autocapitalize="off"></label>`:`<label class="f">Message (optional)<input id="${p}msg" maxlength="200"></label>`}
@@ -1777,7 +1814,7 @@ function dgsFormVals(p){
   const v={size:+val("size"),color:val("color"),main_days:+val("main"),byo_type:val("byo"),byo_days:+(val("byod")||0),
     handicap_type:val("htype"),rules:val("rules"),rated:!!$("#"+p+"rated").checked};
   if(v.byo_type!=="fischer") v.byo_periods=+val("per");
-  if(v.handicap_type==="manual"){ v.handicap=+val("hc"); v.komi=val("komi")===""?6.5:+val("komi"); }
+  if(v.handicap_type==="manual"){ v.handicap=+val("hc"); const k=decIn($("#"+p+"komi")); v.komi=Number.isNaN(k)?6.5:k; }
   if(!Number.isInteger(v.main_days)||v.main_days<1||v.main_days>90){ toast("Main time on DGS is 1 to 90 days","bad",4000); return null; }
   if(val("comment")) v.comment=val("comment");
   if(val("opp")) v.opponent=val("opp");
@@ -1853,7 +1890,7 @@ function renderPlay(){
       <div id="invites"></div><div class="card"><b>Invite a player</b><div class="sub" style="margin-bottom:8px">A friendly (unranked) game, Chinese rules. They get the invitation in Fox and have about 30 seconds to accept.</div>
       <div class="grid2"><label class="f">Their Fox name<input id="fi_opp" autocomplete="off" autocapitalize="off"></label>
       <label class="f">Board<select id="fi_size">${[19,13,9].map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select></label>
-      <label class="f">Main time (min)<input id="fi_main" type="number" min="0" max="120" value="5"></label>
+      <label class="f">Main time (min)<input id="fi_main" inputmode="decimal" data-dec data-min="0" data-max="120" autocomplete="off" value="5"></label>
       <label class="f">Byo-yomi (s × periods)<span class="row" style="gap:4px"><input id="fi_byo" type="number" min="10" max="120" value="30" style="width:50%"><input id="fi_per" type="number" min="1" max="10" value="3" style="width:50%"></span></label>
       <label class="f">Your colour<select id="fi_color"><option value="automatic">Random</option><option value="black">Black</option><option value="white">White</option></select></label>
       <label class="f">Handicap<select id="fi_hc">${[0,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}">${n?`${n} stones`:"None"}</option>`).join("")}</select></label></div>
@@ -1865,7 +1902,7 @@ function renderPlay(){
       <div id="invites"></div><div class="card"><b>Challenge a player</b><div class="sub" style="margin-bottom:8px">A friendly game: undo and pausing are allowed. They get the challenge in PlayGo (or Gobana) and can accept it any time; you can withdraw it below.</div>
       <div class="grid2"><label class="f">Their PlayGo name<input id="fi_opp" autocomplete="off" autocapitalize="off"></label>
       <label class="f">Board<select id="fi_size">${[19,13,9].map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select></label>
-      <label class="f">Main time (min)<input id="fi_main" type="number" min="1" max="120" value="5"></label>
+      <label class="f">Main time (min)<input id="fi_main" inputmode="decimal" data-dec data-min="1" data-max="120" autocomplete="off" value="5"></label>
       <label class="f">Added per move (s)<input id="fi_inc" type="number" min="0" max="120" value="20"></label>
       <label class="f">Your colour<select id="fi_color"><option value="automatic">Random</option><option value="black">Black</option><option value="white">White</option></select></label>
       <label class="f">Handicap<select id="fi_hc">${[0,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}">${n?`${n} stones`:"None"}</option>`).join("")}</select></label></div>
@@ -1926,7 +1963,7 @@ function renderPlay(){
         // (a public table: anyone who sits down starts a game with you — the table's card on Play has Cancel until then)
         opp?`Table open ✓ — ${opp} is invited; the game opens when they sit down`:"Table open ✓ — anyone who sits down starts a game with you (Cancel on Play closes the table)").catch(()=>{}); };
   if($("#finv")) $("#finv").onclick=()=>{ const opp=$("#fi_opp").value.trim(); if(!opp){ toast(`Enter their ${l} name`,"bad",4000); return; }
-      const v={opponent:opp,size:+$("#fi_size").value,main_time:Math.round(+($("#fi_main").value||5)*60),color:$("#fi_color").value,handicap:+$("#fi_hc").value};
+      const v={opponent:opp,size:+$("#fi_size").value,main_time:Math.round((Number.isNaN(decIn($("#fi_main")))?5:decIn($("#fi_main")))*60),color:$("#fi_color").value,handicap:+$("#fi_hc").value};
       if($("#fi_inc")) v.increment=+($("#fi_inc").value||0); else { v.byo_time=+($("#fi_byo").value||30); v.byo_periods=+($("#fi_per").value||3); }
       submit(k==="playgo"?"Sending challenge":"Sending invitation","create_seek",v,
         `${k==="playgo"?"Challenge":"Invitation"} sent ✓ — the game opens on Home if ${opp} accepts`).then(()=>PULL.has(k)&&pullSeeks(false)).catch(()=>{}); };
@@ -2054,9 +2091,9 @@ function drawLgLobby(d){
 /* Invitations to you. Ones with an answer window (a Tygem request: 14 s; a Tygem host's game settings: 120 s) show at
    the top of Play whichever server is picked there, with a countdown, and go when it runs out; the others show on their
    server's Play view. */
-const invLeft=i=>Math.max(0,Math.ceil((i._until-Date.now())/1000));
+const invLeft=i=>Math.max(0,Math.ceil((i._until-mono())/1000));
 function renderInvites(){
-  S.invites=(S.invites||[]).filter(i=>!i._until||i._until>Date.now());
+  S.invites=(S.invites||[]).filter(i=>!i._until||i._until>mono());
   const k=S.srv;
   // (anywhere: an invitation that also waits, but should be seen whichever server Play shows — PlayGo's)
   inviteCards($("#invites"),S.invites.filter(i=>i.server===k&&!i._until&&!i.anywhere),k);
@@ -2096,7 +2133,7 @@ S.offerDone=new Map((()=>{ try{ return JSON.parse(localStorage.getItem("cg_offdo
 function offerAnswered(key){ S.offerDone.delete(key); S.offerDone.set(key,Date.now()); try{ localStorage.setItem("cg_offdone",JSON.stringify([...S.offerDone].slice(-60))); }catch(e){} }
 const isRematchOffer=i=>!!i&&(i.rematch_of!=null||/^rematch:/.test(String(i.challenge_id)));
 function offersToMe(){
-  const now=Date.now(), out=[], seen=new Set();
+  const now=mono(), out=[], seen=new Set();
   // (answered: gone, except for a moment while its card says Accepted ✓ / Declined ✓)
   const gone=key=>(S.offerDone.has(key)&&!S.offerSt.has(key))||seen.has(key);
   for(const i of S.invites||[]){
@@ -2191,16 +2228,19 @@ function homeOffersHTML(){
   const list=offersToMe(); S.homeOffers=list;
   return list.map((o,n)=>`<div class="card offer" data-okey="${esc(o.key)}">${offerHTML(o,n,true)}</div>`).join("");
 }
+/** Your Wi-Fi games still going on (their place is Study → Reviews) */
+const wifiGames=()=>(LANS.st?.games||[]).filter(g=>!g.ended).map(g=>netRv(g.gid)).filter(rv=>rv&&!rv.local.over);
 function redrawHome(){ if(S.tab==="games"&&!S.game&&S.gtab!=="done") renderGames(); }
 /* the countdown on time-limited invitation cards; an invitation whose time is up goes (the server answers it) */
 setInterval(()=>{
+  if(S.cready&&S.cwant&&!myGameOn()) compReady();      // (the game that was on screen is over or left)
   releaseHeld();                     // (a live game just ended or was left: offers held back meanwhile are on Home — #72)
   if(S.game) renderNext();           // (Next game follows a move being sent and confirmed, and turns changing — #70)
   // an invitation that has stayed its time (a live one a few minutes, a correspondence one days) goes (#54)
-  if((S.invites||[]).some(i=>i._exp&&i._exp<=Date.now())){ S.invites=S.invites.filter(i=>!(i._exp&&i._exp<=Date.now())); renderInvites(); redrawHome(); renderOffer(); }
+  if((S.invites||[]).some(i=>i._exp&&i._exp<=mono())){ S.invites=S.invites.filter(i=>!(i._exp&&i._exp<=mono())); renderInvites(); redrawHome(); renderOffer(); }
   const timed=(S.invites||[]).filter(i=>i._until); if(!timed.length) return;
   document.querySelectorAll("[data-oleft]").forEach(el=>{ const i=timed.find(x=>offerKey(x.server,x.challenge_id)===el.dataset.oleft); if(i) el.textContent=trT("{0} s left to answer",invLeft(i)); });
-  if(timed.some(i=>i._until<=Date.now()&&!i._busy)){ renderInvites(); redrawHome(); renderOffer(); return; }
+  if(timed.some(i=>i._until<=mono()&&!i._busy)){ renderInvites(); redrawHome(); renderOffer(); return; }
   const boxed=(S.invites||[]).filter(i=>i._until||i.anywhere);     // (the cards' order in the top box)
   document.querySelectorAll("#tinvites [data-left]").forEach(el=>{ const i=boxed[+el.dataset.left]; if(i&&i._until) el.textContent=trT("{0} s left to answer",invLeft(i)); });
 },1000);
@@ -2208,7 +2248,7 @@ setInterval(()=>{
    or, while a game of yours is being played on screen, a toast says it's on Home. Otherwise (KGS) the games list that
    follows opens it (onEvent "games", amFoundFor). Until then the Automatch card says a game was found. */
 function amFound(m){
-  (S.amFound=S.amFound||{})[m.server]={at:Date.now(),game_id:m.game_id??null};
+  (S.amFound=S.amFound||{})[m.server]={at:mono(),game_id:m.game_id??null};
   if(m.game_id==null) return;
   delete S.amFound[m.server];
   if(S.game&&S.game.server===m.server&&S.game.id==m.game_id) return;
@@ -2229,7 +2269,7 @@ function wifiGameOn(){
   const L=rvNow()?.local; return !!(L&&L.gid&&!L.over&&(LANS.st?.games||[]).some(g=>g.gid===L.gid));
 }
 /** A game found by automatch on this server that hasn't opened yet (for two minutes at most) */
-function amFoundFor(k){ const f=S.amFound?.[k]; return !!f && Date.now()-f.at<120000; }
+function amFoundFor(k){ const f=S.amFound?.[k]; return !!f && mono()-f.at<120000; }
 function amFoundLine(k){ return amFoundFor(k)?`<div class="sub" id="am_found" style="margin:4px 0 8px"><span class="pill ok">Game found</span> <span>Starting the game — it opens here in a moment.</span></div>`:""; }
 /* while searching: Update search, shown once a setting is changed (wireAutomatch) */
 const amUpd=on=>on?`<button class="b pri" id="am_upd" hidden>Update search</button>`:"";
@@ -2325,7 +2365,7 @@ function myRankFor(k){
   const p=(S.profiles||[]).find(x=>x.server===k);
   if(!S.profiles && !S.profLoading && !S.profTried){ S.profTried=true; loadProfiles(false); }
   // loaded before this server finished signing in (PlayGo's sign-in takes a while): load again, at most every 30 s
-  else if(p && !p.signed_in && S.status?.servers?.[k]?.signed_in && !S.profLoading && Date.now()-(S.profAgain||0)>30000){ S.profAgain=Date.now(); loadProfiles(false); }
+  else if(p && !p.signed_in && S.status?.servers?.[k]?.signed_in && !S.profLoading && mono()-(S.profAgain||0)>30000){ S.profAgain=mono(); loadProfiles(false); }
   return p && p.signed_in ? (p.rank||"") : "";
 }
 function rankName(n){ return n>=40?(n-39)+"p":n>=30?(n-29)+"d":(30-n)+"k"; }
@@ -2405,7 +2445,9 @@ const COMP_LEVELS=[["20k","20 kyu — beginner"],["15k","15 kyu"],["10k","10 kyu
 const COMP_MB={main:15,human:99,program:10};       // download sizes, rounded (the engine program: about)
 const compOn=()=>!!S.status?.servers?.computer;
 const compEng=()=>S.status?.servers?.computer?.engine||{};
-function compNames(g){ if(g&&g.server==="computer") for(const c of ["black","white"]) if(g[c]&&g[c].id==="me") g[c]={...g[c],name:tr("You")}; return g; }
+function compNames(g){ if(g&&g.server==="computer") for(const c of ["black","white"]) if(g[c]&&g[c].id==="me") g[c]={...g[c],name:tr("You")};
+  if(g&&g.server==="computer"&&Array.isArray(g.status_vars)) g.status_vars=g.status_vars.map(v=>tr(v));      // (reasons, not names)
+  return g; }
 function compForm(){ const f=S.cform||(S.cform={level:"15k",size:"19",color:"automatic",hc:"0",komi:"6.5",rules:"japanese"});
   try{ const s=JSON.parse(localStorage.getItem("cg_cform")||"null"); if(s&&!S.cformLoaded) Object.assign(f,s); }catch(e){} S.cformLoaded=true; return f; }
 /** What the chosen strength still needs downloaded, in MB (0: ready). */
@@ -2433,7 +2475,7 @@ function computerCardHTML(){
       <label class="f">Board${sel("c_size",[["19","19×19"],["13","13×13"],["9","9×9"]],f.size)}</label>
       <label class="f">Your colour${sel("c_color",[["automatic","Automatic"],["black","Black"],["white","White"]],f.color)}</label>
       <label class="f">Handicap${sel("c_hc",hcs,f.hc)}</label>
-      <label class="f">Komi<input id="c_komi" type="number" step="0.5" min="-50" max="50" inputmode="decimal" value="${esc(f.komi)}"></label>
+      <label class="f">Komi<input id="c_komi" inputmode="decimal" data-dec data-min="-50" data-max="50" autocomplete="off" value="${esc(f.komi)}"></label>
       <label class="f">Rules${sel("c_rules",[["japanese","Japanese"],["chinese","Chinese"]],f.rules)}</label></div>
     <div class="sub" id="c_note" style="margin-top:6px">${esc(compNote(f.level))}</div>
     <div id="c_prog">${compProgHTML()}</div>
@@ -2466,7 +2508,7 @@ function compMeteredAsk(mb,go){
   setTimeout(()=>el.querySelector("#cm_go")?.focus(),0);
 }
 /** The komi as it will be played: the usual one when the field is empty, never past the field's limits */
-function compKomi(f){ const t=String(f.komi??"").trim(), k=+t; return t===""||!Number.isFinite(k)?(+f.hc?"0.5":"6.5"):String(Math.max(-50,Math.min(50,k))); }
+function compKomi(f){ const k=decimal(f.komi); return Number.isNaN(k)?(+f.hc?"0.5":"6.5"):String(Math.max(-50,Math.min(50,k))); }
 /** Play: start the game, or download first (the core answers {downloading}; the "ready" event starts it then).
  *  meteredOk: the person said Download anyway to the mobile-data question. */
 async function compStart(meteredOk){
@@ -2491,16 +2533,22 @@ function compAgain(g,meteredOk){
 }
 /** The game against the computer that was asked for has started. (Starting can take a while: another game may be on by now.) */
 function compOpen(id){
-  if(myGameOn()) goChip("computer:"+id,tr("Your game against the computer has started"),()=>openGame("computer",id,true),60000);
+  if(myGameOn()) goChip("computer:"+id,tr("Your game against the computer has started"),()=>openGame("computer",id,true),60000,{start:true});
   else openGame("computer",id,true);
+}
+/** Downloaded: the game that was asked for starts, or a line with Open while another game of yours is on screen. That line
+ *  comes once more when that game is over or left. */
+function compReady(){
+  const a=S.cwant, again=S.cready; S.cready=false;
+  const go=()=>{ S.cwant=null; submit("Starting a game against the computer","new_game",a,"Game started ✓").then(d=>{ if(d&&d.game_id) compOpen(d.game_id); else redrawComputerCard(); }).catch(()=>redrawComputerCard()); };
+  if(!myGameOn()&&!again){ toast("Downloaded ✓ — starting the game","ok"); return go(); }
+  if(again) S.cwant=null; else S.cready=true;
+  goChip("computer:",tr("The computer player is ready"),()=>{ S.cready=false; closeGame(true); go(); },60000,{start:true,still:()=>again||S.cwant===a});
 }
 /** The core's computer events: download progress, ready (then the game the person asked for starts), failed. */
 function compEv(m){
   const e=S.status?.servers?.computer?.engine; if(e){ if(m.dl) e.dl=m.dl; if(m.have) e.have=m.have; }
-  if(m.ready&&S.cwant&&S.cwant.level===m.ready){ const a=S.cwant; S.cwant=null;
-    const go=()=>submit("Starting a game against the computer","new_game",a,"Game started ✓").then(d=>{ if(d&&d.game_id) compOpen(d.game_id); else redrawComputerCard(); }).catch(()=>redrawComputerCard());
-    if(myGameOn()) goChip("computer:",tr("The computer player is ready"),()=>{ closeGame(true); go(); },60000);
-    else { toast("Downloaded ✓ — starting the game","ok"); go(); } }
+  if(m.ready&&S.cwant&&S.cwant.level===m.ready) compReady();
   if(m.failed){ S.cwant=null; toast(trT("Couldn't download the computer player: {0}",tr(m.dl?.error||"")),"bad",9000); }
   if(S.tab==="bots"&&!S.game){ if(m.dl&&m.dl.busy&&$("#c_prog")) $("#c_prog").innerHTML=compProgHTML(); else redrawComputerCard(); }
 }
@@ -2525,7 +2573,7 @@ function renderSrvBots(){
       catch(e){} b.disabled=false; b.textContent="Play"; };
     return;
   }
-  if(k==="igs"||k==="dgs"){ el.innerHTML=`<div class="card"><b>No bot list on ${LABEL[k]}.</b><div class="sub">OGS and KGS both have bots ready to play — pick one of those above.</div></div>`; return; }
+  if(["igs","dgs","littlegolem","playok"].includes(k)){ el.innerHTML=`<div class="card"><b>No bot list on ${LABEL[k]}.</b><div class="sub">OGS and KGS both have bots ready to play — pick one of those above.</div></div>`; return; }
   if(k==="playgo"||k==="fox"){
     const prev=$("#pbot")?.value||(k==="fox"?"10":"10k");
     el.innerHTML=srvNote(k,true)+`<div class="card"><b>Play ${k==="fox"?"Fox's":"PlayGo's"} AI</b><div class="sub" style="margin-bottom:8px">${k==="fox"?"Pick a strength from 18k to 9d (9×9 goes up to 1d, 13×13 up to 3d). Fox gives free accounts about 2 AI games a day.":"Pick a strength from 30k to 9d."} The game starts right away.</div>
@@ -2714,6 +2762,8 @@ function scoreBreakdownHTML(g){
     <div class="sub">${r.by==="server"?esc(trT("{0}'s own count",LABEL[g.server]||g.server)):"Counted by Gobana from the final position"}</div></div>`;
 }
 function outcomeWord(o){ o=String(o||"").trim();
+  if(/^(draw|jigo)$/i.test(o)) return "Draw";
+  if(/^no result$/i.test(o)) return "No result";
   // SGF-style result codes (IGS): "B+Resign", "W+T", "B+12.5", "B+Forfeit"
   let m=/^[BW]\+(.+)$/i.exec(o);
   if(m) o=/^[\d.]+$/.test(m[1])?m[1]+" points":({r:"resignation",t:"time",f:"forfeit"})[m[1].toLowerCase()]||m[1];
@@ -2851,7 +2901,7 @@ sndButton();
 async function openGame(srv,id,mine){
   id=(srv==="playgo"||srv==="fox")?String(id):(isNaN(+id)?id:+id);
   chatDraftSave(); chatDraftLoad(srv,id);   // (a message typed in the last game's chat stays with that game — #70)
-  { const c=$("#turnchip"); if(c&&!c.hidden&&c.dataset.key===srv+":"+id) c.hidden=true; }   // (its "Your move" chip)
+  chipOff(srv+":"+id);                     // (its "Your move" line)
   S.sel=null; S.view=null; $("#gnav").innerHTML="";
   document.querySelectorAll("main>section").forEach(s=>s.hidden=true);
   $("#srvbar").hidden=true; $("#playseg").hidden=true;
@@ -2965,13 +3015,13 @@ async function bgClose(){ const g=S.bgw; if(!g) return;
 function bgEv(m){
   const g=S.bgw, id=m.game_id??m.game?.id; if(!g||m.ev==="games"||!bgSame(m.server,id)) return;
   switch(m.ev){
-    case "game": if(m.game){ S.bgw=Object.assign(m.game,{_clockT:0}); if(m.game.clock) m.game.clock._recv=Date.now(); } break;   // (_recv: what has run since counts when you come back)
+    case "game": if(m.game){ S.bgw=Object.assign(m.game,{_clockT:0}); if(m.game.clock) m.game.clock._recv=mono(); } break;   // (_recv: what has run since counts when you come back)
     case "move": { const mv=g.moves||(g.moves=[]), lm=mv[mv.length-1];
       if(m.x>=0&&lm&&lm[0]===m.x&&lm[1]===m.y) return;               // a repeat of the last stone
       mv.push([m.x,m.y]);
-      if(g.clock&&g.clock.to_move&&!(Date.now()-(g._clockT||0)<1500)) g.clock.to_move=g.clock.to_move==="black"?"white":"black";
+      if(g.clock&&g.clock.to_move&&!(mono()-(g._clockT||0)<1500)) g.clock.to_move=g.clock.to_move==="black"?"white":"black";
       g._clockT=0; break; }
-    case "clock": g.clock=m.clock; if(g.clock) g.clock._recv=Date.now(); g._clockT=Date.now(); break;
+    case "clock": g.clock=m.clock; if(g.clock) g.clock._recv=mono(); g._clockT=mono(); break;
     case "phase": g.phase=m.phase; break;
     case "removed": g.removed=m.removed; break;
     case "chat": { const c=g.chat||(g.chat=[]); if(m.line&&!c.some(x=>!x.pending&&sameChatLine(x,m.line))) c.push(m.line); break; }
@@ -3011,7 +3061,7 @@ function backStep(s){
 /** "exit" when the app should close; else it did the step ("handled"). */
 window.GobanaBack=function(){
   const ds=[...document.querySelectorAll("body > [role=dialog]")];
-  const step=backStep({dialog:ds.length>0,game:!!S.game,tab:S.tab,study:RV.mode,puzzle:!!PZ.puz,joseki:JS.path.length,gtab:S.gtab,now:Date.now(),lastBack:BACK.at});
+  const step=backStep({dialog:ds.length>0,game:!!S.game,tab:S.tab,study:RV.mode,puzzle:!!PZ.puz,joseki:JS.path.length,gtab:S.gtab,now:mono(),lastBack:BACK.at});
   if(step!=="toast") BACK.at=0;                  // "again" means right after the toast, with nothing between
   if(step==="dialog"){ const top=ds.reduce((a,b)=>(+getComputedStyle(b).zIndex||0)>=(+getComputedStyle(a).zIndex||0)?b:a); top.remove(); }
   else if(step==="game") closeGame(false);
@@ -3020,7 +3070,7 @@ window.GobanaBack=function(){
   else if(step==="study"){ RV.mode="reviews"; renderStudy(); }
   else if(step==="gtab"){ S.gtab="active"; renderGames(); }
   else if(step==="home") showTab("games");
-  else if(step==="toast"){ BACK.at=Date.now(); toast("Press back again to exit","wait",2000); }
+  else if(step==="toast"){ BACK.at=mono(); toast("Press back again to exit","wait",2000); }
   return step==="exit"?"exit":"handled";
 };
 $("#grev").onclick=()=>{ const g=S.game; if(!ready(g)) return; openReviewFromGame(g); };
@@ -3119,8 +3169,8 @@ function reportDialog(ctx,st){
     <details id="repall" style="margin-top:6px"><summary style="cursor:pointer">See everything</summary><pre id="repbody" data-noi18n style="max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:11px;padding:8px;border-radius:8px;border:1px solid var(--line,#ccc);margin:6px 0 0"></pre></details>
     <div class="actions" style="margin-top:12px"><button class="b" id="repx">Close</button></div>`);
   el.classList.add("noshot");            // not in its own screenshot
-  const opened=Date.now();
-  el.addEventListener("click",e=>{ if(e.target===el&&(Date.now()-opened<1500||el.querySelector("#repwhat").value.trim())) e.stopImmediatePropagation(); },true);
+  const opened=mono();
+  el.addEventListener("click",e=>{ if(e.target===el&&(mono()-opened<1500||el.querySelector("#repwhat").value.trim())) e.stopImmediatePropagation(); },true);
   const what=el.querySelector("#repwhat"), send=el.querySelector("#repsend"), res=el.querySelector("#represult"), all=el.querySelector("#repall"), pre=el.querySelector("#repbody");
   el.querySelector("#repx").onclick=()=>el.remove();
   // what's written stays through Back, Escape or Close, until it's sent
@@ -3195,6 +3245,13 @@ function moveColor(g,i){
 }
 /** A pass: every server reports it as a move with a negative point */
 const isPassMove=m=>!!m&&(m[0]<0||m[1]<0);
+/* Time that goes on evenly (ms), for clocks and waits: setting the device's clock doesn't move it. A browser's own counter
+   may stand still while the device sleeps, so a jump ahead of the clock counts as sleep; "jumped" then asks for the game
+   on screen again, as it may also have been set. */
+const MONO={at:null,wall:0,slept:0,jumped:()=>{ const g=S.game; if(ready(g)&&!g.archived&&g.clock&&ws&&ws.readyState===1) reopened(g); }};
+function mono(){ const p=performance.now(), w=Date.now();
+  if(MONO.at!=null){ const ahead=(w-MONO.wall)-(p-MONO.at); if(ahead>2000){ MONO.slept+=ahead; if(MONO.jumped) setTimeout(MONO.jumped,0); } }
+  MONO.at=p; MONO.wall=w; return 1e9+p+MONO.slept; }      // (1e9: "never", which is 0, is long ago for a page just opened too)
 /** "Black passed" / "White passed", for the one who played the move (1 black, 2 white) */
 const passText=by=>by===2?tr("White passed"):tr("Black passed");
 function nb(x,y,W,H){const r=[];if(x>0)r.push([x-1,y]);if(x<W-1)r.push([x+1,y]);if(y>0)r.push([x,y-1]);if(y<H-1)r.push([x,y+1]);return r}
@@ -3426,7 +3483,7 @@ function bzInit(){
   },{passive:false});
   const end=e=>{
     if(!t) return;
-    if(t.pinch||t.moved) BZ.noTap=Date.now()+450;
+    if(t.pinch||t.moved) BZ.noTap=mono()+450;
     if(e.touches.length===0||t.pinch){ if(t.pinch&&BZ.s<1.08){ BZ.s=1; bzApply(); } t=null; }
   };
   el.addEventListener("touchend",end); el.addEventListener("touchcancel",end);
@@ -3497,7 +3554,7 @@ function rengoTeams(g){ if(!g.rengo) return "";
 function boardLatest(g){ goMove(g.moves.length); toast("Back to the latest move","wait"); }
 function boardTap(ev,pad,c){
   const g=S.game; if(!g) return;
-  if(Date.now()<BZ.noTap) return;                   // the end of a pinch or a drag, not a tap (gobana-reports#51)
+  if(mono()<BZ.noTap) return;                   // the end of a pinch or a drag, not a tap (gobana-reports#51)
   if(S.view!=null) return boardLatest(g);
   const svg=$("#bsvg"), pt=svg.createSVGPoint(); pt.x=ev.clientX; pt.y=ev.clientY;
   const p=pt.matrixTransform(svg.getScreenCTM().inverse());
@@ -3505,20 +3562,27 @@ function boardTap(ev,pad,c){
   if(x<0||y<0||x>=g.width||y>=g.height) return;
   boardPoint(g,x,y);
 }
-/* Marking dead stones: one tap after the other, each sent when the one before is answered. A second tap on a stone
-   turns it back also while the board still shows the marks from before the first (MARKS: what each tap asked for,
-   until the marks that come say the same). */
+/* Marking dead stones: one tap after the other, each sent when the one before is answered. What a tap asks for is the
+   opposite of the newest marks the server gave with the taps they don't show yet put on top. MARKS: those taps, oldest
+   first, for each group of stones (a tap marks the whole group). */
 const MARKS=new Map();
+/** The group a stone is in, by its first stone */
+function markGroup(g,x,y){ const b=g._st&&g._st.b; let m=[x,y];
+  if(b&&b[y]&&b[y][x]) for(const p of group(b,x,y,g.width,g.height).st) if(p[1]<m[1]||(p[1]===m[1]&&p[0]<m[0])) m=p;
+  return gameKey(g.server,g.id)+":"+m[0]+","+m[1]; }
 let markQ=Promise.resolve();
 function markStone(g,x,y){
-  const pt=coord(g,x,y), key=gameKey(g.server,g.id)+":"+x+","+y, t=MARKS.get(key);
-  const wasDead=t&&Date.now()-t.at<8000?t.dead:(g.removed||[]).some(([rx,ry])=>rx===x&&ry===y);
-  const mine={dead:!wasDead,at:Date.now(),x,y}; MARKS.set(key,mine);
+  const pt=coord(g,x,y), key=markGroup(g,x,y), taps=(MARKS.get(key)||[]).filter(t=>!(t.end<mono()));
+  const wasDead=taps.length?taps[taps.length-1].dead:(g.removed||[]).some(([rx,ry])=>rx===x&&ry===y);
+  const mine={game:gameKey(g.server,g.id),dead:!wasDead,x,y,end:Infinity}; MARKS.set(key,[...taps,mine]);
+  const gone=()=>{ const l=(MARKS.get(key)||[]).filter(t=>t!==mine); l.length?MARKS.set(key,l):MARKS.delete(key); };
   const go=()=>submit(`Marking ${pt}`,"mark_dead",{server:g.server,game_id:g.id,x,y,dead:!wasDead},wasDead?trT("Marked {0} alive ✓",pt):trT("Marked {0} dead ✓",pt))
-    .catch(e=>{ if(!e.lost&&MARKS.get(key)===mine) MARKS.delete(key); });
+    .then(()=>{ mine.end=mono()+8000; },e=>{ if(e&&e.lost) mine.end=mono()+8000; else gone(); });      // (answered: its marks are here by then, or changed since)
   markQ=markQ.then(()=>Promise.race([go(),new Promise(r=>setTimeout(r,5000))]));
 }
-function marksCame(removed){ for(const [k,t] of MARKS) if((removed||[]).some(([x,y])=>x===t.x&&y===t.y)===t.dead) MARKS.delete(k); }
+/** New marks from the server: the oldest tap on a group they now show is done */
+function marksCame(game,removed){ for(const [k,l] of MARKS){ const t=l[0]; if(t.game!==game||(removed||[]).some(([x,y])=>x===t.x&&y===t.y)!==t.dead) continue;
+  l.shift(); if(!l.length) MARKS.delete(k); } }
 /** A point chosen, by a tap or from the keyboard */
 function boardPoint(g,x,y){
   if(g.phase==="stone removal" && g.me && g.can_mark){
@@ -3687,13 +3751,13 @@ function renderEmotes(){
   const list=ready(g)&&g.me&&!g.archived?(g.emotes||[]):[];
   if(!list.length){ el.innerHTML=g&&g.me&&g.emotes_off&&g.phase==="play"?`<span class="sub">Emotes are turned off in this game.</span>`:""; return; }
   const key=g.server+":"+g.id, cd=S.emoteCd||(S.emoteCd={});
-  if(g.emote_wait>0) cd[key]=Math.max(cd[key]||0, Date.now()+g.emote_wait*1000);
-  const wait=Math.ceil(((cd[key]||0)-Date.now())/1000);
+  if(g.emote_wait>0) cd[key]=Math.max(cd[key]||0, mono()+g.emote_wait*1000);
+  const wait=Math.ceil(((cd[key]||0)-mono())/1000);
   el.innerHTML=`<span class="sub">Emote:</span>`+list.map(e=>`<button class="b" data-emo="${esc(e.id)}" title="${esc(e.label)}" ${wait>0?"disabled":""}>${esc(e.icon)} ${esc(e.label)}</button>`).join("")
     +(wait>0?`<span class="sub">${wait}s</span>`:"");
   if(wait>0){ clearTimeout(S.emoteT); S.emoteT=setTimeout(()=>{ if(S.game&&S.game.server+":"+S.game.id===key) renderEmotes(); },1000); }
   el.querySelectorAll("[data-emo]").forEach(b=>b.onclick=()=>{
-    cd[key]=Date.now()+10000; renderEmotes();
+    cd[key]=mono()+10000; renderEmotes();
     gsubmit("Sending the emote","emote",{emote:b.dataset.emo},"Emote sent ✓").catch(()=>{ cd[key]=0; renderEmotes(); });
   });
 }
@@ -3977,7 +4041,7 @@ function kataEstimate(b,W,H,caps,next,komi,rules,redraw){
   const e=compEng(); if(!e.have||!e.have.main||e.have.program===false) return null;
   const k=komi==null||isNaN(+komi)?6.5:+komi, key=[W,next,k,AREA_RULES.test(rules||"")?"a":"t",(caps&&caps[1])|0,(caps&&caps[2])|0,b.map(r=>r.join("")).join("")].join("|");
   if(KATA.cache.has(key)){ const v=KATA.cache.get(key); KATA.cache.delete(key); KATA.cache.set(key,v); return v; }
-  if(Date.now()<KATA.off) return null;
+  if(mono()<KATA.off) return null;
   KATA.want={key,b:b.map(r=>r.slice()),W,caps:{1:(caps&&caps[1])|0,2:(caps&&caps[2])|0},next,komi:k,rules,redraw};
   clearTimeout(KATA.timer); KATA.timer=setTimeout(kataAsk,250);
   return null;
@@ -3991,10 +4055,10 @@ async function kataAsk(){
       KATA.cache.set(w.key,kataFromOwn(w.b,w.W,w.komi,w.rules,r,w.caps));
       while(KATA.cache.size>64) KATA.cache.delete(KATA.cache.keys().next().value);
       if(KATA.want===w){ KATA.want=null; try{ w.redraw(); }catch(e){ console.error(e); } }
-    } else if(r&&r.unavailable) KATA.off=Date.now()+60000;
-    else if(r&&r.busy) KATA.off=Date.now()+5000;          // a game's move is being thought about: later
-  }catch(e){ KATA.off=Date.now()+60000; }
-  finally{ KATA.busy=false; if(KATA.want&&KATA.want!==w&&Date.now()>=KATA.off){ clearTimeout(KATA.timer); KATA.timer=setTimeout(kataAsk,0); } }
+    } else if(r&&r.unavailable) KATA.off=mono()+60000;
+    else if(r&&r.busy) KATA.off=mono()+5000;          // a game's move is being thought about: later
+  }catch(e){ KATA.off=mono()+60000; }
+  finally{ KATA.busy=false; if(KATA.want&&KATA.want!==w&&mono()>=KATA.off){ clearTimeout(KATA.timer); KATA.timer=setTimeout(kataAsk,0); } }
 }
 /** An estimate from KataGo's ownership (rows, -1 White's to 1 Black's) and lead: the shape estimateScore returns
  *  (own, dead). A stone is dead where KataGo gives its point to the other side. While the position is still open the
@@ -4089,7 +4153,7 @@ function rvMerge(){
 }
 /** Twelve reviews at most: the oldest goes, and it says so */
 function rvCut(){ while(RV.list.length>12){ const old=RV.list.splice(rvOldest(),1)[0]; toast(`Closed the oldest review (${rvTitle(old)}) to make room`,"wait",5000); } }
-window.addEventListener("storage",e=>{ if(e.key==="cg_reviews"&&rvMerge()&&S.tab==="review"&&!S.game&&(RV.mode||"reviews")==="reviews"&&!/TEXTAREA|INPUT/.test(document.activeElement?.tagName||"")) renderReview(); });
+window.addEventListener("storage",e=>{ if(e.key==="cg_reviews"&&rvMerge()&&S.tab==="review"&&!S.game&&(RV.mode||"reviews")==="reviews"&&(document.activeElement?.id==="rvcm"||!/TEXTAREA|INPUT/.test(document.activeElement?.tagName||""))) rvNews(); });
 let rvSaveT=0;
 function rvSave(){ clearTimeout(rvSaveT); rvSaveT=setTimeout(rvSaveNow,300); }
 function rvSaveNow(){ rvSaveT=0; rvMerge(); try{ localStorage.setItem("cg_reviews",JSON.stringify({list:RV.list,cur:RV.cur})); rvKnown=new Map(RV.list.map(r=>[r.id,rvJson(r)])); }catch(e){ toast("Couldn't keep this review on this device (storage full?)","bad",6000); } }
@@ -4374,8 +4438,8 @@ function bindLook(){
   const lg=$("#lklang"); if(lg) lg.onchange=e=>setLang(e.target.value);
   b.onchange=e=>{ setLook("board",e.target.value,"Board look saved ✓"); };
   $("#lkstones").onchange=e=>{ setLook("stones",e.target.value,"Stones saved ✓"); };
-  $("#lkcoords").onclick=()=>{ setLook("coords",!LOOK.coords); renderProfile(); };
-  $("#lkvoice").onclick=()=>{ setLook("voice",!LOOK.voice); renderProfile(); if(LOOK.voice) speak("Voice on"); };
+  $("#lkcoords").onclick=()=>{ setLook("coords",!LOOK.coords); meDraw(); };
+  $("#lkvoice").onclick=()=>{ setLook("voice",!LOOK.voice); meDraw(); if(LOOK.voice) speak("Voice on"); };
 }
 
 /* ---------- voice countdown for byo-yomi (your own clock only) ---------- */
@@ -4387,7 +4451,7 @@ function secsLeft(cl,color){
   const t=cl&&cl[color]; if(!t||t.text!=null) return null;
   let main=t.main, periods=t.periods, pt=t.period_time;
   if(main==null&&!periods) return null;
-  if(cl.to_move===color&&!cl.paused&&cl.last_move){ const el=(cl.elapsed||0)+(Date.now()-(cl._recv||Date.now()))/1000; main-=el;
+  if(cl.to_move===color&&!cl.paused&&cl.last_move){ const el=(cl.elapsed||0)+(mono()-(cl._recv||mono()))/1000; main-=el;
     while(main<0&&periods>0&&pt){ main+=pt; periods--; if(main<0&&periods===0){ main=0; break; } } }
   return {main,inByo:!!(t.periods&&(t.main<=0||main<=pt+0.5))};
 }
@@ -4504,6 +4568,7 @@ function localEnd(rv,resigned){
 /** A finished game on this device in the words every game uses (#16): who resigned, or the count here. */
 function localResult(rv){
   const L=rv.local; if(!L||!L.over) return null;
+  if(L.left) return {line:tr("Your opponent left the game"),col:null,mine:""};
   let winner, outcome;
   if(L.resigned){ winner=L.resigned===1?"white":"black"; outcome="resignation"; }
   else { const e=localScore(rv); winner=e.lead>0?"black":"white"; outcome=(e.lead>0?"B+":"W+")+Math.abs(e.lead).toFixed(1); }
@@ -4556,7 +4621,7 @@ function botMove(rv,c){
 }
 function renderLocalGame(el,chips,rv){
   const L=rv.local, pos=rvPos(rv), node=pos.node||rv.root, c=rvToPlay(rv,node);
-  const est=L.over&&!L.resigned?localScore(rv):null;
+  const est=L.over&&!L.resigned&&!L.left?localScore(rv):null;
   const turn=L.over?"":L.kind==="two"?`${c===1?"Black":"White"} to play`:c===L.me?`Your move (${c===1?"Black":"White"})`:L.kind==="bot"?"The bot is thinking…":`${esc((L.me===1?rv.white:rv.black).name)}'s move`;
   el.innerHTML=chips+`<div class="card" style="padding:10px 12px"><b>${esc(pName(rv.black.name))} <span data-noi18n>${trT("(B)")}</span> – ${esc(pName(rv.white.name))} <span data-noi18n>${trT("(W)")}</span></b>
       <div class="sub">${L.kind==="two"?"Two players, one device":L.kind==="bot"?"Practice bot":(L.club?"Club game on Wi-Fi":"Wi-Fi game")+(L.over&&!netLinked(rv)?"":netLinked(rv)?" · connected":" · reconnecting…")} · <span>komi ${esc(rv.komi)}</span> · <span>move ${pos.n}</span> · <span>captures B ${pos.caps[1]} W ${pos.caps[2]}</span></div>
@@ -4572,6 +4637,7 @@ function renderLocalGame(el,chips,rv){
   const mine=()=>!L.over&&linked&&(L.kind==="two"||c===L.me);
   $("#rhit").onclick=ev=>{ const svg=$("#rsvg"), pt=svg.createSVGPoint(); pt.x=ev.clientX; pt.y=ev.clientY; const q=pt.matrixTransform(svg.getScreenCTM().inverse());
     const x=Math.round((q.x-30)/30), y=Math.round((q.y-30)/30); if(x<0||y<0||x>=rv.W||y>=rv.H) return;
+    if(L.over&&L.left) return;
     if(L.over&&!L.resigned){ if(!pos.b[y][x]) return; const k=x+","+y, g=group(pos.b,x,y,rv.W,rv.H), keys=g.st.map(([a,d])=>a+","+d);
       L.dead=(L.dead||[]).some(d=>keys.includes(d))?L.dead.filter(d=>!keys.includes(d)):(L.dead||[]).concat(k);
       L.result=localResultText(rv); rvSave(); return renderReview(); }
@@ -5224,26 +5290,39 @@ function turnAskOnce(){
 TURN.chipAt=new Map();
 function turnChip(k,g){
   if(!g) return;
-  const key=k+":"+g.id, t=Date.now();
+  const key=k+":"+g.id, t=mono();
   if(t-(TURN.chipAt.get(key)||0)<60000) return;
   TURN.chipAt.set(key,t);
   const opp=typeof g.opponent==="string"?g.opponent:(g.opponent&&g.opponent.name)||"";
   const corr=g.speed==="correspondence";
   const sc=scoreTurn(g);
-  goChip(key,opp?trT(sc?"The score waits for you on {0} vs {1}":"Your move on {0} vs {1}",LABEL[k]||k,opp):trT(sc?"The score waits for you on {0}":"Your move on {0}",LABEL[k]||k),()=>openGame(k,g.id),corr?8000:15000,corr);
+  goChip(key,opp?trT(sc?"The score waits for you on {0} vs {1}":"Your move on {0} vs {1}",LABEL[k]||k,opp):trT(sc?"The score waits for you on {0}":"Your move on {0}",LABEL[k]||k),()=>openGame(k,g.id),corr?8000:15000,{quiet:corr});
 }
-/** A line with Open in it, for a while: go there */
-function goChip(key,text,open,ms,quiet){
-  const c=$("#turnchip"); if(!c) return;
-  c.innerHTML=`${esc(text)} · <b>${esc(tr("Open"))}</b>`;
-  c.className=quiet?"quiet":""; c.dataset.key=key; c.hidden=false;
-  c.onclick=()=>{ c.hidden=true; open(); };
-  clearTimeout(TURN.chipT); TURN.chipT=setTimeout(()=>{ if(c.dataset.key===key) c.hidden=true; },ms);
+/* Lines with Open in them, each on screen for its while (ms), one after the other: a game that has started (start) comes
+   before any "Your move", which never takes its place. still: is it still so when its turn comes? */
+const CHIPS=[];
+function goChip(key,text,open,ms,o){
+  chipOff(key,true);
+  const c={key,text,open,ms,...o}, at=c.start?CHIPS.findIndex(x=>!x.start):-1;
+  if(at<0) CHIPS.push(c); else CHIPS.splice(at,0,c);
+  const turns=CHIPS.filter(x=>!x.start); if(turns.length>3) CHIPS.splice(CHIPS.indexOf(turns[1]),1);
+  chipShow();
+}
+/** That line has been answered, or isn't so any more */
+function chipOff(key,more){ const i=CHIPS.findIndex(c=>c.key===key); if(i<0) return; CHIPS.splice(i,1); if(!more) chipShow(); }
+function chipShow(){
+  const el=$("#turnchip"); if(!el) return;
+  while(CHIPS.length&&CHIPS[0].still&&!CHIPS[0].still()) CHIPS.shift();
+  const c=CHIPS[0]; if(c&&c===TURN.chip) return;
+  TURN.chip=c; clearTimeout(TURN.chipT); el.hidden=!c; if(!c) return;
+  el.innerHTML=`${esc(c.text)} · <b>${esc(tr("Open"))}</b>`; el.className=c.quiet?"quiet":""; el.dataset.key=c.key;
+  el.onclick=()=>{ chipOff(c.key); c.open(); };
+  TURN.chipT=setTimeout(()=>{ if(TURN.chip===c) chipOff(c.key); },c.ms);
 }
 /** Take back a game's "Your move" alert: the game was opened, we moved, or it ended. */
 function turnClear(k,gid){
   const key=k+":"+gid, s=TURN.shown.get(key);
-  const c=$("#turnchip"); if(c&&!c.hidden&&c.dataset.key===key) c.hidden=true;
+  chipOff(key);
   // the app may have restarted since the alert went up: its id is the same, so take it back all the same
   if(!s){ try{ if(window.GobanaNotifyCancel) window.GobanaNotifyCancel(turnId(key)).catch(()=>{}); }catch(e){} return; }
   TURN.shown.delete(key);
@@ -5474,7 +5553,7 @@ function idChips(ids){ return Object.entries(ids||{}).map(([k,u])=>{ const url=P
 // so does everyone on a server's own friends list
 const _isFriend=isFriend;
 isFriend=(srv,name)=>_isFriend(srv,name)||(!!name&&(people().some(p=>p.friend!==false&&!(p.off||{})[srv]&&String(p.ids?.[srv]||"").toLowerCase()===String(name).toLowerCase())
-  ||!!PL.lists[srv]?.friends?.some(f=>String(f.name).toLowerCase()===String(name).toLowerCase())));
+  ||!!friendList(srv)?.friends?.some(f=>String(f.name).toLowerCase()===String(name).toLowerCase())));
 
 /* Me → Wi-Fi lobbies and clubs: the name you show there and the usernames you share with the people you meet (their
    devices list them in Players under those servers) */
@@ -5495,6 +5574,11 @@ function bindProfile(){
 
 /* ---------- the Wi-Fi & clubs view ---------- */
 function renderLocal(){
+  keepForm("#v-local",renderLocalNow);
+  const c=IME.late&&$("#lchat"); if(c){ c.innerHTML=lobbyChat(LANS.st?.lobby); c.scrollTop=c.scrollHeight; }      // (a word being typed: the lines still come in)
+}
+const lobbyChat=L=>(L?.chat||[]).map(c=>`<div><b>${esc(c.name)}</b> <span class="sub">${new Date(c.at).toLocaleTimeString(uiLoc(), {hour:"numeric",minute:"2-digit"})}</span><div style="white-space:pre-wrap;word-break:break-word">${esc(c.text)}</div></div>`).join("")||`<div class="sub">${esc(tr("No messages yet."))}</div>`;
+function renderLocalNow(){
   const el=$("#v-local"); if(!el) return;
   if(!LANS.started&&!LANS.err){ el.innerHTML=`<div class="empty">Starting Wi-Fi play…</div>`; lanStart(); return; }
   const st=LANS.st||{}, L=st.lobby;
@@ -5535,7 +5619,7 @@ function lobbyHtml(st,L){
     ${L.seeks.filter(s=>s.pid!==me).map(s=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="grow"><b>${esc(s.name)}</b> <span class="sub">${s.size}×${s.size} · ${s.color==="auto"?"either colour":"they play "+s.color}</span></div><button class="b" data-lacc="${esc(s.id)}" style="min-height:34px;padding:2px 12px">Accept</button></div>`).join("")}
     ${L.queue.length?`<div class="sub" style="margin-top:4px">${L.queue.length} looking for a match</div>`:""}
     <div class="sect" style="margin-top:10px">Chat</div>
-    <div id="lchat" data-noi18n style="max-height:220px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 8px">${(L.chat||[]).map(c=>`<div><b>${esc(c.name)}</b> <span class="sub">${new Date(c.at).toLocaleTimeString(uiLoc(), {hour:"numeric",minute:"2-digit"})}</span><div style="white-space:pre-wrap;word-break:break-word">${esc(c.text)}</div></div>`).join("")||`<div class="sub">${esc(tr("No messages yet."))}</div>`}</div>
+    <div id="lchat" data-noi18n style="max-height:220px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 8px">${lobbyChat(L)}</div>
     <div class="row" style="gap:6px;margin-top:6px"><input id="lmsg" maxlength="300" placeholder="Message" style="flex:1" autocomplete="off"><button class="b pri" id="lsend">Send</button></div>
     <div class="sect" style="margin-top:10px">Here now</div>
     ${mem.map(m=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="row" style="gap:8px"><b class="grow">${esc(m.name)} ${rkBadge(m.pid)}${m.pid===L.host?' <span class="sub">host</span>':""}${m.pid===me?' <span class="sub">you</span>':""}</b>
@@ -5597,8 +5681,8 @@ function bindLocal(){
   qa("[data-lsave]",b=>{ const m=(LANS.st?.lobby?.members||[]).find(x=>x.pid===b.dataset.lsave); if(m&&updatePerson({...m,at:Date.now()},true)){ toast(trT("Added {0} as a friend on {1} ✓",m.name,srvList(Object.keys(m.ids||{}).map(k=>LABEL[k]||k))),"ok"); renderLocal(); } });
   // clubs
   on("cmake",()=>{ const name=($("#cname").value||"").trim(); if(!name) return toast("Give the club a name","wait",2500);
-    submit("Starting the club","club_create",{name,discord:($("#cdisc").value||"").trim()},"Club started ✓ Open its lobby at your next meeting").then(c=>{LANS.clubOpen=c.id;LANS.clubTab="news";clubsReload();}).catch(()=>{}); });
-  qa("[data-copen]",b=>{ LANS.clubOpen=LANS.clubOpen===b.dataset.copen?null:b.dataset.copen; renderLocal(); });
+    submit("Starting the club","club_create",{name,discord:($("#cdisc").value||"").trim()},"Club started ✓ Open its lobby at your next meeting").then(c=>{formDone("cname","cdisc");LANS.clubOpen=c.id;LANS.clubTab="news";clubsReload();}).catch(()=>{}); });
+  qa("[data-copen]",b=>{ formDone("cpost","cwhen","cwhere","sname","sdisc","ssheet","snote"); LANS.clubOpen=LANS.clubOpen===b.dataset.copen?null:b.dataset.copen; renderLocal(); });
   qa("[data-ctab]",b=>{ LANS.clubTab=b.dataset.ctab; renderLocal(); if(b.dataset.ctab==="sheet") clubSheet(); });
   qa("[data-chost]",b=>{ const c=(LANS.clubs?.clubs||[]).find(x=>x.id===b.dataset.chost);
     const found=(LANS.st?.lobbies||[]).find(l=>l.club?.id===b.dataset.chost);
@@ -5608,7 +5692,7 @@ function bindLocal(){
     submit("Leaving the club","club_forget",{club:b.dataset.cforget},"Left the club").then(()=>{LANS.clubOpen=null;clubsReload();}).catch(()=>{}); });
   on("cpostgo",()=>{ const text=($("#cpost").value||"").trim(), when=($("#cwhen").value||"").trim(), where=($("#cwhere").value||"").trim();
     if(!text) return toast("Write something first","wait",2500);
-    submit("Posting","club_post",{club:LANS.clubOpen,kind:when?"meeting":"news",text,when,where},"Posted ✓").then(clubsReload).catch(()=>{}); });
+    submit("Posting","club_post",{club:LANS.clubOpen,kind:when?"meeting":"news",text,when,where},"Posted ✓").then(()=>{ formDone("cpost","cwhen","cwhere"); clubsReload(); }).catch(()=>{}); });
   qa("[data-cdel]",async b=>{ if(!await askConfirm("Remove this post?","Remove")) return; submit("Removing","club_post",{club:LANS.clubOpen,post:b.dataset.cdel,gone:true,text:""},"Removed").then(clubsReload).catch(()=>{}); });
   qa("[data-corg]",b=>{ const c=(LANS.clubs?.clubs||[]).find(x=>x.id===LANS.clubOpen); if(!c) return;
     const orgs=c.organizers.includes(b.dataset.corg)?c.organizers.filter(p=>p!==b.dataset.corg):c.organizers.concat(b.dataset.corg);
@@ -5626,7 +5710,7 @@ function lanEv(m){
   if(m.ev==="lan"){ const before=JSON.stringify((LANS.st?.lobby?.members||[]).map(x=>[x.pid,x.ranks])); LANS.st=m.state; const L=m.state?.lobby;
     if(JSON.stringify((L?.members||[]).map(x=>[x.pid,x.ranks]))!==before) rkSoon();
     for(const mem of L?.members||[]) updatePerson({...mem,at:Date.now()},false);       // saved people met here: their latest usernames
-    if(S.tab==="local"&&!(document.activeElement&&/^(lmsg|cpost|cwhen|cwhere|sname|sdisc|ssheet|snote|ltitle|laddr|cname|cdisc|lname)$/.test(document.activeElement.id))) keepForm("#v-local",renderLocal);
+    if(S.tab==="local") renderLocal(); redrawHome();                                   // (Home lists the Wi-Fi games)
     if(S.tab==="review") { const rv=rvNow(); if(rv?.local?.gid) renderReview(); }
     return; }
   if(m.ev==="lan_chat"){ if(S.tab!=="local") toast(`${m.msg.name}: ${m.msg.text}`.slice(0,120),"wait",4000); return; }
@@ -5634,11 +5718,11 @@ function lanEv(m){
   if(m.ev==="lan_challenge"){ wifiChallenged(m.challenge); return; }
   if(m.ev==="club"){ const cl=LANS.clubs?.clubs; if(cl){ const i=cl.findIndex(c=>c.id===m.club.id); if(i>=0) cl[i]=m.club; else cl.push(m.club); }
     for(const mem of m.club.members||[]) updatePerson(mem,false);
-    if(S.tab==="local") keepForm("#v-local",renderLocal); return; }
+    if(S.tab==="local") renderLocal(); return; }
   if(m.ev==="lan_match"){ const g=m.game;
     if(netRv(g.gid)) return;
-    const on=myGameOn(), rv=netReview(g), show=()=>{ RV.cur=rv.id; RV.mode="reviews"; showTab("review"); };
-    rvAdd(rv,on); if(on) goChip("wifi:"+g.gid,tr("Your Wi-Fi game has started"),show,60000); else show();
+    const on=myGameOn(), rv=netReview(g), show=()=>netOpen(g.gid);
+    rvAdd(rv,on); if(on) goChip("wifi:"+g.gid,tr("Your Wi-Fi game has started"),show,60000,{start:true,still:()=>!netRv(g.gid)?.local.over}); else show();
     toast(`Game on: you're ${g.me===1?"Black":"White"} against ${g.me===1?g.whiteName:g.blackName}`,"ok",5000); play&&SND.on&&play("start"); return; }
   if(m.ev==="lan_game_state"){ netState(m); return; }
   const rv=netRv(m.gid), L=rv&&rv.local; if(!L) return;
@@ -5648,6 +5732,7 @@ function lanEv(m){
 }
 /* A Wi-Fi game: Gobana itself keeps its moves (lan.ts), and every window shows those. The review's id comes from the
    game's, so two windows have the same one. */
+function netOpen(gid){ const rv=netRv(gid); if(!rv) return; chipOff("wifi:"+gid,true); RV.cur=rv.id; RV.mode="reviews"; showTab("review"); chipShow(); }
 const netRv=gid=>[rvNow(),...RV.list].find(r=>r&&r.local&&r.local.gid===gid);
 function netReview(g){
   return newReview({id:"w"+g.gid,W:g.size,H:g.size,komi:g.komi,rules:"japanese",title:`${g.blackName} – ${g.whiteName}`.slice(0,30),
@@ -5662,6 +5747,7 @@ function netState(m){
   const L=rv.local, mine=mainMoves(rv), want=m.moves||[]; let k=0, theirs=false;
   while(k<mine.length&&k<want.length&&mine[k][0]===want[k][0]&&mine[k][1]===want[k][1]) k++;
   const differs=k<mine.length||k<want.length, gone=+m.resigned||0;
+  if(m.left&&!L.over){ hit=true; L.left=true; }
   // (over here, but not as Gobana has it: a move that was still on its way, or both resigned at once)
   if(L.over&&(gone?differs||L.resigned!==gone:k<mine.length&&!L.resigned)){ L.over=false; L.result=""; }
   if(differs){
@@ -5669,8 +5755,9 @@ function netState(m){
     for(const mv of want.slice(k)){ theirs=rvToPlay(rv,rvNode(rv))!==L.me; if(!localMove(rv,[+mv[0],+mv[1]])) break; }
     L.passes=lastPasses(rv); }
   if(gone&&!L.over){ hit=true; L.resigned=gone; localEnd(rv,gone); if(L.resigned!==L.me) toast(L.result,"ok",5000); }
+  if(L.left&&!L.over){ L.over=true; L.result=localResultText(rv); toast(L.result,"wait",8000); }
   if(!hit) return;
-  rvSave(); netShown();
+  rvSave(); netShown(); redrawHome();
   if(theirs) try{ if(SND.on) play(want[want.length-1][0]<0?"pass":"stone"); }catch(e){}
 }
 /** The Wi-Fi game on screen, drawn again (its connection or its position changed) */
@@ -5736,7 +5823,7 @@ const ogsRankFromRating=r=>{ const v=Math.log(r/525)*23.15-30; return v>=-0.5?`$
 /** OGS keeps separate live and correspondence ratings: read each from the public rating history (newest game first). */
 const OGSSPEED=new Map();
 async function ogsSpeeds(id){
-  const hit=OGSSPEED.get(id); if(hit&&Date.now()-hit.at<30*60000) return hit.v;
+  const hit=OGSSPEED.get(id); if(hit&&mono()-hit.at<30*60000) return hit.v;
   const v={};
   for(const [speed,key] of [["live","live"],["blitz","blitz"],["correspondence","corr"]]){
     try{ const d=await call("ogs_public",{path:`/termination-api/player/${id}/v5-rating-history?speed=${speed}&size=0`}); const rows=(d.rows||[]).filter(r=>!r.annulled&&r.game_id>0);   // the first row is OGS's starting rating, not a game
@@ -5744,7 +5831,7 @@ async function ogsSpeeds(id){
   }
   // blitz counts as live when there's no live rating, and adds its games otherwise
   if(!v.live&&v.blitz) v.live=v.blitz; else if(v.live&&v.blitz) v.live.games+=v.blitz.games;
-  OGSSPEED.set(id,{at:Date.now(),v}); return v;
+  OGSSPEED.set(id,{at:mono(),v}); return v;
 }
 const OGSID=new Map();
 async function ogsIdOf(name){
@@ -5801,7 +5888,7 @@ async function rkCompute(){
     RK.err=null;
   }catch(e){ RK.err=e.message||String(e); }
   rkBusy=false;
-  if(S.tab==="players") renderPlayersTab(); else if(S.tab==="profile"&&!meTyping()) renderProfile(); else if(S.tab==="local") renderLocal();
+  if(S.tab==="players") renderPlayersTab(); else if(S.tab==="profile"&&!meTyping()) meDraw(); else if(S.tab==="local") renderLocal();
 }
 const rkOf=(key,kind="live")=>RK[kind]&&RK[kind][key];
 const rkBadge=key=>{ const one=(kind,label)=>{ const o=rkOf(key,kind); return o?`<span class="pill" title="${label} rank from ${o.parts.length} rating${o.parts.length===1?"":"s"}, give or take ${o.sd} stones">${kind==="corr"?"✉ ":"≈ "}${esc(rankShow(o.rank))}${o.sd>1?` ±${o.sd}`:""}</span>`:""; };
@@ -5834,10 +5921,12 @@ const CHALLENGE_SERVERS=new Set(["ogs","kgs","igs","dgs","fox","playgo","playok"
 const signedIn=k=>srvState(k)[0]==="ok";
 /* a server's friends list as last read, kept so it shows while that server is signed out or offline */
 (function(){ try{ const v=JSON.parse(localStorage.getItem("cg_srvfriends")||"{}"); for(const k of FRIEND_LISTS) if(v&&v[k]&&Array.isArray(v[k].friends)) PL.lists[k]={...v[k],old:true}; }catch(e){} })();
-function saveLists(){ try{ const o={}; for(const k of FRIEND_LISTS) if(PL.lists[k]) o[k]={at:PL.lists[k].at,friends:PL.lists[k].friends.map(f=>({name:f.name,rank:f.rank}))}; localStorage.setItem("cg_srvfriends",JSON.stringify(o)); }catch(e){} }
+function saveLists(){ try{ const o={}; for(const k of FRIEND_LISTS) if(PL.lists[k]) o[k]={at:PL.lists[k].at,acct:PL.lists[k].acct,friends:PL.lists[k].friends.map(f=>({name:f.name,rank:f.rank}))}; localStorage.setItem("cg_srvfriends",JSON.stringify(o)); }catch(e){} }
+/** This account's list there */
+const friendList=k=>{ const l=PL.lists[k]; return l&&l.acct&&l.acct===acctNow(k)?l:null; };
 async function loadFriendLists(){
-  await Promise.all([...FRIEND_LISTS].filter(k=>signedIn(k)).map(async k=>{
-    try{ const r=await call("friends_list",{server:k}); PL.lists[k]={at:Date.now(),friends:(r&&Array.isArray(r.friends)?r.friends:[]).filter(f=>f&&typeof f.name==="string"&&f.name).slice(0,500),has_online:!!r?.has_online}; delete PL.listErr[k]; }
+  await Promise.all([...FRIEND_LISTS].filter(k=>signedIn(k)).map(async k=>{ const acct=acctNow(k);
+    try{ const r=await call("friends_list",{server:k}); if(acctNow(k)!==acct) return; PL.lists[k]={at:Date.now(),acct,friends:(r&&Array.isArray(r.friends)?r.friends:[]).filter(f=>f&&typeof f.name==="string"&&f.name).slice(0,500),has_online:!!r?.has_online}; delete PL.listErr[k]; }
     catch(e){ PL.listErr[k]=e.message||String(e); }
   }));
   saveLists();
@@ -5850,7 +5939,7 @@ function friendRows(){
     const key=String(name).toLowerCase(), g=(by[k]=by[k]||new Map()), cur=g.get(key);
     if(cur){ cur.src.add(src); for(const [a,v] of Object.entries(extra)) if(cur[a]==null&&v!=null) cur[a]=v; }
     else g.set(key,{name:String(name),src:new Set([src]),...extra}); };
-  for(const [k,l] of Object.entries(PL.lists)) for(const f of l.friends||[]) put(k,f.name,"server",{rank:f.rank,online:l.has_online&&!l.old?f.online:undefined,playing:l.has_online&&!l.old?f.playing:undefined});
+  for(const k of Object.keys(PL.lists)){ const l=friendList(k); for(const f of l?.friends||[]) put(k,f.name,"server",{rank:f.rank,online:l.has_online&&!l.old?f.online:undefined,playing:l.has_online&&!l.old?f.playing:undefined}); }
   for(const f of friends()) put(f.server,f.name,"local");
   for(const p of people()) for(const [k,u] of Object.entries(p.ids||{})) if(!(p.off||{})[k]) put(k,u,"saved",{person:p.name,pid:p.pid});
   return by;
@@ -5920,7 +6009,7 @@ function renderPlayersTab(){
   checkPresence(false);
 }
 async function checkPresence(force){
-  if(PL.busy||(!force&&Date.now()-PL.checked<45000)) return;
+  if(PL.busy||(!force&&mono()-PL.at<45000)) return;
   PL.busy=true; if(force&&S.tab==="players") renderPlayersTab();
   await loadFriendLists();
   const want={}, by=friendRows();
@@ -5929,7 +6018,7 @@ async function checkPresence(force){
     try{ const r=await call("presence",{server:k,names:names.slice(0,40)}); for(const [n,v] of Object.entries(r||{})) PL.status[k+"|"+n.toLowerCase()]={...v,at:Date.now()}; }
     catch(e){ for(const n of names) PL.status[k+"|"+n.toLowerCase()]={online:null,error:e.message,at:Date.now()}; }
   }));
-  PL.busy=false; PL.checked=Date.now(); rkSoon();
+  PL.busy=false; PL.checked=Date.now(); PL.at=mono(); rkSoon();
   if(S.tab==="players") renderPlayersTab();
 }
 /* Add a friend: a server and a username. On a server with its own list it goes there (OGS: a friend request, so it's
@@ -5984,7 +6073,7 @@ async function removeFriend(k,name){
     const ps=people(); let ch=false;
     for(const p of ps) if(k!=="any"&&String(p.ids?.[k]||"").toLowerCase()===f.name.toLowerCase()){ p.off={...(p.off||{}),[k]:true}; ch=true; }
     if(ch) savePeople(ps);
-    if(onServer){ const l=PL.lists[k]; if(l) l.friends=l.friends.filter(x=>x.name.toLowerCase()!==f.name.toLowerCase()); saveLists(); }
+    if(onServer){ const l=friendList(k); if(l) l.friends=l.friends.filter(x=>x.name.toLowerCase()!==f.name.toLowerCase()); saveLists(); }
     else toast(trT("Removed {0} ✓",name),"ok");
     renderPlayersTab();
   }catch(e){ /* submit said why */ }
@@ -6010,42 +6099,80 @@ function playerList(){
   return [...out.values()];
 }
 
+/* ---------- whose what is: the account each server is signed in with (kept, so it's known while offline). Messages, the
+   friends list and open games belong to it ---------- */
+const readObj=k=>{ try{ const v=JSON.parse(localStorage.getItem(k)||"{}"); return v&&typeof v==="object"&&!Array.isArray(v)?v:{}; }catch(e){ return {}; } };
+const ACCT=readObj("cg_accts");
+const acctNow=k=>ACCT[k]||null;
+/** The server says whose each login is now ({server: name, or null: nobody's}; one that's left out isn't known yet) */
+function acctNews(now){
+  const first=readObj("cg_accts_from"); let ch=false; const gone=[];
+  for(const [k,v] of Object.entries(now||{})){
+    const name=typeof v==="string"&&v?v.toLowerCase():null, was=acctNow(k);
+    if(!first[k]){ first[k]=1; ch=true; acctFirst(k,name); }
+    if(name===was) continue;
+    ch=true; if(name) ACCT[k]=name; else delete ACCT[k]; if(was) gone.push(k); }
+  if(!ch) return;
+  try{ localStorage.setItem("cg_accts",JSON.stringify(ACCT)); localStorage.setItem("cg_accts_from",JSON.stringify(first)); }catch(e){}
+  gone.forEach(acctGone); pmBadge(); if(S.tab==="players"&&!S.game) renderPlayersTab();
+}
+/** What was kept before it said whose: it goes to whoever is signed in there now, or to nobody */
+function acctFirst(k,name){
+  const all=pmsAll(); let n=0; for(const m of all) if(m.server===k&&m.acct===undefined){ m.acct=name||""; n++; } if(n) savePms(all);
+  const l=PL.lists[k]; if(l&&l.acct===undefined){ l.acct=name||""; saveLists(); }
+}
+/** Another account there, or none: what's on screen of the last one goes */
+function acctGone(k){
+  S.answers?.delete(k); renderAnswers();
+  if(S.chal&&S.chal.server===k){ S.chal=null; const c=$("#chalst"); if(c) c.innerHTML=""; }
+  for(const c of CHIPS.filter(c=>c.key.startsWith(k+":"))) chipOff(c.key);
+  if($("#pmdlg")?.dataset.k?.startsWith(k+"|")) $("#pmdlg").remove();
+  if(S.game&&S.game.server===k&&(S.game.me||S.game.mine)) closeGame(false);
+  S.hist=null; S.histStale=true; if(S.tab==="games"&&S.gtab==="done"&&!S.game) renderGames();
+}
+
 /* ---------- private messages: kept on this device; a conversation (or all of them) can be cleared ---------- */
-const pms=()=>{ try{ const v=JSON.parse(localStorage.getItem("cg_pms")||"[]"); return Array.isArray(v)?v:[]; }catch(e){ return []; } };
-const savePms=v=>{ try{ localStorage.setItem("cg_pms",JSON.stringify(v.slice(-400))); }catch(e){} };
+const pmsAll=()=>{ try{ const v=JSON.parse(localStorage.getItem("cg_pms")||"[]"); return Array.isArray(v)?v:[]; }catch(e){ return []; } };
+const pmHere=m=>!!m.acct&&m.acct===acctNow(m.server);
+const pms=()=>pmsAll().filter(pmHere);
+/** Keeps every account's (each one's newest 400) */
+function savePms(v){ const n={}, keep=[]; for(const m of [...v].reverse()){ const a=(m.acct??"")+"|"+m.server; if((n[a]=(n[a]||0)+1)<=400) keep.push(m); }
+  try{ localStorage.setItem("cg_pms",JSON.stringify(keep.reverse())); }catch(e){} }
 function pmUnread(){ return pms().filter(m=>!m.mine&&!m.read).length; }
 /* The Players tab's dot: messages that came in since the tab was last open (gobana-reports#33). Opening the tab marks
    them seen, so the dot goes; a conversation keeps its "n new" until it's opened. (Unread messages in a conversation
    too old for the tab's list of eight kept the dot on for good.) */
 function pmUnseen(){ return pms().filter(m=>!m.mine&&!m.read&&!m.seen).length; }
-function pmSeenAll(){ const all=pms(); let ch=false; for(const m of all) if(!m.mine&&!m.read&&!m.seen){ m.seen=true; ch=true; } if(ch) savePms(all); }
+function pmSeenAll(){ const all=pmsAll(); let ch=false; for(const m of all) if(pmHere(m)&&!m.mine&&!m.read&&!m.seen){ m.seen=true; ch=true; } if(ch) savePms(all); }
 function pmBadge(){ const b=document.querySelector('nav button[data-t="players"]'); if(!b) return;
   if(S.tab==="players"&&!S.game) pmSeenAll();
   const n=pmUnseen(); let d=b.querySelector(".udot");
   if(n&&!d){ d=document.createElement("span"); d.className="udot"; b.appendChild(d); } if(d){ if(n) d.setAttribute("aria-label",n+" unread messages"); else d.remove(); } }
-function pmAdd(m){ const all=pms(); all.push(m); savePms(all); pmBadge(); }
+function pmAdd(m){ const all=pmsAll(); all.push({acct:acctNow(m.server)||"",...m}); savePms(all); pmBadge(); }
 /** Change (fn) or remove (fn null) the stored message sent here with this local id. */
-function pmSet(lid,fn){ const all=pms(), i=all.findIndex(x=>x.lid===lid); if(i<0) return; if(fn) fn(all[i]); else all.splice(i,1); savePms(all); }
+function pmSet(lid,fn){ const all=pmsAll(), i=all.findIndex(x=>x.lid===lid); if(i<0) return; if(fn) fn(all[i]); else all.splice(i,1); savePms(all); }
 /* Cleared messages stay cleared (gobana-reports#68): OGS sends recent messages again on every reconnect and loads a
    conversation's earlier ones when it's opened, and KGS hands over its mailbox until it's told they're stored. What was
    cleared is remembered by id (OGS and KGS mailbox messages have one) or, without an id, by sender and text up to the
    time it was cleared, so a message that was never shown here (left in a mailbox while away) still arrives. */
 const pmCleared=()=>{ try{ const v=JSON.parse(localStorage.getItem("cg_pms_cleared")||"{}"); return v&&typeof v==="object"?{at:v.at||{},ids:Array.isArray(v.ids)?v.ids:[],sigs:Array.isArray(v.sigs)?v.sigs:[]}:{at:{},ids:[],sigs:[]}; }catch(e){ return {at:{},ids:[],sigs:[]}; } };
 const pmSig=(server,who,text,mine)=>(mine?"me|":"")+server+"|"+String(who).toLowerCase()+"|"+String(text||"").slice(0,200);
+const pmTo=(key,acct)=>key+"\u0001"+(acct||"");           // (cleared for one account: another one's copy isn't)
 /** Was this message (from a server, or loaded from its history) cleared here? */
 function pmWasCleared(m,who){
-  const c=pmCleared(), w=String(who||m.from||m.with||"").toLowerCase();
-  if(typeof m.id==="string"&&m.id&&c.ids.includes(m.server+"|"+m.id)) return true;
+  const c=pmCleared(), w=String(who||m.from||m.with||"").toLowerCase(), a=m.me?String(m.me).toLowerCase():m.acct||acctNow(m.server);
+  const has=(l,x)=>l.includes(x)||l.includes(pmTo(x,a));         // (cleared before it said whose, or for this account)
+  if(typeof m.id==="string"&&m.id&&has(c.ids,m.server+"|"+m.id)) return true;
   // (stored here without an id, back from the server with one: the same sender and text, no newer than the clearing)
   const when=c.at[m.server+"|"+w]??c.at["*"];
-  return when!=null&&!(+m.at>when)&&c.sigs.includes(pmSig(m.server,w,m.text,m.mine));
+  return when!=null&&!(+m.at>when)&&has(c.sigs,pmSig(m.server,w,m.text,m.mine));
 }
 /** Clear one conversation (server and name) or, with no server, every conversation; returns how many messages went. */
 function pmClear(server,who){
-  const all=pms(), c=pmCleared(), now=Date.now(), w=who?String(who).toLowerCase():null;
-  const gone=all.filter(m=>!server||(m.server===server&&m.with.toLowerCase()===w)), kept=all.filter(m=>!gone.includes(m));
+  const all=pmsAll(), c=pmCleared(), now=Date.now(), w=who?String(who).toLowerCase():null;
+  const gone=all.filter(m=>pmHere(m)&&(!server||m.server===server&&m.with.toLowerCase()===w)), kept=all.filter(m=>!gone.includes(m));
   if(!server){ for(const key of Object.keys(c.at)) c.at[key]=now; c.at["*"]=now; } else c.at[server+"|"+w]=now;
-  for(const m of gone){ if(typeof m.id==="string"&&m.id) c.ids.push(m.server+"|"+m.id); else c.sigs.push(pmSig(m.server,m.with,m.text,m.mine)); }
+  for(const m of gone){ if(typeof m.id==="string"&&m.id) c.ids.push(pmTo(m.server+"|"+m.id,m.acct)); else c.sigs.push(pmTo(pmSig(m.server,m.with,m.text,m.mine),m.acct)); }
   c.ids=[...new Set(c.ids)].slice(-3000); c.sigs=[...new Set(c.sigs)].slice(-3000);
   try{ localStorage.setItem("cg_pms_cleared",JSON.stringify(c)); }catch(e){}
   savePms(kept); pmBadge();
@@ -6061,11 +6188,12 @@ async function pmClearAll(){
 function pmKnown(m){
   const id=typeof m.id==="string"&&m.id?m.id:null, text=String(m.text||"").slice(0,1000), w=String(m.from||"").toLowerCase();
   // (stored before messages had ids: the same sender and text counts as the same message)
-  return pms().some(x=>x.server===m.server&&!x.mine&&(id&&x.id?x.id===id:(x.with.toLowerCase()===w&&x.text===text&&(id?!x.id:m.at&&x.at===m.at))));
+  const a=m.me?String(m.me).toLowerCase():acctNow(m.server);
+  return pmsAll().some(x=>x.server===m.server&&(x.acct??"")===(a||"")&&!x.mine&&(id&&x.id?x.id===id:(x.with.toLowerCase()===w&&x.text===text&&(id?!x.id:m.at&&x.at===m.at))));
 }
 /* once: drop the copies of OGS messages that earlier reconnects stored again (they made the Players tab say "20 new") */
 (function pmDedupOnce(){ try{ if(localStorage.getItem("cg_pms_dedup1")) return; const seen=new Set(), out=[];
-  for(const x of pms()){ const k=x.server==="ogs"&&!x.mine?x.with.toLowerCase()+"\u0001"+x.text:null; if(k&&seen.has(k)) continue; if(k) seen.add(k); out.push(x); }
+  for(const x of pmsAll()){ const k=x.server==="ogs"&&!x.mine?x.with.toLowerCase()+"\u0001"+x.text:null; if(k&&seen.has(k)) continue; if(k) seen.add(k); out.push(x); }
   savePms(out); localStorage.setItem("cg_pms_dedup1","1"); }catch(e){} })();
 /* mailbox messages now stored on this device: the server can drop them from its mailbox (KGS keeps a full one from taking more) */
 function mailboxDone(server,ids){ ids=(ids||[]).filter(x=>typeof x==="string"&&x); if(ids.length) call("mailbox_done",{server,ids}).catch(()=>{}); }
@@ -6074,7 +6202,7 @@ function onPm(m){
   if(pmKnown(m)||pmWasCleared(m)) return;                     // (a cleared one: still done with in the server's mailbox)
   const who=m.from;
   const open=$("#pmdlg")&&$("#pmdlg").dataset.k===m.server+"|"+who.toLowerCase();
-  pmAdd({server:m.server,with:who,text:String(m.text||"").slice(0,1000),at:m.at||Date.now(),mine:false,read:!!open,...(typeof m.id==="string"&&m.id?{id:m.id}:{})});
+  pmAdd({server:m.server,...(m.me?{acct:String(m.me).toLowerCase()}:{}),with:who,text:String(m.text||"").slice(0,1000),at:m.at||Date.now(),mine:false,read:!!open,...(typeof m.id==="string"&&m.id?{id:m.id}:{})});
   if(open) pmDialog(m.server,who); else toast(`${who} on ${LABEL[m.server]||m.server}: ${m.text}`.slice(0,140),"info",6000);   // news, not waiting
   if(S.tab==="players") renderPlayersTab();
 }
@@ -6206,7 +6334,7 @@ function challengeDialog(k,name,pid){
       <label class="f">You play<select id="chcolor">${k==="littlegolem"?"":`<option value="automatic">Either</option>`}<option value="black">Black</option><option value="white">White</option></select></label>
       ${times.length?`<label class="f">Time<select id="chtime">${times.map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select></label>`:""}
       ${k==="kgs"?`<label class="f">Handicap<select id="chhc">${[0,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}">${n?`${n} stones`:"None"}</option>`).join("")}</select></label>
-      <label class="f">Komi<input id="chkomi" type="number" step="0.5" min="-100" max="100" value="6.5"></label>`:""}</div>`}
+      <label class="f">Komi<input id="chkomi" inputmode="decimal" data-dec data-min="-100" data-max="100" autocomplete="off" value="6.5"></label>`:""}</div>`}
     ${k==="littlegolem"?`<label class="f">Message (optional)<input id="chmsg" maxlength="200"></label>`:""}
     <div class="actions"><button class="b pri" id="chgo">Send challenge</button><button class="b" id="chx">Cancel</button></div>`);
   el.querySelector("#chx").onclick=()=>el.remove();
@@ -6220,7 +6348,7 @@ function challengeDialog(k,name,pid){
     let op="create_seek", args={opponent:name,size}, ok=`Challenge sent ✓ The game opens in Home if ${name} accepts`;
     if(k==="wifi"){ op="lan_challenge"; args={to:pid,size,color:color==="automatic"?"auto":color}; ok=`Challenge sent to ${name} ✓`; }
     else if(k==="ogs"||k==="kgs") Object.assign(args,{time,color,ranked:false,private:true},
-      k==="kgs"?{handicap:+$("#chhc").value,komi:Number($("#chkomi").value||($("#chhc").value>0?0.5:6.5))}:{});
+      k==="kgs"?{handicap:+$("#chhc").value,komi:Number.isNaN(decIn($("#chkomi")))?($("#chhc").value>0?0.5:6.5):decIn($("#chkomi"))}:{});
     else if(k==="fox") Object.assign(args,{main_time:300,color,handicap:0,byo_time:30,byo_periods:3});
     else if(k==="playgo") Object.assign(args,{main_time:300,color,handicap:0,increment:20});
     else if(k==="playok") Object.assign(args,{main_time:900,byo_minutes:5,rated:false});
@@ -6245,8 +6373,8 @@ setTimeout(pmBadge,500);
 /* ---------- private messages on a server ---------- */
 function pmDialog(k,name){
   const key=k+"|"+name.toLowerCase();
-  const all=pms(); let changed=false; for(const m of all) if(m.server===k&&m.with.toLowerCase()===name.toLowerCase()&&!m.read&&!m.mine){ m.read=true; changed=true; } if(changed){ savePms(all); pmBadge(); }
-  const thread=all.filter(m=>m.server===k&&m.with.toLowerCase()===name.toLowerCase()).map((m,i)=>[m,i]).sort((a,b)=>((a[0].at||0)-(b[0].at||0))||a[1]-b[1]).map(x=>x[0]).slice(-80);
+  const all=pmsAll(); let changed=false; for(const m of all) if(pmHere(m)&&m.server===k&&m.with.toLowerCase()===name.toLowerCase()&&!m.read&&!m.mine){ m.read=true; changed=true; } if(changed){ savePms(all); pmBadge(); }
+  const thread=all.filter(m=>pmHere(m)&&m.server===k&&m.with.toLowerCase()===name.toLowerCase()).map((m,i)=>[m,i]).sort((a,b)=>((a[0].at||0)-(b[0].at||0))||a[1]-b[1]).map(x=>x[0]).slice(-80);
   const draft=$("#pmtext")?.value||"";
   const el=sheet("pmdlg","Messages",`<div class="row" style="gap:8px"><b class="grow">${esc(name)} <span class="sub">on ${esc(LABEL[k]||k)}</span></b>${thread.length?`<button class="b" id="pmclear">Clear</button>`:""}<button class="b" id="pmx">Close</button></div>
     <div id="pmthread" style="max-height:50vh;overflow:auto;margin:8px 0;padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:10px">${thread.map(m=>`<div style="margin:4px 0;text-align:${m.mine?"right":"left"}"><div style="display:inline-block;max-width:85%;padding:6px 10px;border-radius:12px;background:${m.mine?"var(--accent)":"#2a3039"};color:${m.mine?"#0c1a17":"inherit"};white-space:pre-wrap;word-break:break-word;text-align:left">${esc(m.text)}</div><div class="sub" style="font-size:11px">${new Date(m.at).toLocaleString(uiLoc(), {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}${m.pending?" · "+esc(tr("Sending…")):""}</div></div>`).join("")||`<div class="sub">No messages yet. ${k==="igs"?"IGS delivers messages only while they're online.":k==="kgs"?"KGS delivers messages only while they're online.":"OGS keeps messages for them if they're away."}</div>`}</div>
@@ -6280,19 +6408,20 @@ function pmDialog(k,name){
 /* OGS keeps the conversation: the first time one is opened (each session), add the earlier messages it has */
 const PMH=new Set();
 function pmHistory(k,name){
-  const key=k+"|"+name.toLowerCase(); if(k!=="ogs"||PMH.has(key)) return; PMH.add(key);
+  const key=k+"|"+name.toLowerCase(), acct=acctNow(k), had=key+"|"+acct; if(k!=="ogs"||PMH.has(had)) return; PMH.add(had);
   call("pm_history",{server:k,name}).then(r=>{
-    const all=pms(); let n=0;
+    if(acctNow(k)!==acct) return PMH.delete(had);
+    const all=pmsAll(); let n=0;
     for(const m of (r&&Array.isArray(r.messages)?r.messages:[])){
       const text=String(m.text||"").slice(0,1000), at=+m.at||Date.now(), id=typeof m.id==="string"&&m.id?m.id:null, mine=!!m.mine;
       if(pmWasCleared({server:k,id,text,at:+m.at||0,mine},name)) continue;     // cleared here: OGS still has it, this device doesn't
 
       // already here: the same id, or (ours, stored without one) the same text at about the same time
-      if(all.some(x=>x.server===k&&x.with.toLowerCase()===name.toLowerCase()&&(id&&x.id?x.id===id:x.text===text&&!!x.mine===mine&&Math.abs((x.at||0)-at)<600000))) continue;
-      all.push({server:k,with:name,text,at,mine,read:true,...(id?{id}:{})}); n++;
+      if(all.some(x=>pmHere(x)&&x.server===k&&x.with.toLowerCase()===name.toLowerCase()&&(id&&x.id?x.id===id:x.text===text&&!!x.mine===mine&&Math.abs((x.at||0)-at)<600000))) continue;
+      all.push({server:k,acct,with:name,text,at,mine,read:true,...(id?{id}:{})}); n++;
     }
     if(n){ savePms(all); if($("#pmdlg")&&$("#pmdlg").dataset.k===key) pmDialog(k,name); }
-  }).catch(e=>{ PMH.delete(key); toast("Couldn't load earlier messages: "+(e.message||e),"bad",5000); });
+  }).catch(e=>{ PMH.delete(had); toast("Couldn't load earlier messages: "+(e.message||e),"bad",5000); });
 }
 
 function renderReview(){ RV.late=false; renderStudy(); }
@@ -6386,12 +6515,15 @@ function rvBind(rv,pos){
   const mb=$("#rvmain"); if(mb) mb.onclick=()=>{ const p=[]; let n=rv.root; for(const i of rv.path){ const c=n.ch[i]; if(!c||!c.main) break; p.push(i); n=c; } rvGo(rv,p); };
   document.querySelectorAll("[data-rvk]").forEach(b=>b.onclick=()=>rvGo(rv,rv.path.concat(+b.dataset.rvk)));
   document.querySelectorAll("[data-rvt]").forEach(b=>b.onclick=()=>{ RV.tool=b.dataset.rvt; renderReview(); });
-  $("#rvpass").onclick=()=>rvPlay(rv,node,[-1,-1]);
+  $("#rvpass").onclick=()=>{ const n=here(); n?rvPlay(rv,n,[-1,-1]):renderReview(); };
   $("#rvest").onclick=()=>{ RV.est=!RV.est; renderReview(); };
   $("#rvdel").onclick=async()=>{ if(!rv.path.length){ toast("Nothing to delete at the start","wait"); return; }
     if((node.main||node.ch.length)&&!await askConfirm(node.main?"Delete this move of the actual game and everything after it, here in the review?":"Delete this move and everything after it?")) return;
     const par=rvNode(rv,rv.path.slice(0,-1)); par.ch.splice(rv.path[rv.path.length-1],1); rvGo(rv,rv.path.slice(0,-1)); toast("Deleted ✓","ok"); };
-  $("#rvcm").oninput=e=>{ node.cm=e.target.value.slice(0,5000); rvSave(); };
+  // (by its place, not by the object: another window's change to this review puts new ones there)
+  const at=rv.path.slice(), here=()=>{ const n=rvNode(rv,at); return n&&(n===node||String(n.m)===String(node.m))?n:null; }; let told=false;
+  $("#rvcm").oninput=e=>{ const n=here(); if(n){ n.cm=e.target.value.slice(0,5000); rvSave(); }
+    else if(!told){ told=true; toast("This move was deleted in another window: the note can't be saved","bad",7000); } };
   $("#rvcm").onblur=()=>setTimeout(()=>{ if(RV.late) rvNews(); },300);   // (after the click that took the focus)
   $("#rvsave").onclick=()=>saveText(sgfName(rv.src?.server,rv.src?.id,rv.black.name,rv.white.name).replace(/\.sgf$/,"-review.sgf"),reviewSgf(rv),"save");
   $("#rvai").onclick=()=>aiAnalyze({name:sgfName(rv.src?.server,rv.src?.id,rv.black.name,rv.white.name).replace(/\.sgf$/,"-review.sgf"),text:()=>reviewSgf(rv),url:rv.src?.url||"",server:rv.src?.server});
@@ -6399,6 +6531,7 @@ function rvBind(rv,pos){
   const tree=$("#rtree"); if(tree) tree.onclick=e=>{ const p=e.target.closest("[data-p]"); if(!p) return; rvGo(rv,p.dataset.p===""?[]:p.dataset.p.split(".").map(Number)); };
   $("#rhit").onclick=ev=>{ const svg=$("#rsvg"), pt=svg.createSVGPoint(); pt.x=ev.clientX; pt.y=ev.clientY; const q=pt.matrixTransform(svg.getScreenCTM().inverse());
     const x=Math.round((q.x-30)/30), y=Math.round((q.y-30)/30); if(x<0||y<0||x>=rv.W||y>=rv.H) return;
+    const node=here(); if(!node) return renderReview();
     if(RV.tool==="play") return rvPlay(rv,node,[x,y],pos);
     const k=x+","+y; node.mk=node.mk||{};
     if(RV.tool==="erase") delete node.mk[k];
@@ -6460,6 +6593,7 @@ function renderDraw(){
 function renderUndo(){
   const g=S.game, el=$("#gundo"); if(!el) return;
   const u=g&&!g.loading&&g.phase==="play"?g.undo:null;
+  if(u&&u.state==="unsure"){ el.innerHTML=`<div class="undo-ask sub">An undo has been asked for, but the server doesn't say by whom. Playing on declines it.</div>`; return; }   // (seen after a reconnect)
   if(!u||u.state!=="asked"){ el.innerHTML=""; return; }
   if(u.role===g.me){ el.innerHTML=`<div class="undo-ask sub">You asked to undo your last move — waiting for your opponent.${(g.caps||{}).undo_cancel?` <button class="b" id="u-cancel">Withdraw</button>`:""}</div>`;
     if($("#u-cancel")) $("#u-cancel").onclick=()=>{ $("#u-cancel").disabled=true; gsubmit("Withdrawing the undo request","undo_cancel",{},"Undo request withdrawn ✓").catch(()=>renderUndo()); };
@@ -6520,8 +6654,8 @@ function clockText(cl,color){
   const roll=()=>{ main+=pt; periods--; if(t.stones) ml=t.stones; else inByo=!t.bank&&!t.moves_left; };
   if(!inByo && !t.bank && !t.moves_left && pt && periods>0 && main<=0) roll();
   if(cl.to_move===color && cl.last_move && (!cl.paused||cl.used)){          // (used: seconds used before a pause, OGS)
-    if(!cl._recv) cl._recv=Date.now();
-    const el=cl.paused?cl.used:(cl.elapsed||0) + (Date.now()-cl._recv)/1000;
+    if(!cl._recv) cl._recv=mono();
+    const el=cl.paused?cl.used:(cl.elapsed||0) + (mono()-cl._recv)/1000;
     main-=el;
     while(main<0 && periods>0 && pt){ roll(); if(main<0 && periods===0){main=0;break} }
     if(main<0) main=0;

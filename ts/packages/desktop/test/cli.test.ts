@@ -3,7 +3,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -21,12 +21,13 @@ async function freePort(): Promise<number> {
   await new Promise((r) => s.close(r));
   return p;
 }
-function start(port: number, args: string[]) {
+/** no servers: a Gobana that connects to nothing (every one hidden in its settings) */
+const QUIET = JSON.stringify({ update_check: false,
+  server_modes: Object.fromEntries(["ogs", "kgs", "igs", "dgs", "playgo", "fox", "tygem", "playok", "littlegolem", "yike"].map((k) => [k, "hidden"])) });
+function start(port: number, args: string[], more: NodeJS.ProcessEnv = {}) {
   const home = mkdtempSync(join(tmpdir(), "gobana-cli-"));
-  // no servers: a Gobana that connects to nothing (every one hidden in its settings)
-  require("node:fs").writeFileSync(join(home, "settings.json"), JSON.stringify({ update_check: false,
-    server_modes: Object.fromEntries(["ogs", "kgs", "igs", "dgs", "playgo", "fox", "tygem", "playok", "littlegolem", "yike"].map((k) => [k, "hidden"])) }));
-  const env: NodeJS.ProcessEnv = { ...process.env, GOBANA_PORT: String(port), GOBANA_HOME: home, GOBANA_NO_UPDATE_CHECK: "1", APPDATA: home };
+  writeFileSync(join(home, "settings.json"), QUIET);
+  const env: NodeJS.ProcessEnv = { ...process.env, GOBANA_PORT: String(port), GOBANA_HOME: home, GOBANA_NO_UPDATE_CHECK: "1", APPDATA: home, ...more };
   delete env.GOBANA_HOST; delete env.INVOCATION_ID; delete env.XPC_SERVICE_NAME;
   const c = spawn(process.execPath, [...process.execArgv.filter((a) => a.startsWith("--preserve")), CLI, ...args], { env, stdio: ["ignore", "pipe", "pipe"] });
   kids.push(c);
@@ -92,6 +93,46 @@ test("a copy that is restarting makes room: the new one waits for it instead of 
   const port = (old.address() as AddressInfo).port;
   setTimeout(() => old.close(), 500);
   assert.equal(await claimPort(port, "127.0.0.1", 1500, 4000, async () => true), "free");
+});
+
+/** Loaded before the program: only Node itself is really started (no browser, no systemctl); the rest is written down. */
+function standIn(platform = "") {
+  const dir = mkdtempSync(join(tmpdir(), "gobana-cli-")), f = join(dir, "standin.js"), ran = join(dir, "ran.txt");
+  writeFileSync(f, `const c = require("node:child_process"), fs = require("node:fs"), real = c.spawn;
+const note = (cmd, a) => fs.appendFileSync(${JSON.stringify(ran)}, [cmd, ...(a || [])].join(" ") + "\\n");
+c.spawn = (cmd, a, o) => { if (cmd === process.execPath) return real(cmd, a, o); note(cmd, a); const e = new (require("node:events"))(); e.unref = () => {}; return e; };
+if (process.argv.includes("serve")) fs.writeFileSync(require("node:path").join(process.env.GOBANA_HOME, "settings.json"), ${JSON.stringify(QUIET)});
+c.spawnSync = (cmd, a) => { note(cmd, a); return { status: 1, stdout: "", stderr: "" }; };
+${platform ? `Object.defineProperty(process, "platform", { value: ${JSON.stringify(platform)} });` : ""}`);
+  return { dir, NODE_OPTIONS: `--require "${f.replace(/\\/g, "/")}"`, ran: () => (existsSync(ran) ? readFileSync(ran, "utf8") : "") };
+}
+
+test("`gobana open` with a data folder that isn't there yet makes it and starts", { timeout: 60000 }, async () => {
+  const port = await freePort(), s = standIn(), home = join(s.dir, "not", "yet");
+  const a = start(port, ["open"], { GOBANA_HOME: home, NODE_OPTIONS: s.NODE_OPTIONS });
+  await a.ended;
+  const stopped = start(port, ["stop"], { GOBANA_HOME: home }); await stopped.ended;
+  assert.doesNotMatch(a.o.out, /ENOENT|at /);
+  assert.equal(a.o.code, 0, a.o.out);
+  assert.match(stopped.o.out, /^Gobana is stopped/);
+  assert.ok(existsSync(join(home, "logins")));
+});
+
+test("Linux where systemctl doesn't work: `autostart off` and `uninstall` really stop the running copy", { timeout: 60000 }, async () => {
+  for (const args of [["autostart", "off"], ["uninstall"]]) {
+    const port = await freePort(), s = standIn("linux");
+    mkdirSync(join(s.dir, ".config", "systemd", "user"), { recursive: true });
+    const a = start(port, ["serve"]);
+    await up(a.o);
+    const b = start(port, args, { NODE_OPTIONS: s.NODE_OPTIONS, HOME: s.dir, USERPROFILE: s.dir, XDG_DATA_HOME: s.dir });
+    await b.ended;
+    const c = start(port, ["status"]); await c.ended;
+    assert.match(s.ran(), /systemctl --user disable --now gobana/);
+    assert.match(b.o.out, /the running copy was stopped/);
+    assert.match(c.o.out, /Gobana is not running/, args.join(" "));
+    assert.equal(b.o.code, 0);
+    await a.ended;
+  }
 });
 
 test("an unknown command isn't started as the server: it says so and shows the help, exit 2", async () => {

@@ -24,7 +24,7 @@ function piece(name: string): string {
 }
 
 function page(signed: string[] = []) {
-  const store = new Map<string, string>();
+  const store = new Map<string, string>([["cg_accts", JSON.stringify({ ogs: "me", kgs: "me", igs: "me", dgs: "me" })]]);
   const toasts: string[] = [];
   const ctx: any = {
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, String(v)); } },
@@ -35,8 +35,8 @@ function page(signed: string[] = []) {
     JSON, Array, Object, String, Number, Set, Map, Date,
   };
   vm.createContext(ctx);
-  const names = ["PL", "PRESENCE", "FRIEND_LISTS", "FRIEND_EDIT", "signedIn", "friends", "saveFriends", "people", "savePeople", "friendRows", "friendState",
-                 "serverNote", "pms", "savePms", "pmAdd", "pmCleared", "pmSig", "pmWasCleared", "pmClear", "pmKnown", "onPm"];
+  const names = ["PL", "PRESENCE", "FRIEND_LISTS", "FRIEND_EDIT", "signedIn", "readObj", "ACCT", "acctNow", "friendList", "friends", "saveFriends", "people", "savePeople", "friendRows", "friendState",
+                 "serverNote", "pmsAll", "pmHere", "pms", "savePms", "pmAdd", "pmCleared", "pmSig", "pmTo", "pmWasCleared", "pmClear", "pmKnown", "onPm"];
   vm.runInContext(names.map(piece).join("\n") + `\nthis.api={PL,friendRows,friendState,serverNote,pms,savePms,pmClear,pmWasCleared,onPm};`, ctx);
   return { api: ctx.api, store, toasts };
 }
@@ -45,7 +45,7 @@ test("friends are grouped by server: the server's own list, names added here and
   const { api, store } = page(["ogs"]);
   store.set("cg_friends", JSON.stringify([{ name: "bo", server: "ogs" }, { name: "Dee", server: "dgs" }, { name: "Old", server: "any" }]));
   store.set("cg_people", JSON.stringify([{ pid: "0123456789ab", name: "Ann Lee", ids: { ogs: "AnnL", playok: "annl", kgs: "ann" }, off: { kgs: true } }]));
-  api.PL.lists.ogs = { at: 1, has_online: false, friends: [{ name: "Bo", rank: "3k" }, { name: "Cy", rank: "pro" }] };
+  api.PL.lists.ogs = { at: 1, acct: "me", has_online: false, friends: [{ name: "Bo", rank: "3k" }, { name: "Cy", rank: "pro" }] };
   const by = api.friendRows();
   assert.deepEqual(Object.keys(by).sort(), ["any", "dgs", "ogs", "playok"]);
   const ogs = [...by.ogs.values()];
@@ -58,7 +58,7 @@ test("friends are grouped by server: the server's own list, names added here and
 
 test("status: OGS/IGS from presence, KGS from its friends list, and none for servers that can't say", () => {
   const { api } = page(["ogs", "kgs"]);
-  api.PL.lists.kgs = { at: 1, has_online: true, friends: [{ name: "Ann", online: true, playing: true }, { name: "Bo", online: false }] };
+  api.PL.lists.kgs = { at: 1, acct: "me", has_online: true, friends: [{ name: "Ann", online: true, playing: true }, { name: "Bo", online: false }] };
   api.PL.status["ogs|cy"] = { online: true, playing: true, game_id: 77 };
   api.PL.status["ogs|zed"] = { online: null, exists: false };
   const by = api.friendRows();

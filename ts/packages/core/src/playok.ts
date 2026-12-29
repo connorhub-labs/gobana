@@ -39,6 +39,7 @@
  *   Seat 0 plays Black unless the colours are swapped (flag 2 in block 3 of [90]).
  */
 import { ENDED_AWAY, type Adapter, type Hub } from "./hub";
+import { steady, steadyS } from "./clock";
 import { Liveness } from "./live";
 import type { WebSocketConn } from "./platform";
 import { HttpSession } from "./session";
@@ -47,7 +48,7 @@ import { redact } from "./gamelog";
 import { errText, isObj, Signal, sleep, stamp, type Json } from "./util";
 
 const PAGE = "https://www.playok.com/en/go/";
-const now = () => Date.now() / 1000;
+const now = steadyS;
 const WS = "wss://x.playok.com:17003/ws/";
 const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36";
 // (only for the log)
@@ -352,7 +353,7 @@ export class PlayOK implements Adapter {
       }
       await this.hub.broadcast(this.hub.status());
       // found dead: straight back. With a game of ours on, never wait long between tries (its clock runs)
-      if (this.deadAt && Date.now() - this.deadAt < 5000) { this.deadAt = 0; wait = 2; continue; }
+      if (this.deadAt && steady() - this.deadAt < 5000) { this.deadAt = 0; wait = 2; continue; }
       if (this.playing()) wait = Math.min(wait, 10);
       await this.kick.wait(wait * 1000);
       wait = Math.min(120, wait * 2);
@@ -374,15 +375,15 @@ export class PlayOK implements Adapter {
   private lastIn = 0;
   private dropDead(why: string) {
     this.hub.platform.log.warn(`PlayOK: ${why} — reconnecting`);
-    this.deadAt = Date.now();
+    this.deadAt = steady();
     this.ws?.close();
   }
 
   /** PlayOK shows each move of ours back; the board only moves on then. If nothing at all comes, the connection is dead. */
   private async confirmMove(m: MyTable, before: string) {
     if (!this.moveWaitMs) return;
-    const t0 = Date.now(), ws = this.ws;
-    while (Date.now() - t0 < this.moveWaitMs) {
+    const t0 = steady(), ws = this.ws;
+    while (steady() - t0 < this.moveWaitMs) {
       if (this.my !== m || m.vals.join() !== before || !(m.z & 1) || m.state?.turn === -1) return;
       if (this.ws !== ws) break;
       await sleep(Math.min(50, this.moveWaitMs));
@@ -400,11 +401,11 @@ export class PlayOK implements Adapter {
   rejoinWaitMs = 15000;
   private async checkTable(m: MyTable, ws: WebSocketConn) {
     this.tableSeen = false;
-    for (let unanswered = 0, asked = Date.now(); ;) {
+    for (let unanswered = 0, asked = steady(); ;) {
       await sleep(this.rejoinWaitMs);
       if (this.stopped || this.ws !== ws || this.my !== m || this.tableSeen || !this.connected) return;
       if (this.lastIn > asked && !this.tables.has(m.t) && ++unanswered >= (this.listed ? 2 : 4)) break;
-      asked = Date.now();
+      asked = steady();
       ws.send(pokFrame([72, m.t]));
     }
     this.hub.platform.log.info(`PlayOK: nothing from table ${m.t} after reconnecting: it's gone`);
@@ -450,7 +451,7 @@ export class PlayOK implements Adapter {
     ws.onMessage((t) => {
       const quiet = pulse.quietFor();
       if (quiet > 45000 && this.playing()) this.hub.platform.log.info(`PlayOK: quiet for ${Math.round(quiet / 1000)} s during our game, then it went on`);
-      pulse.seen(); this.lastIn = Date.now();
+      pulse.seen(); this.lastIn = steady();
       for (const line of t.split("\n")) this.onLine(line);
     });
     pulse.start();

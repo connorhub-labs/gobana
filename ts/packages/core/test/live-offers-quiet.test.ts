@@ -22,7 +22,7 @@ function pagePiece(name: string): string {
 
 function page() {
   const toasts: string[] = [];
-  const ctx: any = {
+  const ctx: any = { mono: () => Date.now(), chipOff() {}, chipShow() {},
     S: { game: null, invites: [], seeks: new Map(), offerSt: new Map(), offerDone: new Set() },
     CORR_ONLY: new Set(["dgs", "littlegolem"]), SPEED_WORD: {}, LABEL: {},
     tr: (s: string) => s, trT: (s: string) => s, partsText: (s: string) => s,

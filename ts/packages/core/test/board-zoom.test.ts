@@ -15,7 +15,7 @@ function load(game: any) {
   const el = (id: string) => els[id] ??= { id, hidden: false, textContent: "", innerHTML: "", attrs: {} as Record<string, string>,
     classList: { on: new Set<string>(), toggle(c: string, v: boolean) { v ? this.on.add(c) : this.on.delete(c); } },
     setAttribute(k: string, v: string) { this.attrs[k] = v; } };
-  const ctx: any = {
+  const ctx: any = { performance, mono: () => Date.now(), chipOff() {}, chipShow() {},
     S: { game, view: null, gest: null }, LABEL: { ogs: "OGS" }, RULES_WORD: {},
     $: (s: string) => el(s.slice(1)), esc: String, tr: (s: string) => s,
     trT: (k: string, ...v: unknown[]) => k.replace(/\{(\d+)\}/g, (_, i) => String(v[+i] ?? "")),
@@ -75,5 +75,5 @@ test("the gestures: two fingers zoom around their midpoint, one finger drags onl
   assert.ok(z.includes('el.addEventListener("touchstart"') && z.includes('el.addEventListener("touchmove"') && z.includes('el.addEventListener("wheel"'));
   assert.ok(z.includes("BZ.key===bzKey(S.game)&&BZ.s>1.01"), "one finger pans only when zoomed in");
   assert.match(PAGE, /#boardwrap\{[^}]*touch-action:pan-y[^}]*\}\n#boardwrap\.bzoom\{touch-action:none\}/);
-  assert.ok(PAGE.includes("if(Date.now()<BZ.noTap) return;"));
+  assert.ok(PAGE.includes("if(mono()<BZ.noTap) return;"));
 });

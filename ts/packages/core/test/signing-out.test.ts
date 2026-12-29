@@ -16,7 +16,7 @@ import { PlayOK } from "../src/playok";
 import { Tygem } from "../src/tygem";
 import { Yike } from "../src/yike";
 import { fakeClient, fakePlatform, until, type Route } from "./fake";
-import { PAGE } from "./page";
+import { PAGE, run } from "./page";
 
 const setup = (routes: Route[] = []) => { const f = fakePlatform(routes), hub = new Hub(f.platform), page = fakeClient(); hub.clients.add(page); return { f, hub, page }; };
 const last = (page: { got: any[] }, server: string) => page.got.filter((m) => m.ev === "games" && m.server === server).pop();
@@ -81,6 +81,7 @@ test("OGS: an accepted score doesn't count in the next counting, however play we
   const { a, game } = ogs(); await game(); const accept = () => a.act("accept_score", { game_id: 9 }), own = () => a.onMessage(["game/9/removed_stones_accepted", { player_id: 7, stones: "aabb" }]);
   await accept(); await own(); assert.equal(a.norm(9).accepted, true);
   await a.onMessage(["game/9/phase", "play"]); await a.onMessage(["game/9/phase", "stone removal"]); assert.equal(a.norm(9).accepted, undefined);
+  assert.deepEqual(a.norm(9).removed, [], "a new counting starts without the last one's marks"); await a.onMessage(["game/9/removed_stones", { all_removed: "aabb", removed: true, stones: "aabb" }]);
   await accept(); assert.equal(a.norm(9).accepted, true);
   assert.equal((await game()).accepted, true, "the same counting after a reconnect");
   assert.equal((await game({ moves: [[1, 1], [2, 2], [-1, -1], [-1, -1], [3, 3], [-1, -1], [-1, -1]] })).accepted, undefined, "counted again while we were away");
@@ -89,11 +90,18 @@ test("OGS: an accepted score doesn't count in the next counting, however play we
 
 test("OGS: an undo asked for while Gobana was away is shown and can be answered; an old one isn't", async () => {
   const { a, game } = ogs(), play = { phase: "play", removed: "", moves: [[1, 1], [2, 2]] };
-  assert.deepEqual((await game({ ...play, undo_requested: 2 })).undo, { by: "xena", role: "white", state: "asked", move_number: 2 });
+  assert.deepEqual((await game({ ...play, undo_requested: 2, undo_requested_by: 8 })).undo, { by: "xena", role: "white", state: "asked", move_number: 2 });
+  assert.equal((await game({ ...play, undo_requested: 2 })).undo.role, "white", "the same request, known from before");
   assert.equal((await game({ ...play, undo_requested: null })).undo, null);
   assert.equal((await game({ ...play, undo_requested: 1 })).undo, null, "the game went on since");
-  assert.equal((await game({ ...play, undo_requested: 2, clock: { current_player: 8 } })).undo.role, "black");
-  void a;
+  // our own, asked while it's our move; and one of theirs that came in place of ours
+  assert.equal((await game({ ...play, undo_requested: 2, undo_requested_by: 7 })).undo.role, "black");
+  await a.onMessage(["game/9/undo_requested", { requested_by: 7, move_number: 2 }]);
+  assert.equal((await game({ ...play, moves: [[1, 1], [2, 2], [3, 3], [4, 4]], undo_requested: 4, undo_requested_by: 8 })).undo.role, "white");
+  // nobody named: no guess
+  assert.equal((await game({ ...play, undo_requested: null })).undo, null); assert.equal((await game({ ...play, undo_requested: 2 })).undo.state, "unsure");
+  const el = { innerHTML: "" }, c = run(["renderUndo"], { S: { game: { phase: "play", me: "black", undo: { by: null, role: null, state: "unsure" } } }, $: () => el, esc: (s: string) => s });
+  c.renderUndo(); assert.match(el.innerHTML, /undo/); assert.doesNotMatch(el.innerHTML, /<button/);
 });
 
 // ---------- Yike ----------

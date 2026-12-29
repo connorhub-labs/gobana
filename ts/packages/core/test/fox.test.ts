@@ -132,7 +132,7 @@ test("Fox: invitations, undo, draw and game chat (TS-only)", async () => {
   const inv = page.got.find((m: any) => m.ev === "invite");
   assert.equal(inv.from, "xylo");
   assert.equal(inv.challenge_id, "1796101188000001038");
-  assert.match(inv.text, /9×9, 5 min \+ 3×30s/);
+  assert.match(inv.text, /^9×9, colours by nigiri, 5 min \+ 3×30s, komi 7.5, friendly/);
   await f.act("accept_seek", { challenge_id: inv.challenge_id, direct: true });
   assert.deepEqual(sent.at(-1).slice(0, 3), [100144, 30006, hex(cat(fInt(1, 1), fInt(2, 1796101188000001038n)))]);
   await assert.rejects(f.act("accept_seek", { challenge_id: inv.challenge_id }), /isn't|not/);

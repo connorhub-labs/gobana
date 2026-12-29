@@ -176,7 +176,7 @@ function notifyPage() {
   const b = PAGE.indexOf("function notifyRow(){");
   const notes: any[] = [];
   const chip: any = { hidden: true, dataset: {} };
-  const ctx: any = {
+  const ctx: any = { mono: () => Date.now(), chipOff() {}, chipShow() {},
     S: { games: new Map(), gamesLoaded: new Set(), game: null as any, status: { servers: { ogs: {} } } },
     LOOK: {}, LABEL: { ogs: "OGS", dgs: "DGS" }, document: { hidden: true },
     $: (s: string) => (s === "#turnchip" ? chip : null), esc: (s: unknown) => String(s), tr: (s: string) => s,

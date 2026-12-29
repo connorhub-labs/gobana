@@ -52,7 +52,7 @@ test("Play as a guest: what's needed, no 'signed in as guest / not signed in', a
   assert.equal(page({ ogs: { saved: true } }, GUEST).needsLogin("ogs"), false, "a login is saved (signing in): the forms stay");
   assert.equal(page({ ogs: { saved: false, oauth: true } }, GUEST).needsLogin("ogs"), false);
   assert.match(fn("renderPlay"), /if\(locked&&k!=="littlegolem"\) top="";/);
-  assert.match(fn("refreshActiveCard"), /S\.playLocked!==needsLogin\(S\.srv\)\) return renderPlay\(\)/);
+  assert.match(fn("refreshActiveCard"), /S\.playLocked!==needsLogin\(S\.srv\)\) return keepForm\("#v-play",renderPlay\)/);
 });
 
 test("Friends: nothing to check without friends; the copy code's hint is words; Fox's two switches say what each does", () => {

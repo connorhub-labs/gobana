@@ -138,6 +138,19 @@ export const COPY_PORT_TAKEN = "Another program is using the connection Gobana n
 export const DISK_FULL = "there isn't enough free space on this computer";
 // i18n: the page shows it when saving fails because the data folder is read-only
 export const CANT_WRITE = "Gobana can't write to its data folder: check that your account may change it";
+// i18n: the same on a phone
+const PHONE_FULL = "there isn't enough free space on the phone";
+// i18n: the page shows it when Update now can't change the program's own folder
+export const CANT_CHANGE_APP = "Gobana can't change its own files: another program may have them open, or your account isn't allowed to";
+
+/** A disk that is full or can't be written to, in plain words (a system error names folders); null for any other error. */
+export function diskError(e: unknown, phone = false): string | null {
+  const x = e as { code?: unknown; syscall?: unknown; message?: unknown } | null;
+  if (x?.code === "ENOSPC" || /ENOSPC|No space left on device/i.test(String(x?.message ?? ""))) return phone ? PHONE_FULL : DISK_FULL;
+  // (a firewall refuses a connection with the same codes)
+  if (/connect|bind|listen|send|recv/.test(String(x?.syscall ?? ""))) return null;
+  return ["EPERM", "EACCES", "EROFS"].includes(String(x?.code)) ? CANT_WRITE : null;
+}
 
 /** Ids of our own for things a server doesn't number (requests to play): never the same twice, also after a restart. */
 let lastStamp = 0;
