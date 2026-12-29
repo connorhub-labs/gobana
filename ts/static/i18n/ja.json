@@ -2548,7 +2548,6 @@
 "Puts your saved logins and settings on another device, or into another Gobana app on this phone, without a computer: make a code here, paste or scan it on the other one (Me → Receive from another device), and type the passphrase shown here. It works for 15 minutes.": "保存したログイン情報と設定を、パソコンなしで別の端末やこのスマホ内の別のGobanaアプリに移します。ここでコードを作り、もう一方で貼り付けるか読み取って（マイページ → 別の端末から受け取る）、ここに表示されるパスフレーズを入力してください。15分間有効です。",
 "Received ✓": "受け取りました ✓",
 "that copy code is damaged (check it was copied whole)": "このコピー用コードは壊れています（全部コピーされたか確認してください）",
-"That copy code is older than 15 minutes: make a new one": "このコピー用コードは15分以上前のものです。作り直してください",
 "That passphrase doesn't match": "パスフレーズが一致しません",
 "Then scan its code here, or paste it.": "次に、ここでそのコードを読み取るか、貼り付けてください。",
 "Type the passphrase shown with the code": "コードと一緒に表示されたパスフレーズを入力してください",
@@ -3352,5 +3351,12 @@
 "The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "コピーが途中で止まりました: {0}。アカウントを確認してから、新しいコードを作成してもう一度お試しください",
 "This game isn't saved: {0}": "この対局は保存されていません: {0}",
 "{0} didn't answer your challenge": "{0}から挑戦への返事がありませんでした",
-"didn't answer your challenge": "から挑戦への返事がありませんでした"
+"didn't answer your challenge": "から挑戦への返事がありませんでした",
+"another program has the file open": "別のプログラムがファイルを開いています",
+"The network answered with something else: is there a sign-in page or a proxy in between?": "ネットワークから別の内容が返されました。ログインページやプロキシが間に入っていませんか？",
+"The secure connection was refused: check the date and time on this device (a proxy can cause this too)": "安全な接続が拒否されました。この端末の日付と時刻を確認してください（プロキシが原因のこともあります）",
+"The download was cut off — try again": "ダウンロードが途中で切れました。もう一度お試しください",
+"Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "使用中のファイルがあるため、更新の適用も取り消しもまだできていません。Gobana を再起動してから、もう一度お試しください",
+"The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "2 台の端末の時計が 15 分以上ずれています。両方の日付と時刻を確認してから、新しいコードを作成してください",
+"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "このコピー用コードは15分以上前のものです。作り直してください。作ったばかりなら、両方の端末の日付と時刻を確認してください"
 }

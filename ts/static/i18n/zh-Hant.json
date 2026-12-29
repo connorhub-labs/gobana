@@ -2548,7 +2548,6 @@
 "Puts your saved logins and settings on another device, or into another Gobana app on this phone, without a computer: make a code here, paste or scan it on the other one (Me → Receive from another device), and type the passphrase shown here. It works for 15 minutes.": "不需要電腦，就能把你儲存的登入資料和設定放到另一台裝置，或這支手機上的另一個 Gobana 應用程式：在這裡產生代碼，在另一端貼上或掃描（我 → 從另一台裝置接收），再輸入這裡顯示的通關密語。有效 15 分鐘。",
 "Received ✓": "已接收 ✓",
 "that copy code is damaged (check it was copied whole)": "這個副本代碼已損壞（請確認有完整複製）",
-"That copy code is older than 15 minutes: make a new one": "這個副本代碼已超過 15 分鐘：請重新產生",
 "That passphrase doesn't match": "通關密語不符",
 "Then scan its code here, or paste it.": "然後在這裡掃描它的代碼，或貼上。",
 "Type the passphrase shown with the code": "輸入與代碼一起顯示的通關密語",
@@ -3352,5 +3351,12 @@
 "The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "複製中途停止：{0}。請檢查你的帳號，然後產生新的代碼再試一次",
 "This game isn't saved: {0}": "本局尚未儲存：{0}",
 "{0} didn't answer your challenge": "{0} 沒有回應你的挑戰",
-"didn't answer your challenge": "沒有回應你的挑戰"
+"didn't answer your challenge": "沒有回應你的挑戰",
+"another program has the file open": "另一個程式正在使用該檔案",
+"The network answered with something else: is there a sign-in page or a proxy in between?": "網路傳回了其他內容：中間是否有登入頁面或代理伺服器？",
+"The secure connection was refused: check the date and time on this device (a proxy can cause this too)": "安全連線遭拒：請檢查此裝置的日期和時間（代理伺服器也可能造成此問題）",
+"The download was cut off — try again": "下載中斷，請再試一次",
+"Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "部分檔案仍在使用中，更新暫時無法安裝或復原。請重新啟動 Gobana 後再試一次",
+"The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "兩台裝置的時鐘相差超過 15 分鐘：請檢查兩台裝置的日期和時間，然後重新產生副本代碼",
+"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "這個副本代碼已超過 15 分鐘：請重新產生。如果是剛產生的，請檢查兩台裝置的日期和時間"
 }

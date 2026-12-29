@@ -19,7 +19,7 @@ import { REPO } from "./update";
 import { cleanNotes, codeFromVersion, defaultChannel, isCode, isHttps, isSha, releaseNotes, releasesWith, shaFromSums, stableReleases, type Release } from "./releases";
 // (shared with the computers' updater and the engine download: releases.ts)
 export { codeFromVersion, defaultChannel, releaseNotes, shaFromSums } from "./releases";
-import { diskError, errText, type Json } from "./util";
+import { diskError, errText, netOdd, type Json } from "./util";
 
 export type Channel = "stable" | "beta" | "testing";
 export const CHANNELS: readonly Channel[] = ["stable", "beta", "testing"];
@@ -301,7 +301,7 @@ export class AppUpdater {
       return parseManifest(j, "testing");
     }
     let list: Json;
-    try { list = JSON.parse(await get(RELEASES_API)); } catch (e) { throw new Error(`couldn't reach GitHub (${errText(e).slice(0, 60)})`); }
+    try { list = JSON.parse(await get(RELEASES_API)); } catch (e) { throw new Error(netOdd(e) ?? `couldn't reach GitHub (${errText(e).slice(0, 60)})`); }
     // what one release offers: Gobana.apk.json gives the versionCode and sha256 (else SHA256SUMS); no sha256, no offer
     let unread = "";                        // why one of its files couldn't be read: "up to date" isn't known then
     const read = async (url: string) => { try { return await get(url); } catch (e) { unread ||= errText(e); throw e; } };
@@ -324,7 +324,7 @@ export class AppUpdater {
       let rel = pickRelease(list);
       // (many pre-releases since the last full release: that one is further down the list)
       for (let page = 2; !rel && page <= 5 && Array.isArray(list) && list.length >= 20; page++) {
-        try { list = JSON.parse(await get(`${RELEASES_API}&page=${page}`)); } catch (e) { throw new Error(`couldn't reach GitHub (${errText(e).slice(0, 60)})`); }
+        try { list = JSON.parse(await get(`${RELEASES_API}&page=${page}`)); } catch (e) { throw new Error(netOdd(e) ?? `couldn't reach GitHub (${errText(e).slice(0, 60)})`); }
         rel = pickRelease(list);
       }
       if (!rel) throw new Error(APP_TEXT.noRelease);

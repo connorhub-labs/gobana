@@ -2548,7 +2548,6 @@
 "Puts your saved logins and settings on another device, or into another Gobana app on this phone, without a computer: make a code here, paste or scan it on the other one (Me → Receive from another device), and type the passphrase shown here. It works for 15 minutes.": "Přenese tvá uložená přihlášení a nastavení do jiného zařízení nebo do jiné aplikace Gobana v tomto telefonu, bez počítače: vytvoř tady kód, vlož ho nebo naskenuj na druhém zařízení (Já → Přijmout z jiného zařízení) a napiš heslo, které se zobrazí tady. Funguje 15 minut.",
 "Received ✓": "Přijato ✓",
 "that copy code is damaged (check it was copied whole)": "tento kód pro kopii je poškozený (zkontroluj, že byl zkopírován celý)",
-"That copy code is older than 15 minutes: make a new one": "Tento kód pro kopii je starší než 15 minut: vytvoř nový",
 "That passphrase doesn't match": "Toto heslo nesouhlasí",
 "Then scan its code here, or paste it.": "Potom tady naskenuj jeho kód, nebo ho vlož.",
 "Type the passphrase shown with the code": "Napiš heslo zobrazené u kódu",
@@ -3352,5 +3351,12 @@
 "The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "Kopírování se zastavilo v půlce: {0}. Zkontroluj své účty, pak vytvoř nový kód a zkus to znovu",
 "This game isn't saved: {0}": "Tato partie není uložená: {0}",
 "{0} didn't answer your challenge": "{0}: tvoje výzva zůstala bez odpovědi",
-"didn't answer your challenge": "– tvoje výzva zůstala bez odpovědi"
+"didn't answer your challenge": "– tvoje výzva zůstala bez odpovědi",
+"another program has the file open": "soubor má otevřený jiný program",
+"The network answered with something else: is there a sign-in page or a proxy in between?": "Síť odpověděla něčím jiným: není mezi tím přihlašovací stránka nebo proxy?",
+"The secure connection was refused: check the date and time on this device (a proxy can cause this too)": "Zabezpečené připojení bylo odmítnuto: zkontroluj datum a čas v tomto zařízení (příčinou může být i proxy)",
+"The download was cut off — try again": "Stahování bylo přerušeno — zkus to znovu",
+"Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "Některé soubory se stále používají, takže aktualizaci zatím nešlo nainstalovat ani vrátit zpět. Restartuj aplikaci Gobana a zkus to znovu",
+"The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "Hodiny obou zařízení se liší o více než 15 minut: zkontroluj na obou datum a čas a pak vytvoř nový kód",
+"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "Tento kód pro kopii je starší než 15 minut: vytvoř nový. Pokud je nový, zkontroluj datum a čas na obou zařízeních"
 }

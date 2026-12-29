@@ -2548,7 +2548,6 @@
 "Puts your saved logins and settings on another device, or into another Gobana app on this phone, without a computer: make a code here, paste or scan it on the other one (Me → Receive from another device), and type the passphrase shown here. It works for 15 minutes.": "นำข้อมูลเข้าสู่ระบบและการตั้งค่าที่บันทึกไว้ไปใส่ในอุปกรณ์อื่น หรือในแอป Gobana อีกตัวบนโทรศัพท์เครื่องนี้ โดยไม่ต้องใช้คอมพิวเตอร์: สร้างรหัสที่นี่ วางหรือสแกนบนอีกฝั่ง (ฉัน → รับจากอุปกรณ์อื่น) แล้วพิมพ์รหัสผ่านที่แสดงที่นี่ ใช้ได้ภายใน 15 นาที",
 "Received ✓": "รับแล้ว ✓",
 "that copy code is damaged (check it was copied whole)": "โค้ดคัดลอกนี้เสียหาย (ตรวจสอบว่าคัดลอกมาครบ)",
-"That copy code is older than 15 minutes: make a new one": "โค้ดคัดลอกนี้เก่ากว่า 15 นาทีแล้ว: สร้างใหม่",
 "That passphrase doesn't match": "รหัสผ่านไม่ตรงกัน",
 "Then scan its code here, or paste it.": "แล้วสแกนโค้ดของเครื่องนั้นที่นี่ หรือวางลงไป",
 "Type the passphrase shown with the code": "พิมพ์รหัสผ่านที่แสดงพร้อมกับรหัส",
@@ -3352,5 +3351,12 @@
 "The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "การคัดลอกหยุดกลางคัน: {0} ตรวจสอบบัญชีของคุณ แล้วสร้างโค้ดใหม่และลองอีกครั้ง",
 "This game isn't saved: {0}": "เกมนี้ยังไม่ได้บันทึก: {0}",
 "{0} didn't answer your challenge": "{0} ไม่ได้ตอบคำท้าของคุณ",
-"didn't answer your challenge": "ไม่ได้ตอบคำท้าของคุณ"
+"didn't answer your challenge": "ไม่ได้ตอบคำท้าของคุณ",
+"another program has the file open": "โปรแกรมอื่นเปิดไฟล์นี้อยู่",
+"The network answered with something else: is there a sign-in page or a proxy in between?": "เครือข่ายตอบกลับเป็นอย่างอื่น: มีหน้าเข้าสู่ระบบหรือพร็อกซีคั่นอยู่หรือไม่",
+"The secure connection was refused: check the date and time on this device (a proxy can cause this too)": "การเชื่อมต่อที่ปลอดภัยถูกปฏิเสธ: ตรวจสอบวันที่และเวลาบนอุปกรณ์นี้ (พร็อกซีก็อาจเป็นสาเหตุได้)",
+"The download was cut off — try again": "การดาวน์โหลดถูกตัดขาด — ลองอีกครั้ง",
+"Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "ยังมีไฟล์ที่ถูกใช้งานอยู่ จึงยังติดตั้งหรือย้อนกลับการอัปเดตไม่ได้ เริ่ม Gobana ใหม่แล้วลองอีกครั้ง",
+"The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "นาฬิกาของอุปกรณ์ทั้งสองต่างกันเกิน 15 นาที: ตรวจสอบวันที่และเวลาบนทั้งสองเครื่อง แล้วสร้างโค้ดใหม่",
+"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "โค้ดคัดลอกนี้เก่ากว่า 15 นาทีแล้ว: สร้างใหม่ ถ้าเพิ่งสร้าง ให้ตรวจสอบวันที่และเวลาบนทั้งสองเครื่อง"
 }

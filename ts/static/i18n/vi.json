@@ -2548,7 +2548,6 @@
 "Puts your saved logins and settings on another device, or into another Gobana app on this phone, without a computer: make a code here, paste or scan it on the other one (Me → Receive from another device), and type the passphrase shown here. It works for 15 minutes.": "Chuyển các đăng nhập và cài đặt đã lưu sang thiết bị khác, hoặc sang một ứng dụng Gobana khác trên điện thoại này, không cần máy tính: tạo mã ở đây, dán hoặc quét nó ở bên kia (Tôi → Nhận từ thiết bị khác), rồi nhập cụm mật khẩu hiện ở đây. Mã dùng được trong 15 phút.",
 "Received ✓": "Đã nhận ✓",
 "that copy code is damaged (check it was copied whole)": "mã sao chép này bị hỏng (kiểm tra xem đã sao chép đủ chưa)",
-"That copy code is older than 15 minutes: make a new one": "Mã sao chép này đã quá 15 phút: hãy tạo mã mới",
 "That passphrase doesn't match": "Cụm mật khẩu không khớp",
 "Then scan its code here, or paste it.": "Sau đó quét mã của nó tại đây, hoặc dán vào.",
 "Type the passphrase shown with the code": "Nhập cụm mật khẩu hiện cùng với mã",
@@ -3352,5 +3351,12 @@
 "The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "Việc sao chép dừng giữa chừng: {0}. Hãy kiểm tra các tài khoản, rồi tạo mã mới và thử lại",
 "This game isn't saved: {0}": "Ván này chưa được lưu: {0}",
 "{0} didn't answer your challenge": "{0} không trả lời lời thách đấu của bạn",
-"didn't answer your challenge": "không trả lời lời thách đấu của bạn"
+"didn't answer your challenge": "không trả lời lời thách đấu của bạn",
+"another program has the file open": "một chương trình khác đang mở tệp này",
+"The network answered with something else: is there a sign-in page or a proxy in between?": "Mạng trả về nội dung khác: có trang đăng nhập hoặc proxy ở giữa không?",
+"The secure connection was refused: check the date and time on this device (a proxy can cause this too)": "Kết nối bảo mật bị từ chối: hãy kiểm tra ngày giờ trên thiết bị này (proxy cũng có thể gây ra lỗi này)",
+"The download was cut off — try again": "Quá trình tải xuống bị ngắt — hãy thử lại",
+"Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "Một số tệp vẫn đang được sử dụng nên chưa thể cài đặt hay hoàn tác bản cập nhật. Hãy khởi động lại Gobana rồi thử lại",
+"The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "Đồng hồ của hai thiết bị lệch nhau hơn 15 phút: hãy kiểm tra ngày giờ trên cả hai rồi tạo mã mới",
+"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "Mã sao chép này đã quá 15 phút: hãy tạo mã mới. Nếu mã vừa được tạo, hãy kiểm tra ngày giờ trên cả hai thiết bị"
 }

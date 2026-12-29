@@ -2548,7 +2548,6 @@
 "Puts your saved logins and settings on another device, or into another Gobana app on this phone, without a computer: make a code here, paste or scan it on the other one (Me → Receive from another device), and type the passphrase shown here. It works for 15 minutes.": "Переносить збережені дані входу й налаштування на інший пристрій або в інший застосунок Gobana на цьому телефоні, без комп’ютера: створи тут код, встав або відскануй його на іншому (Я → Отримати з іншого пристрою) і введи показану тут парольну фразу. Він діє 15 хвилин.",
 "Received ✓": "Отримано ✓",
 "that copy code is damaged (check it was copied whole)": "цей код копії пошкоджено (перевір, що його скопійовано повністю)",
-"That copy code is older than 15 minutes: make a new one": "Цьому коду копії понад 15 хвилин: створи новий",
 "That passphrase doesn't match": "Ця парольна фраза не підходить",
 "Then scan its code here, or paste it.": "Потім відскануй тут код звідти або встав його.",
 "Type the passphrase shown with the code": "Введи парольну фразу, показану разом із кодом",
@@ -3352,5 +3351,12 @@
 "The copy stopped half way: {0}. Check your accounts, then make a new code and try again": "Копіювання зупинилося на півдорозі: {0}. Перевір свої облікові записи, потім створи новий код і спробуй ще раз",
 "This game isn't saved: {0}": "Ця партія не збережена: {0}",
 "{0} didn't answer your challenge": "{0} не відповідає на твій виклик",
-"didn't answer your challenge": "не відповідає на твій виклик"
+"didn't answer your challenge": "не відповідає на твій виклик",
+"another program has the file open": "файл відкрито іншою програмою",
+"The network answered with something else: is there a sign-in page or a proxy in between?": "Мережа відповіла чимось іншим: чи немає на шляху сторінки входу або проксі?",
+"The secure connection was refused: check the date and time on this device (a proxy can cause this too)": "Безпечне з'єднання відхилено: перевір дату й час на цьому пристрої (причиною може бути й проксі)",
+"The download was cut off — try again": "Завантаження перервалося — спробуй ще раз",
+"Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "Деякі файли ще використовуються, тому оновлення поки не вдалося ні встановити, ні скасувати. Перезапусти Gobana і спробуй ще раз",
+"The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "Годинники двох пристроїв розходяться більш ніж на 15 хвилин: перевір дату й час на обох і створи новий код",
+"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "Цьому коду копії понад 15 хвилин: створи новий. Якщо він новий, перевір дату й час на обох пристроях"
 }

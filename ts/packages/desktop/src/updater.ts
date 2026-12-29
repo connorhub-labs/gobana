@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { accessSync, appendFileSync, constants, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CANT_CHANGE_APP, DISK_FULL, diskError, errText, netFailure, update as upd, type Hub } from "@gobana/core";
+import { CANT_CHANGE_APP, DISK_FULL, diskError, errText, HALF_SWAPPED, netFailure, netOdd, update as upd, type Hub } from "@gobana/core";
 import { APP_DIR, ENTRY, HOME, INSTALLED, NODE } from "./paths";
 import { repairStartup, winVbs } from "./autostart";
 import { unpack } from "./engine-node";
@@ -73,8 +73,7 @@ export async function fetchRelease(version: string, o: { tag?: string | null; bu
   if (!a || (!sums && !info)) throw new Error("the new version is still being built; try again in a few minutes");
   const wants: string[] = [];
   if (info) {
-    let j: any = null;
-    try { j = JSON.parse((await download(info.browser_download_url)).toString("utf8")); } catch { /* checked below */ }
+    const j = JSON.parse((await download(info.browser_download_url)).toString("utf8"));
     if (!j || !/^[0-9a-f]{64}$/i.test(String(j.sha256 || ""))) throw new Error(`the release's ${upd.APP_INFO} isn't readable`);
     if (o.build && j.build !== o.build) throw new Error(`the release now holds build ${j.build}, not ${o.build}: check again`);
     wants.push(String(j.sha256).toLowerCase());
@@ -105,6 +104,8 @@ const PROGRAM = "gobana.js", SWAPPING = ".swapping";
  *  computer that switches off half way always has a program to start, and finishSwap puts the rest right. */
 export function swapIn(neu: string, appDir = APP_DIR) {
   const old = join(appDir, ".old"), near = join(appDir, ".new"), mark = join(appDir, SWAPPING);
+  // one that couldn't be taken back is taken back first: until then .old has the only copy of the old files
+  finishSwap(appDir);
   for (const d of [old, near]) rmSync(d, { recursive: true, force: true });
   try {
     try { renameSync(neu, near); } catch { cpSync(neu, near, { recursive: true }); }
@@ -170,9 +171,12 @@ function relaunch(): Promise<boolean> {
 
 /** Why an update failed, without the names of folders. */
 export function updateFailure(e: unknown, appDir = APP_DIR): string {
+  if (existsSync(join(appDir, SWAPPING))) return HALF_SWAPPED;
   const x = e as NodeJS.ErrnoException & { dest?: string }, full = diskError(e), msg = errText(e), own = [x?.path, x?.dest].some((p) => String(p ?? "").startsWith(appDir));
   if (full === DISK_FULL) return full;
   if (["EPERM", "EACCES", "EROFS", "EBUSY", "ENOTEMPTY"].includes(x?.code ?? "") && x.path) return own ? CANT_CHANGE_APP : full ?? `${x.code}: ${x.syscall}`;
+  const odd = netOdd(e);
+  if (odd) return odd;
   return netFailure(msg) === "offline" ? "You're offline — try again once you're connected" : x?.code && x.path ? `${x.code}: ${x.syscall}` : msg;
 }
 

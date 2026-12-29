@@ -16,7 +16,7 @@
  */
 import type { Hub } from "./hub";
 import { codeFromVersion, defaultChannel, isCode, isSha, releaseNotes, releasesWith, shaFromSums, stableReleases, type Release } from "./releases";
-import { errText, type Json } from "./util";
+import { errText, NET_CHANGED, netOdd, type Json } from "./util";
 
 export const REPO = "connorhub-labs/gobana";
 export const RAW = `https://raw.githubusercontent.com/${REPO}/main`;
@@ -141,12 +141,12 @@ export async function checkUpdate(hub: Hub, raw: string | CheckOptions = RAW): P
   let unread = "";                                    // why one of them couldn't be read: "up to date" isn't known then
   const offers = async (stable = false): Promise<AppOffer[]> => {
     let all: Json;
-    try { all = JSON.parse(await get(list, true)); } catch (e) { throw new Error(`couldn't reach GitHub (${errText(e).slice(0, 60)})`); }
+    try { all = JSON.parse(await get(list, true)); } catch (e) { throw new Error(netOdd(e) ?? `couldn't reach GitHub (${errText(e).slice(0, 60)})`); }
     const rels = stable ? stableReleases(all, APP_ASSET, allowLocal).slice(0, 1) : releasesWith(all, APP_ASSET, true, allowLocal).slice(0, BETA_LOOK);
     const got = await Promise.all(rels.map(async (rel) => {
       try {
         let info: Json = null, sums: string | null = null;
-        const read = async (url: string) => { try { return await get(url); } catch (e) { unread ||= errText(e) || "no answer"; throw e; } };
+        const read = async (url: string) => { try { return await get(url); } catch (e) { unread ||= netOdd(e) ?? errText(e); throw e; } };
         if (rel.assets[APP_INFO]) { try { info = JSON.parse(await read(rel.assets[APP_INFO])); } catch { info = null; } }
         if (!isSha(info?.sha256) && rel.assets.SHA256SUMS) sums = await read(rel.assets.SHA256SUMS);
         return appOffer(rel, info, sums);
@@ -170,7 +170,7 @@ export async function checkUpdate(hub: Hub, raw: string | CheckOptions = RAW): P
     } else {
       const r = await get(`${base}/pyproject.toml`);
       const latest = remoteVersion(r);
-      if (!latest) throw new Error("no version in pyproject.toml");
+      if (!latest) throw new Error(/^\s*</.test(r) ? NET_CHANGED : "no version in pyproject.toml");
       let notes = "";
       try { notes = await get(`${base}/CHANGELOG.md`); } catch { /* notes are optional */ }
       const current = hub.platform.build?.name || hub.platform.version;
@@ -197,7 +197,7 @@ export async function checkUpdate(hub: Hub, raw: string | CheckOptions = RAW): P
       if (u.available) hub.platform.log.info(`update available: ${current} -> ${latest}`);
     }
   } catch (e) {
-    Object.assign(u, { error: `couldn't check (${errText(e).slice(0, 60)})`, checked: Math.floor(Date.now() / 1000) });
+    Object.assign(u, { error: netOdd(e) ?? `couldn't check (${errText(e).slice(0, 60)})`, checked: Math.floor(Date.now() / 1000) });
   }
   await hub.broadcast(hub.status());
 }
