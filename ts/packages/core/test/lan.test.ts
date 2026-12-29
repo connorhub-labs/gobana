@@ -184,6 +184,25 @@ test("Wi-Fi lobby: a challenge that isn't open any more can't be accepted: answe
   } finally { for (const d of [a, b, c]) await d.hub.lan!.stop(); }
 });
 
+test("Wi-Fi lobby: a line keeps the number its sender gave it, also through a new host; without one (an older version) it gets one", async () => {
+  const net = new FakeNet(), [a, b, c] = ["10", "11", "12"].map((n) => net.device("192.168.9." + n)), lan = (d: any) => d.hub.lan as any, wait = (f: () => boolean) => until(f, 5000);
+  const lines = (d: any) => lan(d).chat.map((m: any) => [m.id, m.text]), id = (n: number) => String(n).padStart(12, "0");
+  try {
+    for (const [i, d] of [a, b, c].entries()) await d.call("lan_start", { name: "P" + i });
+    await a.call("lan_host", { title: "x" });
+    for (const d of [b, c]) { await d.call("lan_join", { ip: a.ip, port: lan(a).port }); await new Promise((r) => setTimeout(r, 5)); }
+    await b.call("lan_chat", { text: "a\tb", lid: id(1) }); await wait(() => lan(a).chat.length === 1); await a.call("lan_chat", { text: "hi", lid: id(2) }); await wait(() => lan(c).chat.length === 2);
+    for (const d of [a, b, c]) assert.deepEqual(lines(d), [[id(1), "a b"], [id(2), "hi"]]);
+    assert.equal(lan(b).unsaid.length, 0);
+    lan(b).hostLine.send({ t: "chat", text: "old" }); lan(c).hostLine.send({ t: "chat", text: "taken", id: id(1) }); await wait(() => lan(b).chat.length === 4);
+    for (const [k] of lines(b).slice(2)) assert.match(k, /^[0-9a-f]{8}$/);
+    // on its way when the host goes: the new host has it once, with its number
+    net.down.add(a.ip); await b.call("lan_chat", { text: "hi", lid: id(3) }); await c.call("lan_chat", { text: "hi", lid: id(4) }); await a.call("lan_leave"); a.unplug(); b.drop(); c.drop();
+    await until(() => lan(b).role === "host" && lan(b).chat.length === 6 && lan(c).chat.length === 6, 15000);
+    assert.deepEqual(lines(b).map((l: string[]) => l[0]).filter((k: string) => k.length === 12).sort(), [1, 2, 3, 4].map(id)); assert.equal(lan(c).unsaid.length + lan(b).unsaid.length, 0);
+  } finally { for (const d of [a, b, c]) await d.hub.lan!.stop(); }
+});
+
 test("clubs: founder-signed details, members join at a meetup, results count once both players sign", async () => {
   const net = new FakeNet();
   const A = net.device("192.168.1.20"), B = net.device("192.168.1.21"), C = net.device("192.168.1.22");

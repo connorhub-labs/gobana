@@ -24,15 +24,21 @@ test("two challenges in the Wi-Fi lobby are asked about one after the other", as
 
 test("a line for the lobby says it's on its way, and isn't lost when it fails", async () => {
   let answer: any, box: any = { value: "" }; const chat: any = { innerHTML: "" };
-  const c = run(["LOUT", "lsend", "lgot", "lout", "lobbyChat", "lchatLines", "lchatShow"], { esc: (s: string) => s, uiLoc: () => "en", S: { tab: "local" }, setTimeout: () => 1, LANS: { st: { me: { pid: "me" }, lobby: { id: "L", chat: [] } } },
-    $: (s: string) => (s === "#lmsg" ? box : s === "#lchat" ? chat : null), call: () => new Promise((res, rej) => { answer = { res, rej }; }) });
-  const L = c.LANS.st.lobby, came = (text: string, pid = "me") => { L.chat.push({ pid, name: "x", text, at: 1 }); c.lgot(L); c.lchatShow(); };
+  let lid = ""; const c = run(["LOUT", "lours", "lclean", "lback", "lsend", "lgot", "lout", "lobbyChat", "lchatLines", "lchatShow"], { esc: (s: string) => s, uiLoc: () => "en", S: { tab: "local" }, setTimeout: () => 1, LANS: { st: { me: { pid: "me" }, lobby: { id: "L", chat: [] } } },
+    $: (s: string) => (s === "#lmsg" ? box : s === "#lchat" ? chat : null), call: (_op: string, a: any) => new Promise((res, rej) => { answer = { res, rej }; lid = a.lid; }) });
+  let n = 0; const L = c.LANS.st.lobby, came = (text: string, pid = "me", id = "short" + ++n) => { L.chat.push({ pid, name: "x", text, at: 1, id }); c.lgot(L); c.lchatShow(); };
   c.lsend("hi"); assert.match(chat.innerHTML, /hi[^]*sending…/); came("hi", "other"); assert.match(chat.innerHTML, /sending…/);
   answer.res(); await tick(); came("hi"); assert.doesNotMatch(chat.innerHTML, /sending…/); assert.equal(c.toasts.at(-1), "Message sent ✓");
   c.lsend("two"); box = { value: "" }; answer.rej(new Error("no")); await tick(); assert.equal(box.value, "two", "the box as it is now"); assert.equal(c.LOUT.length, 0);
   c.lsend("three"); box.value = "being written"; answer.rej(new Error("no")); await tick(); assert.equal(box.value, "being written"); assert.match(chat.innerHTML, /three[^]*not sent[^]*Try again/);
   c.lsend("four"); answer.rej(Object.assign(new Error("?"), { lost: true })); await tick(); assert.match(chat.innerHTML, /four[^]*not confirmed/); came("four"); assert.doesNotMatch(chat.innerHTML, /not confirmed/);
   c.lgot({ id: "another", chat: [] }); assert.equal(c.LOUT.length, 0);
+  // the lobby keeps its newest hundred: the same words again, as the older line drops out; and words the core cleans
+  c.lsend("hi"); assert.match(lid, /^[0-9a-f]{12}$/); L.chat.shift(); came("hi", "me", lid); assert.equal(c.LOUT.length, 0);
+  c.lsend("a\tb"); came("a b", "me", lid); assert.equal(c.LOUT.length, 0);
+  // a host with an older version: its own short numbers
+  c.lsend("a\tb "); c.lsend("a\tb "); assert.equal(c.LOUT.length, 2); came("a b"); assert.equal(c.LOUT.length, 1); c.lgot(L); assert.equal(c.LOUT.length, 1, "one line back is one line sent");
+  came("a b", "me", "0123456789ab"); assert.equal(c.LOUT.length, 1, "another window's"); came("a b"); assert.equal(c.LOUT.length, 0);
 });
 
 test("the report on Me goes on when Me is drawn again: its preview, its Send button and what was typed", async () => {

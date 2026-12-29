@@ -38,6 +38,7 @@ export function lanPeerOk(raw: string | null | undefined): boolean {
   return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
 }
 
+const lineId = (v: unknown) => (typeof v === "string" && /^[0-9a-f]{12}$/.test(v) ? v : null);
 /** Timers that never keep the program alive on their own (Node), plain timers elsewhere. */
 const softTimeout = (f: () => void, ms: number) => soft(setTimeout(f, ms));
 const soft = <T>(t: T): T => { (t as { unref?: () => void })?.unref?.(); return t; };
@@ -444,7 +445,8 @@ export class LanLobby {
         const now = steady(), last = (this.lastChat.get(pid) || []).filter((t) => now - t < 5000);
         if (last.length >= 8) return;                  // (nobody types that fast)
         this.lastChat.set(pid, [...last, now]);
-        const msg: ChatMsg = { id: rid(8), pid, name: mem.name, text, at: Date.now() };
+        // (their own number for the line, so their page knows it when it's back; an older version sends none)
+        const own = lineId(x.id), msg: ChatMsg = { id: own && !this.chat.some((c) => c.id === own) ? own : rid(8), pid, name: mem.name, text, at: Date.now() };
         this.addChat(msg);
         this.sendAll({ t: "chat", msg }); this.emit({ ev: "lan_chat", msg }); this.push();
         return;
@@ -618,7 +620,8 @@ export class LanLobby {
   private forget(): void { this.want = { seek: null, match: null }; this.unsaid = []; }
   private shown(msg: ChatMsg): void {
     if (msg.pid !== this.me.pid) return;
-    const i = this.unsaid.findIndex((c) => c.id === msg.id || (c.text === msg.text && Math.abs(c.at - msg.at) < 600_000));
+    let i = this.unsaid.findIndex((c) => c.id === msg.id);
+    if (i < 0 && !lineId(msg.id)) i = this.unsaid.findIndex((c) => c.text === msg.text && Math.abs(c.at - msg.at) < 600_000);      // (an older host's own number)
     if (i >= 0) this.unsaid.splice(i, 1);
   }
 
@@ -746,7 +749,7 @@ export class LanLobby {
     else if (m.t === "match") this.want.match = m;
     else if (m.t === "unmatch") this.want.match = null;
     if (this.role === "host") { this.fromMember(this.me.pid, m); return; }
-    if (m.t === "chat" && clean(m.text, 300)) { this.unsaid.push({ id: rid(8), text: clean(m.text, 300), at: Date.now() }); if (this.unsaid.length > 20) this.unsaid.shift(); }
+    if (m.t === "chat" && clean(m.text, 300)) { this.unsaid.push({ id: lineId(m.id) ?? rid(8), text: clean(m.text, 300), at: Date.now() }); if (this.unsaid.length > 20) this.unsaid.shift(); }
     this.hostLine!.send(m);
   }
 
@@ -972,7 +975,7 @@ export class LanLobby {
       case "lan_result": return this.result(r.gid, r.winner, r.sgf);
       case "lan_join": return this.join({ lobby: r.lobby, ip: r.ip, port: r.port });
       case "lan_leave": this.leave(); return this.snapshot();
-      case "lan_chat": this.act({ t: "chat", text: r.text }); return null;
+      case "lan_chat": this.act({ t: "chat", text: r.text, id: lineId(r.lid) ?? rid() }); return null;
       case "lan_seek": this.act({ t: "seek", size: r.size, color: r.color }); return null;
       case "lan_unseek": this.act({ t: "unseek", id: r.seek }); return null;
       case "lan_accept": this.act({ t: "accept", id: r.seek }); return null;

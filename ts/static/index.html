@@ -5620,19 +5620,24 @@ function renderLocal(){
   if(IME.late) lchatShow();      // (a word being typed: the lines still come in)
 }
 function lchatShow(){ const c=$("#lchat"); if(c){ c.innerHTML=lobbyChat(LANS.st?.lobby); c.scrollTop=c.scrollHeight; } }
-/* Our own lines on their way to the lobby: under the others until they come back among them. {text, lobby, n: how many of
-   ours said the same before it, st: "" / "lost" (nobody knows) / "failed"} */
-const LOUT=[], lsaid=(L,t)=>(L?.chat||[]).filter(c=>c.pid===LANS.st?.me?.pid&&c.text===t).length;
+/* Our own lines on their way to the lobby: under the others until they come back among them. {text, lobby, id: the line's
+   number, st: "" / "lost" (nobody knows) / "failed"}. A host with beta 2 or older gives lines short numbers of its own: there
+   it's one of ours with the same words (as the core keeps them) that wasn't there before; had: those that were */
+const LOUT=[];
+const lours=L=>(L?.chat||[]).filter(c=>c.pid===LANS.st?.me?.pid);
+const lclean=t=>String(t).replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,300);
+const lback=(L,o)=>{ const l=lours(L); return l.find(c=>c.id===o.id)||l.find(c=>String(c.id||"").length!==12&&c.text===lclean(o.text)&&!o.had.has(c.id)); };
 function lsend(text){
-  const L=LANS.st?.lobby, same=LOUT.filter(o=>o.text===text&&o.lobby===L?.id&&o.st!=="failed").length, o={text,lobby:L?.id,n:lsaid(L,text)+same,st:""}; LOUT.push(o); lchatShow(); toast("Sending message…","wait",0);
+  const L=LANS.st?.lobby, id=Array.from({length:12},()=>"0123456789abcdef"[Math.floor(Math.random()*16)]).join(""), o={text,lobby:L?.id,id,had:new Set(lours(L).map(c=>c.id)),st:""}; LOUT.push(o); lchatShow(); toast("Sending message…","wait",0);
   setTimeout(()=>{ if(!o.st){ o.st="lost"; lchatShow(); } },15000);
-  return call("lan_chat",{text}).then(()=>{ if(!LOUT.includes(o)) return; lgot(LANS.st?.lobby); lchatShow(); },e=>{
+  return call("lan_chat",{text,lid:id}).then(()=>{ if(!LOUT.includes(o)) return; lgot(LANS.st?.lobby); lchatShow(); },e=>{
     const i=$("#lmsg"); if(e.lost){ o.st="lost"; toast(tr(e.message),"wait",9000); }
     else { toast("Message not sent: "+e.message,"bad",7000); if(i&&!i.value){ i.value=text; if(LOUT.includes(o)) LOUT.splice(LOUT.indexOf(o),1); } else o.st="failed"; }      // (the next one is being written there, or the page is elsewhere: it stays below the others)
     lchatShow(); });
 }
 /** The lobby's lines came: ours among them aren't on their way any more; those of another lobby go */
-function lgot(L){ for(const o of LOUT.slice()) if(L&&(o.lobby!==L.id||(o.st!=="failed"&&lsaid(L,o.text)>o.n))){ LOUT.splice(LOUT.indexOf(o),1); if(o.lobby===L.id&&S.tab==="local") toast("Message sent ✓","ok"); } }
+function lgot(L){ if(L) for(const o of LOUT.slice()){ const c=o.lobby===L.id&&o.st!=="failed"&&lback(L,o); if(!c&&o.lobby===L.id) continue;
+  LOUT.splice(LOUT.indexOf(o),1); if(c){ for(const x of LOUT) x.had.add(c.id); if(S.tab==="local") toast("Message sent ✓","ok"); } } }
 const lout=L=>LOUT.map((o,i)=>o.lobby!==L?.id?"":`<div><div style="white-space:pre-wrap;word-break:break-word">${esc(o.text)}</div><span class="sub">${esc(tr(o.st==="failed"?"failed — not sent":o.st?"not confirmed":"sending…"))}</span>${o.st==="failed"?` <button class="b" data-lre="${i}" style="min-height:30px;padding:1px 8px">${esc(tr("Try again"))}</button>`:""}</div>`).join("");
 const lobbyChat=L=>lchatLines(L)+lout(L)||`<div class="sub">${esc(tr("No messages yet."))}</div>`;
 const lchatLines=L=>(L?.chat||[]).map(c=>`<div><b>${esc(c.name)}</b> <span class="sub">${new Date(c.at).toLocaleTimeString(uiLoc(), {hour:"numeric",minute:"2-digit"})}</span><div style="white-space:pre-wrap;word-break:break-word">${esc(c.text)}</div></div>`).join("");
