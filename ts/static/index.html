@@ -217,7 +217,7 @@ body.ingame #goffer{bottom:calc(10px + env(safe-area-inset-bottom))}
 .card.offer .actions{margin-top:8px}
 #goffer .sub.bad,.card.offer .sub.bad{color:#ffc9c9}
 .undo-ask{margin-top:10px;padding:10px 12px;border:1px solid var(--accent);border-radius:12px;background:rgba(127,208,189,.08)}
-details.more{margin-top:10px}details.more summary{cursor:pointer;color:var(--accent);margin-bottom:8px}details.more input[type=number],details.more input:not([type]){width:100%}
+details.more{margin-top:10px}details.more summary{cursor:pointer;color:var(--accent);margin-bottom:8px}details.more input[type=number],details.more input[data-dec],details.more input:not([type]){width:100%}
 #gchat{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
 #gchatlog{max-height:170px;overflow-y:auto;font-size:14px;line-height:1.4}
 #gchatlog .cl{padding:2px 0;word-wrap:break-word}
@@ -1723,9 +1723,9 @@ function formHTML(prefix,k){
   const c=k?playCaps(k):null;
   const more=c?`<details class="more" id="${prefix}more"><summary>More options</summary><div class="grid2">
     ${c.handicap?`<label class="f">Handicap<select id="${prefix}handicap">${[0,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}">${n?`${n} stones`:"None"}</option>`).join("")}</select></label>`:""}
-    ${c.komi?`<label class="f">Komi<input id="${prefix}komi" type="number" step="0.5" min="-100" max="100" placeholder="6.5"></label>`:""}
+    ${c.komi?`<label class="f">Komi<input id="${prefix}komi" inputmode="decimal" data-dec data-min="-100" data-max="100" autocomplete="off" placeholder="6.5"></label>`:""}
     ${c.rules?`<label class="f">Rules<select id="${prefix}rules">${c.rules.map(r=>`<option value="${r}">${({japanese:"Japanese",chinese:"Chinese",aga:"AGA",new_zealand:"New Zealand"})[r]||r}</option>`).join("")}</select></label>`:""}
-    ${c.custom_time?`<label class="f">Main time (min)<input id="${prefix}main" type="number" min="0" max="600" placeholder="as Time"></label>
+    ${c.custom_time?`<label class="f">Main time (min)<input id="${prefix}main" inputmode="decimal" data-dec data-min="0" data-max="600" autocomplete="off" placeholder="as Time"></label>
       <label class="f">Byo-yomi (s × periods)<span class="row" style="gap:4px"><input id="${prefix}byo" type="number" min="0" max="600" placeholder="30" style="width:50%"><input id="${prefix}per" type="number" min="1" max="25" placeholder="5" style="width:50%"></span></label>`:""}
     </div>
     ${c.invite?`<label class="f" style="margin-top:8px">Invite a player (optional)<input id="${prefix}opp" placeholder="their ${esc(LABEL[k])} name" autocomplete="off" autocapitalize="off"></label>`:""}
@@ -1740,11 +1740,18 @@ function formHTML(prefix,k){
     <label class="f">Your colour<select id="${prefix}color"><option value="automatic">Automatic</option><option value="black">Black</option><option value="white">White</option></select></label>
     <label class="f">Ranked<select id="${prefix}ranked"><option value="0">No</option><option value="1">Yes</option></select></label></div>${more}`;
 }
+/* Fields that take fractions (data-dec): a comma is a decimal sign too, in every language. What's typed is put as it will
+   be used when the field is left: a number within its limits, or what was there before. */
+const decimal=s=>{ const t=String(s??"").trim().replace(/^[−–]/,"-").replace(/[,٫]/,"."); return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)?+t:NaN; };
+const decIn=e=>{ const v=decimal(e&&e.value); return Number.isNaN(v)?v:Math.max(+(e.dataset.min??-Infinity),Math.min(+(e.dataset.max??Infinity),v)); };
+document.addEventListener("change",e=>{ const i=e.target; if(!i.matches?.("input[data-dec]")||!i.value.trim()) return;
+  const v=decIn(i); i.value=Number.isNaN(v)?i.defaultValue:String(v); },true);
 function formVals(prefix){
   const v={size:+$("#"+prefix+"size").value, time:$("#"+prefix+"time").value, color:$("#"+prefix+"color").value, ranked:$("#"+prefix+"ranked").value==="1"};
   const val=id=>{ const e=$("#"+prefix+id); return e?e.value.trim():""; }, chk=id=>{ const e=$("#"+prefix+id); return !!(e&&e.checked); };
   if($("#"+prefix+"handicap")) v.handicap=+val("handicap");
-  if(val("komi")!=="") v.komi=+val("komi");
+  const km=decIn($("#"+prefix+"komi")), mn=decIn($("#"+prefix+"main"));
+  if(!Number.isNaN(km)) v.komi=km;
   if($("#"+prefix+"rules")) v.rules=val("rules");
   if(val("main")!==""||val("byo")!==""){ if(val("main")!=="") v.main_time=Math.round(+val("main")*60); v.byo_time=+(val("byo")||0); v.byo_periods=+(val("per")||5); }
   if(val("opp")) v.opponent=val("opp");
@@ -1765,7 +1772,7 @@ function dgsFormHTML(p,offer){
     <label class="f">Handicap<select id="${p}htype">${opt("manual","Even, or set below",1)}${opt("conventional","Conventional (by rank)")}${opt("proper","Proper (by rank)")}</select></label>
     <label class="f">Rules<select id="${p}rules">${opt("japanese","Japanese",1)}${opt("chinese","Chinese")}</select></label>
     <label class="f" id="${p}hcw">Handicap stones<select id="${p}hc">${[0,2,3,4,5,6,7,8,9].map(n=>opt(n,n?`${n} stones`:"None",!n)).join("")}</select></label>
-    <label class="f" id="${p}komiw">Komi<input id="${p}komi" type="number" step="0.5" min="-200" max="200" value="6.5"></label></div>
+    <label class="f" id="${p}komiw">Komi<input id="${p}komi" inputmode="decimal" data-dec data-min="-200" data-max="200" autocomplete="off" value="6.5"></label></div>
     <div class="sub" id="${p}hnote" hidden>DGS works out the handicap and komi from both ranks; you both need a DGS rating.</div>
     ${offer?`<label class="f">Comment, or message with an invitation (optional)<input id="${p}comment" maxlength="40"></label>
     <label class="f">Invite a player (optional)<input id="${p}opp" placeholder="their DGS name" autocomplete="off" autocapitalize="off"></label>`:`<label class="f">Message (optional)<input id="${p}msg" maxlength="200"></label>`}
@@ -1786,7 +1793,7 @@ function dgsFormVals(p){
   const v={size:+val("size"),color:val("color"),main_days:+val("main"),byo_type:val("byo"),byo_days:+(val("byod")||0),
     handicap_type:val("htype"),rules:val("rules"),rated:!!$("#"+p+"rated").checked};
   if(v.byo_type!=="fischer") v.byo_periods=+val("per");
-  if(v.handicap_type==="manual"){ v.handicap=+val("hc"); v.komi=val("komi")===""?6.5:+val("komi"); }
+  if(v.handicap_type==="manual"){ v.handicap=+val("hc"); const k=decIn($("#"+p+"komi")); v.komi=Number.isNaN(k)?6.5:k; }
   if(!Number.isInteger(v.main_days)||v.main_days<1||v.main_days>90){ toast("Main time on DGS is 1 to 90 days","bad",4000); return null; }
   if(val("comment")) v.comment=val("comment");
   if(val("opp")) v.opponent=val("opp");
@@ -1862,7 +1869,7 @@ function renderPlay(){
       <div id="invites"></div><div class="card"><b>Invite a player</b><div class="sub" style="margin-bottom:8px">A friendly (unranked) game, Chinese rules. They get the invitation in Fox and have about 30 seconds to accept.</div>
       <div class="grid2"><label class="f">Their Fox name<input id="fi_opp" autocomplete="off" autocapitalize="off"></label>
       <label class="f">Board<select id="fi_size">${[19,13,9].map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select></label>
-      <label class="f">Main time (min)<input id="fi_main" type="number" min="0" max="120" value="5"></label>
+      <label class="f">Main time (min)<input id="fi_main" inputmode="decimal" data-dec data-min="0" data-max="120" autocomplete="off" value="5"></label>
       <label class="f">Byo-yomi (s × periods)<span class="row" style="gap:4px"><input id="fi_byo" type="number" min="10" max="120" value="30" style="width:50%"><input id="fi_per" type="number" min="1" max="10" value="3" style="width:50%"></span></label>
       <label class="f">Your colour<select id="fi_color"><option value="automatic">Random</option><option value="black">Black</option><option value="white">White</option></select></label>
       <label class="f">Handicap<select id="fi_hc">${[0,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}">${n?`${n} stones`:"None"}</option>`).join("")}</select></label></div>
@@ -1874,7 +1881,7 @@ function renderPlay(){
       <div id="invites"></div><div class="card"><b>Challenge a player</b><div class="sub" style="margin-bottom:8px">A friendly game: undo and pausing are allowed. They get the challenge in PlayGo (or Gobana) and can accept it any time; you can withdraw it below.</div>
       <div class="grid2"><label class="f">Their PlayGo name<input id="fi_opp" autocomplete="off" autocapitalize="off"></label>
       <label class="f">Board<select id="fi_size">${[19,13,9].map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select></label>
-      <label class="f">Main time (min)<input id="fi_main" type="number" min="1" max="120" value="5"></label>
+      <label class="f">Main time (min)<input id="fi_main" inputmode="decimal" data-dec data-min="1" data-max="120" autocomplete="off" value="5"></label>
       <label class="f">Added per move (s)<input id="fi_inc" type="number" min="0" max="120" value="20"></label>
       <label class="f">Your colour<select id="fi_color"><option value="automatic">Random</option><option value="black">Black</option><option value="white">White</option></select></label>
       <label class="f">Handicap<select id="fi_hc">${[0,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}">${n?`${n} stones`:"None"}</option>`).join("")}</select></label></div>
@@ -1935,7 +1942,7 @@ function renderPlay(){
         // (a public table: anyone who sits down starts a game with you — the table's card on Play has Cancel until then)
         opp?`Table open ✓ — ${opp} is invited; the game opens when they sit down`:"Table open ✓ — anyone who sits down starts a game with you (Cancel on Play closes the table)").catch(()=>{}); };
   if($("#finv")) $("#finv").onclick=()=>{ const opp=$("#fi_opp").value.trim(); if(!opp){ toast(`Enter their ${l} name`,"bad",4000); return; }
-      const v={opponent:opp,size:+$("#fi_size").value,main_time:Math.round(+($("#fi_main").value||5)*60),color:$("#fi_color").value,handicap:+$("#fi_hc").value};
+      const v={opponent:opp,size:+$("#fi_size").value,main_time:Math.round((Number.isNaN(decIn($("#fi_main")))?5:decIn($("#fi_main")))*60),color:$("#fi_color").value,handicap:+$("#fi_hc").value};
       if($("#fi_inc")) v.increment=+($("#fi_inc").value||0); else { v.byo_time=+($("#fi_byo").value||30); v.byo_periods=+($("#fi_per").value||3); }
       submit(k==="playgo"?"Sending challenge":"Sending invitation","create_seek",v,
         `${k==="playgo"?"Challenge":"Invitation"} sent ✓ — the game opens on Home if ${opp} accepts`).then(()=>PULL.has(k)&&pullSeeks(false)).catch(()=>{}); };
@@ -2445,7 +2452,7 @@ function computerCardHTML(){
       <label class="f">Board${sel("c_size",[["19","19×19"],["13","13×13"],["9","9×9"]],f.size)}</label>
       <label class="f">Your colour${sel("c_color",[["automatic","Automatic"],["black","Black"],["white","White"]],f.color)}</label>
       <label class="f">Handicap${sel("c_hc",hcs,f.hc)}</label>
-      <label class="f">Komi<input id="c_komi" type="number" step="0.5" min="-50" max="50" inputmode="decimal" value="${esc(f.komi)}"></label>
+      <label class="f">Komi<input id="c_komi" inputmode="decimal" data-dec data-min="-50" data-max="50" autocomplete="off" value="${esc(f.komi)}"></label>
       <label class="f">Rules${sel("c_rules",[["japanese","Japanese"],["chinese","Chinese"]],f.rules)}</label></div>
     <div class="sub" id="c_note" style="margin-top:6px">${esc(compNote(f.level))}</div>
     <div id="c_prog">${compProgHTML()}</div>
@@ -2478,7 +2485,7 @@ function compMeteredAsk(mb,go){
   setTimeout(()=>el.querySelector("#cm_go")?.focus(),0);
 }
 /** The komi as it will be played: the usual one when the field is empty, never past the field's limits */
-function compKomi(f){ const t=String(f.komi??"").trim(), k=+t; return t===""||!Number.isFinite(k)?(+f.hc?"0.5":"6.5"):String(Math.max(-50,Math.min(50,k))); }
+function compKomi(f){ const k=decimal(f.komi); return Number.isNaN(k)?(+f.hc?"0.5":"6.5"):String(Math.max(-50,Math.min(50,k))); }
 /** Play: start the game, or download first (the core answers {downloading}; the "ready" event starts it then).
  *  meteredOk: the person said Download anyway to the mobile-data question. */
 async function compStart(meteredOk){
@@ -6258,7 +6265,7 @@ function challengeDialog(k,name,pid){
       <label class="f">You play<select id="chcolor">${k==="littlegolem"?"":`<option value="automatic">Either</option>`}<option value="black">Black</option><option value="white">White</option></select></label>
       ${times.length?`<label class="f">Time<select id="chtime">${times.map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select></label>`:""}
       ${k==="kgs"?`<label class="f">Handicap<select id="chhc">${[0,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}">${n?`${n} stones`:"None"}</option>`).join("")}</select></label>
-      <label class="f">Komi<input id="chkomi" type="number" step="0.5" min="-100" max="100" value="6.5"></label>`:""}</div>`}
+      <label class="f">Komi<input id="chkomi" inputmode="decimal" data-dec data-min="-100" data-max="100" autocomplete="off" value="6.5"></label>`:""}</div>`}
     ${k==="littlegolem"?`<label class="f">Message (optional)<input id="chmsg" maxlength="200"></label>`:""}
     <div class="actions"><button class="b pri" id="chgo">Send challenge</button><button class="b" id="chx">Cancel</button></div>`);
   el.querySelector("#chx").onclick=()=>el.remove();
@@ -6272,7 +6279,7 @@ function challengeDialog(k,name,pid){
     let op="create_seek", args={opponent:name,size}, ok=`Challenge sent ✓ The game opens in Home if ${name} accepts`;
     if(k==="wifi"){ op="lan_challenge"; args={to:pid,size,color:color==="automatic"?"auto":color}; ok=`Challenge sent to ${name} ✓`; }
     else if(k==="ogs"||k==="kgs") Object.assign(args,{time,color,ranked:false,private:true},
-      k==="kgs"?{handicap:+$("#chhc").value,komi:Number($("#chkomi").value||($("#chhc").value>0?0.5:6.5))}:{});
+      k==="kgs"?{handicap:+$("#chhc").value,komi:Number.isNaN(decIn($("#chkomi")))?($("#chhc").value>0?0.5:6.5):decIn($("#chkomi"))}:{});
     else if(k==="fox") Object.assign(args,{main_time:300,color,handicap:0,byo_time:30,byo_periods:3});
     else if(k==="playgo") Object.assign(args,{main_time:300,color,handicap:0,increment:20});
     else if(k==="playok") Object.assign(args,{main_time:900,byo_minutes:5,rated:false});

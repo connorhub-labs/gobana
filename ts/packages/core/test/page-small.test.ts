@@ -105,7 +105,7 @@ test("the update button shows the update that is running, also when Me is drawn 
 });
 
 test("the computer's komi: empty is the usual one, and the field's limits count", () => {
-  const { compKomi } = run(["compKomi"]);
+  const { compKomi } = run(["compKomi", "decimal"]);
   assert.deepEqual(["", " ", undefined, "x", "7.5", "0", "-60", "99"].map((komi) => compKomi({ komi, hc: "0" })), ["6.5", "6.5", "6.5", "6.5", "7.5", "0", "-50", "50"]);
   assert.equal(compKomi({ komi: "", hc: "3" }), "0.5");
 });
