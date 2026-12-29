@@ -2,7 +2,7 @@
 import { mkdirSync, openSync, fstatSync, writeSync, closeSync, renameSync, promises as fsp } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import * as net from "node:net";
-import { hostname } from "node:os";
+import { hostname, uptime } from "node:os";
 import * as tls from "node:tls";
 import * as dgram from "node:dgram";
 import { lanAddress } from "./lanip";
@@ -119,6 +119,7 @@ export function nodePlatform(home: string, version: string, log: Logger): Platfo
     kind: "desktop",
     version,
     deviceName: hostname(),
+    uptime,
     log,
     storage: fileStorage(home),
     http: {

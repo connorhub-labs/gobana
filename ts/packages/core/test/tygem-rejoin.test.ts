@@ -118,3 +118,26 @@ test("a request open when the connection drops, or one the other side plays on p
   await assert.rejects(r.a.g.requestDraw(), /paused until bob is back/);
   await r.back(r.b); await until(r.same, 3000); await r.a.g.requestDraw(); await until(() => !!r.b.g.draw);
 });
+
+test("counting with our yes given always ends: they're gone for good, or there and silent", async (tc) => {
+  const r = room(); tc.after(r.stop); r.b.s.haltMs = 150; await r.start(true);
+  await r.b.g.acceptScore(); await r.gone(r.a); await until(() => r.b.g.phase === "ending" || r.b.g.phase === "finished", 2000);
+  // gone before our yes
+  const q = room(); tc.after(q.stop); q.b.s.haltMs = 150; await q.start(true);
+  await q.gone(q.a); await until(() => q.b.g.oppGone, 1000); await q.b.g.acceptScore(); await until(() => q.b.g.phase === "ending", 2000);
+  // back within the time: counting goes on
+  const u = room(); tc.after(u.stop); u.b.s.haltMs = 400; u.a.s.agreeWaitMs = 5000; await u.start(true);
+  await u.b.g.acceptScore(); await u.gone(u.a); await sleep(50); await u.back(u.a); await until(() => u.a.g.resultPartner === true, 2000); await sleep(500); assert.equal(u.b.g.phase, "stone removal");
+  // there, but not a word: play goes on, on both sides
+  const v = room(); tc.after(v.stop); v.b.s.noAnswerMs = 100; v.b.s.isOnline = async () => true; v.a.s.agreeWaitMs = 1e6; await v.start(true);
+  await v.b.g.acceptScore(); await until(() => v.b.g.phase === "play" && v.a.g.phase === "play", 2000);
+});
+
+test("a request to count is over once play goes on, on both sides", async (tc) => {
+  const r = room(); tc.after(r.stop); await r.start(false);
+  for (let i = 0; i < 4; i++) { await r.play(r.a, i, 0); await r.play(r.b, i, 8); }
+  await r.a.g.requestCount(); await until(() => !!r.b.g.count, 1000);
+  await r.play(r.a, 5, 5); assert.equal(r.b.g.count?.role, "black", "they may still answer on their own turn");
+  await r.play(r.b, 7, 7); assert.equal(r.b.g.count, null); await until(() => !r.a.g.count, 1000);
+  await r.b.g.play(8, 8).catch(() => {}); await r.play(r.a, 6, 5); await r.b.g.requestCount(); assert.equal(r.b.g.count.role, "white");
+});

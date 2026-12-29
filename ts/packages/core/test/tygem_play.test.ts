@@ -45,7 +45,7 @@ async function twoSessions() {
   const make = (name: string, geuk: number) => {
     const s = new PlaySession(owner());
     s.me = person(name, geuk);
-    s.ws = {} as any;
+    s.ws = { close() {} } as any;
     s.checkBothDelayMs = 100;
     s.timeEverySecond = false;      // (real-time TIME packets would land anywhere in the recorded log; tested on its own)
     s.send =async (cmd: number, body: Uint8Array = new Uint8Array()) => { log.push([name, cmd, hex(body)]); queue.push([name, cmd, body.slice()]); };
@@ -756,10 +756,15 @@ test("Tygem: when the opponent's time runs out while the server says they're off
   assert.notEqual(ga.phase, "ending");
   assert.ok(!log.some((e) => e[0] === "alice" && e[1] === 114), "no DONE on time");
   assert.equal(ga.clockMsg().paused, true);
-  // the server says they're still on: the time win stands
+  // no answer: nothing is known, nothing is claimed
   ga.halted = false; ga["oppGone"] = false; ga.runClock();
-  A.isOnline = async () => true;
+  A.isOnline = async () => null;
   T += 3600;
+  for (let i = 0; i < 3; i++) { await ga.clockTick(); T += 5; }
+  assert.equal(String(ga.phase), "play"); assert.ok(!log.some((e) => e[0] === "alice" && e[1] === 114));
+  // the server says they're still on, twice: the time win stands (what it says comes over the game's own connection)
+  A.isOnline = async () => { A.heard.set(0, T); return true; };
+  await ga.clockTick(); assert.equal(String(ga.phase), "play", "once isn't enough: their move may be on its way"); T += 6;
   await ga.clockTick(); await settle(50);
   assert.equal(ga.phase === "ending" || ga.phase === "finished", true);
   assert.ok(log.some((e) => e[0] === "alice" && e[1] === 114));

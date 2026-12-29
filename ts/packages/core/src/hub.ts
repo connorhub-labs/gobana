@@ -13,6 +13,7 @@ import { Store } from "./store";
 import { errText, MARKS_CHANGED, NET_UNSURE, netFailure, plainNetError, rankStr, READ_OPS, sleep, withTimeout, type Json } from "./util";
 import { CATALOG, SERVER_ORDER, type Mode } from "./servers";
 import { gameBusy, type AppUpdater } from "./appupdate";
+import { useUptime } from "./clock";
 
 export const PROTOCOL_VERSION = 1;
 /** How long opening a game may take (and how long it waits for its server to connect first). */
@@ -339,6 +340,7 @@ export class Hub {
 
   constructor(public platform: Platform) {
     this.store = new Store(platform.storage, platform.log);
+    if (platform.uptime) useUptime(() => platform.uptime!());
     this.update = { current: platform.version, latest: null, available: false, notes: [], checked: null,
                     error: null, can_update: false, why_not: "", ...(platform.build ? { build: platform.build } : {}) };
   }
