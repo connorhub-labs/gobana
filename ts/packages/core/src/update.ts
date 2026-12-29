@@ -93,23 +93,25 @@ export function installedBuild(hub: Hub): number {
 /** The computer's channel: the saved one, else the build's default (Beta for a pre-release build), which is then
  *  saved as the default (not a choice) so a beta copy stays on Beta after Beta has brought it a full release. */
 export async function desktopChannel(hub: Hub): Promise<{ channel: DesktopChannel; chosen: boolean }> {
-  const st = await hub.store.settings();
-  if (DESKTOP_CHANNELS.includes(st.update_channel)) return { channel: st.update_channel, chosen: st.update_channel_default !== true };
+  const saved = (st: Record<string, Json>) => DESKTOP_CHANNELS.includes(st.update_channel)
+    ? { channel: st.update_channel as DesktopChannel, chosen: st.update_channel_default !== true } : null;
+  const now = saved(await hub.store.settings());
+  if (now) return now;
   // (only a CI build has a name of its own; a copy without one, built by hand or before build numbers, is Stable)
-  if (defaultChannel(hub.platform.build?.name || "") === "beta") {
+  if (defaultChannel(hub.platform.build?.name || "") !== "beta") return { channel: "stable", chosen: false };
+  let r: { channel: DesktopChannel; chosen: boolean } = { channel: "beta", chosen: false };
+  await hub.store.changeSettings((st) => {
+    const chosen = saved(st);                          // (chosen meanwhile)
+    if (chosen) { r = chosen; return false; }
     st.update_channel = "beta"; st.update_channel_default = true;
-    await hub.store.saveSettings(st);
-    return { channel: "beta", chosen: false };
-  }
-  return { channel: "stable", chosen: false };
+    return true;
+  });
+  return r;
 }
 
 export async function setDesktopChannel(hub: Hub, c: unknown): Promise<void> {
   if (!DESKTOP_CHANNELS.includes(c as DesktopChannel)) throw new Error("the channel is stable or beta");
-  const st = await hub.store.settings();
-  st.update_channel = c as DesktopChannel;
-  delete st.update_channel_default;
-  await hub.store.saveSettings(st);
+  await hub.store.changeSettings((st) => { st.update_channel = c as DesktopChannel; delete st.update_channel_default; });
   Object.assign(hub.update, { channel: c, channel_chosen: true, available: false, latest: null, latest_build: null, tag: null, notes: [] });
 }
 
