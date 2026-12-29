@@ -352,6 +352,8 @@ export class HumanGame {
   undoAllowed = false;
   /** rejoining the room: its record is played back, our own moves included */
   replaying = false;
+  /** the lines of the room's record since we came back into it (settleReplay) */
+  private record: { seq: number; kind: string; col: number; x: number; y: number }[] = [];
   sending = false;
   started = now();
   /** chat lines, and the open undo / draw / count request ({role, by, state}) */
@@ -569,6 +571,40 @@ export class HumanGame {
     this.later(2500, async () => {
       if (this.undo?.role === this.me && !this.undoApplied) { await this.sendWit(this.me).catch(() => {}); await this.applyWit(this.me); }
     });
+  }
+
+  startReplay() { this.replaying = true; this.record = []; }
+  noteRecord(seq: number, kind: string, col: number, x = -1, y = -1) {
+    if (this.replaying && !this.record.some((r) => r.seq === seq)) this.record.push({ seq, kind, col, x, y });
+  }
+
+  /** Back in the room, its whole record read: the game is what the record says. A move of ours that went into the dead
+   *  connection isn't in it, nor one the other side took back meanwhile. */
+  private async settleReplay() {
+    if (!this.replaying) return;
+    const rec = this.record;
+    this.replaying = false; this.record = [];
+    if (rec.length ? rec[0].seq !== 2 : !(this.moves.length === 1 && this.colourAt(0) === this.me)) return;   // (not the whole of it: nothing to go by)
+    const moves: number[][] = [];
+    for (const r of rec) {
+      if (r.kind !== "WIT") { moves.push([r.x, r.y]); continue; }
+      while (moves.length) { moves.pop(); if (this.colourAt(moves.length) === (r.col === 1 ? "black" : "white")) break; }
+    }
+    this.seq = rec.length ? rec[rec.length - 1].seq : 1;
+    const had = this.moves;
+    if (moves.length === had.length && moves.every((m, i) => m[0] === had[i][0] && m[1] === had[i][1])) return;
+    const lost = had.length === moves.length + 1 && this.colourAt(moves.length) === this.me && moves.every((m, i) => m[0] === had[i][0] && m[1] === had[i][1]);
+    this.moves = moves;
+    this.board = this.freshBoard();
+    moves.forEach(([x, y], i) => { if (x >= 0) this.board.play(x, y, this.colourAt(i) === "black" ? 1 : 2); else this.board.ko = null; });
+    if (this.phase === "stone removal" && !this.lastTwoPasses()) {     // (our second pass didn't get there: not counting)
+      this.phase = "play"; this.removed = new Map(); this.score = null; this.tygemCount = null; this.tygemDead = new Set();
+      this.countAsked = 0; this.agreeBy = 0; this.resultMine = this.resultPartner = null;
+    }
+    this.runClock();
+    // i18n: the page shows this
+    if (lost) await this.s.notice("Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on");
+    await this.s.push(this);
   }
 
   async applyWit(col: string) {
@@ -914,7 +950,8 @@ export class HumanGame {
   async onMove(seq: number, col: number, x: number, y: number) {
     if (this.phase !== "play" && this.phase !== "stone removal") return;
     const colour = col === 1 ? "black" : "white";
-    if (colour === this.me && !this.replaying) return;   // our own move echoed (when rejoining, the room's record counts)
+    // our own move echoed (when rejoining, the room's record counts; so does a move of ours Gobana doesn't have yet)
+    if (colour === this.me && !this.replaying && (this.sending || !seq || this.toMove() !== this.me)) return;
     if (seq && seq <= this.seq) return;            // a repeat
     if (seq) this.seq = seq;
     if (this.phase === "stone removal") await this.backToPlay("Your opponent played on — counting cancelled");
@@ -1055,7 +1092,8 @@ export class HumanGame {
     if (state < 1 || state > 3 || !this.halted) return;
     const was = this.dropped;
     this.haltSeq++;
-    this.halted = false; this.dropped = false; this.replaying = false;
+    this.halted = false; this.dropped = false;
+    await this.settleReplay();
     const firstBlack = decTime(w1)[3], t = now();
     const byoLeft: Record<string, number> = {};
     for (const [w, colour] of [[w1, firstBlack ? "black" : "white"], [w2, firstBlack ? "white" : "black"]] as [number, string][]) {
@@ -1082,7 +1120,7 @@ export class HumanGame {
   /** Back in the room after a drop: once the room's record has come in, ask the other player to go on. */
   async afterRejoin() {
     await sleep(this.s.restartDelayMs);
-    this.replaying = false;
+    await this.settleReplay();
     if (this.phase !== "play" && this.phase !== "stone removal") return;
     if (this.phase === "stone removal" && this.dropped) {
       // counting has no clocks to start again and no "go on" to wait for: back in the room is back in the game
@@ -1614,7 +1652,7 @@ export class PlaySession {
         this.unique.set(room, u32(d, 4 + 4 + 15 + 1 + 10 + 2));
         this.leftRooms.delete(room);
         const g = this.games.get(room);
-        if (g && g.phase !== "finished") g.replaying = true;   // the room's record comes again: take our own moves from it too
+        if (g && g.phase !== "finished") g.startReplay();   // the room's record comes again: take our own moves from it too
         else this.rejoinNew.add(room);                 // a game Gobana didn't have (it restarted): built from the room's record
         await this.send(101, be([room, 2], [0, 1], [0, 1]));
         const back = async () => {
@@ -1660,12 +1698,16 @@ export class PlaySession {
       if (cmd === P.MOVE_EX) {
         // the gibo number is what the Tygem client itself goes by (first move = 2)
         const data = u16(d, 6), cnt = u16(d, 12), seq = u16(d, 14);
+        g.noteRecord(seq || (cnt + 2), "STO", data >> 15 ? 2 : 1, (data >> 5) & 31, data & 31);
         await g.onMove(seq || (cnt + 2), data >> 15 ? 2 : 1, (data >> 5) & 31, data & 31);
       } else if (cmd === P.MOVE) {
         const nul = d.indexOf(0, 16);
         const text = String.fromCharCode(...d.slice(16, nul < 0 ? d.length : nul));
         for (const line of text.split(/\r\n|\r|\n/)) {
           const parts = line.split(/\s+/).filter(Boolean);
+          if (parts[0] === "STO" && parts.length >= 6) g.noteRecord(parseInt(parts[2], 10), "STO", parseInt(parts[3], 10), parseInt(parts[4], 10), parseInt(parts[5], 10));
+          else if (parts[0] === "SKI" && parts.length >= 3) g.noteRecord(parseInt(parts[2], 10), "SKI", 0);
+          else if (parts[0] === "WIT" && parts.length >= 4) g.noteRecord(parseInt(parts[2], 10), "WIT", parseInt(parts[3], 10));
           if (parts.length >= 6 && parts[0] === "STO") await g.onMove(parseInt(parts[2], 10), parseInt(parts[3], 10), parseInt(parts[4], 10), parseInt(parts[5], 10));
           // (when rejoining, the room's record also has our own lines: who sent a line is in its owner byte)
           else if (parts.length >= 3 && parts[0] === "SKI" && (d[6] !== g.owner || g.replaying))
@@ -2208,7 +2250,7 @@ export class PlaySession {
     const rebuilt = this.rejoinNew.delete(room);
     // the room's host sends MATCH_IND (its sender), so a game rebuilt after a restart knows who hosts
     const g = new HumanGame(this, room, m, myColor, opp, this.hostRooms.has(room) || (rebuilt && iAmSender));
-    if (rebuilt) { g.replaying = true; g.halted = true; g.dropped = true; }
+    if (rebuilt) { g.startReplay(); g.halted = true; g.dropped = true; }
     this.games.set(room, g);
     this.startedAt.set(room, now());
     this.leftRooms.delete(room);
