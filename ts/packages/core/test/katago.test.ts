@@ -227,7 +227,7 @@ function engineReleases(rels: { tag: string; at: string; katago?: boolean; sums?
     assets: [...(r.katago !== false ? [NAME, ...(r.sums !== null ? ["katago-SHA256SUMS"] : [])] : ["Gobana.apk"]), ...(r.build ? ["gobana-app.json"] : [])]
       .map((n) => ({ name: n, browser_download_url: DL + r.tag + "/" + n })) }));
   return fakePlatform([
-    (q) => (q.url.includes("api.github.com") && q.url.includes("/releases?") ? { text: JSON.stringify(list) } : undefined),
+    (q) => (new URL(q.url).hostname === "api.github.com" && new URL(q.url).pathname.endsWith("/releases") ? { text: JSON.stringify(list) } : undefined),
     (q) => { for (const r of rels) {
       if (q.url === DL + r.tag + "/katago-SHA256SUMS") return { text: r.sums ?? `${"d".repeat(64)}  ${NAME}\n` };
       if (q.url === DL + r.tag + "/gobana-app.json") return { text: JSON.stringify({ version: "x", build: r.build, sha256: "e".repeat(64) }) };
