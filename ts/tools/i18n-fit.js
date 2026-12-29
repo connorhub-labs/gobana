@@ -64,7 +64,6 @@ const ONLY = arg("screens") ? arg("screens").split(",") : null;
 
 /* Accepted after a look at the screenshots: [kind, screen (regex), element path (regex), why, language (regex; all if left out)]. */
 const ALLOW = [
-  ["select", "^play", "#(s_time|b_time)$", "7px short at 360 wide: it shows リアルタイム 約10, still clear, and the open list shows it whole", "^ja$"],
 ];
 
 /* ---------------------------------------------------------------- made-up state ---------------------------------- */
