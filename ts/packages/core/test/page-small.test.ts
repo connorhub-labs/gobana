@@ -44,17 +44,18 @@ test("the same thing asked for again while the first waits: it says so", () => {
 
 test("marking: a second quick tap on the stone turns it back, in order", async () => {
   const out: any[] = [], g: any = { server: "ogs", id: 7, removed: [] };
-  const c = run(["MARKS", "markQ", "markStone"], { setTimeout: () => 1, coord: () => "D4", gameKey: () => "ogs:7",
+  const c = run(["MARKS", "markQ", "markStone", "marksCame"], { setTimeout: () => 1, coord: () => "D4", gameKey: () => "ogs:7",
     submit: (_l: string, _op: string, a: any, ok: string) => new Promise((res, rej) => out.push({ a, ok, res, rej })) });
   c.markStone(g, 3, 3); c.markStone(g, 3, 3); await tick();
   assert.equal(out.length, 1, "the second waits for the first"); assert.equal(out[0].a.dead, true);
   out[0].res(); await tick();
   assert.equal(out.length, 2); assert.equal(out[1].a.dead, false); assert.equal(out[1].ok, "Marked D4 alive ✓");
   out[1].res(); await tick();
-  // the marks as the server has them count again once they changed
+  // other marks that come meanwhile don't say this one is there; once it is, the marks as the server has them count
+  c.marksCame([[3, 3], [8, 8]]); assert.equal(c.MARKS.size, 1); c.marksCame([[8, 8]]); assert.equal(c.MARKS.size, 0);
   g.removed = [[3, 3]]; c.markStone(g, 3, 3); await tick(); assert.equal(out[2].a.dead, false); out[2].rej({}); await tick();
   c.markStone(g, 3, 3); await tick(); assert.equal(out[3].a.dead, false, "refused: the same again");
-  assert.ok(PAGE.includes("MARKS.clear(); S.game.removed=m.removed;"), "and at each new set of marks");
+  assert.ok(PAGE.includes("marksCame(m.removed); S.game.removed=m.removed;"), "and at each new set of marks");
 });
 
 test("problems: a tap before the reply waits for it", () => {

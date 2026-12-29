@@ -712,7 +712,7 @@ function toastOff(){ const t=$("#toast"); if(t) t.textContent=""; }
 const SUBMITS=new Map();
 function submit(label, op, args={}, okMsg){
   const key=JSON.stringify([op,args.server??S.srv,args]), on=SUBMITS.get(key);
-  if(on){ toast(trT("Still waiting for the answer: {0}",tr(label)),"wait",0); return on; }
+  if(on){ toast(trT("Still waiting for the answer: {0}",tr(label)),"wait",9000); return on; }
   const p=submitOnce(label,op,args,okMsg).finally(()=>{ if(SUBMITS.get(key)===p) SUBMITS.delete(key); });
   SUBMITS.set(key,p); return p;
 }
@@ -966,7 +966,7 @@ function onEvent(m){
         // a changed set of dead stones undoes an accept (IGS, OGS and KGS want it again)
         if(typeof m.accepted==="boolean") S.game.accepted=m.accepted;
         else if(S.game.accepted && JSON.stringify(m.removed)!==JSON.stringify(S.game.removed)) S.game.accepted=false;
-        MARKS.clear(); S.game.removed=m.removed; if(typeof m.score_note==="string") S.game.score_note=m.score_note; renderGame(); } break;
+        marksCame(m.removed); S.game.removed=m.removed; if(typeof m.score_note==="string") S.game.score_note=m.score_note; renderGame(); } break;
     // the dead-stone marks moved on (KGS doneId): Accept approves these
     case "marks": if(isCur(m,m.game_id)){ S.game.done_id=m.done_id; if(Array.isArray(m.removed)) S.game.removed=m.removed; renderGame(); } break;
     case "chat": if(isCur(m,m.game_id)){ const c=S.game.chat||(S.game.chat=[]);
@@ -2465,10 +2465,10 @@ function compMeteredAsk(mb,go){
   el.querySelector("#cm_go").onclick=()=>{ el.remove(); if(go) return go(); S.cwifi=false; const p=$("#c_prog"); if(p) p.innerHTML=compProgHTML(); compStart(true); };
   setTimeout(()=>el.querySelector("#cm_go")?.focus(),0);
 }
-/** Play: start the game, or download first (the core answers {downloading}; the "ready" event starts it then).
- *  meteredOk: the person said Download anyway to the mobile-data question. */
 /** The komi as it will be played: the usual one when the field is empty, never past the field's limits */
 function compKomi(f){ const t=String(f.komi??"").trim(), k=+t; return t===""||!Number.isFinite(k)?(+f.hc?"0.5":"6.5"):String(Math.max(-50,Math.min(50,k))); }
+/** Play: start the game, or download first (the core answers {downloading}; the "ready" event starts it then).
+ *  meteredOk: the person said Download anyway to the mobile-data question. */
 async function compStart(meteredOk){
   const f=compForm(), b=$("#c_play");
   if(!meteredOk&&compNeedsHuman(f.level)&&browserMetered()){ compMeteredAsk(compNeedMB(f.level)); return; }
@@ -3506,17 +3506,19 @@ function boardTap(ev,pad,c){
   boardPoint(g,x,y);
 }
 /* Marking dead stones: one tap after the other, each sent when the one before is answered. A second tap on a stone
-   turns it back also while the board still shows the marks from before the first (MARKS: what each tap asked for). */
+   turns it back also while the board still shows the marks from before the first (MARKS: what each tap asked for,
+   until the marks that come say the same). */
 const MARKS=new Map();
 let markQ=Promise.resolve();
 function markStone(g,x,y){
-  const pt=coord(g,x,y), key=gameKey(g.server,g.id)+":"+x+","+y, seen=JSON.stringify(g.removed||[]), t=MARKS.get(key);
-  const wasDead=t&&t.seen===seen&&Date.now()-t.at<8000?t.dead:(g.removed||[]).some(([rx,ry])=>rx===x&&ry===y);
-  const mine={dead:!wasDead,seen,at:Date.now()}; MARKS.set(key,mine);
+  const pt=coord(g,x,y), key=gameKey(g.server,g.id)+":"+x+","+y, t=MARKS.get(key);
+  const wasDead=t&&Date.now()-t.at<8000?t.dead:(g.removed||[]).some(([rx,ry])=>rx===x&&ry===y);
+  const mine={dead:!wasDead,at:Date.now(),x,y}; MARKS.set(key,mine);
   const go=()=>submit(`Marking ${pt}`,"mark_dead",{server:g.server,game_id:g.id,x,y,dead:!wasDead},wasDead?trT("Marked {0} alive ✓",pt):trT("Marked {0} dead ✓",pt))
     .catch(e=>{ if(!e.lost&&MARKS.get(key)===mine) MARKS.delete(key); });
   markQ=markQ.then(()=>Promise.race([go(),new Promise(r=>setTimeout(r,5000))]));
 }
+function marksCame(removed){ for(const [k,t] of MARKS) if((removed||[]).some(([x,y])=>x===t.x&&y===t.y)===t.dead) MARKS.delete(k); }
 /** A point chosen, by a tap or from the keyboard */
 function boardPoint(g,x,y){
   if(g.phase==="stone removal" && g.me && g.can_mark){
