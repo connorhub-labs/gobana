@@ -11,7 +11,7 @@ import type { Adapter, Hub } from "./hub";
 import type { WebSocketConn } from "./platform";
 import { HttpSession, parseJson } from "./session";
 import { resultCode } from "./sgf";
-import { Deferred, errText, floorDiv, isObj, netFailure, pyInt, pyRound, pyStr, same, Signal, sleep, withTimeout, type Json } from "./util";
+import { Deferred, errText, floorDiv, isObj, NET_UNSURE, netFailure, pyInt, pyRound, pyStr, same, Signal, sleep, withTimeout, type Json } from "./util";
 
 export const PLAYGO_API = "https://api2.playgo.gg/api/v2";
 export const PLAYGO_WS = "wss://ws.playgo.gg/ws";
@@ -129,6 +129,7 @@ export class PlayGo implements Adapter {
     this.loginGen++;
     this.user = null; this.idToken = null; this.tokens = null;
     this.overview = [];
+    this.received.clear(); this.sentCh.clear();       // (signed in again, those still open are asked for and shown)
     this.ws?.close();
     this.kick.set();
   }
@@ -189,7 +190,8 @@ export class PlayGo implements Adapter {
 
   /** Challenges sent to us while we were away, and ours still waiting. */
   async loadChallenges() {
-    const r = await this.rest("GET", "/challenges/received");
+    const gen = this.loginGen, r = await this.rest("GET", "/challenges/received");
+    if (gen !== this.loginGen) return;
     for (const c of r.challenges || []) if (c.gameId && !this.received.has(c.gameId)) await this.onChallenge({ ...c, challengerColor: null });
     await this.loadSent();
   }
@@ -197,7 +199,8 @@ export class PlayGo implements Adapter {
   /** Our challenges as PlayGo has them now (/challenges/sent, what its web client loads): one PlayGo no longer lists
    *  isn't open any more, whatever we last heard, and Play says so instead of waiting for it. */
   async loadSent() {
-    const s = await this.rest("GET", "/challenges/sent");
+    const gen = this.loginGen, s = await this.rest("GET", "/challenges/sent");
+    if (gen !== this.loginGen) return;
     this.noteList("/challenges/sent", s);
     if (!Array.isArray(s.challenges)) return;
     const was = new Map(this.sentCh);
@@ -1046,8 +1049,15 @@ export class PlayGo implements Adapter {
         let d: Json;
         try { d = await this.rest("POST", "/challenges/accept", { gameId: gid }); }
         catch (e) {
-          if (/not_found|not_pending/.test(errText(e))) { this.received.delete(gid); await this.hub.broadcast(this.seeksMsg()); }
-          throw new Error(errWords(errText(e).replace(/^PlayGo: /, "")));
+          const gone = /not_found|not_pending/.test(errText(e));
+          if (gone) { this.received.delete(gid); await this.hub.broadcast(this.seeksMsg()); }
+          // accepted all the same (the answer to it got lost, now or before)? Then PlayGo has the game among ours
+          if (gone || NET_UNSURE.test(errText(e))) await this.refreshOverview(0, true).catch(() => {});
+          if (!this.overview.some((g) => String(g.id) === gid)) {
+            if (!gone) this.refreshOverviewSoon();
+            throw new Error(errWords(errText(e).replace(/^PlayGo: /, "")));
+          }
+          d = { gameId: gid };
         }
         this.received.delete(gid);
         await this.hub.broadcast(this.seeksMsg());

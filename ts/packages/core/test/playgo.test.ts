@@ -47,6 +47,24 @@ test("PlayGo reads the account out of the Cognito id token", () => {
   assert.deepEqual(jwtClaims("garbage"), {});
 });
 
+test("PlayGo: a challenge whose accept got no answer opens the game when PlayGo has it; another account sees none of the last one's", async () => {
+  const mk = (games: string[], err: string) => {
+    const p = new PlayGo(new Hub(fakePlatform([]).platform)) as any, opened: string[] = [];
+    p.user = { id: "u1", username: "chris" }; p.connected = true; p.received.set("c1", { gameId: "c1" });
+    p.rest = async (_m: string, path: string) => { if (path === "/challenges/accept") throw new Error(err); return {}; };
+    p.refreshOverview = async () => { p.overview = games.map((id) => ({ id })); }; p.connectGame = async (g: string) => { opened.push(g); };
+    return { p, opened };
+  };
+  for (const err of ["PlayGo: not_pending", "Read timed out"]) {
+    const a = mk(["c1"], err); assert.deepEqual(await a.p.act("accept_seek", { challenge_id: "c1" }), { game_id: "c1" }, err); assert.deepEqual(a.opened, ["c1"]);
+    const b = mk([], err); await assert.rejects(b.p.act("accept_seek", { challenge_id: "c1" })); assert.deepEqual(b.opened, []);
+    assert.equal(b.p.received.has("c1"), !/not_pending/.test(err));
+  }
+  const { p } = mk([], ""); let go: (v: any) => void = () => {}; p.rest = () => new Promise((r) => { go = r; });
+  const q = p.loadChallenges(); await p.relogin(); assert.equal(p.received.size, 0);
+  go({ challenges: [{ gameId: "c2", fromDisplayName: "ann" }] }); await q; assert.equal(p.received.size, 0);
+});
+
 test("PlayGo emotes: only the player's own wheel, one per cooldown, and none once a player hides them", async () => {
   assert.deepEqual(playgoWheel(null), PLAYGO_FREE_EMOTES);
   assert.deepEqual(playgoWheel([null, null, null, null]), PLAYGO_FREE_EMOTES);
