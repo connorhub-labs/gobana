@@ -372,6 +372,8 @@ function tr(t){
   const m=I18N_EDGE.exec(t), core=m[2].replace(/\s+/g," "), tail=m[3].trim();
   const edged=v=>m[1]+v+(tail?m[3].slice(m[3].lastIndexOf(tail)+tail.length):m[3]);
   let out=t, v;
+  // (a label we have, "Saved login isn't working:": only a pattern that begins with it may take the whole line)
+  const col=whole.indexOf(": "), label=col>0&&trExact(whole.slice(0,col+1))!==undefined?whole.slice(0,col+1):"";
   // 1. the whole text, or its core without edge punctuation, as one piece
   if((v=trExact(whole))!==undefined) out=lead+v+trail;
   else if(core&&core!==whole&&tail&&(v=trExact(core+tail))!==undefined) out=edged(v);
@@ -380,9 +382,9 @@ function tr(t){
     // 2. lines joined with " · " ("Endgame · Ranked · H1"): each part on its own, before any pattern can swallow the rest
     if(whole.includes(" · ")){ const parts=whole.split(" · "), tp=parts.map(tr); if(tp.some((x,i)=>x!==parts[i])) out=lead+tp.join(" · ")+trail; }
     // 3. patterns with values ("{0} live games on {1}")
-    if(out===t){ if((v=trPattern(whole))!==undefined) out=lead+v+trail; else if(core&&core!==whole&&(v=trPattern(core))!==undefined) out=m[1]+v+m[3]; }
+    if(out===t){ if((v=trPattern(whole,label))!==undefined) out=lead+v+trail; else if(core&&core!==whole&&(v=trPattern(core,label))!==undefined) out=m[1]+v+m[3]; }
     // 4. "Not changed: <why>": the label, then the rest
-    if(out===t){ const c=whole.indexOf(": ");
+    if(out===t){ const c=col;
       if(c>0){ const h=trCore(whole.slice(0,c+1)), rest=tr(whole.slice(c+2));
         if(h!==undefined) out=lead+h+" "+rest+trail; else if(rest!==whole.slice(c+2)) out=lead+whole.slice(0,c+2)+rest+trail; } } }
   if(I18N.cache.size>5000){ I18N.cache.clear(); I18N.outs.clear(); }
@@ -393,14 +395,18 @@ function trExact(core){
   if(/^[a-z]/.test(core)){ v=I18N.exact.get(core[0].toUpperCase()+core.slice(1)); if(v!==undefined) return /^[A-ZÀ-Þ]/.test(v)?v[0].toLowerCase()+v.slice(1):v; }
   return undefined;
 }
-function trPattern(core){
+/** A value that ends in "not" ("OGS: not" + " signed in"): the pattern would say the opposite. (Nor does one that begins with a
+ *  value take a label with it, "OGS: Edit" + " on DGS": tr does the label and the rest one by one.) */
+const I18N_NOT=/(^|[^a-z’'])(not|never|no longer|cannot|[a-z]+n['’]t)$/i;
+function trPattern(core,label=""){
   if(core.length>1000) return undefined;            // (none of ours is near as long, and trying them all on such a line takes seconds)
+  const fits=p=>{ if(label&&!p.k.startsWith(label)) return false; const g=p.re.exec(core); return !!g&&!g.slice(1).some((x,i)=>(p.goes[i]&&I18N_NOT.test(x))||(!i&&p.k[0]==="{"&&/:( |$)/.test(x))); };
   const words=new Set(core.toLowerCase().match(/[a-z’']{2,}/g)||[]);
   let best=null, bestN=-1;
-  for(const w of words) for(const p of I18N.pats.get(w)||[]) if(p.n>bestN&&p.re.test(core)){ best=p; bestN=p.n; }
-  for(const p of I18N.loose) if(p.n>bestN&&p.re.test(core)){ best=p; bestN=p.n; }
+  for(const w of words) for(const p of I18N.pats.get(w)||[]) if(p.n>bestN&&fits(p)){ best=p; bestN=p.n; }
+  for(const p of I18N.loose) if(p.n>bestN&&fits(p)){ best=p; bestN=p.n; }
   if(!best) return undefined;
-  const g=best.re.exec(core); return g?best.to.replace(/\{(\d+)\}/g,(_,i)=>trPiece(g[+i+1]??"")):undefined;
+  const g=best.re.exec(core); return g?best.to.replace(/\{(\d+)\}/g,(_,i)=>(best.k.endsWith(": {"+i+"}")?tr:trPiece)(g[+i+1]??"")):undefined;      // (after a label: a whole text of its own)
 }
 function trCore(core){ const v=trExact(core); return v!==undefined?v:trPattern(core); }
 /** A message that may have several lines (confirm / prompt / alert). */
@@ -501,7 +507,7 @@ function i18nBuild(d){
     const re=new RegExp("^"+k.replace(/[.*+?^$()|[\]\\]/g,"\\$&").replace(/\{(\d+)\}/g,"(.*?)").replace(/\{|\}/g,m=>"\\"+m)+"$");
     // index by the longest whole literal word (not glued to a value, as in "game{1}"); patterns with none are checked always
     const words=[...k.toLowerCase().matchAll(/(?<![a-z’'}])[a-z’']{2,}(?![a-z’'{])/g)].map(x=>x[0]);
-    const p={re,to:v,n:k.replace(/\{\d+\}/g,"").length};
+    const p={k,re,to:v,n:k.replace(/\{\d+\}/g,"").length,goes:k.split(/\{\d+\}/).slice(1).map(x=>/^ ?[a-z]/i.test(x))};      // (goes: words follow that value)
     if(!words.length){ if(/[A-Za-z]{2,}/.test(k)) I18N.loose.push(p); continue; }
     const w=words.reduce((a,b)=>b.length>a.length?b:a);
     (I18N.pats.get(w)||I18N.pats.set(w,[]).get(w)).push(p);
@@ -859,7 +865,7 @@ function onEvent(m){
       for(const [k,v] of Object.entries(m.servers||{})) if(v&&Array.isArray(v.mailbox)&&Object.prototype.hasOwnProperty.call(LABEL,k)){
         const got=v.mailbox.filter(x=>x&&typeof x.from==="string"&&typeof x.id==="string");
         got.forEach(x=>{ try{ onPm({me:v.user?.username,...x,ev:"pm",server:k}); }catch(e){ console.error(e); } }); mailboxDone(k,got.map(x=>x.id)); }
-      if(S.tab==="watch"&&!S.game&&W.srv&&W.srv!=="all"&&W.srv===S.srv&&srvState(W.srv)[0]!==W.st) keepForm("#v-watch",()=>{ W.srv=null; renderWatch(); });
+      if(S.tab==="watch"&&!S.game&&W.srv&&W.srv!=="all"&&W.srv===S.srv&&srvState(W.srv)[0]!==W.st) renderWatch();
       renderStatus(); updDot(); renderOffline(); appUpdNotices(); refreshActiveCard();
       // the open game's server dropped (or came back): say so in the game view at once, not "Waiting for opponent…"
       if(S.game&&!S.game.archived&&S.game.server&&ready(S.game)&&S.game.phase!=="finished"){ const off=srvState(S.game.server)[0]==="off";
@@ -1453,7 +1459,7 @@ function bindReport(){
     try{ const r=await (await fetch("/api/report/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:rep.title,body:rep.body})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
       toast("Report sent ✓ Thank you","ok",5000); RPT.rep=null; if($("#rwhat")?.value===asked) $("#rwhat").value="";
-      RPT.res="Sent. "+(r.url?`Reference: <a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(r.url.split("/").pop())}</a> (only the developers can open it)`:""); }
+      RPT.res="<span>Sent.</span> "+(r.url?`<span>Reference:</span> <a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(r.url.split("/").pop())}</a> <span>(only the developers can open it)</span>`:""); }
     catch(x){ toast("Report not sent: "+x.message,"bad",9000); RPT.res=esc("Not sent: "+x.message); }
     RPT.busy=""; reportShow(); };
 }
@@ -2820,6 +2826,8 @@ function stageText(st){
 const PHASE_LABEL={all:"All games",opening:"Opening: about the first 50 moves on 19×19 (11 on 9×9)",middle:"Middle game: the fights, to about move 170 on 19×19 (38 on 9×9)",end:"Endgame: closing the borders",finished:"Finished"};
 function renderWatch(){
   const el=$("#v-watch"), k=S.srv;
+  // (the server signed in, connected or went since this was drawn: another tab was open then)
+  if(W.srv===k&&k!=="all"&&srvState(k)[0]!==W.st&&el.querySelector("#wl")) return keepForm("#v-watch",()=>{ W.srv=null; renderWatch(); });
   if(W.srv!==k || !el.querySelector("#wl")){
     W.srv=k; W.data=null; W.from=0; W.room=null; W.st=k==="all"?null:srvState(k)[0];
     const all=k==="all", phases=all||!NO_MOVES.has(k);
