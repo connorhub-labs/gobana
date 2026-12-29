@@ -6,7 +6,7 @@ import { join } from "node:path";
 import * as ts from "typescript";
 
 function phone() {
-  const files = new Map<string, string>(), fail = { read: 0, append: 0, del: 0 };
+  const files = new Map<string, string>(), fail = { read: 0, append: 0, del: 0 }, times: Record<string, number> = {};
   const wait = () => new Promise((r) => setTimeout(r, 1)), none = () => { throw new Error("File does not exist"); };
   const Filesystem = {
     async mkdir() {},
@@ -16,13 +16,13 @@ function phone() {
     async appendFile(o: any) { await wait(); if (fail.append > 0) { fail.append--; throw new Error("busy"); } files.set(o.path, (files.get(o.path) ?? none()) + o.data); },
     async deleteFile(o: any) { await wait(); if (fail.del > 0) { fail.del--; throw new Error("busy"); } if (!files.delete(o.path)) none(); },
     async readdir(o: any) { return { files: [...files.keys()].filter((k) => k.startsWith(o.path + "/") && !k.slice(o.path.length + 1).includes("/")).map((k) => ({ name: k.slice(o.path.length + 1), type: "file" })) }; },
-    async stat(o: any) { if (!files.has(o.path)) none(); return { mtime: 1, size: files.get(o.path)!.length }; },
+    async stat(o: any) { if (!files.has(o.path)) none(); return { mtime: times[o.path] ?? 1, size: files.get(o.path)!.length }; },
   };
   const src = readFileSync(join(__dirname, "..", "..", "..", "mobile", "src", "platform-capacitor.ts"), "utf8");
   const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const mod: any = { exports: {} };
   new Function("require", "module", "exports", js)(() => ({ Filesystem, Directory: { Data: "D" }, Encoding: { UTF8: "utf8" } }), mod, mod.exports);
-  return { s: mod.exports.appStorage(), files, fail, clearLeftovers: mod.exports.clearLeftovers };
+  return { s: mod.exports.appStorage(), files, fail, times, clearLeftovers: mod.exports.clearLeftovers };
 }
 
 test("records on a phone: saves and reads at the same moment take turns", async () => {
@@ -57,6 +57,18 @@ test("records on a phone: what older versions left is cleared once", async () =>
   files.set("gobana/logins/a.cred.tmp", "n\nm\n");                        // from now on it's a save that was cut off
   await clearLeftovers(s);
   assert.equal(await s.get("logins/a.cred"), "n\nm\n");
+});
+
+test("records on a phone: the clearing keeps a login that's only there as a cut off save of a newer version, and never runs twice", async () => {
+  const { s, files, times, clearLeftovers } = phone(), t = (k: string, v: string, at: number) => { files.set(`gobana/${k}`, v); times[`gobana/${k}`] = at; };
+  t("past-names.json", '["ann"]', 50);
+  t("logins/a.cred.tmp", "old\nx\n", 40); t("logins/b.cred.tmp", "new\ny\n", 60); t("logins/c.cred", "kept\nz\n", 60); t("logins/c.cred.tmp", "p\nq\n", 60);
+  await clearLeftovers(s);
+  assert.deepEqual([await s.get("logins/a.cred"), await s.get("logins/b.cred"), files.has("gobana/logins/c.cred.tmp")], [null, "new\ny\n", false]);
+  // no room for the mark: nothing is cleared yet
+  const p = phone(), set = p.s.set; p.files.set("gobana/logins/a.cred.tmp", "x\ny\n");
+  p.s.set = async () => { throw new Error("no space"); }; await assert.rejects(p.clearLeftovers(p.s)); assert.ok(p.files.has("gobana/logins/a.cred.tmp"));
+  p.s.set = set; await p.clearLeftovers(p.s); assert.ok(!p.files.has("gobana/logins/a.cred.tmp"));
 });
 
 test("records on a phone: one that can't be read isn't taken for one that was never saved", async () => {
