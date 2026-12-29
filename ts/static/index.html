@@ -624,7 +624,7 @@ function openLogins(k){
 async function loadSaved(){
   try{ const r=await fetch("/api/logins",{cache:"no-store"}); S.saved=await r.json(); S.savedErr=null; }
   catch(e){ S.savedErr="Couldn't read the saved logins"; }
-  if(S.tab==="profile"&&!S.game) renderProfile();
+  if(S.tab==="profile"&&!S.game) meDraw();
   refreshActiveCard();
   if(S.status) renderStatus();
 }
@@ -675,7 +675,7 @@ async function saveLogin(k,remove,btn){
     const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     const d=await r.json().catch(()=>({}));
     if(!r.ok||!d.ok) throw new Error(d.error||("HTTP "+r.status));
-    $("#p_"+k) && ($("#p_"+k).value="");
+    formDone("p_"+k); if(k==="playgo") formDone("pg_tok");
     const back=()=>loadSaved();                                // redraws Me if the person is still on it
     if(remove){ toast(`${LABEL[k]} login removed ✓`,"ok"); setTimeout(back,1500); return; }
     if(SOON.has(k)){ toast(`${LABEL[k]} login saved ✓ — Gobana will use it once the ${LABEL[k]} connection is ready`,"ok",7000); back(); return; }
@@ -1108,10 +1108,22 @@ function renderProfileNow(){
   bindProf();
   for(const e of kept) $("#"+e.id)?.replaceWith(e);
 }
+/* A word being put together on the keyboard (Japanese, Chinese, Korean, and most phone keyboards) would be broken off by a
+   redraw: that waits until the word is done. */
+const IME={on:false,late:null};
+function imeDone(){ IME.on=false; const l=IME.late; IME.late=null; if(l) setTimeout(()=>{ if(!$(l[0])?.hidden) keepForm(...l); },0); }
+document.addEventListener("compositionstart",()=>{ IME.on=true; });
+document.addEventListener("compositionend",imeDone);
+document.addEventListener("focusout",()=>{ if(IME.on) imeDone(); });
+/** These fields are done with (sent, or another club's): a redraw doesn't keep them */
+function formDone(...ids){ for(const id of ids){ const e=$("#"+id); if(e) e.value=e.defaultValue||""; } }
+/** Me, redrawn because something came in or was changed */
+const meDraw=()=>keepForm("#v-profile",renderProfile);
 /** Redraw part of the page because something came in, keeping what was typed or chosen in its fields meanwhile (each by
  *  its id; only what differs from what the page itself put there) */
 function keepForm(root,draw){
   const box=$(root), was=[], at=document.activeElement;
+  if(IME.on&&box&&at&&box.contains(at)){ IME.late=[root,draw]; return; }
   if(box) for(const e of box.querySelectorAll("input[id],select[id],textarea[id],details[id]")){
     if(e.tagName==="DETAILS"){ if(e.open) was.push([e.id,"open",true]); continue; }
     if(e.type==="file") continue;
@@ -1261,9 +1273,9 @@ async function appUpd(what,body,label,okMsg){
   try{ const r=await (await fetch("/api/app-update/"+what,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})})).json();
     if(!r.ok) throw new Error(r.error||"failed");
     if(S.status?.update) S.status.update.app=r.app;
-    if(r.metered){ toastOff(); if(S.tab==="profile"&&!S.game) renderProfile(); appMeteredAsk(); return null; }
-    toast(typeof okMsg==="function"?okMsg(r.app):tr(okMsg),"ok"); updDot(); if(S.tab==="profile"&&!S.game) renderProfile(); return r.app; }
-  catch(x){ toast(trT("{0} failed: {1}",tr(label),tr(x.message)),"bad",7000); if(S.tab==="profile"&&!S.game) renderProfile(); return null; }
+    if(r.metered){ toastOff(); if(S.tab==="profile"&&!S.game) meDraw(); appMeteredAsk(); return null; }
+    toast(typeof okMsg==="function"?okMsg(r.app):tr(okMsg),"ok"); updDot(); if(S.tab==="profile"&&!S.game) meDraw(); return r.app; }
+  catch(x){ toast(trT("{0} failed: {1}",tr(label),tr(x.message)),"bad",7000); if(S.tab==="profile"&&!S.game) meDraw(); return null; }
 }
 /* on mobile data a new version waits for a yes, like the computer player's download */
 function appMeteredAsk(){
@@ -1310,7 +1322,7 @@ function bindUpdate(){
   if(chk) chk.onclick=async()=>{ chk.disabled=true; chk.textContent="Checking…"; S.updChecking=true; toast("Checking for updates…","wait",0);
     try{ const r=await (await fetch("/api/update/check",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
       if(!r.ok) throw new Error(r.error||"failed");
-      S.updChecking=false; S.status.update=r; toast(r.available?`Version ${r.latest} is available ✓`:"You're up to date ✓","ok"); updDot(); renderProfile(); }
+      S.updChecking=false; S.status.update=r; toast(r.available?`Version ${r.latest} is available ✓`:"You're up to date ✓","ok"); updDot(); meDraw(); }
     catch(x){ S.updChecking=false; toast("Couldn't check: "+x.message,"bad",7000); const b=$("#uChk")||chk; b.disabled=false; b.textContent="Check now"; } };
   if(auto) auto.onclick=async()=>{ const on=S.updChecks===false; auto.disabled=true; toast(on?"Turning on update checks…":"Turning off update checks…","wait",0);
     try{ const r=await (await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({update_check:on})})).json();
@@ -1321,7 +1333,7 @@ function bindUpdate(){
     const label=APP_CHANNEL_NAME[c]||APP_CHANNEL_NAME.stable; document.querySelectorAll("[data-uch]").forEach(x=>x.disabled=true); toast(tr(label)+"…","wait",0);
     try{ const r=await (await fetch("/api/update/channel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({channel:c})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
-      S.status.update=r; toast(r.error?trT("Channel switched ✓ but couldn't check: {0}",tr(r.error)):tr("Channel switched ✓"),"ok"); updDot(); renderProfile(); }
+      S.status.update=r; toast(r.error?trT("Channel switched ✓ but couldn't check: {0}",tr(r.error)):tr("Channel switched ✓"),"ok"); updDot(); meDraw(); }
     catch(x){ toast(trT("{0} failed: {1}",tr(label),tr(x.message)),"bad",7000); document.querySelectorAll("[data-uch]").forEach(x=>x.disabled=false); } });
   if(run) run.onclick=async()=>{
     const again=()=>{ const b=$("#uRun")||run; b.disabled=false; b.textContent="Update now"; };      // (Me may have been drawn again meanwhile)
@@ -1476,7 +1488,7 @@ document.addEventListener("click",e=>{ if(e.target.closest("[data-golog]")) open
 /* Play doesn't redraw on every status (it has forms): its card follows on its own */
 function refreshActiveCard(){
   const a=$("#v-play #activecard"); if(!a||S.tab!=="play"||S.game) return;
-  if(S.playLocked!==needsLogin(S.srv)) return renderPlay();       // a login was saved, or the logins are read now: its forms come or go
+  if(S.playLocked!==needsLogin(S.srv)) return keepForm("#v-play",renderPlay);       // a login was saved, or the logins are read now: its forms come or go
   const was=S.actLast, h=activeCard(); if(h!==was) a.outerHTML=h||"<div id=\"activecard\" hidden></div>";
 }
 function activeCard(){
@@ -1508,7 +1520,7 @@ async function setTaking(body,msg){
     if(S.status){ S.status.active=r.active; S.status.accept=r.accept; }
     toast(msg+" ✓","ok",3000); }
   catch(x){ toast("Not changed: "+x.message,"bad",8000); }
-  if(S.tab==="profile"&&!S.game) renderProfile(); else if(S.tab==="play"&&!S.game) renderPlay();
+  if(S.tab==="profile"&&!S.game) meDraw(); else if(S.tab==="play"&&!S.game) keepForm("#v-play",renderPlay);
 }
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-actsw]"); if(!b) return;
   const on=!isActive(); setTaking({active:on},on?"Active: taking games":"Watching everywhere"); });
@@ -1527,7 +1539,7 @@ function bindServers(){
       c.mode=md;
       toast(md==="hidden"?((r.restart_needed||[]).includes(k)?`${l} is hidden ✓ Restart Gobana to disconnect it`:`${l} is hidden and disconnected ✓`):md==="watch"?`${l}: signed out ✓`:`${l}: signing in ✓`,"ok",5000); }
     catch(x){ toast(`${l} not changed: `+x.message,"bad",8000); }
-    S.srvBusy=false; if(S.tab==="profile"&&!S.game) renderProfile();
+    S.srvBusy=false; if(S.tab==="profile"&&!S.game) meDraw();
   });
 }
 function copyCard(){
@@ -1626,7 +1638,7 @@ async function loadProfiles(loud){
   S.profLoading=true;
   try{ S.profiles = loud ? await submit("Refreshing profiles","profiles",{},"Profiles updated ✓") : await call("profiles"); S.profFailed=null; }
   catch(e){ S.profFailed=e.message||"failed"; if(!loud) toast("Couldn't load profiles: "+e.message,"bad",6000); }
-  S.profLoading=false; rkSoon(); lanProfile(); if(S.tab==="profile"&&!S.game) renderProfile();
+  S.profLoading=false; rkSoon(); lanProfile(); if(S.tab==="profile"&&!S.game) meDraw();
   if(S.tab==="play"&&!S.game&&$("#myrank")){ $("#myrank").outerHTML=myRankCard(S.srv);
     const nb=$("#if_near"); if(nb){ const n=rankNum(myRankFor(S.srv)); nb.disabled=n==null; if(n!=null) nb.parentNode.lastChild.textContent=` Within 2 ranks of me (${rankShow(rankName(n-2))}–${rankShow(rankName(n+2))})`; }
     renderSeeks(); }
@@ -4422,8 +4434,8 @@ function bindLook(){
   const lg=$("#lklang"); if(lg) lg.onchange=e=>setLang(e.target.value);
   b.onchange=e=>{ setLook("board",e.target.value,"Board look saved ✓"); };
   $("#lkstones").onchange=e=>{ setLook("stones",e.target.value,"Stones saved ✓"); };
-  $("#lkcoords").onclick=()=>{ setLook("coords",!LOOK.coords); renderProfile(); };
-  $("#lkvoice").onclick=()=>{ setLook("voice",!LOOK.voice); renderProfile(); if(LOOK.voice) speak("Voice on"); };
+  $("#lkcoords").onclick=()=>{ setLook("coords",!LOOK.coords); meDraw(); };
+  $("#lkvoice").onclick=()=>{ setLook("voice",!LOOK.voice); meDraw(); if(LOOK.voice) speak("Voice on"); };
 }
 
 /* ---------- voice countdown for byo-yomi (your own clock only) ---------- */
@@ -5558,6 +5570,11 @@ function bindProfile(){
 
 /* ---------- the Wi-Fi & clubs view ---------- */
 function renderLocal(){
+  keepForm("#v-local",renderLocalNow);
+  const c=IME.late&&$("#lchat"); if(c){ c.innerHTML=lobbyChat(LANS.st?.lobby); c.scrollTop=c.scrollHeight; }      // (a word being typed: the lines still come in)
+}
+const lobbyChat=L=>(L?.chat||[]).map(c=>`<div><b>${esc(c.name)}</b> <span class="sub">${new Date(c.at).toLocaleTimeString(uiLoc(), {hour:"numeric",minute:"2-digit"})}</span><div style="white-space:pre-wrap;word-break:break-word">${esc(c.text)}</div></div>`).join("")||`<div class="sub">${esc(tr("No messages yet."))}</div>`;
+function renderLocalNow(){
   const el=$("#v-local"); if(!el) return;
   if(!LANS.started&&!LANS.err){ el.innerHTML=`<div class="empty">Starting Wi-Fi play…</div>`; lanStart(); return; }
   const st=LANS.st||{}, L=st.lobby;
@@ -5598,7 +5615,7 @@ function lobbyHtml(st,L){
     ${L.seeks.filter(s=>s.pid!==me).map(s=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="grow"><b>${esc(s.name)}</b> <span class="sub">${s.size}×${s.size} · ${s.color==="auto"?"either colour":"they play "+s.color}</span></div><button class="b" data-lacc="${esc(s.id)}" style="min-height:34px;padding:2px 12px">Accept</button></div>`).join("")}
     ${L.queue.length?`<div class="sub" style="margin-top:4px">${L.queue.length} looking for a match</div>`:""}
     <div class="sect" style="margin-top:10px">Chat</div>
-    <div id="lchat" data-noi18n style="max-height:220px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 8px">${(L.chat||[]).map(c=>`<div><b>${esc(c.name)}</b> <span class="sub">${new Date(c.at).toLocaleTimeString(uiLoc(), {hour:"numeric",minute:"2-digit"})}</span><div style="white-space:pre-wrap;word-break:break-word">${esc(c.text)}</div></div>`).join("")||`<div class="sub">${esc(tr("No messages yet."))}</div>`}</div>
+    <div id="lchat" data-noi18n style="max-height:220px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 8px">${lobbyChat(L)}</div>
     <div class="row" style="gap:6px;margin-top:6px"><input id="lmsg" maxlength="300" placeholder="Message" style="flex:1" autocomplete="off"><button class="b pri" id="lsend">Send</button></div>
     <div class="sect" style="margin-top:10px">Here now</div>
     ${mem.map(m=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="row" style="gap:8px"><b class="grow">${esc(m.name)} ${rkBadge(m.pid)}${m.pid===L.host?' <span class="sub">host</span>':""}${m.pid===me?' <span class="sub">you</span>':""}</b>
@@ -5660,8 +5677,8 @@ function bindLocal(){
   qa("[data-lsave]",b=>{ const m=(LANS.st?.lobby?.members||[]).find(x=>x.pid===b.dataset.lsave); if(m&&updatePerson({...m,at:Date.now()},true)){ toast(trT("Added {0} as a friend on {1} ✓",m.name,srvList(Object.keys(m.ids||{}).map(k=>LABEL[k]||k))),"ok"); renderLocal(); } });
   // clubs
   on("cmake",()=>{ const name=($("#cname").value||"").trim(); if(!name) return toast("Give the club a name","wait",2500);
-    submit("Starting the club","club_create",{name,discord:($("#cdisc").value||"").trim()},"Club started ✓ Open its lobby at your next meeting").then(c=>{LANS.clubOpen=c.id;LANS.clubTab="news";clubsReload();}).catch(()=>{}); });
-  qa("[data-copen]",b=>{ LANS.clubOpen=LANS.clubOpen===b.dataset.copen?null:b.dataset.copen; renderLocal(); });
+    submit("Starting the club","club_create",{name,discord:($("#cdisc").value||"").trim()},"Club started ✓ Open its lobby at your next meeting").then(c=>{formDone("cname","cdisc");LANS.clubOpen=c.id;LANS.clubTab="news";clubsReload();}).catch(()=>{}); });
+  qa("[data-copen]",b=>{ formDone("cpost","cwhen","cwhere","sname","sdisc","ssheet","snote"); LANS.clubOpen=LANS.clubOpen===b.dataset.copen?null:b.dataset.copen; renderLocal(); });
   qa("[data-ctab]",b=>{ LANS.clubTab=b.dataset.ctab; renderLocal(); if(b.dataset.ctab==="sheet") clubSheet(); });
   qa("[data-chost]",b=>{ const c=(LANS.clubs?.clubs||[]).find(x=>x.id===b.dataset.chost);
     const found=(LANS.st?.lobbies||[]).find(l=>l.club?.id===b.dataset.chost);
@@ -5671,7 +5688,7 @@ function bindLocal(){
     submit("Leaving the club","club_forget",{club:b.dataset.cforget},"Left the club").then(()=>{LANS.clubOpen=null;clubsReload();}).catch(()=>{}); });
   on("cpostgo",()=>{ const text=($("#cpost").value||"").trim(), when=($("#cwhen").value||"").trim(), where=($("#cwhere").value||"").trim();
     if(!text) return toast("Write something first","wait",2500);
-    submit("Posting","club_post",{club:LANS.clubOpen,kind:when?"meeting":"news",text,when,where},"Posted ✓").then(clubsReload).catch(()=>{}); });
+    submit("Posting","club_post",{club:LANS.clubOpen,kind:when?"meeting":"news",text,when,where},"Posted ✓").then(()=>{ formDone("cpost","cwhen","cwhere"); clubsReload(); }).catch(()=>{}); });
   qa("[data-cdel]",async b=>{ if(!await askConfirm("Remove this post?","Remove")) return; submit("Removing","club_post",{club:LANS.clubOpen,post:b.dataset.cdel,gone:true,text:""},"Removed").then(clubsReload).catch(()=>{}); });
   qa("[data-corg]",b=>{ const c=(LANS.clubs?.clubs||[]).find(x=>x.id===LANS.clubOpen); if(!c) return;
     const orgs=c.organizers.includes(b.dataset.corg)?c.organizers.filter(p=>p!==b.dataset.corg):c.organizers.concat(b.dataset.corg);
@@ -5689,7 +5706,7 @@ function lanEv(m){
   if(m.ev==="lan"){ const before=JSON.stringify((LANS.st?.lobby?.members||[]).map(x=>[x.pid,x.ranks])); LANS.st=m.state; const L=m.state?.lobby;
     if(JSON.stringify((L?.members||[]).map(x=>[x.pid,x.ranks]))!==before) rkSoon();
     for(const mem of L?.members||[]) updatePerson({...mem,at:Date.now()},false);       // saved people met here: their latest usernames
-    if(S.tab==="local"&&!(document.activeElement&&/^(lmsg|cpost|cwhen|cwhere|sname|sdisc|ssheet|snote|ltitle|laddr|cname|cdisc|lname)$/.test(document.activeElement.id))) keepForm("#v-local",renderLocal);
+    if(S.tab==="local") renderLocal(); redrawHome();                                   // (Home lists the Wi-Fi games)
     if(S.tab==="review") { const rv=rvNow(); if(rv?.local?.gid) renderReview(); }
     return; }
   if(m.ev==="lan_chat"){ if(S.tab!=="local") toast(`${m.msg.name}: ${m.msg.text}`.slice(0,120),"wait",4000); return; }
@@ -5697,7 +5714,7 @@ function lanEv(m){
   if(m.ev==="lan_challenge"){ wifiChallenged(m.challenge); return; }
   if(m.ev==="club"){ const cl=LANS.clubs?.clubs; if(cl){ const i=cl.findIndex(c=>c.id===m.club.id); if(i>=0) cl[i]=m.club; else cl.push(m.club); }
     for(const mem of m.club.members||[]) updatePerson(mem,false);
-    if(S.tab==="local") keepForm("#v-local",renderLocal); return; }
+    if(S.tab==="local") renderLocal(); return; }
   if(m.ev==="lan_match"){ const g=m.game;
     if(netRv(g.gid)) return;
     const on=myGameOn(), rv=netReview(g), show=()=>netOpen(g.gid);
@@ -5867,7 +5884,7 @@ async function rkCompute(){
     RK.err=null;
   }catch(e){ RK.err=e.message||String(e); }
   rkBusy=false;
-  if(S.tab==="players") renderPlayersTab(); else if(S.tab==="profile"&&!meTyping()) renderProfile(); else if(S.tab==="local") renderLocal();
+  if(S.tab==="players") renderPlayersTab(); else if(S.tab==="profile"&&!meTyping()) meDraw(); else if(S.tab==="local") renderLocal();
 }
 const rkOf=(key,kind="live")=>RK[kind]&&RK[kind][key];
 const rkBadge=key=>{ const one=(kind,label)=>{ const o=rkOf(key,kind); return o?`<span class="pill" title="${label} rank from ${o.parts.length} rating${o.parts.length===1?"":"s"}, give or take ${o.sd} stones">${kind==="corr"?"✉ ":"≈ "}${esc(rankShow(o.rank))}${o.sd>1?` ±${o.sd}`:""}</span>`:""; };
