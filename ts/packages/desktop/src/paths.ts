@@ -89,7 +89,10 @@ export function findTray(): string | null {
   return cands.find((d) => existsSync(d)) ?? null;
 }
 
+/** Is Gobana answering on its port? (Not just any web server: some answer 200 to every address.) */
 export async function running(): Promise<boolean> {
-  try { const r = await fetch(PROBE + "/api/settings", { signal: AbortSignal.timeout(3000) }); return r.status === 200; }
-  catch { return false; }
+  try {
+    const r = await fetch(PROBE + "/api/settings", { signal: AbortSignal.timeout(3000) });
+    return r.status === 200 && Array.isArray(((await r.json()) as any)?.experimental);
+  } catch { return false; }
 }

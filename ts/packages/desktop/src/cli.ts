@@ -4,6 +4,7 @@
  *   gobana --open          run it and open the page
  *   gobana open [f.sgf]    open Gobana in its own app window (starting it first if needed); with a game record, in Study
  *   gobana autostart on|off|status
+ *   gobana stop            stop the running copy (start at login stays as it is)
  *   gobana status          is Gobana running?
  *   gobana doctor          a diagnostic summary for bug reports (no passwords, usernames or tokens)
  *   gobana report "what went wrong" [--yes]
@@ -13,13 +14,13 @@
 import { spawn, spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { createInterface } from "node:readline/promises";
-import { autostart, windowsStopAll, winVbs } from "./autostart";
+import { autostart, managedStop, windowsStopAll, winVbs } from "./autostart";
 import { openApp } from "./appwindow";
 import { stashSgf } from "./opensgf";
 import { diagnostics } from "./diag-node";
-import { ENTRY, HOME, NODE, PROBE, URL_, build, buildLabel, migrateHome, running, version } from "./paths";
+import { ENTRY, HOME, NODE, PORT, PROBE, URL_, build, buildLabel, migrateHome, running, version } from "./paths";
 import { report } from "@gobana/core";
-import { main } from "./main";
+import { main, portTaken } from "./main";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -31,6 +32,7 @@ const HELP = `Gobana ${buildLabel()}
   gobana open FILE.sgf   open a game record in Study (what opening a .sgf file with Gobana does)
   gobana autostart on    start Gobana now and every time you log in
   gobana autostart off   stop starting it at login (and stop the running copy)
+  gobana stop            stop the running copy (if it starts at login, it still will)
   gobana status          is Gobana running?
   gobana doctor          a diagnostic summary for bug reports (no passwords, usernames or tokens)
   gobana report "what went wrong"   show that summary with your note, and send it if you agree
@@ -109,10 +111,32 @@ async function sendReport(args: string[]): Promise<number> {
   } catch (e) { console.log(`Failed: couldn't reach the report service (${(e as Error).message})`); return 1; }
 }
 
+/** Stop the running copy only: its login item, and the tray icon, stay. */
+async function stop(): Promise<number> {
+  if (!(await running())) { console.log("Gobana is not running"); return 0; }
+  let r: any = null;
+  try { r = await (await fetch(PROBE + "/api/stop", { method: "POST", headers: { Origin: PROBE }, signal: AbortSignal.timeout(5000) })).json(); }
+  catch { /* an older copy doesn't know it: below */ }
+  if (r?.ok && (!r.managed || managedStop()))
+    for (let i = 0; i < 20; i++) {
+      if (!(await running())) { console.log("Gobana is stopped. Start it again with: gobana open"); return 0; }
+      await new Promise((s) => setTimeout(s, 250));
+    }
+  console.log("Couldn't stop Gobana. `gobana autostart off` stops it, and also stops starting it at login.");
+  return 1;
+}
+
+const COMMANDS = ["serve", "--open", "open", "autostart", "stop", "status", "doctor", "report", "uninstall", "-h", "--help", "help", "--version"];
+
 export async function cli(args: string[]): Promise<number | null> {
   const cmd = args[0];
+  if (cmd !== undefined && !COMMANDS.includes(cmd)) {
+    console.error(`"${cmd}" isn't a Gobana command.\n`);
+    console.log(HELP);
+    return 2;
+  }
   // once: ~/.connorgo (before ConnorGo became Gobana) becomes ~/.gobana, so the logins stay (not for a quick question)
-  if (!["-h", "--help", "help", "--version", "status"].includes(cmd)) {
+  if (!["-h", "--help", "help", "--version", "status", "stop"].includes(cmd)) {
     try { if (migrateHome()) console.log(`Gobana (formerly ConnorGo): your logins and settings are now in ${HOME}`); }
     catch (e) { console.error(`Couldn't move ~/.connorgo to ${HOME}: ${(e as Error).message}`); }
   }
@@ -122,6 +146,7 @@ export async function cli(args: string[]): Promise<number | null> {
     if (await running()) { console.log(`Gobana is running: ${URL_}`); return 0; }
     console.log("Gobana is not running"); return 1;
   }
+  if (cmd === "stop") return stop();
   if (cmd === "open") {
     // `gobana open game.sgf` (a .sgf file opened with Gobana: gobana-reports#36): Study shows it
     let hash = "";
@@ -156,7 +181,19 @@ export async function cli(args: string[]): Promise<number | null> {
     return 0;
   }
   // run the server (`serve`, or no command, or --open)
-  await main();
+  const taken = await portTaken();
+  if (taken) {
+    (taken.code ? console.error : console.log)(taken.say);
+    if (!taken.code && args.includes("--open")) openApp(URL_);
+    return taken.code;
+  }
+  try { await main(); }
+  catch (e) {
+    const err = e as NodeJS.ErrnoException;
+    if (err.syscall !== "listen") throw e;
+    console.error(`Gobana can't start: port ${PORT} can't be used (${err.code || err.message}). Set GOBANA_PORT to another number.`);
+    return 1;
+  }
   if (args.includes("--open")) setTimeout(() => openApp(URL_), 1500);
   return null;                                     // keep running
 }

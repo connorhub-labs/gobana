@@ -1,15 +1,16 @@
-﻿/** `gobana serve`: run Gobana's desktop server. */
+/** `gobana serve`: run Gobana's desktop server. */
 import { join } from "node:path";
 import { mkdirSync, chmodSync } from "node:fs";
 import type { Server } from "node:http";
+import { createServer } from "node:net";
 import { startCore, update as upd, type Hub } from "@gobana/core";
 import { nodePlatform, fileLogger } from "./platform-node";
 import { nodeEngine } from "./engine-node";
 import { makeServer } from "./server";
 import { diagnostics, tail } from "./diag-node";
 import { autostart } from "./autostart";
-import { HOME, PORT, build, buildLabel, findStatic, version } from "./paths";
-import { CHECK, howInstalled } from "./updater";
+import { HOME, PORT, build, buildLabel, findStatic, running, version } from "./paths";
+import { CHECK, howInstalled, restartMode } from "./updater";
 
 export { findStatic } from "./paths";
 
@@ -17,15 +18,53 @@ export { findStatic } from "./paths";
 export function listen(server: Server, port: number, host: string, waitMs = 20000): Promise<void> {
   const until = Date.now() + waitMs;
   return new Promise((resolve, reject) => {
-    const tryOnce = () => {
-      server.once("error", (e: NodeJS.ErrnoException) => {
-        if (e.code === "EADDRINUSE" && Date.now() < until) setTimeout(tryOnce, 500);
-        else reject(e);
-      });
-      server.listen(port, host, () => resolve());
+    // one pair of listeners for all the tries (a pair per try ended in a MaxListenersExceededWarning)
+    const done = () => { server.off("error", failed); resolve(); };
+    const failed = (e: NodeJS.ErrnoException) => {
+      if (e.code === "EADDRINUSE" && Date.now() < until) { setTimeout(() => server.listen(port, host), 500); return; }
+      server.off("error", failed); server.off("listening", done);
+      reject(e);
     };
-    tryOnce();
+    server.on("error", failed);
+    server.once("listening", done);
+    server.listen(port, host);
   });
+}
+
+function portFree(port: number, host: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const s = createServer();
+    s.once("error", (e: NodeJS.ErrnoException) => resolve(e.code !== "EADDRINUSE"));   // anything else: listen() says what
+    s.listen(port, host, () => s.close(() => resolve(true)));
+  });
+}
+
+/** Who has the port? "gobana" once a copy has answered for `settleMs` (a copy that is updating or restarting answers for
+ *  a moment, then makes room for this one); "other" when it stays taken for `waitMs` and what's there isn't Gobana. */
+export async function claimPort(port: number, host: string, settleMs: number, waitMs: number, up = running): Promise<"free" | "gobana" | "other"> {
+  const start = Date.now();
+  let since = 0;
+  for (;;) {
+    if (await portFree(port, host)) return "free";
+    if (await up()) {
+      since ||= Date.now();
+      if (Date.now() - since >= settleMs) return "gobana";
+    } else {
+      since = 0;
+      if (Date.now() - start >= waitMs) return "other";
+    }
+    await new Promise((r) => setTimeout(r, 300));
+  }
+}
+
+/** Before starting: null to go on, or what to say (and the exit code) when the port is taken. */
+export async function portTaken(): Promise<{ say: string; code: number } | null> {
+  // started by the service manager, which would only start it again: wait as long as it takes a copy to restart
+  const managed = restartMode() === "managed";
+  const who = await claimPort(PORT, process.env.GOBANA_HOST || "127.0.0.1", managed ? 20000 : 1500, managed ? 20000 : process.stdout.isTTY ? 4000 : 8000);
+  if (who === "gobana") return { say: `Gobana is already running: open http://localhost:${PORT}`, code: 0 };
+  if (who === "other") return { say: `Gobana can't start: another program is using port ${PORT}. Close that program, or set GOBANA_PORT to another number.`, code: 1 };
+  return null;
 }
 
 function updateLoop(hub: Hub) {
@@ -57,7 +96,12 @@ export async function main() {
   // the update channel shows on the Updates card before the first check (Beta for a beta or test build)
   try { const ch = await upd.desktopChannel(hub); Object.assign(hub.update, { channel: ch.channel, channel_chosen: ch.chosen }); }
   catch (e) { log.warn(`update channel: ${(e as Error).message}`); }
-  const server = makeServer({ hub, staticDir: findStatic(), port: PORT });
+  const server = makeServer({ hub, staticDir: findStatic(), port: PORT, stop: () => {
+    const managed = restartMode() === "managed";
+    // (the service manager would start it again: `gobana stop` asks the manager instead)
+    if (!managed) setTimeout(() => quit(), 200);
+    return { managed };
+  } });
   await listen(server, PORT, host);
   log.info(`Gobana ${buildLabel()} (desktop, Node ${process.version}) on http://localhost:${PORT}`);
   process.stdout.write(`\n  Gobana ${buildLabel()} is running: open http://localhost:${PORT}\n  Your data: ${HOME}\n\n`);
