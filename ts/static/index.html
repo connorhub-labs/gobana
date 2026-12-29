@@ -2445,7 +2445,9 @@ const COMP_LEVELS=[["20k","20 kyu — beginner"],["15k","15 kyu"],["10k","10 kyu
 const COMP_MB={main:15,human:99,program:10};       // download sizes, rounded (the engine program: about)
 const compOn=()=>!!S.status?.servers?.computer;
 const compEng=()=>S.status?.servers?.computer?.engine||{};
-function compNames(g){ if(g&&g.server==="computer") for(const c of ["black","white"]) if(g[c]&&g[c].id==="me") g[c]={...g[c],name:tr("You")}; return g; }
+function compNames(g){ if(g&&g.server==="computer") for(const c of ["black","white"]) if(g[c]&&g[c].id==="me") g[c]={...g[c],name:tr("You")};
+  if(g&&g.server==="computer"&&Array.isArray(g.status_vars)) g.status_vars=g.status_vars.map(v=>tr(v));      // (reasons, not names)
+  return g; }
 function compForm(){ const f=S.cform||(S.cform={level:"15k",size:"19",color:"automatic",hc:"0",komi:"6.5",rules:"japanese"});
   try{ const s=JSON.parse(localStorage.getItem("cg_cform")||"null"); if(s&&!S.cformLoaded) Object.assign(f,s); }catch(e){} S.cformLoaded=true; return f; }
 /** What the chosen strength still needs downloaded, in MB (0: ready). */
@@ -3243,7 +3245,6 @@ function moveColor(g,i){
 }
 /** A pass: every server reports it as a move with a negative point */
 const isPassMove=m=>!!m&&(m[0]<0||m[1]<0);
-/** "Black passed" / "White passed", for the one who played the move (1 black, 2 white) */
 /* Time that goes on evenly (ms), for clocks and waits: setting the device's clock doesn't move it. A browser's own counter
    may stand still while the device sleeps, so a jump ahead of the clock counts as sleep; "jumped" then asks for the game
    on screen again, as it may also have been set. */
@@ -3251,6 +3252,7 @@ const MONO={at:null,wall:0,slept:0,jumped:()=>{ const g=S.game; if(ready(g)&&!g.
 function mono(){ const p=performance.now(), w=Date.now();
   if(MONO.at!=null){ const ahead=(w-MONO.wall)-(p-MONO.at); if(ahead>2000){ MONO.slept+=ahead; if(MONO.jumped) setTimeout(MONO.jumped,0); } }
   MONO.at=p; MONO.wall=w; return p+MONO.slept; }
+/** "Black passed" / "White passed", for the one who played the move (1 black, 2 white) */
 const passText=by=>by===2?tr("White passed"):tr("Black passed");
 function nb(x,y,W,H){const r=[];if(x>0)r.push([x-1,y]);if(x<W-1)r.push([x+1,y]);if(y>0)r.push([x,y-1]);if(y<H-1)r.push([x,y+1]);return r}
 function group(b,x,y,W,H){const c=b[y][x],seen=new Set([x+","+y]),st=[[x,y]];let libs=0;const ls=new Set();
@@ -3647,7 +3649,7 @@ function renderActions(){
       stt.innerHTML = (!g.archived&&srvState(g.server)[0]==="off") ? `<b>${esc(trT("Connection to {0} lost — reconnecting…",LABEL[g.server]))}</b>`
         : g.halted ? (g.dropped?`<b>Reconnecting to Tygem…</b> The game is paused until you're back in the room.`:`<b>Game paused.</b> Your opponent's connection dropped: Tygem gives them 3 minutes to come back, then you win.`)
         : (g.clock&&g.clock.adjourned) ? (g.server==="kgs"?(g.opp_away?`<b>${esc(trT("Game adjourned — {0} left",g.opp_away))}</b> Resume when they're back, or later from Home → Active.`:`<b>Adjourned — a player left.</b> Resume when both are back, or later from Home → Active.`)+`<div class="sub">${esc(tr("If you both leave, KGS may drop this game."))}</div>`:`<b>Adjourned.</b> A player left, so ${esc(LABEL[g.server]||g.server)} put the game away. Resume, and the game goes on once both players are online.`)
-        : (g.clock&&g.clock.paused&&g.undo&&g.undo.state==="asked") ? `<b>Clock stopped</b> while the undo request is open.` : g.status_note ? `<b>${esc(Array.isArray(g.status_vars)?trT(g.status_note,...g.status_vars.map(tr)):tr(g.status_note))}</b>` : (g.clock&&g.clock.paused&&g.clock.pause_text) ? `<b>${esc(tr(g.clock.pause_text))}</b>` : (g.clock&&g.clock.paused) ? `<b>Clock paused.</b> Either player can resume it.` : myTurn(g) ? `<span class="turn">Your move</span> — tap a point, then tap again (or Confirm) to play`+(S.sel?` · <b>${coord(g,S.sel[0],S.sel[1])}</b>`:"") : rengoMate(g) ? esc(trT("Your team's move: {0} plays it",rengoMate(g))) : "Waiting for opponent…";
+        : (g.clock&&g.clock.paused&&g.undo&&g.undo.state==="asked") ? `<b>Clock stopped</b> while the undo request is open.` : g.status_note ? `<b>${esc(Array.isArray(g.status_vars)?trT(g.status_note,...g.status_vars):tr(g.status_note))}</b>` : (g.clock&&g.clock.paused&&g.clock.pause_text) ? `<b>${esc(tr(g.clock.pause_text))}</b>` : (g.clock&&g.clock.paused) ? `<b>Clock paused.</b> Either player can resume it.` : myTurn(g) ? `<span class="turn">Your move</span> — tap a point, then tap again (or Confirm) to play`+(S.sel?` · <b>${coord(g,S.sel[0],S.sel[1])}</b>`:"") : rengoMate(g) ? esc(trT("Your team's move: {0} plays it",rengoMate(g))) : "Waiting for opponent…";
       if(g.server==="igs" && g.moves.length && g.moves[g.moves.length-1][0]<0) stt.innerHTML+=`<div class="sub">IGS starts counting after three passes in a row.</div>`;
       if(g.server==="fox" && g.moves.length && g.moves[g.moves.length-1][0]<0) stt.innerHTML+=`<div class="sub">If you pass too, the game ends and Fox counts it.</div>`;
       h+=`<button class="b pri" id="a-conf" ${S.sel&&myTurn(g)?"":"disabled"}>Confirm${S.sel?" "+coord(g,S.sel[0],S.sel[1]):""}</button>`;

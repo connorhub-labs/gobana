@@ -1,6 +1,8 @@
 /** A disk that is full or can't be written to: said in plain words, and nothing is half saved. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Hub } from "../src/hub";
 import { ogsToken } from "../src/ogs";
 import { receive, sealOffline } from "../src/copy";
@@ -105,4 +107,13 @@ test("an OGS token that couldn't be saved is kept and saved later; not after a d
     assert.equal(JSON.parse(f.files.get("logins/ogs.oauth.json")!).refresh_token, "r1");
     assert.equal(JSON.parse(f.files.get("logins/ogs.oauth.json")!).username, "madeup");
   }
+});
+
+test("the page: why a computer game isn't saved is in the person's language, a player's name in a note never is", () => {
+  const page = readFileSync([3, 4].map((n) => join(__dirname, ...Array(n).fill(".."), "static", "index.html")).find((p) => existsSync(p))!, "utf8");
+  const src = /function compNames\(g\)\{[\s\S]*?return g; \}/.exec(page)![0];
+  const compNames = new Function("tr", src + "; return compNames;")((t: string) => "«" + t + "»");
+  assert.deepEqual(compNames({ server: "computer", status_vars: [FULL] }).status_vars, ["«" + FULL + "»"]);
+  assert.deepEqual(compNames({ server: "kgs", status_vars: ["Black"] }).status_vars, ["Black"]);
+  assert.ok(!page.includes("status_vars.map(tr)"));
 });
