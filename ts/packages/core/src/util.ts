@@ -187,6 +187,22 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what = "timed out"): P
   });
 }
 
+/** A list that didn't come right after connecting: asked for again after 5, 15 and 60 s, then every 5 minutes, until stop(). */
+export class AskAgain {
+  private n = 0;
+  private t: ReturnType<typeof setTimeout> | null = null;
+  constructor(private ask: () => void, private waits = [5, 15, 60, 300]) {}
+  failed(): void {
+    if (this.t) return;
+    this.t = setTimeout(() => { this.t = null; this.ask(); }, this.waits[Math.min(this.n++, this.waits.length - 1)] * 1000);
+    (this.t as { unref?: () => void }).unref?.();
+  }
+  stop(): void { if (this.t) clearTimeout(this.t); this.t = null; this.n = 0; }
+}
+
+/** A web page (an error page, a sign-in page in between) where data should be: never shown as an error's text. */
+export const isPage = (text: string) => /<(!doctype|html|head|body|title|h1|p|div|center)\b/i.test(text.slice(0, 2000));
+
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)) || "error";
 
 /** No internet at all (Android's UnknownHostException, Node's ENOTFOUND, a browser's failed fetch). */
