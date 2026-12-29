@@ -20,9 +20,15 @@ export interface ServerOptions { hub: Hub; staticDir: string; port: number; env?
   /** `gobana stop`: end this copy, unless a service manager keeps it running (then it only says so). */
   stop?: () => { managed: boolean } }
 
+/** The request's address, or null when it isn't one. */
+export function requestUrl(req: { url?: string }): URL | null {
+  try { return new URL(req.url || "/", "http://x"); } catch { return null; }
+}
+
 function send(res: ServerResponse, status: number, body: string | Buffer, type = "text/plain; charset=utf-8",
               extra: Record<string, string> = {}) {
-  res.writeHead(status, { "Content-Type": type, "X-Content-Type-Options": "nosniff", ...extra });
+  res.writeHead(status, { "Content-Type": type, "X-Content-Type-Options": "nosniff",
+                          "Content-Security-Policy": "frame-ancestors 'none'", "X-Frame-Options": "DENY", ...extra });
   res.end(body);
 }
 const json = (res: ServerResponse, status: number, body: unknown, noStore = false) =>
@@ -65,7 +71,8 @@ export function makeServer(o: ServerOptions): Server {
   const staticRoot = resolve(o.staticDir);
 
   async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const url = new URL(req.url || "/", "http://x");
+    const url = requestUrl(req);
+    if (!url) return send(res, 404, "not found");
     const path = url.pathname, method = req.method || "GET";
     const post = method === "POST";
     if (post && !sameOrigin(req, env)) return json(res, 403, { ok: false, error: "bad origin" });
@@ -77,7 +84,9 @@ export function makeServer(o: ServerOptions): Server {
       return send(res, 200, await readFile(join(staticRoot, "index.html")), MIME[".html"], { "Cache-Control": "no-cache" });
     }
     if (path.startsWith("/static/") && method === "GET") {
-      const p = resolve(staticRoot, decodeURIComponent(path.slice("/static/".length)));
+      let name: string;
+      try { name = decodeURIComponent(path.slice("/static/".length)); } catch { return send(res, 404, "not found"); }
+      const p = resolve(staticRoot, name);
       if (!p.startsWith(staticRoot + sep)) return send(res, 404, "not found");
       try { return send(res, 200, await readFile(p), MIME[extname(p)] || "application/octet-stream"); }
       catch { return send(res, 404, "not found"); }
@@ -176,7 +185,8 @@ export function makeServer(o: ServerOptions): Server {
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
   server.on("upgrade", (req, socket, head) => {
-    const path = new URL(req.url || "/", "http://x").pathname;
+    socket.on("error", () => { /* it went away */ });
+    const path = requestUrl(req)?.pathname;
     // stops other websites using your accounts: only Gobana's own page may connect
     if (path !== "/ws" || guard(req, env) || !sameOrigin(req, env)) {
       socket.end("HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\n\r\nGobana only accepts its own page");
@@ -195,6 +205,7 @@ function attach(hub: Hub, ws: WebSocket) {
   };
   // ping every 25 s and drop pages that stopped answering
   let alive = true;
+  ws.on("error", (e) => hub.platform.log.info(`page connection closed: ${e.message}`));   // (a damaged or too big message; "close" follows)
   ws.on("pong", () => { alive = true; });
   const beat = setInterval(() => { if (!alive) ws.terminate(); else { alive = false; ws.ping(); } }, 25000);
   ws.on("close", () => { clearInterval(beat); hub.disconnect(client); });
