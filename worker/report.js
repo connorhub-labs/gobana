@@ -30,7 +30,8 @@ function redact(t) {
   return t
     .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "<email>")
     .replace(/\b(eyJ[\w-]+\.[\w-]+\.[\w-]+|[A-Za-z0-9_\-]{40,})\b/g, "<token>")
-    .replace(/(?:\/Users|\/home|C:\\Users)[\\/][^\\/\s]+/gi, "~")
+    // any drive, single or doubled backslashes, names with spaces
+    .replace(/(?:\b[a-z]:[\\/]+Users|(?<![\w.])\/(?:Users|home))[\\/]+(?:[^\\/:*?"<>|\r\n]{1,64}(?=[\\/])|[^\\/:*?"<>|\s]{1,64})/gi, "~")
     .replace(/\b(\d{1,3}\.){3}\d{1,3}\b/g, (m) => (m.startsWith("127.") || m.startsWith("0.") ? m : "<ip>"))
     // IPv6: a "::" or all eight groups. Clock times like 12:30:45 have neither, so they stay
     .replace(/(?<![\w:])[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?![\w:])/gi, (m) => (m !== "::1" && /[0-9a-f]/i.test(m) && (m.includes("::") || m.split(":").length === 8) ? "<ip>" : m))
@@ -82,6 +83,14 @@ export class Limiter extends DurableObject {
     await st.put({ [`ip:${who}`]: mine + 1, all: all + 1 });
     return "ok";
   }
+
+  // GitHub refused the report: it doesn't count
+  async giveBack(day, who) {
+    const st = this.ctx.storage;
+    if ((await st.get("day")) !== day) return;
+    const mine = (await st.get(`ip:${who}`)) || 0, all = (await st.get("all")) || 0;
+    await st.put({ [`ip:${who}`]: Math.max(0, mine - 1), all: Math.max(0, all - 1) });
+  }
 }
 
 export default {
@@ -108,8 +117,9 @@ export default {
     }
     if (!data || typeof data !== "object" || Array.isArray(data)) return json({ ok: false, error: "not a report" }, 400);
     if (data.source !== "connorgo") return json({ ok: false, error: "not a ConnorGo report" }, 400);
-    let title = String(data.title || "Problem report").slice(0, 100);
-    let body = String(data.body || "");
+    if (["title", "body", "version"].some((k) => data[k] != null && typeof data[k] !== "string")) return json({ ok: false, error: "not a report" }, 400);
+    let title = data.title || "Problem report";
+    let body = data.body || "";
     if (!MARKERS.some((m) => body.includes(m))) return json({ ok: false, error: "the diagnostics section is missing" }, 400);
     if (body.length > 30000) return json({ ok: false, error: "report too large" }, 413);
 
@@ -125,7 +135,8 @@ export default {
     if (verdict === "ip") return json({ ok: false, error: "too many reports from here today, try again tomorrow" }, 429);
     if (verdict === "all") return json({ ok: false, error: "the report service is busy today, try again tomorrow" }, 429);
 
-    title = redact(title).replace(/[\r\n]+/g, " ");
+    // redacted before it's cut (a cut address isn't recognised any more), and never cut inside a character
+    title = [...redact(title.slice(0, 5000)).replace(/[\r\n]+/g, " ")].slice(0, 100).join("");
     body = redact(body);
     const version = String(data.version || "unknown").replace(/[^\w.+-]/g, "").slice(0, 20);
     const footer = `\n\n---\nSent through the ConnorGo report relay · version ${version}`;
@@ -152,6 +163,7 @@ export default {
       let detail = "";
       try { detail = (await gh.text()).slice(0, 300); } catch {}
       console.log("github", gh.status, detail);
+      try { await env.LIMITER.get(env.LIMITER.idFromName("limits")).giveBack(day, who); } catch {}
       return json({ ok: false, error: "couldn't file the report right now, try again later" }, 502);
     }
     let issue = {};

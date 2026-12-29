@@ -1,0 +1,54 @@
+/** The report relay (worker/report.js), run here with a made-up GitHub and counter; and SGF records written unusually. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { redact } from "../src/report";
+import { toSnapshot } from "../src/sgf";
+import { run } from "./page";
+
+const SRC = readFileSync(join(__dirname, "..", "..", "..", "..", "..", "worker", "report.js"), "utf8");
+function relay(github: number | Error = 201) {
+  const mod = new Function("DurableObject", SRC.replace(/^import .*$/m, "").replace("export class", "class").replace("export default", "const main =") + "\nreturn { Limiter, main };")(class { constructor(public ctx: any) {} });
+  const store = new Map<string, any>(), filed: any[] = [];
+  const storage = { get: async (k: string) => store.get(k), deleteAll: async () => store.clear(), put: async (k: any, v?: any) => { if (typeof k === "string") store.set(k, v); else for (const [a, b] of Object.entries(k)) store.set(a, b); } };
+  const lim = new mod.Limiter({ storage }), env = { LIMITER: { idFromName: () => 1, get: () => lim }, SALT: "s", REPORTS_REPO: "o/r" };
+  const send = async (data: any) => {
+    const was = globalThis.fetch, log = console.log; console.log = () => {};
+    globalThis.fetch = (async (_u: any, o: any) => { if (github instanceof Error) throw github; filed.push(JSON.parse(o.body)); return new Response(JSON.stringify({ number: 1, html_url: "u" }), { status: github }); }) as any;
+    try { const r = await mod.main.fetch(new Request("https://relay.test/report", { method: "POST", body: typeof data === "string" ? data : JSON.stringify(data) }), env); return { status: r.status, out: await r.json() as any }; }
+    finally { globalThis.fetch = was; console.log = log; }
+  };
+  return { send, filed, store };
+}
+const report = (o: any = {}) => ({ source: "connorgo", title: "t", body: "## Gobana diagnostics\n", version: "1", ...o });
+
+test("the relay: folders, long titles", async () => {
+  const r = relay();
+  await r.send(report({ body: "## Gobana diagnostics\nC:\\Users\\Ann Example\\x C:\\\\Users\\\\ann\\\\x D:\\Users\\bob\\x /home/carl/x E:/Users/dora/x" }));
+  assert.equal(r.filed[0].body.split("\n")[1], "~\\x ~\\\\x ~\\x ~/x ~/x");
+  await r.send(report({ title: "x".repeat(90) + " ann@example.org" })); assert.doesNotMatch(r.filed[1].title, /ann/);
+  await r.send(report({ title: "y ".repeat(49) + "a😀😀" })); assert.ok(r.filed[2].title.endsWith("a😀"));
+});
+
+test("the relay: a report GitHub refused doesn't count, one that may have arrived does; odd fields are refused", async () => {
+  const count = (r: any) => r.store.get("all") ?? 0;
+  const bad = relay(500); assert.equal((await bad.send(report())).status, 502); assert.equal(count(bad), 0);
+  const lost = relay(new Error("reset")); assert.equal((await lost.send(report())).status, 502); assert.equal(count(lost), 1);
+  const ok = relay(); await ok.send(report()); assert.equal(count(ok), 1);
+  for (const o of [{ title: { toString: 1 } }, { body: [1] }, { version: {} }]) assert.equal((await ok.send(report(o))).status, 400);
+});
+
+test("a report: values as they look inside JSON and web addresses", () => {
+  const s = 'p "q\\r&s é', ctx = { secrets: [s] };
+  for (const t of [s, JSON.stringify({ a: s }), JSON.stringify(JSON.stringify({ a: s })), "?a=" + encodeURIComponent(s), "a=" + encodeURIComponent(s).replace(/%20/g, "+")])
+    assert.ok(redact(t, ctx).includes("<saved login>"), t);
+});
+
+test("SGF: escapes, times with decimals, two moves in one node, sizes that can't be", () => {
+  const s = toSnapshot("(;SZ[9]TM[600.0]GN[a\\:b\\\\c\\]d\\\ne];W[aa]B[bb])", "sgf", 1);
+  assert.equal(s.name, "a:b\\c]de"); assert.equal(s.time, "10 min"); assert.deepEqual(s.moves, [[0, 0], [1, 1]]); assert.equal(s.initial_player, "white");
+  for (const z of ["0", "999999"]) assert.equal(toSnapshot(`(;SZ[${z}];B[aa])`, "sgf", 1).width, 19);
+  const t = run(["parseSgf"]).parseSgf("(;C[a\\\r\nb];W[aa]B[bb])");
+  assert.equal(t.seq[0].C[0], "ab"); assert.deepEqual(JSON.parse(JSON.stringify(t.seq.slice(1))), [{ W: ["aa"] }, { B: ["bb"] }]);
+});

@@ -87,7 +87,10 @@ const held = (v: string) => new RegExp(`^${HELD}$`).test(v);
  *  names, IP addresses, and @mentions (which would ping people on GitHub). */
 export function redact(text: string, ctx: RedactContext): string {
   text = text.split(MARKER).join("\0MARKER\0").split(RELAY_MARKER).join("\0OLDMARKER\0");    // the headings stay as they are
-  for (const s of [...ctx.secrets].sort((a, b) => b.length - a.length)) text = text.split(s).join("<saved login>");
+  // (as they are, and as they look inside JSON or a web address)
+  const forms = (s: string) => { const j = JSON.stringify(s).slice(1, -1); let u = s; try { u = encodeURIComponent(s); } catch { /* half a character */ }
+    return [s, j, JSON.stringify(j).slice(1, -1), u, u.replace(/%20/g, "+"), u.replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase())]; };
+  for (const s of [...new Set(ctx.secrets.flatMap(forms))].sort((a, b) => b.length - a.length)) text = text.split(s).join("<saved login>");
   for (const n of [...new Set(ctx.names ?? [])].sort((a, b) => b.length - a.length)) {
     if (n.length < 3 || PLAIN_WORDS.has(n.toLowerCase()) || /^(saved|login|user|name|email|secret|token)$/i.test(n)) continue;
     text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${esc(n)}(?![\\p{L}\\p{N}])`, "giu"), "<saved login>");
