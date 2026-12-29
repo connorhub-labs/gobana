@@ -304,11 +304,18 @@ export class AppUpdater {
     let list: Json;
     try { list = JSON.parse(await get(RELEASES_API)); } catch (e) { throw new Error(`couldn't reach GitHub (${errText(e).slice(0, 60)})`); }
     // what one release offers: Gobana.apk.json gives the versionCode and sha256 (else SHA256SUMS); no sha256, no offer
+    let unread = "";                        // why one of its files couldn't be read: "up to date" isn't known then
+    const read = async (url: string) => { try { return await get(url); } catch (e) { unread ||= errText(e); throw e; } };
+    const sure = (o: Offer | null): Offer => {
+      if (unread && !isNewer(o, this.state.installed.code)) throw new Error(`couldn't reach GitHub (${unread.slice(0, 60)})`);
+      if (!o) throw new Error(APP_TEXT.noChecksum);
+      return o;
+    };
     const offerOf = async (rel: Release): Promise<Offer> => {
       let info: Json = {};
-      if (rel.assets[APK_INFO_NAME]) { try { info = JSON.parse(await get(rel.assets[APK_INFO_NAME])); } catch { info = {}; } }
+      if (rel.assets[APK_INFO_NAME]) { try { info = JSON.parse(await read(rel.assets[APK_INFO_NAME])); } catch { info = {}; } }
       let sha = isSha(info?.sha256) ? String(info.sha256).toLowerCase() : null;
-      if (!sha && rel.assets.SHA256SUMS) { try { sha = shaFromSums(await get(rel.assets.SHA256SUMS), APK_NAME); } catch { sha = null; } }
+      if (!sha && rel.assets.SHA256SUMS) { try { sha = shaFromSums(await read(rel.assets.SHA256SUMS), APK_NAME); } catch { sha = null; } }
       if (!sha) throw new Error(APP_TEXT.noChecksum);
       const version = typeof info?.version === "string" && info.version ? info.version.slice(0, 40) : rel.tag.replace(/^v/, "");
       const code = isCode(info?.versionCode) ? info.versionCode : codeFromVersion(version);
@@ -317,16 +324,14 @@ export class AppUpdater {
     if (channel === "stable") {
       const rel = pickRelease(list);
       if (!rel) throw new Error(APP_TEXT.noRelease);
-      return offerOf(rel);
+      return sure(await offerOf(rel).catch((e) => { this.d.log.info(`stable channel: ${rel.tag}: ${errText(e)}`); return null; }));
     }
     // Beta: the newest few releases and pre-releases with the app (read in parallel); the highest versionCode wins,
     // not the list's order or the tag names (a release published later can carry an older build)
     const rels = apkReleases(list, true).slice(0, BETA_LOOK);
     if (!rels.length) throw new Error(APP_TEXT.noBeta);
     const offers = await Promise.all(rels.map((r) => offerOf(r).catch((e) => { this.d.log.info(`beta channel: ${r.tag}: ${errText(e)}`); return null; })));
-    const best = bestOffer(offers);
-    if (!best) throw new Error(APP_TEXT.noChecksum);
-    return best;
+    return sure(bestOffer(offers));
   }
 
   /** Look for a newer build; with Update automatically on, download it and install when no game is going. */
