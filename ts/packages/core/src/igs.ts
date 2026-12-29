@@ -394,10 +394,11 @@ export class IGS implements Adapter {
       st.seek_configs = this.seekConfigs.map((c) => ({ ...c }));
     }
     if (this.elsewhere) st.elsewhere = true;
+    if (this.elsewhere && this.needed()) st.retrying = true;
     return st;
   }
 
-  async takeBack() { this.elsewhere = false; this.drops = []; this.lasted = []; this.takenAt = steady(); await this.relogin(); }
+  async takeBack() { this.elsewhere = false; this.slowTry = false; this.drops = []; this.lasted = []; this.takenAt = steady(); await this.relogin(); }
   /** when the person took the connection back here ("Use it here") */
   private takenAt = 0;
 
@@ -405,6 +406,12 @@ export class IGS implements Adapter {
   private lasted: number[] = [];
   /** we closed this connection ourselves, as IGS didn't answer */
   private gaveUp = false;
+  /** back from stepping aside by a slow try: one short connection says it's still so */
+  private slowTry = false;
+  /** stepped aside with a game of ours in play or the page on screen, it still tries this often (under IGS's 5 minutes) */
+  slowTryMs = 240_000;
+  /** a game of ours is in play, or the page is (or was just) on screen */
+  private needed(): boolean { return this.liveGame() || this.hub.inUse(); }
 
   /** Has another device taken the account? IGS doesn't say so, it only drops the older session, just as a poor network
    *  does. So:
@@ -413,13 +420,18 @@ export class IGS implements Adapter {
    *  - With a game of ours in play or the page on screen, drops alone never make it step aside, however many: it signs
    *    in again, or the game would be lost on time. Two such devices throw each other off in turn, though, and that
    *    shows: each connection lasts just as long as the other device waits before it signs in again, so several in a
-   *    row last equally long. A network doesn't do that. The one that sees it first steps aside; the account, and the
+   *    row last equally long. The one that sees it first steps aside; the account, and the
    *    game with it, is then in use on the other. The device nobody looks at sees it first (5 in a row), then one with
    *    its page on screen (7), last the one where the person just chose "Use it here" (9). Very short
-   *    ones can be alike by chance: three more of those. */
+   *    ones can be alike by chance: three more of those; under 2 s it's IGS or the network closing them.
+   *  - A line that cuts evenly, or IGS closing every sign-in, looks the same. So a device with a game in play or its
+   *    page on screen doesn't step aside for good: it tries again every few minutes, and says so. */
   private displaced(): boolean {
     const t = steady(), len = t - this.signedInAt;
+    if (this.signedInAt && len > QUICK_MS) this.slowTry = false;
     if (this.guest || !this.signedInAt || len > 120_000) { this.lasted = []; return false; }
+    if (this.needed() && this.slowTry && !this.gaveUp) return true;
+    if (this.needed() && len < 2000) return false;
     this.drops = this.drops.filter((d) => t - d < 600_000);
     this.drops.push(t);
     if (this.gaveUp || len > QUICK_MS) this.lasted = []; else this.lasted.push(len);
@@ -534,7 +546,11 @@ export class IGS implements Adapter {
         const conn = await this.hub.platform.sockets.connect(IGS_HOST, IGS_PORT, { timeoutMs: 20000 });
         if (this.stopped) { conn.close(); break; }           // hidden while it was connecting
         this.conn = conn;
-        const closed = new Promise<void>((resolve) => conn.onClose((why) => { this.closedWhy = why; this.rawWake?.(); resolve(); }));
+        const closed = new Promise<void>((resolve) => conn.onClose((why) => {
+          // (a command still waiting has no answer coming: the next sign-in doesn't wait for it)
+          if (this.conn === conn) { this.closedWhy = why; this.rawWake?.(); this.prompt?.resolve(false); }
+          resolve();
+        }));
         conn.onData((d) => this.onData(d));
         await this.login();
         this.lineMode = true;
@@ -596,12 +612,16 @@ export class IGS implements Adapter {
       }
       if (searching && !this.stopped) await this.hub.broadcast({ ev: "notice", server: this.name, text: SEARCH_LOST });
       if (this.displaced()) {
-        // wait until this device is used again (take_back) or the login is saved, not a timer
-        this.elsewhere = true; this.drops = []; this.lasted = [];
+        // wait until this device is used again (take_back) or the login is saved; a timer only while it's needed here
+        this.elsewhere = true; this.drops = []; this.lasted = []; this.signedInAt = 0; this.slowTry = false;
         this.error = "In use on another device (IGS allows one sign-in at a time)";
+        let since = steady(), needed = this.needed();
         await this.hub.broadcast(this.hub.status());
         this.kick.clear();
-        while (!this.stopped && !(await this.kick.wait(3600000))) { /* keep waiting */ }
+        while (!this.stopped && !(await this.kick.wait(Math.min(5000, this.slowTryMs)))) {
+          if (this.needed() !== needed) { needed = !needed; since = steady(); await this.hub.broadcast(this.hub.status()); }
+          if (needed && steady() - since >= this.slowTryMs) { this.slowTry = true; break; }
+        }
         this.elsewhere = false;
         continue;
       }

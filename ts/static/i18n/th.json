@@ -3358,5 +3358,12 @@
 "The download was cut off — try again": "การดาวน์โหลดถูกตัดขาด — ลองอีกครั้ง",
 "Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "ยังมีไฟล์ที่ถูกใช้งานอยู่ จึงยังติดตั้งหรือย้อนกลับการอัปเดตไม่ได้ เริ่ม Gobana ใหม่แล้วลองอีกครั้ง",
 "The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "นาฬิกาของอุปกรณ์ทั้งสองต่างกันเกิน 15 นาที: ตรวจสอบวันที่และเวลาบนทั้งสองเครื่อง แล้วสร้างโค้ดใหม่",
-"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "โค้ดคัดลอกนี้เก่ากว่า 15 นาทีแล้ว: สร้างใหม่ ถ้าเพิ่งสร้าง ให้ตรวจสอบวันที่และเวลาบนทั้งสองเครื่อง"
+"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "โค้ดคัดลอกนี้เก่ากว่า 15 นาทีแล้ว: สร้างใหม่ ถ้าเพิ่งสร้าง ให้ตรวจสอบวันที่และเวลาบนทั้งสองเครื่อง",
+"Gobana tries again every few minutes.": "Gobana จะลองใหม่ทุกสองสามนาที",
+"OGS isn't answering properly ({0})": "OGS ตอบกลับไม่ถูกต้อง ({0})",
+"OGS isn't answering properly (": "OGS ตอบกลับไม่ถูกต้อง (",
+"KGS isn't answering properly ({0})": "KGS ตอบกลับไม่ถูกต้อง ({0})",
+"KGS isn't answering properly (": "KGS ตอบกลับไม่ถูกต้อง (",
+"PlayGo isn't answering properly ({0})": "PlayGo ตอบกลับไม่ถูกต้อง ({0})",
+"PlayGo isn't answering properly (": "PlayGo ตอบกลับไม่ถูกต้อง ("
 }

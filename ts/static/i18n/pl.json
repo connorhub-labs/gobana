@@ -3358,5 +3358,12 @@
 "The download was cut off — try again": "Pobieranie zostało przerwane — spróbuj ponownie",
 "Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "Niektóre pliki są nadal używane, więc aktualizacji nie udało się jeszcze zainstalować ani cofnąć. Uruchom Gobana ponownie i spróbuj jeszcze raz",
 "The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "Zegary obu urządzeń różnią się o ponad 15 minut: sprawdź datę i godzinę na obu, a potem utwórz nowy kod",
-"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "Ten kod kopii ma ponad 15 minut: utwórz nowy. Jeśli jest nowy, sprawdź datę i godzinę na obu urządzeniach"
+"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "Ten kod kopii ma ponad 15 minut: utwórz nowy. Jeśli jest nowy, sprawdź datę i godzinę na obu urządzeniach",
+"Gobana tries again every few minutes.": "Gobana próbuje ponownie co kilka minut.",
+"OGS isn't answering properly ({0})": "OGS nie odpowiada prawidłowo ({0})",
+"OGS isn't answering properly (": "OGS nie odpowiada prawidłowo (",
+"KGS isn't answering properly ({0})": "KGS nie odpowiada prawidłowo ({0})",
+"KGS isn't answering properly (": "KGS nie odpowiada prawidłowo (",
+"PlayGo isn't answering properly ({0})": "PlayGo nie odpowiada prawidłowo ({0})",
+"PlayGo isn't answering properly (": "PlayGo nie odpowiada prawidłowo ("
 }

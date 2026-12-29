@@ -3358,5 +3358,12 @@
 "The download was cut off — try again": "Stahování bylo přerušeno — zkus to znovu",
 "Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "Některé soubory se stále používají, takže aktualizaci zatím nešlo nainstalovat ani vrátit zpět. Restartuj aplikaci Gobana a zkus to znovu",
 "The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "Hodiny obou zařízení se liší o více než 15 minut: zkontroluj na obou datum a čas a pak vytvoř nový kód",
-"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "Tento kód pro kopii je starší než 15 minut: vytvoř nový. Pokud je nový, zkontroluj datum a čas na obou zařízeních"
+"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "Tento kód pro kopii je starší než 15 minut: vytvoř nový. Pokud je nový, zkontroluj datum a čas na obou zařízeních",
+"Gobana tries again every few minutes.": "Gobana to zkouší znovu každých pár minut.",
+"OGS isn't answering properly ({0})": "OGS neodpovídá správně ({0})",
+"OGS isn't answering properly (": "OGS neodpovídá správně (",
+"KGS isn't answering properly ({0})": "KGS neodpovídá správně ({0})",
+"KGS isn't answering properly (": "KGS neodpovídá správně (",
+"PlayGo isn't answering properly ({0})": "PlayGo neodpovídá správně ({0})",
+"PlayGo isn't answering properly (": "PlayGo neodpovídá správně ("
 }

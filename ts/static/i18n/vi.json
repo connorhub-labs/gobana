@@ -3358,5 +3358,12 @@
 "The download was cut off — try again": "Quá trình tải xuống bị ngắt — hãy thử lại",
 "Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "Một số tệp vẫn đang được sử dụng nên chưa thể cài đặt hay hoàn tác bản cập nhật. Hãy khởi động lại Gobana rồi thử lại",
 "The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "Đồng hồ của hai thiết bị lệch nhau hơn 15 phút: hãy kiểm tra ngày giờ trên cả hai rồi tạo mã mới",
-"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "Mã sao chép này đã quá 15 phút: hãy tạo mã mới. Nếu mã vừa được tạo, hãy kiểm tra ngày giờ trên cả hai thiết bị"
+"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "Mã sao chép này đã quá 15 phút: hãy tạo mã mới. Nếu mã vừa được tạo, hãy kiểm tra ngày giờ trên cả hai thiết bị",
+"Gobana tries again every few minutes.": "Gobana thử lại sau mỗi vài phút.",
+"OGS isn't answering properly ({0})": "OGS không phản hồi đúng cách ({0})",
+"OGS isn't answering properly (": "OGS không phản hồi đúng cách (",
+"KGS isn't answering properly ({0})": "KGS không phản hồi đúng cách ({0})",
+"KGS isn't answering properly (": "KGS không phản hồi đúng cách (",
+"PlayGo isn't answering properly ({0})": "PlayGo không phản hồi đúng cách ({0})",
+"PlayGo isn't answering properly (": "PlayGo không phản hồi đúng cách ("
 }

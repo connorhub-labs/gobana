@@ -3358,5 +3358,12 @@
 "The download was cut off — try again": "Завантаження перервалося — спробуй ще раз",
 "Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "Деякі файли ще використовуються, тому оновлення поки не вдалося ні встановити, ні скасувати. Перезапусти Gobana і спробуй ще раз",
 "The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "Годинники двох пристроїв розходяться більш ніж на 15 хвилин: перевір дату й час на обох і створи новий код",
-"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "Цьому коду копії понад 15 хвилин: створи новий. Якщо він новий, перевір дату й час на обох пристроях"
+"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "Цьому коду копії понад 15 хвилин: створи новий. Якщо він новий, перевір дату й час на обох пристроях",
+"Gobana tries again every few minutes.": "Gobana пробує знову кожні кілька хвилин.",
+"OGS isn't answering properly ({0})": "OGS відповідає некоректно ({0})",
+"OGS isn't answering properly (": "OGS відповідає некоректно (",
+"KGS isn't answering properly ({0})": "KGS відповідає некоректно ({0})",
+"KGS isn't answering properly (": "KGS відповідає некоректно (",
+"PlayGo isn't answering properly ({0})": "PlayGo відповідає некоректно ({0})",
+"PlayGo isn't answering properly (": "PlayGo відповідає некоректно ("
 }

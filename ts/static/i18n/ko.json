@@ -3358,5 +3358,12 @@
 "The download was cut off — try again": "다운로드가 중간에 끊겼어요. 다시 시도하세요",
 "Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "아직 사용 중인 파일이 있어서 업데이트를 적용하거나 되돌리지 못했어요. Gobana를 다시 시작한 뒤 다시 시도하세요",
 "The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "두 기기의 시계가 15분 넘게 차이 나요. 두 기기의 날짜와 시간을 확인한 뒤 새 코드를 만드세요",
-"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "이 복사 코드는 15분이 지났어요. 새로 만드세요. 방금 만든 코드라면 두 기기의 날짜와 시간을 확인하세요"
+"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "이 복사 코드는 15분이 지났어요. 새로 만드세요. 방금 만든 코드라면 두 기기의 날짜와 시간을 확인하세요",
+"Gobana tries again every few minutes.": "Gobana가 몇 분마다 다시 시도합니다.",
+"OGS isn't answering properly ({0})": "OGS가 제대로 응답하지 않아요 ({0})",
+"OGS isn't answering properly (": "OGS가 제대로 응답하지 않아요 (",
+"KGS isn't answering properly ({0})": "KGS가 제대로 응답하지 않아요 ({0})",
+"KGS isn't answering properly (": "KGS가 제대로 응답하지 않아요 (",
+"PlayGo isn't answering properly ({0})": "PlayGo가 제대로 응답하지 않아요 ({0})",
+"PlayGo isn't answering properly (": "PlayGo가 제대로 응답하지 않아요 ("
 }

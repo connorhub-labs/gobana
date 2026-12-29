@@ -3358,5 +3358,12 @@
 "The download was cut off — try again": "下载中断，请重试",
 "Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "部分文件仍在使用中，更新暂时无法安装或撤销。请重新启动 Gobana 后再试",
 "The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "两台设备的时钟相差超过 15 分钟：请检查两台设备的日期和时间，然后重新生成复制码",
-"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "这个复制码已超过 15 分钟：请重新生成。如果是刚生成的，请检查两台设备的日期和时间"
+"That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "这个复制码已超过 15 分钟：请重新生成。如果是刚生成的，请检查两台设备的日期和时间",
+"Gobana tries again every few minutes.": "Gobana 每隔几分钟会再试一次。",
+"OGS isn't answering properly ({0})": "OGS 响应异常（{0}）",
+"OGS isn't answering properly (": "OGS 响应异常（",
+"KGS isn't answering properly ({0})": "KGS 响应异常（{0}）",
+"KGS isn't answering properly (": "KGS 响应异常（",
+"PlayGo isn't answering properly ({0})": "PlayGo 响应异常（{0}）",
+"PlayGo isn't answering properly (": "PlayGo 响应异常（"
 }
