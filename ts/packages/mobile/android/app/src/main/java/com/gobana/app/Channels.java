@@ -14,23 +14,24 @@ final class Channels {
     static final String TURN = "yourmove", CONNECTIONS = "connections", UPDATES = "updates";
     private static final String PREFS = "gobana_lang";
 
-    /** language, "Your move", "Game connections", "Updates" (the first and last as in ts/static/i18n) */
+    /** language, "Your move", "Game connections", "Updates" (the first and last as in ts/static/i18n), and what the lasting
+     *  notification says while Gobana is in the background (KeepAliveService) */
     private static final String[][] NAMES = {
-        {"en", "Your move", "Game connections", "Updates"},
-        {"cs", "Jsi na tahu", "Připojení k partiím", "Aktualizace"},
-        {"de", "Du bist am Zug", "Spielverbindungen", "Updates"},
-        {"es", "Te toca", "Conexiones de partidas", "Actualizaciones"},
-        {"fr", "À toi de jouer", "Connexions aux parties", "Mises à jour"},
-        {"ja", "あなたの番", "対局の接続", "アップデート"},
-        {"ko", "내 차례", "대국 연결", "업데이트"},
-        {"pl", "Twój ruch", "Połączenia z partiami", "Aktualizacje"},
-        {"pt-BR", "Sua vez", "Conexões das partidas", "Atualizações"},
-        {"ru", "Твой ход", "Подключения к партиям", "Обновления"},
-        {"th", "ตาของคุณ", "การเชื่อมต่อเกม", "อัปเดต"},
-        {"uk", "Твій хід", "Підключення до партій", "Оновлення"},
-        {"vi", "Lượt của bạn", "Kết nối ván cờ", "Cập nhật"},
-        {"zh-Hans", "轮到你下", "对局连接", "更新"},
-        {"zh-Hant", "輪到你", "對局連線", "更新"},
+        {"en", "Your move", "Game connections", "Updates", "Keeping your Go games connected"},
+        {"cs", "Jsi na tahu", "Připojení k partiím", "Aktualizace", "Udržuje tvoje partie go připojené"},
+        {"de", "Du bist am Zug", "Spielverbindungen", "Updates", "Hält deine Go-Partien verbunden"},
+        {"es", "Te toca", "Conexiones de partidas", "Actualizaciones", "Mantiene conectadas tus partidas de Go"},
+        {"fr", "À toi de jouer", "Connexions aux parties", "Mises à jour", "Garde tes parties de go connectées"},
+        {"ja", "あなたの番", "対局の接続", "アップデート", "対局の接続を保っています"},
+        {"ko", "내 차례", "대국 연결", "업데이트", "대국 연결을 유지하는 중"},
+        {"pl", "Twój ruch", "Połączenia z partiami", "Aktualizacje", "Utrzymuje połączenie z twoimi partiami go"},
+        {"pt-BR", "Sua vez", "Conexões das partidas", "Atualizações", "Mantendo suas partidas de Go conectadas"},
+        {"ru", "Твой ход", "Подключения к партиям", "Обновления", "Поддерживает связь с твоими партиями го"},
+        {"th", "ตาของคุณ", "การเชื่อมต่อเกม", "อัปเดต", "กำลังรักษาการเชื่อมต่อเกมโกะของคุณ"},
+        {"uk", "Твій хід", "Підключення до партій", "Оновлення", "Підтримує зв’язок із твоїми партіями го"},
+        {"vi", "Lượt của bạn", "Kết nối ván cờ", "Cập nhật", "Đang giữ kết nối các ván cờ vây của bạn"},
+        {"zh-Hans", "轮到你下", "对局连接", "更新", "正在保持你的围棋对局连接"},
+        {"zh-Hant", "輪到你", "對局連線", "更新", "正在保持你的圍棋對局連線"},
     };
 
     private Channels() {}
@@ -56,7 +57,13 @@ final class Channels {
     }
 
     static String name(Context c, String channel) {
-        int col = TURN.equals(channel) ? 1 : CONNECTIONS.equals(channel) ? 2 : 3;
+        return text(c, TURN.equals(channel) ? 1 : CONNECTIONS.equals(channel) ? 2 : 3);
+    }
+
+    /** "Keeping your Go games connected" */
+    static String keeping(Context c) { return text(c, 4); }
+
+    private static String text(Context c, int col) {
         String lang = language(c);
         for (String[] row : NAMES) if (row[0].equalsIgnoreCase(lang)) return row[col];
         String base = lang.contains("-") ? lang.substring(0, lang.indexOf('-')) : lang;

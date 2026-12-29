@@ -16,7 +16,7 @@ export interface ConnorNetPlugin {
   tcpWrite(o: { id: string; b64: string }): Promise<void>;
   tcpClose(o: { id: string }): Promise<void>;
   /** Keep the connections up for a while after the app goes to the background (Android foreground service). */
-  keepAlive(o: { on: boolean; text?: string }): Promise<void>;
+  keepAlive(o: { on: boolean }): Promise<void>;
   /** Android: a text file (a game record) to the share sheet. */
   shareFile(o: { name: string; text: string; mime?: string; b64?: string }): Promise<void>;
   /** Android: a short text (a profile code) to the share sheet: messages, email, chat apps. */

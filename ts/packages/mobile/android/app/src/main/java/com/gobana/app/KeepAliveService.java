@@ -21,9 +21,8 @@ public class KeepAliveService extends Service {
         Channels.ensure(this, CHANNEL);
         Intent open = new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE);
-        String text = intent != null && intent.getStringExtra("text") != null ? intent.getStringExtra("text") : "Keeping your Go games connected";
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
-        Notification n = b.setContentTitle("Gobana").setContentText(text).setSmallIcon(R.mipmap.ic_launcher)
+        Notification n = b.setContentTitle("Gobana").setContentText(Channels.keeping(this)).setSmallIcon(R.mipmap.ic_launcher)
                 .setContentIntent(pi).setOngoing(true).build();
         if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         else startForeground(1, n);

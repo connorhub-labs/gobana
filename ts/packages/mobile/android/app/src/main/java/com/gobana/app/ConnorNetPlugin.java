@@ -794,7 +794,6 @@ public class ConnorNetPlugin extends Plugin {
     public void keepAlive(PluginCall call) {
         Intent i = new Intent(getContext(), KeepAliveService.class);
         if (call.getBoolean("on", false)) {
-            i.putExtra("text", call.getString("text", "Keeping your Go games connected"));
             try {
                 if (Build.VERSION.SDK_INT >= 26) getContext().startForegroundService(i); else getContext().startService(i);
             } catch (Exception e) {
