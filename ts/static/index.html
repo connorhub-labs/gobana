@@ -1122,10 +1122,12 @@ function updDot(){
   if(on&&!d){ const x=document.createElement("span"); x.className="udot"; x.setAttribute("aria-label","update available"); b.appendChild(x); }
   if(!on&&d) d.remove();
 }
+const updLabel=u=>u&&(u.build&&u.build.name||u.current)||"";
 function updateCard(){
   const u=S.status?.update; if(!u) return "";
   if(u.app&&window.GOBANA_APP_UPDATES) return appCard(u.app);
-  let h=`<div class="sect">Updates</div><div class="card" id="upd"><div class="row srow"><div class="grow"><b>Gobana ${esc(u.current)}</b>`;
+  // a computer's build (1.0.0-test.512, build 100000512): what a tester's report names
+  let h=`<div class="sect">Updates</div><div class="card" id="upd"><div class="row srow"><div class="grow"><b>Gobana ${esc(updLabel(u))}</b>${u.build&&u.build.code?`<div class="sub">${esc(trT("Build {0}",String(u.build.code)))}</div>`:""}`;
   if(u.available){
     h+=`<div class="sub">Version <b>${esc(u.latest)}</b> is available.</div></div></div>`;
     if(u.notes&&u.notes.length) h+=`<ul class="sub" style="margin:6px 0 0 18px;padding:0">${u.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`;
@@ -1241,7 +1243,7 @@ function bindUpdate(){
     catch(x){ S.updating=false; toast("Update didn't start: "+x.message,"bad",9000); run.disabled=false; run.textContent="Update now"; return; }
     const t0=Date.now(); let wentDown=false;
     const poll=async()=>{
-      let v=null; try{ v=(await (await fetch("/api/update",{cache:"no-store"})).json()).current; }catch(e){ wentDown=true; }
+      let v=null; try{ v=updLabel(await (await fetch("/api/update",{cache:"no-store"})).json()); }catch(e){ wentDown=true; }
       if(v===want){ toast(`Updated to ${want} ✓`,"ok",4000); setTimeout(()=>location.reload(),1200); return; }
       if(Date.now()-t0>180000){ S.updating=false;
         toast(wentDown&&v?"Gobana restarted but the update didn't install. Me → Report a problem includes the update log.":"The update didn't finish. Try again, or send a report from Me → Report a problem.","bad",0);

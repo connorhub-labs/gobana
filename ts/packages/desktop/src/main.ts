@@ -8,7 +8,7 @@ import { nodeEngine } from "./engine-node";
 import { makeServer } from "./server";
 import { diagnostics, tail } from "./diag-node";
 import { autostart } from "./autostart";
-import { HOME, PORT, findStatic, version } from "./paths";
+import { HOME, PORT, build, buildLabel, findStatic, version } from "./paths";
 import { RAW, howInstalled } from "./updater";
 
 export { findStatic } from "./paths";
@@ -44,6 +44,7 @@ export async function main() {
   const log = fileLogger(HOME);
   const v = version();
   const platform = nodePlatform(HOME, v, log);
+  platform.build = build();
   platform.diagnostics = async () => {
     let state = "";
     await autostart("status", (m) => { state = m; });
@@ -55,8 +56,8 @@ export async function main() {
   [hub.update.can_update, hub.update.why_not] = howInstalled();
   const server = makeServer({ hub, staticDir: findStatic(), port: PORT });
   await listen(server, PORT, host);
-  log.info(`Gobana ${v} (desktop, Node ${process.version}) on http://localhost:${PORT}`);
-  process.stdout.write(`\n  Gobana ${v} is running: open http://localhost:${PORT}\n  Your data: ${HOME}\n\n`);
+  log.info(`Gobana ${buildLabel()} (desktop, Node ${process.version}) on http://localhost:${PORT}`);
+  process.stdout.write(`\n  Gobana ${buildLabel()} is running: open http://localhost:${PORT}\n  Your data: ${HOME}\n\n`);
   updateLoop(hub);
   const quit = () => { server.close(); process.exit(0); };
   process.on("SIGTERM", quit);

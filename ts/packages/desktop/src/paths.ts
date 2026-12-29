@@ -61,6 +61,21 @@ export function version(): string {
   } catch { return "0.0.0-dev"; }
 }
 
+/** The build: its name (1.0.0-test.512 for a CI build outside main, else the version) and number (100000000 + the CI
+ *  run number; 0 outside CI). Embedded by the bundler (tools/bundle.js). */
+declare const __GOBANA_BUILD__: { name: string; code: number } | undefined;
+export function build(): { name: string; code: number } {
+  if (typeof __GOBANA_BUILD__ === "object" && __GOBANA_BUILD__ && typeof __GOBANA_BUILD__.name === "string")
+    return { name: __GOBANA_BUILD__.name || version(), code: Number(__GOBANA_BUILD__.code) || 0 };
+  return { name: version(), code: 0 };
+}
+
+/** "1.0.0-test.512 (build 100000512)", or just the version. */
+export function buildLabel(): string {
+  const b = build();
+  return b.code ? `${b.name} (build ${b.code})` : b.name;
+}
+
 export function findStatic(): string {
   const cands = [process.env.GOBANA_STATIC, join(APP_DIR, "static"), resolve(__dirname, "..", "static"),
                  resolve(__dirname, "..", "..", "..", "..", "static")].filter(Boolean) as string[];

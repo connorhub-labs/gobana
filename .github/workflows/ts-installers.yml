@@ -37,9 +37,12 @@ jobs:
           node-version: "22"
       - run: npm ci
       - run: npm test
+      # the build number: 100000000 + this run's number, the same one the Android app gets; named like the release on
+      # main, else <version>-test.<run> (tools/bundle.js reads GITHUB_RUN_NUMBER and GITHUB_REF)
       - run: npm run bundle
+      - run: cat build/app/BUILD.json build/gobana-app.json
       - name: A newer app archive for the update tests (version 99.0.0)
-        run: GOBANA_VERSION=99.0.0 GOBANA_BUILD_DIR=build/next node tools/bundle.js
+        run: GOBANA_VERSION=99.0.0 GOBANA_BUILD_NAME=99.0.0 GOBANA_BUILD=$((100000002 + GITHUB_RUN_NUMBER)) GOBANA_BUILD_DIR=build/next node tools/bundle.js
       - name: Smoke test the bundle
         run: |
           export GOBANA_HOME="$RUNNER_TEMP/h" GOBANA_PORT=8120 GOBANA_NO_UPDATE_CHECK=1
@@ -55,8 +58,10 @@ jobs:
           path: |
             ts/build/app
             ts/build/gobana-app.tar.gz
+            ts/build/gobana-app.json
             ts/build/SHA256SUMS
             ts/build/next/gobana-app.tar.gz
+            ts/build/next/gobana-app.json
             ts/build/next/SHA256SUMS
           include-hidden-files: true
 
@@ -151,8 +156,9 @@ jobs:
           path: ts/build
       - name: Version and Node runtime
         run: |
-          $v = (Select-String -Path pyproject.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
-          "VERSION=$v" >> $env:GITHUB_ENV
+          $b = Get-Content ts/build/app/BUILD.json -Raw | ConvertFrom-Json
+          "VERSION=$($b.name)" >> $env:GITHUB_ENV
+          "BUILD=$($b.build)" >> $env:GITHUB_ENV
           node ts/tools/get-node.js win x64 ts/build/app/node.exe
           if ($LASTEXITCODE -ne 0) { throw "no Node runtime" }
       - name: Find Inno Setup
@@ -163,7 +169,7 @@ jobs:
           "ISCC=$iscc" >> $env:GITHUB_ENV
       - name: Build Gobana-Setup.exe
         run: |
-          & $env:ISCC /Qp "/DAppVersion=$env:VERSION" "/DAppDir=$env:GITHUB_WORKSPACE\ts\build\app" "/O$env:RUNNER_TEMP\out" ts\installer\windows\gobana.iss
+          & $env:ISCC /Qp "/DAppVersion=$env:VERSION" "/DAppBuild=$env:BUILD" "/DAppDir=$env:GITHUB_WORKSPACE\ts\build\app" "/O$env:RUNNER_TEMP\out" ts\installer\windows\gobana.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
           Get-Item "$env:RUNNER_TEMP\out\Gobana-Setup.exe" | Select-Object Name, Length
       - name: Install it (silently)
@@ -545,7 +551,7 @@ jobs:
           cp dl/ts-windows-installer/Gobana-Setup.exe dl/ts-mac-installer/Gobana.pkg dist/
           cp dl/ts-linux-x64/gobana-linux-x64.tar.gz dl/ts-linux-arm64/gobana-linux-arm64.tar.gz dist/
           cp ts/installer/linux/get-gobana.sh dist/
-          cp dl/ts-app/gobana-app.tar.gz dist/
+          cp dl/ts-app/gobana-app.tar.gz dl/ts-app/gobana-app.json dist/
           # copies installed before the rename to Gobana update themselves from connorgo-app.tar.gz: the same archive
           # (it carries a connorgo.js stub and the .connorgo-app marker those copies look for)
           cp dl/ts-app/gobana-app.tar.gz dist/connorgo-app.tar.gz

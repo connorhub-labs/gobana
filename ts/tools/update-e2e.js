@@ -16,7 +16,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(1000);
     try {
       const u = await (await fetch(base + "/api/update")).json();
-      if (u.current === version) { console.log(`updated to ${version} and running again`); return; }
+      // the build's name (1.0.0-test.513) when it has one, else the version
+      if (((u.build && u.build.name) || u.current) === version) { console.log(`updated to ${version} (build ${(u.build && u.build.code) || "-"}) and running again`); return; }
     } catch { /* restarting */ }
   }
   throw new Error(`still not ${version} after 90 s`);

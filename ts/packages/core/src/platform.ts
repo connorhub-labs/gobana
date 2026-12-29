@@ -171,4 +171,7 @@ export interface Platform {
   engine?: Engine;
   /** Gobana's own version, sent to the Go servers as the client version. */
   version: string;
+  /** The computers: the build (tools/bundle.js): its name (1.0.0-test.512, or the version) and number (100000000 + the
+   *  CI run number, the same one the Android app gets; 0 outside CI). The updater and problem reports use it. */
+  build?: { name: string; code: number };
 }

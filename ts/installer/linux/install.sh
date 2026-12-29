@@ -75,4 +75,4 @@ else
     echo "No systemd user session here: start Gobana with: $BIN/gobana"
 fi
 case ":$PATH:" in *":$BIN:"*) ;; *) echo "Add $BIN to your PATH to use the gobana command in a terminal." ;; esac
-echo "Gobana is installed. Open http://localhost:${GOBANA_PORT:-8101} (or Gobana in your app menu)."
+echo "Gobana $("$DEST/app/node" "$DEST/app/gobana.js" --version 2>/dev/null || true) is installed. Open http://localhost:${GOBANA_PORT:-8101} (or Gobana in your app menu)."

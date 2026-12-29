@@ -1,11 +1,21 @@
 ; Gobana-Setup.exe for the TypeScript desktop version (Inno Setup 6). Built by .github/workflows/ts-installers.yml:
 ;   node ts/tools/bundle.js, then put node.exe in ts/build/app, then
-;   ISCC /DAppVersion=1.0.0 /DAppDir=<ts\build\app> ts\installer\windows\gobana.iss
+;   ISCC /DAppVersion=1.0.0-test.512 /DAppBuild=100000512 /DAppDir=<ts\build\app> ts\installer\windows\gobana.iss
+; (AppVersion: the build's name from ts\build\app\BUILD.json; AppBuild: its build number, shown on the first page)
+; The file isn't code-signed: Windows SmartScreen asks once (More info → Run anyway; README.md, Install → Windows).
 ; Installs for the signed-in user only (no admin prompt), with nothing to download: the app and its own Node runtime.
 ; Then: start at login with the tray icon, a Start menu shortcut, `gobana` on the PATH, and an uninstall entry.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
+#endif
+#ifndef AppBuild
+  #define AppBuild "0"
+#endif
+#if AppBuild == "0"
+  #define BuildText ""
+#else
+  #define BuildText " (build " + AppBuild + ")"
 #endif
 #ifndef AppDir
   #define AppDir "..\..\build\app"
@@ -34,7 +44,7 @@ ChangesEnvironment=yes
 ChangesAssociations=yes
 
 [Messages]
-WelcomeLabel2=This sets up Gobana, an app for playing on the online Go servers, for your Windows account.%n%nEverything it needs is in this file, so it takes only a moment. Gobana then starts by itself when you log in, with a Go stone icon in the tray, and opens in its own window.
+WelcomeLabel2=This sets up Gobana {#AppVersion}{#BuildText}, an app for playing on the online Go servers, for your Windows account.%n%nEverything it needs is in this file, so it takes only a moment. Gobana then starts by itself when you log in, with a Go stone icon in the tray, and opens in its own window.
 FinishedLabel=Gobana is installed and running. It starts by itself when you log in; use the Go stone icon in the tray or the Gobana shortcut in the Start menu to open it.
 
 [InstallDelete]

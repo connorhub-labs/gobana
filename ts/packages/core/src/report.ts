@@ -135,16 +135,31 @@ export function serverLines(servers: Json): string[] {
   return lines;
 }
 
+/** "- Gobana: 1.0.0-test.512 (desktop, build 100000512)": which build a report comes from. */
+export function buildLine(name: string, kind: string, code?: number): string {
+  return `- Gobana: ${name} (${kind}${code ? `, build ${code}` : ""})`;
+}
+
+export function channelLine(channel: string, chosen: boolean): string {
+  return `- Update channel: ${channel}${chosen ? "" : " (the default for this build)"}`;
+}
+
+/** The build's name for a report's version field (1.0.0-test.512 on a CI-built computer copy), else the version. */
+const buildName = (hub: Hub) => hub.platform.build?.name || hub.platform.version;
+
 /** The redacted diagnostics block (markdown). */
 export async function summary(hub: Hub): Promise<string> {
   const d: DiagInfo = (await hub.platform.diagnostics?.().catch(() => ({}))) ?? {};
   // the Android app: the full build (1.0.0-test.238, its versionCode) and the update channel, so a tester's report can
   // be tied to a build (the bundle itself only knows the version in pyproject.toml)
+  // the computers: the build (1.0.0-test.512, build 100000512) and their update channel
   const app = await hub.appUpdater?.build().catch(() => null);
+  const b = hub.platform.build;
   const lines = [MARKER, "", app?.version
     ? `- Gobana: ${app.version} (${hub.platform.kind}${app.code ? `, versionCode ${app.code}` : ""})`
-    : `- Gobana: ${hub.platform.version} (${hub.platform.kind})`];
-  if (app) lines.push(`- Update channel: ${app.channel}${app.chosen ? "" : " (the default for this build)"}`);
+    : buildLine(b?.name || hub.platform.version, hub.platform.kind, b?.code)];
+  if (app) lines.push(channelLine(app.channel, app.chosen));
+  else if (hub.update.channel) lines.push(channelLine(hub.update.channel, !!hub.update.channel_chosen));
   if (d.os) lines.push(`- OS: ${d.os}`);
   if (d.runtime) lines.push(`- ${d.runtime}`);
   if (d.port !== undefined) lines.push(`- Port: ${d.port}`);
@@ -184,7 +199,7 @@ export async function reportStatus(hub: Hub) { return { status: 200, body: { ser
 export async function reportPreview(hub: Hub, body: Json) {
   const what = String((isObj(body) && body.what) || "").slice(0, 4000);
   const d: DiagInfo = (await hub.platform.diagnostics?.().catch(() => ({}))) ?? {};
-  const [title, text] = buildReport(what, await summary(hub), { secrets: await savedSecrets(hub), home: d.home, user: d.user }, hub.platform.version);
+  const [title, text] = buildReport(what, await summary(hub), { secrets: await savedSecrets(hub), home: d.home, user: d.user }, buildName(hub));
   return { status: 200, body: { ok: true, title, body: text, configured: true } };
 }
 
@@ -196,7 +211,7 @@ export async function reportSend(hub: Hub, data: Json) {
   const title = [...redact(String(data.title || "Problem report"), ctx)].slice(0, 100).join("");
   const text = [...redact(String(data.body || ""), ctx)].slice(0, 30000).join("");
   if (!text.includes(MARKER)) return { status: 400, body: { ok: false, error: "the diagnostics section is missing" } };
-  const p = payload(title, text, hub.platform.version);
+  const p = payload(title, text, buildName(hub));
   if (enc.encode(p).length > PAYLOAD_MAX + 4000) return { status: 200, body: { ok: false, error: "the report is too long to send; shorten the description" } };
   let out: Json;
   try {
@@ -385,7 +400,7 @@ export async function reportPage(hub: Hub, data: Json) {
   const rep = buildPageReport({
     what, page: String(data.page || ""), info: String(data.info || ""), diagnostics: await summary(hub),
     log: await pageLog(hub, servers, gameId, pageErrorsArg(data.page_errors)), screenshot: data.send ? data.screenshot : null,
-    version: hub.platform.version, ctx: { secrets: await savedSecrets(hub), home: d.home, user: d.user },
+    version: buildName(hub), ctx: { secrets: await savedSecrets(hub), home: d.home, user: d.user },
   });
   if (!data.send) return { status: 200, body: { ok: true, title: rep.title, body: rep.body, page: rep.page, log: rep.log } };
   return { status: 200, body: await sendPageReport(hub, rep) };

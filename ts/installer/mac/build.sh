@@ -7,6 +7,14 @@ set -euo pipefail
 VERSION="$1"; APPSRC="$2"; NODE="$3"; OUT="$4"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="$(mktemp -d)"
+# the build (ts/tools/bundle.js writes BUILD.json): its name (1.0.0-test.512) is shown in the installer, its number is
+# the app's CFBundleVersion; the version stays the plain number macOS expects
+NAME="$(sed -nE 's/.*"name":"([^"]*)".*/\1/p' "$APPSRC/BUILD.json" 2>/dev/null || true)"; NAME="${NAME:-$VERSION}"
+CODE="$(sed -nE 's/.*"build":([0-9]+).*/\1/p' "$APPSRC/BUILD.json" 2>/dev/null || true)"
+case "$CODE" in ""|0) CODE="$VERSION"; LABEL="$NAME" ;; *) LABEL="$NAME (build $CODE)" ;; esac
+mkdir -p "$WORK/resources"
+cp "$HERE"/resources/* "$WORK/resources/"
+sed -i '' "s|@BUILD@|$LABEL|g" "$WORK/resources/welcome.html"
 ROOT="$WORK/root"
 APP="$ROOT/Applications/Gobana.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$WORK/scripts" "$OUT"
@@ -35,7 +43,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>Gobana</string>
   <key>CFBundleDisplayName</key><string>Gobana</string>
   <key>CFBundleIdentifier</key><string>com.gobana.app</string>
-  <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$CODE</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleExecutable</key><string>Gobana</string>
   <key>CFBundleIconFile</key><string>Gobana</string>
@@ -63,5 +71,5 @@ cat > "$WORK/distribution.xml" <<EOF2
   <pkg-ref id="com.gobana.installer" version="$VERSION" onConclusion="none">gobana-core.pkg</pkg-ref>
 </installer-gui-script>
 EOF2
-productbuild --distribution "$WORK/distribution.xml" --resources "$HERE/resources" --package-path "$WORK" "$OUT/Gobana.pkg"
+productbuild --distribution "$WORK/distribution.xml" --resources "$WORK/resources" --package-path "$WORK" "$OUT/Gobana.pkg"
 echo "built $OUT/Gobana.pkg"
