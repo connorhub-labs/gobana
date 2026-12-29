@@ -83,6 +83,18 @@ test("IGS: the opponent's resign line arriving after the game was found gone sti
   assert.equal(t.g.norm(12).outcome, "W+Resign");
 });
 
+test("IGS: a count line is for the game still going, not for an older one with the same player that's over without a result", async () => {
+  const t = await game();
+  await t.g.verify(12, true);
+  await ticks();
+  t.all["games 15"] = [GL(15, "chris", "xylo")];
+  for (const l of ["15 Game 15 I: chris (0 600 -1) vs xylo (0 600 -1)", "15   0(B): C3", "15   1(W): G7"]) await t.g.onLine(l);
+  await ticks();
+  await t.g.onLine("20 chris (W:O): 70.5 to xylo (B:#): 60.0");
+  assert.equal(t.g.norm(15).outcome, "W+10.5");
+  assert.equal(t.g.norm(12).outcome, IGS_UNKNOWN_RESULT);
+});
+
 test("IGS: a late count line fills in an unknown result too", async () => {
   const t = await game();
   await t.g.verify(12, true);

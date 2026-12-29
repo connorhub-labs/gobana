@@ -6,7 +6,10 @@ import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { Hub, ENDED_AWAY } from "../src/hub";
 import { StorageGameLog } from "../src/gamelog";
+import { IGS } from "../src/igs";
 import { LittleGolem } from "../src/littlegolem";
+import { PlayOK } from "../src/playok";
+import { Tygem } from "../src/tygem";
 import { fakePlatform } from "./fake";
 
 const page = () => readFileSync([3, 4].map((n) => join(__dirname, ...Array(n).fill(".."), "static", "index.html")).find((p) => existsSync(p))!, "utf8");
@@ -71,6 +74,24 @@ test("nothing is settled while the server still has the game, isn't signed in, o
     game("kgs", "7", { clock: { adjourned: true } })]);              // (adjourned: it can still be resumed)
   const n2 = await nextRun(f2, "kgs");
   assert.equal(await n2.hub.settleUnfinished("kgs"), 0);
+});
+
+test("a list of games that's late or missing ends nothing: a server that can say so is asked first", async () => {
+  const f = fakePlatform([]);
+  await earlierRun(f, [game("igs", "12")]);
+  const { hub, a } = await nextRun(f, "igs"); let over = false; const quiet: number[] = [];
+  (a as any).gameOver = async (g: any, q: number) => { assert.ok(g.black && g.white); quiet.push(q); return over; };
+  assert.equal(await hub.settleUnfinished("igs"), 0);
+  over = true; assert.equal(await hub.settleUnfinished("igs"), 1); assert.ok(quiet[0] > 600);
+});
+
+test("IGS, PlayOK, Tygem: over only when the server's own list says so (or, on Tygem, after its time to come back)", () => {
+  const hub = new Hub(fakePlatform([]).platform), two = { black: { name: "chris" }, white: { name: "ann" } };
+  const igs = new IGS(hub) as any; assert.equal(igs.gameOver(two), false);
+  igs.gamesKnown = true; assert.equal(igs.gameOver(two), true); igs.stored.set("ann", {}); assert.equal(igs.gameOver(two), false);
+  const ok = new PlayOK(hub) as any; assert.equal(ok.gameOver(two), false);
+  ok.listed = true; assert.equal(ok.gameOver(two), true); ok.tables.set(5, { t: 5, black: "chris", white: "ann" }); assert.equal(ok.gameOver(two), false);
+  const ty = new Tygem(hub) as any; assert.equal(ty.gameOver(two, 300), false); assert.equal(ty.gameOver(two, 700), true);
 });
 
 test("OGS (ids are the game's own): the server is asked — its result is kept; a game it still has going is left alone", async () => {

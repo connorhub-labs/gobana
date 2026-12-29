@@ -366,6 +366,10 @@ export class Tygem implements Adapter {
   onlineFails = 0;
   onlineNext = 0;
 
+  /** Tygem has no list of our games, and "signed in" here is only the watching connection. But it gives a player who's gone 3
+   *  minutes to come back, then the game is lost: one with no news for 10 minutes that we aren't in is over. */
+  gameOver(_game: Json, quietS: number): boolean { return quietS > 600; }
+
   async setAvailable(on: boolean) { if (on) await this.goOnline(true); }
 
   gid(room: number): string | number { return this.tag ? `${this.tag}${room}` : room; }
@@ -693,6 +697,7 @@ export class Tygem implements Adapter {
     if (cur[0]) out.extra.push(["Current period", `${cur[1]}–${cur[2]}` + (cur[3] ? `–${cur[3]}` : "")]);
     if (u.w9 || u.l9) out.extra.push(["9×9", `${u.w9}–${u.l9} (rating ${u.rp9})`]);
     if (u.nick) out.username = u.nick;
+    this.hub.ownName(u.nick); this.hub.ownName(u.id);
     if (u.id && u.id !== u.nick) out.extra.push(["Name", u.id]);
     return out;
   }

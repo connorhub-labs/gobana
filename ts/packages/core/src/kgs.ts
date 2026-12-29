@@ -18,6 +18,8 @@ export const KGS_OPEN_MS = 12000;
 const KGS_CREATE_REFUSALS = new Set(["CHALLENGE_NOT_CREATED", "CHALLENGE_CANT_PLAY_RANKED", "CANT_PLAY_TWICE"]);
 /** A real result in an archive entry (a score, or "B+…" / "W+…"), not "UNFINISHED" (a game KGS dropped). */
 const kgsHasResult = (score: Json) => typeof score === "number" || /^[BW]\+/i.test(String(score ?? ""));
+/** ...or over without one (not UNFINISHED: that one was only put away) */
+const kgsOver = (score: Json) => kgsHasResult(score) || /^(NO_RESULT|NO_RES|VOID)$/i.test(String(score ?? ""));
 /** storage key: adjourned KGS games removed from Home */
 const KGS_DISMISSED = "kgs-dismissed-adjourned.json";
 /** storage key: adjourned KGS games this device saw, kept on Home until KGS's archive shows them over */
@@ -471,6 +473,7 @@ export class KGS implements Adapter {
 
   async history(): Promise<Json[]> {
     if (!this.user) return [];
+    const signIn = this.signedInAt;
     await this.loadDismissed();
     // our own archive, not another player's opened at the same moment (a player card)
     const m = await this.askArchive(String(this.user.username));
@@ -510,7 +513,7 @@ export class KGS implements Adapter {
       } else if (typeof score === "string") {
         const s = score.toUpperCase();
         winner = s.startsWith("B+") ? "black" : s.startsWith("W+") ? "white" : null;
-        outcome = ({ RESIGN: "Resignation", TIME: "Time", FORFEIT: "Forfeit" } as Json)[s.slice(2)] ?? pyTitle(s);
+        outcome = !winner && kgsOver(s) ? "no result" : ({ RESIGN: "Resignation", TIME: "Time", FORFEIT: "Forfeit" } as Json)[s.slice(2)] ?? pyTitle(s);
       }
       const ts = g.timestamp || "";
       const hid = `${ts}|${w.name}|${b.name}`;
@@ -524,16 +527,27 @@ export class KGS implements Adapter {
     out.sort((a, b) => (a.ended < b.ended ? 1 : a.ended > b.ended ? -1 : 0));
     // adjourned games this device saw: listed until KGS's archive shows them finished (it may not list them yet)
     await this.loadRemembered();
-    const finishedTs = new Set((m.games || []).filter((g: Json) => !g.inPlay && g.timestamp && kgsHasResult(g.score)).map((g: Json) => String(g.timestamp)));
+    const finishedTs = new Set((m.games || []).filter((g: Json) => !g.inPlay && g.timestamp && kgsOver(g.score)).map((g: Json) => String(g.timestamp)));
     for (const [k, e] of [...this.remembered]) {
       if (e.timestamp && finishedTs.has(String(e.timestamp))) { await this.forgetAdjourned(k); continue; }
       // (what this device kept wins over the archive's summary of the same game: it has the move number — round 43)
       if (!this.dismissed.has(k)) unfinished.set(k, { ...(unfinished.get(k) || {}), ...e });
     }
     this.adjourned = unfinished;
-    this.adjournedAt = steady();
+    this.adjournedAt = steady(); this.archiveOf = signIn;
     this.refreshOverview();
     return out;
+  }
+
+  /** the sign-in the archive was last read in, and the one gameOver asked for it in */
+  private archiveOf = 0;
+  private overAsked = 0;
+  /** KGS's own list of our games (the archive, read once for this after signing in) has come, and has no game between these two still going */
+  async gameOver(game: Json): Promise<boolean> {
+    if (this.archiveOf !== this.signedInAt && this.overAsked !== this.signedInAt) { this.overAsked = this.signedInAt; await this.history().catch(() => {}); }
+    if (!this.connected || this.archiveOf !== this.signedInAt) return false;
+    const two = (p: Json) => [p?.black?.name, p?.white?.name].map((n) => String(n ?? "").toLowerCase()).join("|");
+    return ![...this.adjourned.values()].some((a) => two(a.players) === two(game));
   }
 
   /** adjourned games the person removed from Home (KGS couldn't resume them): their archive timestamps, kept */
@@ -1819,7 +1833,7 @@ export class KGS implements Adapter {
               // games, finished ones too, weren't in it — so a game it doesn't list may still be loadable)
               // over only with a real result; "UNFINISHED" is a game KGS dropped (round 46: a dropped 12-move game got
               // "This game is over on KGS" and a Completed row "Unfinished … Ended")
-              if (entry && !entry.inPlay && kgsHasResult(entry.score)) { this.finishedKeys.add(ts); await this.forgetAdjourned(ts); throw new Error(KGS_RESUME_OVER); }
+              if (entry && !entry.inPlay && kgsOver(entry.score)) { this.finishedKeys.add(ts); await this.forgetAdjourned(ts); throw new Error(KGS_RESUME_OVER); }
               if (entry && !entry.inPlay) { this.hub.platform.log.info(`KGS resume ${ts}: the archive has it unfinished (${entry.score}) — KGS dropped it`); throw new Error(KGS_GONE); }
             }
           } catch (e) {

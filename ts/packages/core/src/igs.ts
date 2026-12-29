@@ -530,7 +530,7 @@ export class IGS implements Adapter {
       let keep: ReturnType<typeof setInterval> | null = null;
       let refused: [string, string] | null = null;
       try {
-        this.raw = ""; this.pending = ""; this.lineMode = false; this.closedWhy = null; this.loginChanged = false; this.gaveUp = false;
+        this.raw = ""; this.pending = ""; this.lineMode = false; this.closedWhy = null; this.loginChanged = false; this.gaveUp = false; this.gamesKnown = false;
         const conn = await this.hub.platform.sockets.connect(IGS_HOST, IGS_PORT, { timeoutMs: 20000 });
         if (this.stopped) { conn.close(); break; }           // hidden while it was connecting
         this.conn = conn;
@@ -872,7 +872,10 @@ export class IGS implements Adapter {
     m = /^20 (\S+) \(W:O\):\s*(-?[\d.]+) to (\S+) \(B:#\):\s*(-?[\d.]+)/.exec(line);
     if (m) {
       const [wn, ws, bn, bs] = [m[1], parseFloat(m[2]), m[3], parseFloat(m[4])];
-      const gid = [...this.mine].find((id) => { const g = this.games.get(id); return g && g.white === wn && g.black === bn && this.resultOpen(id); });
+      // (one that's still going, the newest, before one that's over without its result)
+      const cands = [...this.mine].filter((id) => { const g = this.games.get(id); return g && g.white === wn && g.black === bn && this.resultOpen(id); });
+      const going = cands.filter((id) => this.games.get(id)!.phase !== "finished");
+      const gid = this.current !== null && going.includes(this.current) ? this.current : going.at(-1) ?? cands.at(-1);
       if (gid !== undefined) {
         const g = this.games.get(gid)!;
         const d = Math.round((ws - bs) * 10) / 10;
@@ -1192,6 +1195,12 @@ export class IGS implements Adapter {
 
   /** After signing in (a restart, or back from a dropped connection): find our games again. Still going: picked up
    *  (moves and all). Adjourned: Resume. Over while we were away: shown as over, not as "Your move". */
+  /** IGS has told us its games and our adjourned ones since we signed in */
+  private gamesKnown = false;
+  gameOver(game: Json): boolean {
+    return this.gamesKnown && ![game?.black?.name, game?.white?.name].some((n) => this.stored.has(n));
+  }
+
   async afterSignIn() {
     if (!this.user || this.guest) return;
     for (const gid of this.recheck) {
@@ -1221,7 +1230,7 @@ export class IGS implements Adapter {
         await this.fetchInfo(e.id).catch(() => {});
       }
     }
-    await this.loadStored().catch(() => {});
+    await this.loadStored().then(() => { this.gamesKnown = this.connected; }, () => {});
     for (const gid of [...this.mine]) {
       const g = this.games.get(gid);
       if (g && g.phase !== "finished") await this.verify(gid, true).catch(() => {});

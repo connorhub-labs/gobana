@@ -365,6 +365,11 @@ export class PlayOK implements Adapter {
     }
   }
 
+  /** PlayOK's list of tables has come on this connection, and there's none with these two */
+  gameOver(game: Json): boolean {
+    return this.listed && ![...this.tables.values()].some((t) => t.black && t.black === game?.black?.name && t.white === game?.white?.name);
+  }
+
   /** A game of ours is on at our table. */
   private playing(): boolean { return Boolean(this.my && (this.my.z & 1) && this.my.seat >= 0); }
 

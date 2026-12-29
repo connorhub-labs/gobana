@@ -235,6 +235,15 @@ test("Tygem counting: the server's count is shown with its dead stones marked, a
   ga.stopWatch(); gb.stopWatch();
 });
 
+test("Tygem: the player's name is one of the person's own names once Tygem has said it", async (tc) => {
+  const { A } = await twoSessions(), names: unknown[] = [];
+  tc.after(() => { void A.close(); });
+  (A as any).o.hub.ownName = (n: unknown) => names.push(n); (A as any).me = null;
+  const d = new Uint8Array(40); d.set(utf8("loginid7"), 4); d.set(utf8("Kumquat"), 20);
+  await (A as any).onPacket(146, d);
+  assert.deepEqual(names, ["Kumquat", "loginid7"]);
+});
+
 test("Tygem counting: no result is ever sent without both players agreeing; not answering in time is a no", async (tc) => {
   const { log, ga, gb, settle } = await gameWith(WALLS, [B5], tc);
   await ga.startCounting(); await gb.startCounting(); await settle(100);

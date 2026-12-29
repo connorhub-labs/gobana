@@ -42,6 +42,9 @@ export interface Adapter {
   act(op: string, m: Json): Promise<Json>;
   /** A game of ours as it stands here now, without asking the server (null: not here), for Hub.checkSeen. */
   gameNow?(gid: Json): Json;
+  /** A game that isn't on Home any more and has been quiet for a while: is it over? Only yes when the server's own list of
+   *  our games has come since signing in and doesn't have it: a list that's late or missing says nothing. */
+  gameOver?(game: Json, quietS: number): boolean | Promise<boolean>;
   seeksMsg?(): Json;
   botsMsg?(): Json;
   history?(): Promise<Json[]>;
@@ -319,6 +322,10 @@ export class Hub {
   appUpdater: AppUpdater | null = null;
   /** The person's own usernames, as the servers write them (a problem report leaves them out: report.ts). */
   readonly ownNames = new Set<string>();
+  /** One of them (a server may know the person by another name than the login's) */
+  ownName(own: unknown): void {
+    if (typeof own === "string" && own && !this.ownNames.has(own)) { this.ownNames.add(own); void this.store.addName(own); }
+  }
   /** The account each server's login is for, as last signed in here (null: none; not in it: not known yet), so the page
    *  keeps what belongs to one account with it. */
   readonly accounts = new Map<string, string | null>();
@@ -376,8 +383,8 @@ export class Hub {
    * after a restart it was in neither Active nor Completed). For a server signed in now, each such game whose log has
    * been quiet a while is settled: where the game's id is its own, the server is asked and its result kept (a game it
    * still has going is left alone; one it can't tell about is asked again later, a live one given up on after hours);
-   * elsewhere the id may be another game by now, so it's closed as "Ended while Gobana was closed", dated at its last
-   * news. Either way it goes to Completed. Returns how many were settled.
+   * elsewhere the id may be another game by now, so once the server's list of our games has come without it (gameOver) it's
+   * closed as "Ended while Gobana was closed", dated at its last news. Either way it goes to Completed. Returns how many were settled.
    */
   async settleUnfinished(server: string): Promise<number> {
     const a = this.adapters.get(server), gl = this.gamelog;
@@ -415,7 +422,7 @@ export class Hub {
         if (!seen) try { await a.act("close", { game_id: u.game.id }); } catch { /* not open */ }
         if (still) continue;                                          // still going there, just not listed: leave it
         if (!end && (corr || quiet < GIVE_UP_S)) continue;            // ask again next time
-      }
+      } else if (a.gameOver && (!(await a.gameOver(u.game, quiet)) || (a.overview || []).some((g) => String(g?.id) === u.id))) continue;
       if (!end) end = { ...u.game, phase: "finished", winner: null, outcome: ENDED_AWAY, undo: null };
       gl.closeLogged(u.log, end, at);
       this.platform.log.info(`${server} game ${u.id}: ended while Gobana was away — ${end.outcome || "finished"} (in Completed)`);
@@ -469,7 +476,7 @@ export class Hub {
       const st = a.status();
       if (k in EXPERIMENTAL) st.experimental = true;
       const own = st.user?.username;
-      if (typeof own === "string" && own && !this.ownNames.has(own)) { this.ownNames.add(own); void this.store.addName(own); }
+      this.ownName(own);
       // Signed out is a choice, not a missing login: say so instead of asking for one
       if (this.modes[k] === "watch" && !st.signed_in && !st.elsewhere && (st.connected || !CATALOG[k]?.guest)) {
         st.note = st.connected ? "watching as a guest" : "signed out";

@@ -1802,6 +1802,7 @@ export class PlaySession {
       if (this.me === null) {
         this.me = new Person(d.slice(4, 19), d[19], nick, d[31]);
         this.meId = tygemText(d.slice(4, 19));
+        this.o.hub.ownName?.(nick); this.o.hub.ownName?.(this.meId);
         await this.send(P.WHO_REQ);
         // type 1 = a grade range (the plain WHO list only has the first 100 people)
         await this.send(P.USER_WHO_REQ, Uint8Array.from([0, 1, Math.max(0, this.me.geuk - 6), Math.min(40, this.me.geuk + 6)]));
