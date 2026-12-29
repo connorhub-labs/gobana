@@ -275,7 +275,7 @@ export class OGS implements Adapter {
   async relogin(): Promise<void> {
     this.loginGen++;
     this.loginChanged = true;
-    this.overview = [];
+    this.overview = []; this.ovRaw = [];
     this.ws?.close();
     this.wakeUp?.();
   }
@@ -324,10 +324,7 @@ export class OGS implements Adapter {
     if ((cred || tok) && u.id && !u.anonymous) {
       this.jwt = cfg.user_jwt || "";
       this.user = { id: u.id, username: u.username, ranking: u.ranking };
-      if (this.lastUid !== null && this.lastUid !== u.id) {
-        // another account: the last one's challenges and invitations aren't ours
-        this.invites.clear(); this.keepalive.clear(); this.direct.clear(); this.sentTo.clear(); this.lostSearch = null;
-      }
+      if (this.lastUid !== null && this.lastUid !== u.id) this.forgetAccount();
       this.lastUid = u.id;
       if (tok && !cred) {                    // kept with the sign-in, so a problem report leaves the name out (report.ts)
         const o = await this.hub.store.readOauth();
@@ -339,7 +336,13 @@ export class OGS implements Adapter {
       this.error = "OGS didn't accept the saved OAuth sign-in — connect again from Me > Logins";
     } else if (!cred) {
       this.error = "not signed in (no OGS login saved yet)";
+      if (this.lastUid !== null) { this.forgetAccount(); this.lastUid = null; }      // (the login was removed)
     }
+  }
+
+  /** Another account, or none: the last one's challenges and invitations aren't ours. */
+  private forgetAccount(): void {
+    this.invites.clear(); this.keepalive.clear(); this.direct.clear(); this.sentTo.clear(); this.lostSearch = null;
   }
 
   /** Wait ms, or less if relogin()/stop() wakes us. */
@@ -757,6 +760,8 @@ export class OGS implements Adapter {
         const old = this.games.get(gid);
         if (old?.clock && !data.clock) data.clock = old.clock;
         this.games.set(gid, data);
+        // (an undo asked for and answered while we were away: the game says whether one is open)
+        if (isObj(data) && !data.undo_requested) this.ex(gid).undo = null;
         this.fresh.add(gid);
         if (isObj(data) && ["play", "stone removal", "finished"].includes(data.phase)) this.challengeGameStarted(gid, `game started (gamedata, phase ${data.phase})`);
         await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
@@ -908,6 +913,8 @@ export class OGS implements Adapter {
       g.rengo_teams = { black: (pu.rengo_teams.black || []).map(one), white: (pu.rengo_teams.white || []).map(one) };
   }
 
+  /** when each clock came in (ms) */
+  private clockAt = new WeakMap<object, number>();
   normClock(c: Json, teams: { black: number[]; white: number[] } | null = null): Json {
     if (!c) return null;
     const cur = c.current_player;
@@ -921,6 +928,10 @@ export class OGS implements Adapter {
     // rengo: whoever's team the player to move is on (the clock may name a team's first player only)
     if (teams && cur != null) toMove = teams.black.includes(Number(cur)) ? "black" : teams.white.includes(Number(cur)) ? "white" : toMove;
     const now = Date.now();
+    // OGS's own "now" is from when it sent this clock: shown again later (a rank came in, another page opened), the time
+    // since then has been used as well
+    if (!this.clockAt.has(c)) this.clockAt.set(c, now);
+    const age = c.now ? now - this.clockAt.get(c)! : 0, late = age >= 500 ? age : 0;
     // OGS keeps paused_since after a resume; pause.paused says whether it's paused now
     const paused = isObj(c.pause) ? Boolean(c.pause.paused) : Boolean(c.paused_since);
     const why = paused ? OGS.pauseWhy(c) : null;
@@ -931,7 +942,7 @@ export class OGS implements Adapter {
              paused, ...(why ? { pause_text: why } : {}),
              pauses_left: this.pausesLeft(c),
              // seconds the player to move has used since their clock was last set
-             elapsed: Math.max(0, (upTo - (c.last_move || now)) / 1000),
+             elapsed: Math.max(0, (upTo + (paused ? 0 : late) - (c.last_move || now)) / 1000),
              // paused: what had been used by then (the page takes it off without counting on)
              ...(paused && Number(c.paused_since) > 0 ? { used: Math.max(0, (upTo - (c.last_move || now)) / 1000) } : {}),
              // rengo: your team's turn isn't yet yours; only the player OGS names moves
@@ -1400,6 +1411,8 @@ export class OGS implements Adapter {
         // gobana-reports#74: its copy gets no more updates now. It stays on Home only until an overview fetched from now
         // on replaces it (asked for here), so Home neither keeps an old turn nor flashes back to an older row.
         if (this.fresh.delete(gid)) this.closedAt.set(gid, this.ovAsked);
+        // (a game that isn't ours isn't kept: opened again, OGS sends it anew)
+        if (this.games.has(gid) && !this.meIn(gid)) { this.games.delete(gid); this.extra.delete(gid); this.closedAt.delete(gid); }
         await this.send("game/disconnect", { game_id: gid });
         if (this.ovRaw.some((e) => Number(e?.id) === gid)) void this.refreshOverview();
         return null;

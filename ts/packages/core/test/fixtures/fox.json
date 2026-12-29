@@ -342,6 +342,27 @@
     "game_id": "7-1-100-5",
     "x": -1,
     "y": -1
+   },
+   {
+    "ev": "clock",
+    "server": "fox",
+    "game_id": "7-1-100-5",
+    "clock": {
+     "to_move": "black",
+     "last_move": 1,
+     "paused": false,
+     "black": {
+      "main": 590,
+      "periods": 3,
+      "period_time": 30
+     },
+     "white": {
+      "main": 24,
+      "periods": 0,
+      "period_time": 0,
+      "bank": true
+     }
+    }
    }
   ],
   [
@@ -893,6 +914,26 @@
     "game_id": "30500-12-66-1",
     "x": -1,
     "y": -1
+   },
+   {
+    "ev": "clock",
+    "server": "fox",
+    "game_id": "30500-12-66-1",
+    "clock": {
+     "to_move": "black",
+     "last_move": 1,
+     "paused": false,
+     "black": {
+      "main": 0,
+      "periods": 0,
+      "period_time": 0
+     },
+     "white": {
+      "main": 0,
+      "periods": 0,
+      "period_time": 0
+     }
+    }
    },
    {
     "ev": "games",

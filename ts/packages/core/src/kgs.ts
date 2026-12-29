@@ -871,6 +871,25 @@ export class KGS implements Adapter {
     }
   }
 
+  /** how long after a join request that didn't go out the next tries come */
+  rejoinRetryMs = [1000, 3000, 8000, 20000];
+  /** Join one of our (or an open) game's channel again. A request that fails is sent again while this session lasts. */
+  private async rejoinGame(ch: number): Promise<void> {
+    if (this.rejoining.has(ch)) return;
+    this.rejoining.add(ch);
+    const s = this.session;
+    const ask = () => this.post({ type: "JOIN_REQUEST", channelId: ch }).then(() => true, (e) => {
+      this.hub.platform.log.warn(`KGS joining game ${ch} again: ${errText(e)}`); return false; });
+    if (await ask()) return;
+    void (async () => {
+      for (const ms of this.rejoinRetryMs) {
+        await sleep(ms);
+        if (this.stopped || this.session !== s || !this.rejoining.has(ch) || this.games.has(ch) || await ask()) return;
+      }
+      this.rejoining.delete(ch);
+    })();
+  }
+
   private kickedWithin(ms: number): Promise<boolean> {
     return this.kick.wait(ms);
   }
@@ -907,30 +926,27 @@ export class KGS implements Adapter {
       this.connected = true; this.error = null; this.signedInAt = Date.now();
       this.friends.clear(); this.buddies.clear();
       for (const f of m.friends || []) this.setFriend(f.user, f.friendType, true);
+      // signed in again after the connection dropped: a new KGS session starts in no game, so join again every game
+      // that was open or ours (their GAME_JOIN redraws the board); until then KGS takes moves but never confirms them.
+      // First of all, and each request on its own: one that fails doesn't keep the others from going out
+      const post = (msg: Json) => this.post(msg).catch((e) => this.hub.platform.log.warn(`KGS ${msg.type} after signing in: ${errText(e)}`));
+      for (const ch of [...this.watching]) {
+        if (this.rejoining.has(ch)) continue;
+        this.hub.platform.log.info(`KGS rejoining game ${ch} after signing in again`);
+        await this.rejoinGame(ch);
+      }
       // adjourned games this device knows of: on Home at once (KGS's archive can take a quarter of an hour to list one)
       await this.loadRemembered();
       const rooms = (m.rooms || []).filter((r: Json) => r.category === "MAIN").map((r: Json) => r.channelId);
-      if (rooms.length) await this.post({ type: "ROOM_NAMES_REQUEST", rooms });
-      await this.post({ type: "GLOBAL_LIST_JOIN_REQUEST", list: "ACTIVES" });
-      await this.post({ type: "GLOBAL_LIST_JOIN_REQUEST", list: "CHALLENGES" });
-      await this.post({ type: "GLOBAL_LIST_JOIN_REQUEST", list: "FANS" });     // games of players we follow, for Watch
-      // signed in again after the connection dropped: a new KGS session starts in no game, so join again every game
-      // that was open or ours (their GAME_JOIN redraws the board); until then KGS takes moves but never confirms them
-      for (const ch of [...this.watching]) {
-        if (this.rejoining.has(ch)) continue;
-        this.rejoining.add(ch);
-        this.hub.platform.log.info(`KGS rejoining game ${ch} after signing in again`);
-        await this.post({ type: "JOIN_REQUEST", channelId: ch });
-      }
+      if (rooms.length) await post({ type: "ROOM_NAMES_REQUEST", rooms });
+      await post({ type: "GLOBAL_LIST_JOIN_REQUEST", list: "ACTIVES" });
+      await post({ type: "GLOBAL_LIST_JOIN_REQUEST", list: "CHALLENGES" });
+      await post({ type: "GLOBAL_LIST_JOIN_REQUEST", list: "FANS" });     // games of players we follow, for Watch
       await this.hub.broadcast(this.hub.status());
     } else if (ty === "GAME_NOTIFY") {
       // KGS says we're in a game we haven't joined (on signing in, or when an adjourned game is loaded again): join it
       const ch = (isObj(m.game) ? m.game.channelId : null) ?? cid;
-      if (typeof ch === "number" && !this.games.has(ch) && !this.rejoining.has(ch)) {
-        this.rejoining.add(ch);
-        this.watching.add(ch);
-        await this.post({ type: "JOIN_REQUEST", channelId: ch });
-      }
+      if (typeof ch === "number" && !this.games.has(ch) && !this.rejoining.has(ch)) { this.watching.add(ch); await this.rejoinGame(ch); }
     } else if (ty === "LOAD_FAILED") {
       // a Resume (ROOM_LOAD_GAME) that KGS couldn't do: say so now instead of waiting for the time-out
       const ts = String((m.gameSummary || {}).timestamp ?? "");
@@ -943,11 +959,7 @@ export class KGS implements Adapter {
       if (ts) this.adjourned.delete(ts);
       const ch = gs.channelId ?? cid;
       if (typeof ch === "number") {
-        if (!this.games.has(ch) && !this.rejoining.has(ch)) {
-          this.rejoining.add(ch);
-          this.watching.add(ch);
-          await this.post({ type: "JOIN_REQUEST", channelId: ch });
-        }
+        if (!this.games.has(ch) && !this.rejoining.has(ch)) { this.watching.add(ch); await this.rejoinGame(ch); }
       } else if (ts && this.loading && !this.loading.d.done && this.loading.ts === ts && !this.loading.byId) {
         // no channel named: join it by its start time (KGS's JOIN_GAME_BY_ID); its GAME_JOIN ends the wait
         this.loading.byId = true;
@@ -1543,7 +1555,9 @@ export class KGS implements Adapter {
     for (const [ts, a] of adjOrder) {
       if (running.has(ts)) continue;
       const pl = a.players || {};
-      const me = String((pl.black || {}).name ?? "").toLowerCase() === meName ? "black" : "white";
+      const role = (r: string) => String((pl[r] || {}).name ?? "").toLowerCase() === meName;
+      if (meName && !role("black") && !role("white")) continue;      // (another account's, played on this device)
+      const me = role("black") ? "black" : "white";
       const opp = pl[me === "black" ? "white" : "black"] || {};
       const started = a.timestamp ? String(a.timestamp) : a.at ? new Date(Number(a.at)).toISOString() : null;
       games.push({ server: this.name, id: `adjourned:${ts}`, timestamp: ts, name: null, size: `${a.size ?? 19}x${a.size ?? 19}`,
