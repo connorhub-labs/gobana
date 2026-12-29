@@ -1,9 +1,11 @@
-# ConnorGo
+# Gobana
 
-A self-hosted web client for the online Go (baduk / weiqi) servers. One page in your browser for playing, watching and
-keeping track of your games on:
+**In public beta for Android: [download Gobana.apk](https://github.com/connorhub-labs/gobana/releases/latest/download/Gobana.apk)**
+([install steps](#install)). Formerly ConnorGo.
 
-| Server | Status | How ConnorGo connects |
+A client for the online Go (baduk / weiqi) servers. One app for playing, watching and keeping track of your games on:
+
+| Server | Status | How Gobana connects |
 |---|---|---|
 | [OGS](https://online-go.com) | ✅ Supported | Official REST + realtime API. Password or OGS OAuth sign-in. |
 | [KGS](https://www.gokgs.com) | ✅ Supported | Official JSON API. |
@@ -13,109 +15,64 @@ keeping track of your games on:
 | [Fox / 野狐](https://www.foxwq.com) | ⚠️ Experimental | Worked out from the Fox app. |
 | [Tygem](https://www.tygem.com) | ⚠️ Experimental | Worked out from the Tygem web client. |
 
-ConnorGo runs on **your own computer** (or an always-on box like a Raspberry Pi). Your server logins are saved only
-there and only ever sent to their own Go server. The only other things ConnorGo contacts: GitHub, about once a day, to
-see whether there's an update (two plain file downloads, no account, nothing about you), and the report service, only
-when you send a problem report after seeing it.
+Everything runs on **your own phone**; there's no Gobana server or account. Your server logins are saved only there and
+only ever sent to their own Go server. The only other things Gobana contacts: GitHub, to see whether there's an update
+(no account, nothing about you), and the report service, only when you send a problem report after seeing it.
 
 ## Features
 
 - **Home**: your games on every server, the ones where it's your move first.
 - **Play**: challenge people, accept challenges, post open games, automatch, or play the servers' bots.
   Shows your rank on each server, with a "within 2 ranks of me" filter.
-- **Watch**: live games on every server in one list ("All live"), filtered by stage (opening, early or late middle
-  game, endgame, finished) with how many games each server has going on.
+- **Watch**: live games on every server in one list ("All live"), filtered by stage (opening, middle game, endgame,
+  finished, by the usual move counts for the board's size) with how many games each server has going on.
 - **Game screen** with clocks, move navigation, scoring and sounds (stone, capture, pass, start, end).
-- **Me**: rank and record on every server, logins, phone access, settings.
-- Works on phones and tablets (the page is built mobile-first).
+- **Me**: rank and record on every server, logins, settings.
+- In 14 languages besides English (**Me → Settings → Language**).
 
 ## Install
 
-### Download (Windows and Mac)
+### Android
 
-- **Windows:** [ConnorGo-Setup.exe](https://github.com/connorhub-labs/connorgo/releases/latest/download/ConnorGo-Setup.exe)
-- **Mac:** [ConnorGo.pkg](https://github.com/connorhub-labs/connorgo/releases/latest/download/ConnorGo.pkg)
+Gobana is in beta: expect some rough edges, and please send us what you find.
 
-Open it and follow the steps. It sets ConnorGo up for your account (no administrator password on Windows), starts it
-now and every time you log in, puts a Go stone icon in the tray / menu bar, and opens **http://localhost:8101**. It
-downloads about 60 MB the first time, so stay online; it takes a minute or two.
+1. On the phone, open [Gobana.apk](https://github.com/connorhub-labs/gobana/releases/latest/download/Gobana.apk)
+   to download it.
+2. Open the download (tap the notification, or find it in **Files → Downloads**).
+3. If Android says your browser or Files app isn't allowed to install apps, tap **Settings**, turn on
+   **Allow from this source**, and go back.
+4. Tap **Install**. If Google Play Protect warns that it doesn't recognise the app, tap **More details**, then
+   **Install anyway**.
+5. Open Gobana and add your server logins under **Me → Servers** (tap a server, then **Save a login to play**).
 
-The installers aren't signed yet, so the first time your computer asks whether to trust them:
+The app updates itself: it checks for a new version at start and every few hours, downloads it, and installs it while
+Gobana is in the background, never during a game. The first time, Android asks you to allow Gobana to install apps
+and to confirm the update; after that, on Android 12 and newer, updates install without asking. **Me → Updates**
+shows what it's doing and has **Check now** and an **Update automatically** switch. It keeps your logins. To remove
+it, uninstall it like any app (this deletes the logins saved in it).
 
-- **Windows** shows "Windows protected your PC": click **More info**, then **Run anyway**.
-- **Mac** says it can't verify the installer: open **System Settings → Privacy & Security**, scroll down to the
-  message about ConnorGo.pkg, click **Open Anyway**, and confirm. (On older macOS, right-click the file and choose
-  **Open**.)
+### Windows, Mac, Linux, iPhone and iPad
 
-To remove it: **Windows** Settings → Apps → ConnorGo → Uninstall; **Mac** run `connorgo uninstall` in Terminal. Your
-logins and game logs stay in the `.connorgo` folder in your home folder until you delete it.
+Not ready to download yet. The ConnorGo 0.9 installers on the releases page are an older version that is no longer
+worked on.
 
-### Ask an AI assistant
+### After installing
 
-Any AI assistant can install it for you. Say:
-
-> Install ConnorGo from https://github.com/connorhub-labs/connorgo on this computer by following its INSTALL_WITH_AI.md,
-> set it to start automatically, and help me use it on my phone.
-
-- **Assistants that can use your computer** do it all themselves: [Claude Code](https://claude.com/claude-code) or the
-  Claude desktop app, OpenAI Codex, Gemini CLI, GitHub Copilot in agent mode, Cursor and similar.
-- **Chat assistants** (ChatGPT, Claude or Gemini in a browser or on your phone) can't run anything on your computer, so
-  they walk you through it instead: one command at a time to paste into Terminal or PowerShell. If one says it can't
-  open the link, give it the plain-text guide:
-  `https://raw.githubusercontent.com/connorhub-labs/connorgo/main/INSTALL_WITH_AI.md`
-
-Either way it follows [INSTALL_WITH_AI.md](INSTALL_WITH_AI.md): installs it (no admin rights needed), sets it to start
-when you log in, opens it, and sets up phone access with Tailscale if you want. You then add your server logins yourself
-in the page; the instructions tell the assistant never to handle your passwords. If something goes wrong, it offers to
-send a problem report for you, showing it to you first, with personal details removed.
-
-### One command
-
-With [uv](https://docs.astral.sh/uv/getting-started/installation/) (it fetches Python for you):
-
-```sh
-uv tool install --python 3.12 "connorgo[playgo] @ https://github.com/connorhub-labs/connorgo/archive/refs/heads/main.zip"
-connorgo autostart on        # start now and every time you log in
-```
-
-Then open **http://localhost:8101**. To just try it without installing: `uvx --from https://github.com/connorhub-labs/connorgo/archive/refs/heads/main.zip connorgo --open`.
-
-Other commands: `connorgo status`, `connorgo doctor` (diagnostics), `connorgo tray` (the tray / menu-bar icon; add the
-`tray` extra, as in `connorgo[playgo,tray]`), `connorgo uninstall`, `connorgo report "what went wrong"` (send a problem report, shown to you first), `connorgo autostart off`, `uv tool install --force --refresh --python 3.12 "connorgo[playgo] @ https://github.com/connorhub-labs/connorgo/archive/refs/heads/main.zip"` (update), `uv tool uninstall connorgo`.
-(Plain `pip install` works too; drop `[playgo]` if you won't use PlayGo.)
-
-### Docker
-
-```sh
-docker build -t connorgo .
-docker run -d --name connorgo --restart unless-stopped -p 127.0.0.1:8101:8101 -v connorgo-data:/data connorgo
-```
-
-Publish the port to `127.0.0.1` as shown: ConnorGo has no password of its own (see [Security](#security)).
-To keep it running on a Linux box or Raspberry Pi without Docker, `connorgo autostart on` works there too
-(add `sudo loginctl enable-linger $USER` so it starts at boot), or see `deploy/connorgo.service`.
-
-### Settings
-
-All optional, as environment variables:
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `CONNORGO_PORT` | `8101` | Port to listen on |
-| `CONNORGO_HOST` | `127.0.0.1` | Address to listen on. Keep it local and use Tailscale for other devices. |
-| `CONNORGO_HOME` | `~/.connorgo` | Where logins, game logs and settings are kept |
+Tap **🐞 Bug** at the top of any screen to tell us what went wrong; no GitHub account is needed. It sends what you write,
+a screenshot of the screen you were on, the app's recent log lines and a short summary (version, phone, which servers
+are connected), with passwords, emails, IP addresses and your usernames removed. The screenshot can show other players'
+names; untick **Include the screenshot** to leave it out. **See everything** shows exactly what will be sent first.
 
 ## Signing in to each server
 
-Open **Me → Manage logins**. Saved logins live in `~/.connorgo/logins/` (readable only by you) and are never shown
-again in the page.
+Open **Me → Servers** and tap a server. Logins are saved only on your phone and are never shown again in the app.
 
 - **OGS**: username and password, or, if you signed up with Google, GitHub or Facebook, **Connect with OGS**:
   1. On OGS go to *Settings → OAuth applications* (https://online-go.com/oauth2/applications/) and register an app:
-     any name, client type **Public**, grant type **Authorization code**, redirect URI exactly as ConnorGo shows it
-     (for example `http://localhost:8101/oauth/ogs/callback`). If you also open ConnorGo through Tailscale, add that
-     address's `/oauth/ogs/callback` too.
-  2. Paste the Client ID into ConnorGo and tap **Connect with OGS**.
+     any name, client type **Public**, grant type **Authorization code**, redirect URI exactly as Gobana shows it
+     (for example `http://localhost:8101/oauth/ogs/callback`; the phone app shows its own). If you use Gobana in
+     more than one place, add each one's redirect URI.
+  2. Paste the Client ID into Gobana and tap **Connect with OGS**.
 - **KGS, IGS, DGS**: username and password (free accounts; KGS needs one even to watch).
 - **PlayGo** *(experimental)*: email/username and password. If you signed up with Google, paste your PlayGo session
   instead: sign in at playgo.gg on a computer, open the developer tools (F12) → Application → Local Storage →
@@ -123,24 +80,19 @@ again in the page.
 - **Fox** *(experimental)*: an account with email or phone and a password. If you signed up with WeChat, QQ or Apple,
   set a password in the Fox app first. Watching works without an account.
 - **Tygem** *(experimental)*: user ID and password from Tygem's international site. Tygem allows one sign-in per
-  account, so the Tygem app can't sign in while ConnorGo is online (ConnorGo signs out after 20 idle minutes).
+  account, so the Tygem app can't sign in while Gobana is online (Gobana signs out after 20 idle minutes).
 
-## Using it on your phone or tablet
+## Copying your logins to another phone
 
-At home, open `http://<your-computer's-address>:8101` only if you've set `CONNORGO_HOST` to listen on your network.
-The recommended way, at home and away, is **Tailscale** (free for personal use):
-
-1. Install [Tailscale](https://tailscale.com/download) on the computer running ConnorGo and on your phone, and sign in
-   to both with the same account (Google works).
-2. In ConnorGo open **Me → Phone or tablet → Turn on phone access** (or run `tailscale serve --bg 8101` yourself).
-3. Open the `https://<computer>.<your-tailnet>.ts.net` link it shows on your phone.
-
-Only your own Tailscale devices can reach it; nothing is opened to the internet. The computer has to stay on and awake.
+Open **Me → Copy to another device → Make copy code**. It shows a code (as a QR code and **Copy code as text**) and a
+passphrase. On the other phone, paste or scan the code in **Me → Receive from another device**, then type the
+passphrase. The passphrase is only shown on screen, never copied; the code is encrypted with it and expires after 15
+minutes.
 
 ## Experimental servers
 
-PlayGo, Fox and Tygem don't offer a public way for other apps to connect, so ConnorGo talks to them the way their own
-apps and websites do. They are **off by default**; turn them on under **Me → Experimental servers**. Before you do:
+PlayGo, Fox and Tygem don't offer a public way for other apps to connect, so Gobana talks to them the way their own
+apps and websites do. They are **off by default**; turn them on under **Me → Experimental**. Before you do:
 
 - They can stop working at any time when those services change their apps.
 - **Those services may suspend accounts that sign in through an unofficial client.** Use them only if you accept that
@@ -148,14 +100,7 @@ apps and websites do. They are **off by default**; turn them on under **Me → E
 - **Fox and Tygem connections aren't encrypted** (their own apps connect the same way). Your Tygem password and Fox's
   session token travel in readable form, so someone on the same network could see them. Use a password you don't use
   anywhere else. PlayGo uses an encrypted connection. Watching as a guest sends no login at all.
-- ConnorGo never works around paid features or limits, and it doesn't automate play. Please keep it that way in forks.
-
-## Updates
-
-ConnorGo checks GitHub once a day for a new version (just two file downloads, no account or tracking; you can turn it
-off in Me → Updates). When one is out, the Me tab shows a dot and **Me → Updates** lists what changed with an
-**Update now** button. Updating restarts ConnorGo, which takes about 30 seconds. It works for installs made with `uv`
-(the normal way); with Docker, pull the new image instead.
+- Gobana never works around paid features or limits, and it doesn't automate play. Please keep it that way in forks.
 
 ## Reporting a problem
 
@@ -167,30 +112,20 @@ also open an issue here.
 
 ## Security
 
-- ConnorGo has **no password of its own**. Anyone who can open the page can use your accounts, so it only listens on
-  this computer by default and refuses requests that arrive through public tunnels and proxies (Tailscale Funnel,
-  Cloudflare Tunnel, ngrok, or an nginx/Caddy proxy passing a public client address). Use `tailscale serve`, not
-  `funnel`.
-- It only accepts its own page: other websites open in your browser can't talk to it. It also only answers to names a
-  website can't take over (localhost, IP addresses, Tailscale `.ts.net` and `.local` names, this computer's name), which
-  stops "DNS rebinding" tricks.
-- **Using your own domain** through a reverse proxy on your home network or Tailscale? Add the name to
-  `CONNORGO_HOSTS` (comma-separated, for example `CONNORGO_HOSTS=go.example.com`). Your proxy must pass the real client
-  address in `X-Forwarded-For` (Caddy and nginx do by default).
-- If you really want a public address, put your own sign-in (for example a reverse proxy with authentication) in front
-  of it and start it with `CONNORGO_ALLOW_PUBLIC=1`, plus `CONNORGO_HOSTS` with its name.
-- Found a security problem? Please use **Me → Report a problem** rather
-  than a public issue.
+- **Copy to another device** is the one way logins leave your phone, and only when you start it: an encrypted copy that
+  expires after 15 minutes.
+- Found a security problem? Please use **Me → Report a problem** rather than a public issue.
 
 ## How it works
 
-The browser talks only to the ConnorGo process over a WebSocket (`/ws`). Each server has an adapter that signs in,
-keeps that server's connection and turns its protocol into common events (`games`, `game`, `move`, `clock`, `phase`,
-...), so the page doesn't care which server a game is on. Every game you play is logged to
-`~/.connorgo/gamelogs/` (one JSON-lines file per game) for history and debugging.
+The app's code is TypeScript with a small Android part. While it's in beta, each version's code is at its tag on the
+[releases page](https://github.com/connorhub-labs/gobana/releases) (folder `ts/`); the `main` branch still holds the
+older Python version until the first full release. Each server has an adapter that signs in, keeps that server's
+connection and turns its protocol into common events, so the page doesn't care which server a game is on. Every game
+you play is logged on your phone for history and debugging.
 
 ## License
 
-GPL-3.0-or-later (see `LICENSE`). You can use, change and share ConnorGo freely; if you share a changed version, it has to stay
+GPL-3.0-or-later (see `LICENSE`). You can use, change and share Gobana freely; if you share a changed version, it has to stay
 open source under the same license. Versions published before December 2026 were MIT. This project is not affiliated with any of the
 Go servers above.
