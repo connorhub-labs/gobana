@@ -1,5 +1,6 @@
 {
 "a double game (one with each colour)": "dvojitá partie (jedna za každou barvu)",
+"Build {0}": "Sestavení {0}",
 "colours by nigiri": "barvy losováním (nigiri)",
 "Couldn't load your notes: {0}": "Poznámky se nepodařilo načíst: {0}",
 "DGS has no record of game": "DGS nemá záznam partie",
@@ -10,9 +11,11 @@
 "Edit on DGS": "Upravit na DGS",
 "fair komi: bid on the DGS website": "férové komi: přihazuje se na webu DGS",
 "left): Gobana waits for it to reset so your account isn't blocked. Try again later": "zbývá): Gobana čeká, až se obnoví, aby tvůj účet nebyl zablokován. Zkus to později",
+"no Gobana release has the computer player for this computer yet; try again later": "žádné vydání Gobana zatím nemá počítačového hráče pro tento počítač; zkus to později",
 "No notes on this game yet.": "K této partii zatím nemáš poznámky.",
 "Notes": "Poznámky",
 "Only you can see them. Write them on DGS's game page.": "Vidíš je jen ty. Píšou se na stránce partie na DGS.",
+"the channel is stable or beta": "kanál je stable nebo beta",
 "Which DGS player?": "Který hráč DGS?",
 "you play Black": "hraješ černými",
 "you play White": "hraješ bílými",

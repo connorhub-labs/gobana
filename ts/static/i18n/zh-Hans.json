@@ -1,5 +1,6 @@
 {
 "a double game (one with each colour)": "双局（执黑执白各一局）",
+"Build {0}": "构建 {0}",
 "colours by nigiri": "猜先决定黑白",
 "Couldn't load your notes: {0}": "无法加载你的笔记：{0}",
 "DGS has no record of game": "DGS 没有这盘对局的棋谱",
@@ -10,9 +11,11 @@
 "Edit on DGS": "在 DGS 上编辑",
 "fair komi: bid on the DGS website": "公平贴目：在 DGS 网站上竞价",
 "left): Gobana waits for it to reset so your account isn't blocked. Try again later": "次）：Gobana 会等限额重置，以免你的账号被封。请稍后再试",
+"no Gobana release has the computer player for this computer yet; try again later": "还没有哪个 Gobana 版本包含适合这台电脑的电脑对手；请稍后再试",
 "No notes on this game yet.": "这盘对局还没有笔记。",
 "Notes": "笔记",
 "Only you can see them. Write them on DGS's game page.": "只有你能看到。请在 DGS 的对局页面上编写。",
+"the channel is stable or beta": "频道只能是 stable 或 beta",
 "Which DGS player?": "哪位 DGS 棋手？",
 "you play Black": "你执黑",
 "you play White": "你执白",

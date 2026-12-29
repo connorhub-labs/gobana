@@ -1,5 +1,6 @@
 {
 "a double game (one with each colour)": "eine Doppelpartie (je eine mit jeder Farbe)",
+"Build {0}": "Build {0}",
 "colours by nigiri": "Farben per Nigiri",
 "Couldn't load your notes: {0}": "Deine Notizen ließen sich nicht laden: {0}",
 "DGS has no record of game": "DGS hat keine Aufzeichnung der Partie",
@@ -10,9 +11,11 @@
 "Edit on DGS": "Auf DGS bearbeiten",
 "fair komi: bid on the DGS website": "Fair-Komi: auf der DGS-Website bieten",
 "left): Gobana waits for it to reset so your account isn't blocked. Try again later": "übrig): Gobana wartet, bis es zurückgesetzt wird, damit dein Konto nicht gesperrt wird. Versuch es später noch einmal",
+"no Gobana release has the computer player for this computer yet; try again later": "noch keine Gobana-Version hat den Computergegner für diesen Computer; versuch es später noch einmal",
 "No notes on this game yet.": "Noch keine Notizen zu dieser Partie.",
 "Notes": "Notizen",
 "Only you can see them. Write them on DGS's game page.": "Nur du kannst sie sehen. Schreib sie auf der Partieseite von DGS.",
+"the channel is stable or beta": "der Kanal ist stable oder beta",
 "Which DGS player?": "Welcher DGS-Spieler?",
 "you play Black": "du spielst Schwarz",
 "you play White": "du spielst Weiß",

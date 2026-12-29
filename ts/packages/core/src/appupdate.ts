@@ -2,7 +2,8 @@
  * The Android app updates itself (Me → Updates). Three channels:
  *  - Stable: the newest GitHub release of connorhub-labs/gobana that carries a signed Gobana.apk (and Gobana.apk.json,
  *    written by CI: {version, versionCode, sha256}). Pre-releases are skipped.
- *  - Beta: the same, pre-releases included (ts/tools/publish-beta.sh publishes them): the highest versionCode among the
+ *  - Beta: the same, pre-releases included (ts/tools/publish-beta.sh now publishes betas as normal releases marked
+ *    Latest, so during the 1.0 beta Stable gets them too): the highest versionCode among the
  *    newest few releases that have Gobana.apk, so a beta tester also gets each full release when it's newer. The
  *    default for an install whose version name is a pre-release (1.0.0-beta.1, 1.0.0-test.238).
  *  - Testing: https://go.connorhub.com/download/latest.json, the test build on the developer's home network (docs/android-updates.md).
@@ -15,6 +16,9 @@
  */
 import type { Http, Logger } from "./platform";
 import { REPO } from "./update";
+import { cleanNotes, codeFromVersion, defaultChannel, isCode, isHttps, isSha, releaseNotes, releasesWith, shaFromSums, type Release } from "./releases";
+// (shared with the computers' updater and the engine download: releases.ts)
+export { codeFromVersion, defaultChannel, releaseNotes, shaFromSums } from "./releases";
 import { errText, type Json } from "./util";
 
 export type Channel = "stable" | "beta" | "testing";
@@ -68,20 +72,6 @@ export const APP_TEXT = {
   background: "it installs when Gobana is in the background, or tap Install now",
 };
 
-/** versionCode of a version number when nothing else says (builds before CI numbered them): 1.2.3 → 1002003. */
-export function codeFromVersion(v: string): number {
-  const p = (v || "").replace(/^v/, "").split(/[.-]/).slice(0, 3).map((x) => (/^\d+$/.test(x) ? parseInt(x, 10) : 0));
-  while (p.length < 3) p.push(0);
-  return p[0] * 1_000_000 + p[1] * 1000 + p[2];
-}
-
-const isCode = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0 && n <= 2_100_000_000;
-const isSha = (s: unknown): s is string => typeof s === "string" && /^[0-9a-fA-F]{64}$/.test(s);
-const isHttps = (s: unknown): s is string => typeof s === "string" && /^https:\/\/[^\s/]+\/\S*$/.test(s);
-const cleanNotes = (n: unknown): string[] =>
-  (Array.isArray(n) ? n : typeof n === "string" ? [n] : []).filter((x) => typeof x === "string" && x.trim())
-    .map((x: string) => x.trim().slice(0, 300)).slice(0, 20);
-
 /** The Testing channel's latest.json. Throws with what's wrong. */
 export function parseManifest(j: Json, channel: Channel = "testing"): Offer {
   if (!j || typeof j !== "object" || Array.isArray(j)) throw new Error("the update list isn't readable");
@@ -94,41 +84,12 @@ export function parseManifest(j: Json, channel: Channel = "testing"): Offer {
   return { channel, version, versionCode: code, url: j.url, sha256: j.sha256.toLowerCase(), notes: cleanNotes(j.notes) };
 }
 
-/** Bullet lines of a release's notes (its CHANGELOG section). */
-export function releaseNotes(body: unknown): string[] {
-  const out: string[] = [];
-  for (const line of String(body ?? "").split(/\r\n|\r|\n/)) {
-    const t = line.trim();
-    if (/^[-*] /.test(t)) out.push(t.replace(/^[-* ]+/, "").replace(/\*\*/g, "").trim());
-  }
-  return cleanNotes(out);
-}
-
-/** The sha256 of a file in a SHA256SUMS ("<hash>  <name>" lines), or null. */
-export function shaFromSums(sums: string, name: string): string | null {
-  for (const line of (sums || "").split(/\r?\n/)) {
-    const m = /^([0-9a-fA-F]{64})\s+\*?(.+?)\s*$/.exec(line);
-    if (m && m[2] === name) return m[1].toLowerCase();
-  }
-  return null;
-}
-
-export interface Release { tag: string; body: string; prerelease: boolean; assets: Record<string, string> }
+export type { Release };
 
 /** The published GitHub releases that have Gobana.apk, newest first (by publishing date; drafts are never offered),
  *  pre-releases only when asked for, with their assets by name. */
 export function apkReleases(list: Json, prereleases: boolean): Release[] {
-  if (!Array.isArray(list)) return [];
-  const out: { r: Release; at: number; i: number }[] = [];
-  list.forEach((r: Json, i: number) => {
-    if (!r || typeof r !== "object" || r.draft || (r.prerelease && !prereleases) || !Array.isArray(r.assets)) return;
-    const assets: Record<string, string> = {};
-    for (const a of r.assets) if (a && typeof a.name === "string" && isHttps(a.browser_download_url)) assets[a.name] = a.browser_download_url;
-    if (!assets[APK_NAME]) return;
-    const at = Date.parse(String(r.published_at || r.created_at || ""));
-    out.push({ r: { tag: String(r.tag_name || ""), body: String(r.body || ""), prerelease: !!r.prerelease, assets }, at: isNaN(at) ? 0 : at, i });
-  });
-  return out.sort((a, b) => b.at - a.at || a.i - b.i).map((x) => x.r);
+  return releasesWith(list, APK_NAME, prereleases);
 }
 
 /** The newest GitHub release (not a draft or pre-release) that has Gobana.apk, with its assets by name (Stable). */
@@ -141,12 +102,6 @@ export function bestOffer(offers: (Offer | null)[]): Offer | null {
   let best: Offer | null = null;
   for (const o of offers) if (o && (!best || o.versionCode > best.versionCode)) best = o;
   return best;
-}
-
-/** The channel of an install whose person never chose one: Beta for a pre-release build (1.0.0-beta.1,
- *  1.0.0-test.238: a version name with "-" after the number), else Stable. */
-export function defaultChannel(versionName: string): Channel {
-  return /^v?\d+(\.\d+)*-[0-9A-Za-z]/.test(String(versionName || "").trim()) ? "beta" : "stable";
 }
 
 /** The channel in the settings, when the person chose one. */

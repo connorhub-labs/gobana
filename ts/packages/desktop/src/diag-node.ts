@@ -27,13 +27,24 @@ function have(tool: string): boolean {
   return dirs.some((d) => d && (existsSync(join(d, exe)) || existsSync(join(d, tool.charAt(0).toUpperCase() + tool.slice(1)))));
 }
 
+/** The system in plain words for a problem report: "Windows 11 (10.0.22631, x64)", "macOS (Darwin 23.4.0, arm64)",
+ *  "Linux (6.1.0-rpi7, arm64)". Windows 11 still says 10.0 but its builds start at 22000. */
+export function osLine(type: string, rel: string, cpu: string): string {
+  if (type === "Windows_NT") {
+    const name = rel.startsWith("10.0.") ? (Number(rel.split(".")[2]) >= 22000 ? " 11" : " 10") : "";
+    return `Windows${name} (${rel}, ${cpu})`;
+  }
+  if (type === "Darwin") return `macOS (Darwin ${rel}, ${cpu})`;
+  return `${type} (${rel}, ${cpu})`;
+}
+
 export async function diagnostics(autostartState?: string): Promise<report.DiagInfo> {
   let user = "";
   try { user = userInfo().username; } catch { /* none */ }
   let logTail: string[] = [];
   for (const p of [join(HOME, "gobana.log"), join(HOME, "gobana-stdout.log")]) { logTail = tail(p, 40); if (logTail.length) break; }
   return {
-    os: `${osType()} ${release()} (${arch()})`, runtime: `Node: ${process.version} (${process.execPath})`, home: homedir(), user,
+    os: osLine(osType(), release(), arch()), runtime: `Node: ${process.version} (${process.execPath})`, home: homedir(), user,
     port: PORT, autostart: autostartState, logTail, updateTail: tail(join(HOME, "update.log"), 12),
   };
 }

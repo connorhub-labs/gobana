@@ -1,5 +1,6 @@
 {
 "a double game (one with each colour)": "더블 대국 (흑백 한 판씩)",
+"Build {0}": "빌드 {0}",
 "colours by nigiri": "돌 가리기로 흑백 결정",
 "Couldn't load your notes: {0}": "메모를 불러오지 못했어요: {0}",
 "DGS has no record of game": "DGS에 이 대국의 기보가 없어요",
@@ -10,9 +11,11 @@
 "Edit on DGS": "DGS에서 편집",
 "fair komi: bid on the DGS website": "공정 덤: DGS 웹사이트에서 입찰",
 "left): Gobana waits for it to reset so your account isn't blocked. Try again later": "회 남음): 계정이 차단되지 않도록 Gobana가 초기화를 기다려요. 나중에 다시 시도해 주세요",
+"no Gobana release has the computer player for this computer yet; try again later": "아직 이 컴퓨터용 컴퓨터 상대가 들어 있는 Gobana 릴리스가 없습니다. 나중에 다시 시도하세요",
 "No notes on this game yet.": "이 대국에 대한 메모가 아직 없어요.",
 "Notes": "메모",
 "Only you can see them. Write them on DGS's game page.": "나만 볼 수 있어요. 메모는 DGS의 대국 페이지에서 작성해요.",
+"the channel is stable or beta": "채널은 stable 또는 beta입니다",
 "Which DGS player?": "어느 DGS 기사인가요?",
 "you play Black": "내가 흑",
 "you play White": "내가 백",

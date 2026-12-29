@@ -1,5 +1,6 @@
 {
 "a double game (one with each colour)": "ダブル対局（黒番と白番を1局ずつ）",
+"Build {0}": "ビルド {0}",
 "colours by nigiri": "握りで手番を決定",
 "Couldn't load your notes: {0}": "メモを読み込めませんでした：{0}",
 "DGS has no record of game": "DGSにこの対局の棋譜がありません",
@@ -10,9 +11,11 @@
 "Edit on DGS": "DGSで編集",
 "fair komi: bid on the DGS website": "フェアコミ：DGSのサイトで入札",
 "left): Gobana waits for it to reset so your account isn't blocked. Try again later": "残り）。アカウントが停止されないよう、Gobanaはリセットを待ちます。しばらくしてからもう一度お試しください",
+"no Gobana release has the computer player for this computer yet; try again later": "このコンピューター用のコンピューターの対局相手は、まだどの Gobana リリースにもありません。後でもう一度試してください",
 "No notes on this game yet.": "この対局のメモはまだありません。",
 "Notes": "メモ",
 "Only you can see them. Write them on DGS's game page.": "メモはあなただけが見られます。DGSの対局ページで書いてください。",
+"the channel is stable or beta": "チャンネルは stable か beta です",
 "Which DGS player?": "どのDGSプレイヤーですか？",
 "you play Black": "あなたは黒番",
 "you play White": "あなたは白番",

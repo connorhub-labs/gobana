@@ -6,7 +6,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import qrcode from "qrcode-generator";
 import { api, copy, report, update as upd, type Hub, type Client } from "@gobana/core";
 import { lanBase, serveCopy } from "./copylan";
-import { howInstalled, runUpdate, RAW } from "./updater";
+import { CHECK, howInstalled, runUpdate } from "./updater";
 import { guard, sameOrigin } from "./guard";
 import { takeSgf } from "./opensgf";
 import { HOME } from "./paths";
@@ -125,8 +125,14 @@ export function makeServer(o: ServerOptions): Server {
       return json(res, 200, { ...hub.update, can_update: can, why_not: why, checks_on: await upd.updateChecksOn(hub) }, true);
     }
     if (path === "/api/update/check" && post) {
-      await upd.checkUpdate(hub, RAW);
+      await upd.checkUpdate(hub, CHECK);
       return json(res, 200, { ...hub.update, ok: !hub.update.error });
+    }
+    if (path === "/api/update/channel" && post) {     // Me → Updates → Channel: saved, then checked at once
+      try { await upd.setDesktopChannel(hub, ((await body()) as any)?.channel); }
+      catch (e) { return json(res, 200, { ok: false, error: (e as Error).message }); }
+      await upd.checkUpdate(hub, CHECK);
+      return json(res, 200, { ...hub.update, ok: true });
     }
     if (path === "/api/update/run" && post) return json(res, 200, await runUpdate(hub));
     if (path === "/api/report/status" && method === "GET") return reply(await report.reportStatus(hub));

@@ -98,6 +98,14 @@ export const nullGameLog: GameLog = {
 export interface UpdateInfo {
   current: string; latest: string | null; available: boolean; notes: Json[]; checked: number | null;
   error: string | null; can_update: boolean; why_not: string;
+  /** the computers (update.ts): this copy's build ({name: "1.0.0-test.512", code: 100000512}; code 0 outside CI) */
+  build?: { name: string; code: number } | null;
+  /** the computers' update channel: stable (a version bump on main) or beta (the newest release with a higher build) */
+  channel?: "stable" | "beta";
+  channel_chosen?: boolean;
+  /** what's offered on Beta: its build number and the release (tag) it comes from */
+  latest_build?: number | null;
+  tag?: string | null;
 }
 
 function localTime(utc: string): string | null {
@@ -321,7 +329,7 @@ export class Hub {
   constructor(public platform: Platform) {
     this.store = new Store(platform.storage, platform.log);
     this.update = { current: platform.version, latest: null, available: false, notes: [], checked: null,
-                    error: null, can_update: false, why_not: "" };
+                    error: null, can_update: false, why_not: "", ...(platform.build ? { build: platform.build } : {}) };
   }
 
   /**

@@ -17,13 +17,13 @@ import { autostart, windowsStopAll, winVbs } from "./autostart";
 import { openApp } from "./appwindow";
 import { stashSgf } from "./opensgf";
 import { diagnostics } from "./diag-node";
-import { ENTRY, HOME, NODE, PROBE, URL_, migrateHome, running, version } from "./paths";
+import { ENTRY, HOME, NODE, PROBE, URL_, build, buildLabel, migrateHome, running, version } from "./paths";
 import { report } from "@gobana/core";
 import { main } from "./main";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-const HELP = `Gobana ${version()}
+const HELP = `Gobana ${buildLabel()}
 
   gobana                 run Gobana (open ${URL_})
   gobana --open          run it and open the page
@@ -52,12 +52,14 @@ async function summaryText(): Promise<string> {
   await autostart("status", (m) => { state = m; });
   const d = await diagnostics(state);
   const up = await running();
-  const lines = [report.MARKER, "", `- Gobana: ${version()} (desktop)`, `- OS: ${d.os}`, `- ${d.runtime}`, `- Port: ${d.port}`,
+  const lines = [report.MARKER, "", report.buildLine(build().name, "desktop", build().code), `- OS: ${d.os}`, `- ${d.runtime}`, `- Port: ${d.port}`,
                  `- Running: ${up ? "yes" : "no"}`, `- Autostart: ${state}`];
   if (up) {
     try {
       const st = await (await fetch(PROBE + "/api/settings")).json() as any;
       lines.push(`- Experimental servers on: ${(st.experimental || []).join(", ") || "none"}`);
+      const u = await (await fetch(PROBE + "/api/update")).json() as any;
+      if (u?.channel) lines.splice(3, 0, report.channelLine(u.channel, !!u.channel_chosen));
       const rs = await (await fetch(PROBE + "/api/report/status")).json() as any;
       // every server it knows: running ones with their state, the others as off (and why)
       lines.push("", "### Servers", ...report.serverLines(rs.servers || {}));
@@ -115,7 +117,7 @@ export async function cli(args: string[]): Promise<number | null> {
     catch (e) { console.error(`Couldn't move ~/.connorgo to ${HOME}: ${(e as Error).message}`); }
   }
   if (cmd === "-h" || cmd === "--help" || cmd === "help") { console.log(HELP); return 0; }
-  if (cmd === "--version") { console.log(version()); return 0; }
+  if (cmd === "--version") { console.log(buildLabel()); return 0; }
   if (cmd === "status") {
     if (await running()) { console.log(`Gobana is running: ${URL_}`); return 0; }
     console.log("Gobana is not running"); return 1;

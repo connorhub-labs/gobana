@@ -22,9 +22,13 @@ import type { EngineFile, EngineProcess } from "./platform";
 import { Board, gtpVertex, parseVertex } from "./tygem_ai";
 import { resultCode } from "./sgf";
 import { errText, Mutex, pyInt, same, withTimeout, type Json } from "./util";
+import { releasesWith } from "./releases";
+import { APP_INFO, BETA_LOOK, RELEASES_LIST } from "./update";
 
 export const KATAGO_VERSION = "1.18.1";
 export const RELEASES = "https://github.com/connorhub-labs/gobana/releases";
+// i18n: the page shows it after "Couldn't download the computer player:"
+export const NO_ENGINE_RELEASE = "no Gobana release has the computer player for this computer yet; try again later";
 
 /** The networks, from katagotraining.org (KataGo's network license: MIT-style, see docs/katago.md). */
 export const NETWORKS: Record<"main" | "human", Required<Omit<EngineFile, "program">>> = {
@@ -381,11 +385,46 @@ export class Computer implements Adapter {
     return out;
   }
 
-  /** The engine program for this computer, with its SHA-256 from the release's katago-SHA256SUMS. */
+  /** The engine program for this computer, with its SHA-256 from the same release's katago-SHA256SUMS. Where from:
+   *  the release this copy came from (tag v<version>, or the one whose gobana-app.json names this build: a beta's
+   *  tag isn't known when it's built), else the newest published release that has the file (a release with only
+   *  the Android app, like beta 1, has none). When GitHub's list can't be read: v<version>, then releases/latest. */
   async programDownload(): Promise<EngineFile> {
     const e = this.hub.platform.engine!;
     const { name, urls, sums } = programUrls(e.target, this.hub.platform.version, e.releases);
     const tried: string[] = [];
+    if (!e.releases) {
+      const get = async (url: string, json = false) => {
+        const r = await this.hub.platform.http.request({ method: "GET", url, timeoutMs: 30000,
+          headers: { "User-Agent": `Gobana/${this.hub.platform.version}`, ...(json ? { Accept: "application/vnd.github+json" } : {}) } });
+        if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+        return r.text;
+      };
+      let list: Json = null;
+      try { list = JSON.parse(await get(RELEASES_LIST, true)); } catch (err) { tried.push(`the release list: ${errText(err)}`); }
+      if (Array.isArray(list)) {
+        const rels = releasesWith(list, name, true);
+        if (!rels.length) throw new Error(NO_ENGINE_RELEASE);
+        const build = this.hub.platform.build?.code;
+        let own = rels.find((r) => r.tag === `v${this.hub.platform.version}` && !build) ?? null;
+        if (!own && build) {
+          for (const r of rels.slice(0, BETA_LOOK)) {
+            if (!r.assets[APP_INFO]) continue;
+            try { if (JSON.parse(await get(r.assets[APP_INFO]))?.build === build) { own = r; break; } } catch { /* not this one */ }
+          }
+          own ??= rels.find((r) => r.tag === `v${this.hub.platform.version}`) ?? null;
+        }
+        for (const r of (own ? [own, ...rels.filter((x) => x !== own)] : rels).slice(0, 5)) {
+          if (!r.assets["katago-SHA256SUMS"]) { tried.push(`${r.tag}: no katago-SHA256SUMS`); continue; }
+          try {
+            const sha = sumFor(await get(r.assets["katago-SHA256SUMS"]), name);
+            if (sha) return { name, url: r.assets[name], sha256: sha, program: true };
+            tried.push(`${r.tag}: no ${name} listed`);
+          } catch (err) { tried.push(`${r.tag}: ${errText(err)}`); }
+        }
+        throw new Error(`couldn't find the engine for this computer (${tried.join("; ")})`);
+      }
+    }
     for (let i = 0; i < urls.length; i++) {
       try {
         const r = await this.hub.platform.http.request({ method: "GET", url: sums[i], timeoutMs: 30000 });

@@ -66,3 +66,22 @@ test("the Android app's diagnostics show the full build, its versionCode and the
   assert.match(s, /^- Gobana: 1\.0\.0 \(desktop, versionCode 100000250\)$/m);
   assert.match(s, /^- Update channel: stable$/m);
 });
+
+test("a computer's diagnostics name its build, its build number, its system and its update channel", async () => {
+  const f = fakePlatform([]);
+  f.platform.diagnostics = async () => ({ os: "Windows 11 (win32 x64)", runtime: "Node v22.12.0" });
+  f.platform.build = { name: "1.0.0-test.512", code: 100000512 };
+  const hub = new Hub(f.platform);
+  let s = await summary(hub);
+  assert.match(s, /^- Gobana: 1\.0\.0-test\.512 \(desktop, build 100000512\)$/m);
+  assert.match(s, /^- OS: Windows 11 \(win32 x64\)$/m);
+  assert.doesNotMatch(s, /Update channel/);                            // not known before the first check
+  Object.assign(hub.update, { channel: "beta", channel_chosen: false });
+  s = await summary(hub);
+  assert.match(s, /^- Update channel: beta \(the default for this build\)$/m);
+  // the report's version field carries the build's name too
+  const p = await reportPreview(hub, { what: "x" });
+  assert.match(String((p.body as any).title) + (p.body as any).body, /1\.0\.0-test\.512/);
+  f.platform.build = { name: "1.0.0", code: 0 };                       // a copy built outside CI
+  assert.match(await summary(hub), /^- Gobana: 1\.0\.0 \(desktop\)$/m);
+});

@@ -1,5 +1,6 @@
 {
 "a double game (one with each colour)": "подвійна партія (по одній кожним кольором)",
+"Build {0}": "Збірка {0}",
 "colours by nigiri": "кольори за нігірі",
 "Couldn't load your notes: {0}": "Не вдалося завантажити нотатки: {0}",
 "DGS has no record of game": "DGS не має запису партії",
@@ -10,9 +11,11 @@
 "Edit on DGS": "Змінити на DGS",
 "fair komi: bid on the DGS website": "чесне комі: ставки на сайті DGS",
 "left): Gobana waits for it to reset so your account isn't blocked. Try again later": "залишилося): Gobana чекає, доки він оновиться, щоб акаунт не заблокували. Спробуй пізніше",
+"no Gobana release has the computer player for this computer yet; try again later": "у жодному випуску Gobana ще немає комп'ютерного суперника для цього комп'ютера; спробуй пізніше",
 "No notes on this game yet.": "Нотаток до цієї партії ще немає.",
 "Notes": "Нотатки",
 "Only you can see them. Write them on DGS's game page.": "Їх бачиш лише ти. Пишуться вони на сторінці партії на DGS.",
+"the channel is stable or beta": "канал — stable або beta",
 "Which DGS player?": "Який гравець DGS?",
 "you play Black": "ти граєш чорними",
 "you play White": "ти граєш білими",

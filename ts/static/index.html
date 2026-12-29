@@ -1122,10 +1122,12 @@ function updDot(){
   if(on&&!d){ const x=document.createElement("span"); x.className="udot"; x.setAttribute("aria-label","update available"); b.appendChild(x); }
   if(!on&&d) d.remove();
 }
+const updLabel=u=>u&&(u.build&&u.build.name||u.current)||"";
 function updateCard(){
   const u=S.status?.update; if(!u) return "";
   if(u.app&&window.GOBANA_APP_UPDATES) return appCard(u.app);
-  let h=`<div class="sect">Updates</div><div class="card" id="upd"><div class="row srow"><div class="grow"><b>Gobana ${esc(u.current)}</b>`;
+  // a computer's build (1.0.0-test.512, build 100000512): what a tester's report names
+  let h=`<div class="sect">Updates</div><div class="card" id="upd"><div class="row srow"><div class="grow"><b>Gobana ${esc(updLabel(u))}</b>${u.build&&u.build.code?`<div class="sub">${esc(trT("Build {0}",String(u.build.code)))}</div>`:""}`;
   if(u.available){
     h+=`<div class="sub">Version <b>${esc(u.latest)}</b> is available.</div></div></div>`;
     if(u.notes&&u.notes.length) h+=`<ul class="sub" style="margin:6px 0 0 18px;padding:0">${u.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`;
@@ -1136,6 +1138,11 @@ function updateCard(){
     h+=`<div class="sub">${u.error?esc(u.error):u.checked?"Up to date":"Not checked yet"}</div></div>
       <div class="ctl"><button class="b" id="uChk">Check now</button></div></div>`;
   }
+  // a computer's channel (core update.ts): Stable or Beta, with the phone's words for who each is for
+  if(u.channel){ const CH=APP_CHANNELS.slice(0,2);
+    h+=`<div style="margin-top:12px"><div class="sub" style="margin-bottom:4px">Channel</div><div class="seg" style="grid-template-columns:repeat(2,1fr)" role="radiogroup" aria-label="Update channel">${CH.map(([c,l])=>
+      `<button data-uch="${c}" role="radio" aria-checked="${u.channel===c}" class="${u.channel===c?"on":""}">${l}</button>`).join("")}</div>
+      ${CH.map(([c,l,who])=>`<div class="sub" style="margin-top:4px${u.channel===c?";color:var(--text)":""}"><b>${l}</b> <span>${who}</span></div>`).join("")}</div>`; }
   h+=`<div class="row srow" style="margin-top:10px"><div class="grow sub">Check for updates once a day</div>
     <div class="ctl"><button class="sw${S.updChecks!==false?" on":""}" id="uAuto" role="switch" aria-checked="${S.updChecks!==false}" aria-label="Check for updates"></button></div></div></div>`;
   return h;
@@ -1232,6 +1239,13 @@ function bindUpdate(){
     try{ const r=await (await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({update_check:on})})).json();
       if(!r.ok) throw new Error(r.error||"failed"); S.updChecks=on; auto.classList.toggle("on",on); auto.setAttribute("aria-checked",on); toast(on?"Update checks on ✓":"Update checks off ✓","ok"); }
     catch(x){ toast("Failed: "+x.message,"bad",7000); } auto.disabled=false; };
+  // a computer's channel: Switching… → Channel switched ✓ (then checked at once) / failed
+  document.querySelectorAll("[data-uch]").forEach(b=>b.onclick=async()=>{ const c=b.dataset.uch; if(b.classList.contains("on")) return;
+    const label=APP_CHANNEL_NAME[c]||APP_CHANNEL_NAME.stable; document.querySelectorAll("[data-uch]").forEach(x=>x.disabled=true); toast(tr(label)+"…","wait",0);
+    try{ const r=await (await fetch("/api/update/channel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({channel:c})})).json();
+      if(!r.ok) throw new Error(r.error||"failed");
+      S.status.update=r; toast(r.error?trT("Channel switched ✓ but couldn't check: {0}",tr(r.error)):tr("Channel switched ✓"),"ok"); updDot(); renderProfile(); }
+    catch(x){ toast(trT("{0} failed: {1}",tr(label),tr(x.message)),"bad",7000); document.querySelectorAll("[data-uch]").forEach(x=>x.disabled=false); } });
   if(run) run.onclick=async()=>{
     const want=S.status.update.latest;
     if(!await askConfirm(`Update Gobana to ${want}? It restarts, so any game you're playing disconnects for about 30 seconds.`,"Update now")) return;
@@ -1241,7 +1255,7 @@ function bindUpdate(){
     catch(x){ S.updating=false; toast("Update didn't start: "+x.message,"bad",9000); run.disabled=false; run.textContent="Update now"; return; }
     const t0=Date.now(); let wentDown=false;
     const poll=async()=>{
-      let v=null; try{ v=(await (await fetch("/api/update",{cache:"no-store"})).json()).current; }catch(e){ wentDown=true; }
+      let v=null; try{ v=updLabel(await (await fetch("/api/update",{cache:"no-store"})).json()); }catch(e){ wentDown=true; }
       if(v===want){ toast(`Updated to ${want} ✓`,"ok",4000); setTimeout(()=>location.reload(),1200); return; }
       if(Date.now()-t0>180000){ S.updating=false;
         toast(wentDown&&v?"Gobana restarted but the update didn't install. Me → Report a problem includes the update log.":"The update didn't finish. Try again, or send a report from Me → Report a problem.","bad",0);

@@ -1,5 +1,6 @@
 # Every Gobana download, built and tested here: each one is installed on a real machine (or emulator / simulator),
-# checked, updated to a newer release served locally (computers), and uninstalled again.
+# checked, updated to a newer release served locally (computers: first beta to beta, build N to build N+1 on the
+# Beta channel, then to a newer version on Stable), and uninstalled again.
 #   Windows: Gobana-Setup.exe   Mac: Gobana.pkg   Linux: gobana-linux-x64.tar.gz / -arm64 (+ get-gobana.sh)
 #   Android: Gobana.apk         iPhone/iPad: simulator build (a device build needs an Apple Developer account)
 #   gobana-app.tar.gz + SHA256SUMS: the app files every installed computer updates itself from
@@ -10,11 +11,14 @@
 # Each installer carries its own Node runtime (latest Node 22, checked against nodejs.org's SHA256SUMS), so nothing
 # is downloaded at install time.
 # On pull requests only the app bundle and the Android app are built (while the new servers are being worked on); the
-# computer installers and the iPhone build run on main, where a release needs all of them, and when started by hand.
+# computer installers run on main, where a release needs all of them, when started by hand, and on a pull request
+# labelled "installers" (so one pull request run builds a whole beta: ts/tools/publish-beta.sh). The iPhone build
+# runs on main and by hand. Adding another label starts nothing.
 name: Installers (TypeScript)
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main]
   workflow_dispatch:
@@ -25,6 +29,8 @@ permissions:
 jobs:
   app:
     name: App bundle
+    # (a label other than "installers" being added starts nothing: the jobs after this one need it)
+    if: github.event.action != 'labeled' || github.event.label.name == 'installers'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -37,9 +43,17 @@ jobs:
           node-version: "22"
       - run: npm ci
       - run: npm test
+      # the build number: 100000000 + this run's number, the same one the Android app gets; named like the release on
+      # main, else <version>-test.<run> (tools/bundle.js reads GITHUB_RUN_NUMBER and GITHUB_REF)
       - run: npm run bundle
+      - run: cat build/app/BUILD.json build/gobana-app.json
       - name: A newer app archive for the update tests (version 99.0.0)
-        run: GOBANA_VERSION=99.0.0 GOBANA_BUILD_DIR=build/next node tools/bundle.js
+        run: GOBANA_VERSION=99.0.0 GOBANA_BUILD_NAME=99.0.0 GOBANA_BUILD=$((100000002 + GITHUB_RUN_NUMBER)) GOBANA_BUILD_DIR=build/next node tools/bundle.js
+      - name: The next beta's app archive for the beta-to-beta update tests (build N+1)
+        run: |
+          V="$(sed -nE 's/^version *= *"([^"]+)".*/\1/p' ../pyproject.toml)"
+          GOBANA_BUILD_NAME="$V-test.$((GITHUB_RUN_NUMBER + 1))" GOBANA_BUILD=$((100000001 + GITHUB_RUN_NUMBER)) GOBANA_BUILD_DIR=build/beta-next node tools/bundle.js
+          cat build/beta-next/gobana-app.json
       - name: Smoke test the bundle
         run: |
           export GOBANA_HOME="$RUNNER_TEMP/h" GOBANA_PORT=8120 GOBANA_NO_UPDATE_CHECK=1
@@ -55,9 +69,14 @@ jobs:
           path: |
             ts/build/app
             ts/build/gobana-app.tar.gz
+            ts/build/gobana-app.json
             ts/build/SHA256SUMS
             ts/build/next/gobana-app.tar.gz
+            ts/build/next/gobana-app.json
             ts/build/next/SHA256SUMS
+            ts/build/beta-next/gobana-app.tar.gz
+            ts/build/beta-next/gobana-app.json
+            ts/build/beta-next/SHA256SUMS
           include-hidden-files: true
 
   # The computer player's engine, KataGo (gobana-reports#52, docs/katago.md), for each platform: ts/tools/build-katago.sh
@@ -66,6 +85,7 @@ jobs:
   # computer's engine plays a short game here (ts/tools/katago-e2e.js) before it can be published.
   engine:
     name: KataGo ${{ matrix.target }}
+    if: github.event.action != 'labeled' || github.event.label.name == 'installers'
     strategy:
       fail-fast: false
       matrix:
@@ -117,6 +137,7 @@ jobs:
   # the Android engine on its own, so the APK never waits on the other engine builds (the Mac runner can queue for long)
   engine-android:
     name: KataGo android-arm64
+    if: github.event.action != 'labeled' || github.event.label.name == 'installers'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -137,7 +158,7 @@ jobs:
   windows:
     name: Windows installer
     needs: app
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'installers')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -151,8 +172,9 @@ jobs:
           path: ts/build
       - name: Version and Node runtime
         run: |
-          $v = (Select-String -Path pyproject.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
-          "VERSION=$v" >> $env:GITHUB_ENV
+          $b = Get-Content ts/build/app/BUILD.json -Raw | ConvertFrom-Json
+          "VERSION=$($b.name)" >> $env:GITHUB_ENV
+          "BUILD=$($b.build)" >> $env:GITHUB_ENV
           node ts/tools/get-node.js win x64 ts/build/app/node.exe
           if ($LASTEXITCODE -ne 0) { throw "no Node runtime" }
       - name: Find Inno Setup
@@ -163,7 +185,7 @@ jobs:
           "ISCC=$iscc" >> $env:GITHUB_ENV
       - name: Build Gobana-Setup.exe
         run: |
-          & $env:ISCC /Qp "/DAppVersion=$env:VERSION" "/DAppDir=$env:GITHUB_WORKSPACE\ts\build\app" "/O$env:RUNNER_TEMP\out" ts\installer\windows\gobana.iss
+          & $env:ISCC /Qp "/DAppVersion=$env:VERSION" "/DAppBuild=$env:BUILD" "/DAppDir=$env:GITHUB_WORKSPACE\ts\build\app" "/O$env:RUNNER_TEMP\out" ts\installer\windows\gobana.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
           Get-Item "$env:RUNNER_TEMP\out\Gobana-Setup.exe" | Select-Object Name, Length
       - name: Install it (silently)
@@ -197,13 +219,29 @@ jobs:
           $ok = $false
           foreach ($i in 1..30) { try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 http://127.0.0.1:8101/api/settings | Out-Null; $ok = $true; break } catch { Start-Sleep 1 } }
           if (-not $ok) { throw "didn't come back" }
+      # beta to beta: build N (this installer) finds build N+1 in a release (Beta channel), updates and runs as N+1
+      - name: Update it to the next beta (build N+1, served locally) and check it runs as that build
+        run: |
+          $b = Get-Content ts/build/beta-next/gobana-app.json -Raw | ConvertFrom-Json
+          Start-Process -WindowStyle Hidden node -ArgumentList 'ts/tools/fake-release.js', 'ts/build/beta-next', $b.version, '8197', 'v9.9.9-beta.2'
+          Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*gobana.js*serve*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+          $env:GOBANA_RELEASES_LIST = 'http://127.0.0.1:8197/api/releases'; $env:GOBANA_RELEASE_API = 'http://127.0.0.1:8197/api/'
+          $env:GOBANA_UPDATE_RAW = 'http://127.0.0.1:8197/raw'; $env:GOBANA_NO_UPDATE_CHECK = '1'
+          & "$env:LOCALAPPDATA\Gobana\bin\gobana.cmd" autostart on
+          node ts/tools/update-e2e.js $b.version 8101 --channel beta
+          if ($LASTEXITCODE -ne 0) { Get-Content "$env:USERPROFILE\.gobana\update.log"; throw "beta update failed" }
+          $v = & "$env:LOCALAPPDATA\Gobana\bin\gobana.cmd" --version
+          Write-Output "now: $v"
+          if ("$v" -ne "$($b.version) (build $($b.build))") { throw "gobana --version says $v, not build $($b.build)" }
+          Get-Content "$env:USERPROFILE\.gobana\update.log"
       - name: Update it to a newer release (served locally) and check it restarts as that version
         run: |
           Start-Process -WindowStyle Hidden node -ArgumentList 'ts/tools/fake-release.js', 'ts/build/next', '99.0.0', '8199'
           Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*gobana.js*serve*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
           $env:GOBANA_UPDATE_RAW = 'http://127.0.0.1:8199/raw'; $env:GOBANA_RELEASE_API = 'http://127.0.0.1:8199/api/'; $env:GOBANA_NO_UPDATE_CHECK = '1'
+          $env:GOBANA_RELEASES_LIST = 'http://127.0.0.1:8199/api/releases'
           & "$env:LOCALAPPDATA\Gobana\bin\gobana.cmd" autostart on
-          node ts/tools/update-e2e.js 99.0.0
+          node ts/tools/update-e2e.js 99.0.0 8101 --channel stable
           if ($LASTEXITCODE -ne 0) { Get-Content "$env:USERPROFILE\.gobana\update.log"; throw "update failed" }
           Get-Content "$env:USERPROFILE\.gobana\update.log"
       - name: Uninstall it
@@ -226,7 +264,7 @@ jobs:
   mac:
     name: Mac installer
     needs: app
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'installers')
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
@@ -268,12 +306,26 @@ jobs:
           for i in $(seq 1 30); do sleep 1; curl -fsS -m 2 -o /dev/null http://127.0.0.1:8101/api/settings && { up=yes; break; }; done
           [ "$up" = yes ] || { echo "launchd didn't restart it"; exit 1; }      # launchd waits up to 10 s between starts
           sleep 3; pgrep -fl tray-mac.js || { echo "the menu-bar icon isn't running:"; tail -20 ~/.gobana/gobana-stdout.log; exit 1; }
+      # beta to beta: build N (this installer) finds build N+1 in a release (Beta channel), updates and runs as N+1
+      - name: Update it to the next beta (build N+1, served locally) and check it runs as that build
+        run: |
+          NAME="$(node -p 'require("./ts/build/beta-next/gobana-app.json").version')"
+          BUILD="$(node -p 'require("./ts/build/beta-next/gobana-app.json").build')"
+          (node ts/tools/fake-release.js ts/build/beta-next "$NAME" 8197 v9.9.9-beta.2 &)
+          GOBANA_RELEASES_LIST=http://127.0.0.1:8197/api/releases GOBANA_RELEASE_API=http://127.0.0.1:8197/api/ \
+            GOBANA_UPDATE_RAW=http://127.0.0.1:8197/raw GOBANA_NO_UPDATE_CHECK=1 gobana autostart on
+          sleep 5
+          node ts/tools/update-e2e.js "$NAME" 8101 --channel beta || { cat ~/.gobana/update.log; exit 1; }
+          V="$(gobana --version)"; echo "now: $V"
+          [ "$V" = "$NAME (build $BUILD)" ] || { echo "gobana --version says $V, not build $BUILD"; exit 1; }
+          cat ~/.gobana/update.log
       - name: Update it to a newer release (served locally) and check it restarts as that version
         run: |
           (node ts/tools/fake-release.js ts/build/next 99.0.0 8199 &)
-          GOBANA_UPDATE_RAW=http://127.0.0.1:8199/raw GOBANA_RELEASE_API=http://127.0.0.1:8199/api/ GOBANA_NO_UPDATE_CHECK=1 gobana autostart on
+          GOBANA_UPDATE_RAW=http://127.0.0.1:8199/raw GOBANA_RELEASE_API=http://127.0.0.1:8199/api/ GOBANA_NO_UPDATE_CHECK=1 \
+            GOBANA_RELEASES_LIST=http://127.0.0.1:8199/api/releases gobana autostart on
           sleep 5
-          node ts/tools/update-e2e.js 99.0.0 || { cat ~/.gobana/update.log; exit 1; }
+          node ts/tools/update-e2e.js 99.0.0 8101 --channel stable || { cat ~/.gobana/update.log; exit 1; }
           cat ~/.gobana/update.log
       - name: Uninstall it
         run: |
@@ -291,7 +343,7 @@ jobs:
   linux:
     name: Linux ${{ matrix.arch }}
     needs: app
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'installers')
     strategy:
       fail-fast: false
       matrix:
@@ -318,6 +370,7 @@ jobs:
       - name: Install it the one-line way (from this build)
         run: |
           mkdir -p "$RUNNER_TEMP/dl" && cp "$RUNNER_TEMP/out/gobana-linux-${{ matrix.arch }}.tar.gz" "$RUNNER_TEMP/dl/"
+          (cd "$RUNNER_TEMP/dl" && sha256sum gobana-linux-*.tar.gz > SHA256SUMS)
           (cd "$RUNNER_TEMP/dl" && python3 -m http.server 8199 >/dev/null 2>&1 &) ; sleep 1
           GOBANA_DOWNLOAD=http://127.0.0.1:8199 sh ts/installer/linux/get-gobana.sh
       - name: Check it
@@ -343,14 +396,29 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "$U")" = 200
           test "$(curl -s -o /dev/null -w '%{http_code}' "$U")" = 404
           rm ~/.gobana/logins/igs.cred
+      # beta to beta: build N (this installer) finds build N+1 in a release (Beta channel), updates and runs as N+1
+      - name: Update it to the next beta (build N+1, served locally) and check it runs as that build
+        run: |
+          NAME="$(node -p 'require("./ts/build/beta-next/gobana-app.json").version')"
+          BUILD="$(node -p 'require("./ts/build/beta-next/gobana-app.json").build')"
+          (node ts/tools/fake-release.js ts/build/beta-next "$NAME" 8197 v9.9.9-beta.2 &)
+          pkill -f "gobana.js serve" || true; sleep 1
+          export GOBANA_RELEASES_LIST=http://127.0.0.1:8197/api/releases GOBANA_RELEASE_API=http://127.0.0.1:8197/api/ \
+                 GOBANA_UPDATE_RAW=http://127.0.0.1:8197/raw GOBANA_NO_UPDATE_CHECK=1
+          if systemctl --user show-environment >/dev/null 2>&1; then ~/.local/bin/gobana autostart on; else (~/.local/bin/gobana serve > /tmp/s.log 2>&1 &); fi
+          sleep 4
+          node ts/tools/update-e2e.js "$NAME" 8101 --channel beta || { cat ~/.gobana/update.log; exit 1; }
+          V="$(~/.local/bin/gobana --version)"; echo "now: $V"
+          [ "$V" = "$NAME (build $BUILD)" ] || { echo "gobana --version says $V, not build $BUILD"; exit 1; }
       - name: Update it to a newer release (served locally) and check it restarts as that version
         run: |
           (node ts/tools/fake-release.js ts/build/next 99.0.0 8198 &)
           pkill -f "gobana.js serve" || true; sleep 1
-          export GOBANA_UPDATE_RAW=http://127.0.0.1:8198/raw GOBANA_RELEASE_API=http://127.0.0.1:8198/api/ GOBANA_NO_UPDATE_CHECK=1
+          export GOBANA_UPDATE_RAW=http://127.0.0.1:8198/raw GOBANA_RELEASE_API=http://127.0.0.1:8198/api/ GOBANA_NO_UPDATE_CHECK=1 \
+                 GOBANA_RELEASES_LIST=http://127.0.0.1:8198/api/releases
           if systemctl --user show-environment >/dev/null 2>&1; then ~/.local/bin/gobana autostart on; else (~/.local/bin/gobana serve > /tmp/s.log 2>&1 &); fi
           sleep 4
-          node ts/tools/update-e2e.js 99.0.0 || { cat ~/.gobana/update.log; exit 1; }
+          node ts/tools/update-e2e.js 99.0.0 8101 --channel stable || { cat ~/.gobana/update.log; exit 1; }
           cat ~/.local/share/gobana/app/VERSION
       - name: Uninstall it
         run: |
@@ -545,7 +613,7 @@ jobs:
           cp dl/ts-windows-installer/Gobana-Setup.exe dl/ts-mac-installer/Gobana.pkg dist/
           cp dl/ts-linux-x64/gobana-linux-x64.tar.gz dl/ts-linux-arm64/gobana-linux-arm64.tar.gz dist/
           cp ts/installer/linux/get-gobana.sh dist/
-          cp dl/ts-app/gobana-app.tar.gz dist/
+          cp dl/ts-app/gobana-app.tar.gz dl/ts-app/gobana-app.json dist/
           # copies installed before the rename to Gobana update themselves from connorgo-app.tar.gz: the same archive
           # (it carries a connorgo.js stub and the .connorgo-app marker those copies look for)
           cp dl/ts-app/gobana-app.tar.gz dist/connorgo-app.tar.gz
