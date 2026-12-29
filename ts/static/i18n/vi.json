@@ -3260,5 +3260,16 @@
 "Nothing on the Stable channel yet: no release with the Android app has been published.": "Kênh Ổn định chưa có gì: chưa có bản phát hành nào có ứng dụng Android được công bố.",
 "Switching to the Beta channel": "Đang chuyển sang kênh Beta",
 "the channel is stable, beta or testing": "kênh là stable, beta hoặc testing",
-"You keep the version you have. Gobana checks again by itself.": "Bạn vẫn giữ phiên bản hiện có. Gobana sẽ tự kiểm tra lại."
+"You keep the version you have. Gobana checks again by itself.": "Bạn vẫn giữ phiên bản hiện có. Gobana sẽ tự kiểm tra lại.",
+"Check your logins": "Kiểm tra đăng nhập",
+"Connecting to the servers…": "Đang kết nối các máy chủ…",
+"Connecting…": "Đang kết nối…",
+"Not signed in": "Chưa đăng nhập",
+"Save your login for a Go server to play there. Until then you can watch games as a guest.": "Lưu đăng nhập của một máy chủ cờ vây để chơi ở đó. Trong lúc chờ, bạn có thể xem ván đấu với tư cách khách.",
+"Sign in to a server": "Đăng nhập vào máy chủ",
+"Sign in to a server to play.": "Hãy đăng nhập vào một máy chủ để chơi.",
+"Sign in to play": "Đăng nhập để chơi",
+"Signed out on": "Đã đăng xuất trên",
+"Signed out on {0}": "Đã đăng xuất trên {0}",
+"Signing in to {0}": "Đang đăng nhập vào {0}"
 }

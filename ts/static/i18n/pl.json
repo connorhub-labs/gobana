@@ -3260,5 +3260,16 @@
 "Nothing on the Stable channel yet: no release with the Android app has been published.": "Na kanale Stabilnym na razie nic nie ma: nie opublikowano jeszcze wydania z aplikacją na Androida.",
 "Switching to the Beta channel": "Przełączanie na kanał Beta",
 "the channel is stable, beta or testing": "kanał to stable, beta lub testing",
-"You keep the version you have. Gobana checks again by itself.": "Zostaje ci obecna wersja. Gobana sprawdzi ponownie sama."
+"You keep the version you have. Gobana checks again by itself.": "Zostaje ci obecna wersja. Gobana sprawdzi ponownie sama.",
+"Check your logins": "Sprawdź dane logowania",
+"Connecting to the servers…": "Łączenie z serwerami…",
+"Connecting…": "Łączenie…",
+"Not signed in": "Niezalogowano",
+"Save your login for a Go server to play there. Until then you can watch games as a guest.": "Zapisz dane logowania do serwera go, aby tam grać. Do tego czasu możesz oglądać partie jako gość.",
+"Sign in to a server": "Zaloguj się na serwer",
+"Sign in to a server to play.": "Zaloguj się na serwer, aby grać.",
+"Sign in to play": "Zaloguj się, aby grać",
+"Signed out on": "Wylogowano na",
+"Signed out on {0}": "Wylogowano na {0}",
+"Signing in to {0}": "Logowanie na {0}"
 }

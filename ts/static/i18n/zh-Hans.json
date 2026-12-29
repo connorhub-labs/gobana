@@ -3260,5 +3260,16 @@
 "Nothing on the Stable channel yet: no release with the Android app has been published.": "稳定版渠道暂时还没有内容：还没有发布带 Android 应用的正式版本。",
 "Switching to the Beta channel": "正在切换到 Beta 渠道",
 "the channel is stable, beta or testing": "渠道只能是 stable、beta 或 testing",
-"You keep the version you have. Gobana checks again by itself.": "你会继续使用当前版本。Gobana 之后会自动再检查。"
+"You keep the version you have. Gobana checks again by itself.": "你会继续使用当前版本。Gobana 之后会自动再检查。",
+"Check your logins": "检查登录信息",
+"Connecting to the servers…": "正在连接服务器…",
+"Connecting…": "正在连接…",
+"Not signed in": "未登录",
+"Save your login for a Go server to play there. Until then you can watch games as a guest.": "保存一个围棋服务器的登录信息，即可在那里对局。在此之前，你可以以游客身份观战。",
+"Sign in to a server": "登录服务器",
+"Sign in to a server to play.": "登录一个服务器即可对局。",
+"Sign in to play": "登录后对局",
+"Signed out on": "已退出登录：",
+"Signed out on {0}": "已退出登录：{0}",
+"Signing in to {0}": "正在登录 {0}"
 }

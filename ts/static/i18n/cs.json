@@ -3260,5 +3260,16 @@
 "Nothing on the Stable channel yet: no release with the Android app has been published.": "Na stabilním kanálu zatím nic není: ještě nevyšlo žádné vydání s aplikací pro Android.",
 "Switching to the Beta channel": "Přepínám na kanál Beta",
 "the channel is stable, beta or testing": "kanál je stable, beta nebo testing",
-"You keep the version you have. Gobana checks again by itself.": "Zůstane ti verze, kterou máš. Gobana to sama zkontroluje znovu."
+"You keep the version you have. Gobana checks again by itself.": "Zůstane ti verze, kterou máš. Gobana to sama zkontroluje znovu.",
+"Check your logins": "Zkontroluj přihlášení",
+"Connecting to the servers…": "Připojuji se k serverům…",
+"Connecting…": "Připojuji se…",
+"Not signed in": "Nepřihlášeno",
+"Save your login for a Go server to play there. Until then you can watch games as a guest.": "Ulož si přihlášení k serveru Go, abys na něm mohl hrát. Do té doby můžeš sledovat partie jako host.",
+"Sign in to a server": "Přihlásit se k serveru",
+"Sign in to a server to play.": "Abys mohl hrát, přihlas se k serveru.",
+"Sign in to play": "Přihlas se a hraj",
+"Signed out on": "Odhlášeno na",
+"Signed out on {0}": "Odhlášeno na {0}",
+"Signing in to {0}": "Přihlašuji se k {0}"
 }

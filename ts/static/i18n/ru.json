@@ -3260,5 +3260,16 @@
 "Nothing on the Stable channel yet: no release with the Android app has been published.": "На стабильном канале пока ничего нет: выпуск с приложением для Android ещё не опубликован.",
 "Switching to the Beta channel": "Переключение на канал «Бета»",
 "the channel is stable, beta or testing": "канал: stable, beta или testing",
-"You keep the version you have. Gobana checks again by itself.": "У тебя остаётся текущая версия. Gobana сам проверит ещё раз."
+"You keep the version you have. Gobana checks again by itself.": "У тебя остаётся текущая версия. Gobana сам проверит ещё раз.",
+"Check your logins": "Проверь логины",
+"Connecting to the servers…": "Подключение к серверам…",
+"Connecting…": "Подключение…",
+"Not signed in": "Вход не выполнен",
+"Save your login for a Go server to play there. Until then you can watch games as a guest.": "Сохрани логин для сервера го, чтобы играть там. А пока можно смотреть партии как гость.",
+"Sign in to a server": "Войти на сервер",
+"Sign in to a server to play.": "Чтобы играть, войди на сервер.",
+"Sign in to play": "Войди, чтобы играть",
+"Signed out on": "Выход выполнен на",
+"Signed out on {0}": "Выход выполнен на {0}",
+"Signing in to {0}": "Вход на {0}"
 }
