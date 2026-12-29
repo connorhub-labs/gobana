@@ -26,7 +26,7 @@ stays; a failed check says why.
 
 Problem reports from the app show the full build and its versionCode (`- Gobana: 1.0.0-test.238 (mobile,
 versionCode 100000238)`) and `- Update channel: beta (the default for this build)`, under the usual
-`## ConnorGo diagnostics` heading.
+`## Gobana diagnostics` heading (`## ConnorGo diagnostics` once sent: the report service requires the old one).
 
 `latest.json`:
 

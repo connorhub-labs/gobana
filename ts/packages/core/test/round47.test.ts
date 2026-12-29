@@ -31,7 +31,8 @@ test("updates come from connorhub-labs/gobana; the report relay keeps its addres
   assert.equal(update.REPO, "connorhub-labs/gobana");
   assert.ok(update.RAW.startsWith("https://raw.githubusercontent.com/connorhub-labs/gobana/"));
   assert.equal(report.REPORT_URL, "https://connorgo-report.cmconnor.workers.dev/report");
-  assert.equal(report.MARKER, "## ConnorGo diagnostics");
+  assert.equal(report.MARKER, "## Gobana diagnostics");                 // what people see…
+  assert.equal(JSON.parse(report.payload("t", "x\n" + report.MARKER, "1.0.0")).body, "x\n## ConnorGo diagnostics");   // …and what the relay needs
   assert.equal(JSON.parse(report.payload("t", "b", "1.0.0")).source, "connorgo");
 });
 

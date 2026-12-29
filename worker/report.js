@@ -14,7 +14,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 
-const MARKER = "## ConnorGo diagnostics";
+const MARKERS = ["## ConnorGo diagnostics", "## Gobana diagnostics"];   // the app sends the first (older relays know only that)
 const PER_IP_DAY = 5;
 const TOTAL_DAY = 200;
 const MAX_BYTES = 40000;
@@ -110,7 +110,7 @@ export default {
     if (data.source !== "connorgo") return json({ ok: false, error: "not a ConnorGo report" }, 400);
     let title = String(data.title || "Problem report").slice(0, 100);
     let body = String(data.body || "");
-    if (!body.includes(MARKER)) return json({ ok: false, error: "the diagnostics section is missing" }, 400);
+    if (!MARKERS.some((m) => body.includes(m))) return json({ ok: false, error: "the diagnostics section is missing" }, 400);
     if (body.length > 30000) return json({ ok: false, error: "report too large" }, 413);
 
     const day = new Date().toISOString().slice(0, 10);

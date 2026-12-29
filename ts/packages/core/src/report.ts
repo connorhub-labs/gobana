@@ -9,8 +9,18 @@ import { CATALOG, SERVER_ORDER } from "./servers";
 import { errText, isObj, type Json } from "./util";
 
 export const REPORT_URL = "https://connorgo-report.cmconnor.workers.dev/report";
-// the relay (worker/report.js) and its reports repo keep the old name: it requires this marker and source "connorgo"
-export const MARKER = "## ConnorGo diagnostics";
+/** The heading of the diagnostics, as people see it. */
+export const MARKER = "## Gobana diagnostics";
+/** The same heading as the relay (worker/report.js) knows it: it refuses a report without it, so it's put in as the report
+ *  leaves (relayBody). The relay and its reports repo keep the old name, and source "connorgo". */
+export const RELAY_MARKER = "## ConnorGo diagnostics";
+const hasMarker = (body: string) => body.includes(MARKER) || body.includes(RELAY_MARKER);
+function relayBody(body: string): string {
+  const out = body.split(MARKER).join(RELAY_MARKER);
+  if (out.length <= BODY_MAX || body.length > BODY_MAX) return out;
+  const cut = out.slice(0, BODY_MAX);                      // the old heading is 2 letters longer
+  return cut.includes(RELAY_MARKER) ? cut : out.slice(0, BODY_MAX - RELAY_MARKER.length - 2) + "\n\n" + RELAY_MARKER;
+}
 export const PAYLOAD_MAX = 36000;       // bytes: Me > Report a problem, and the old relay (it refuses over 40,000)
 
 /** THE SWITCH. While Gobana is in testing (true): every Log button becomes a Report button, and a Report button sits in
@@ -39,6 +49,18 @@ export interface DiagInfo {
 
 export interface RedactContext { secrets: string[]; home?: string; user?: string }
 
+/** Words that say nothing about who somebody is: the servers' names, the report's own labels, and very common account
+ *  names. An account called "Computer" turned the server Computer (KataGo) into "<user>". Outside paths these stay; a
+ *  word that is also a person's name (Will, Mark, Grace) doesn't belong here. */
+const PLAIN_WORDS = new Set([
+  ...Object.entries(CATALOG).flatMap(([k, s]) => [k, s.label, ...s.label.split(" ")]), "pandanet", "gobana", "connorgo", "katago", "opponent",
+  "diagnostics", "update", "updates", "channel", "beta", "stable", "default", "build", "version", "version code", "node", "port", "running",
+  "autostart", "experimental", "servers", "server", "connected", "signed", "guest", "error", "warning", "warn", "info", "debug", "page", "tab",
+  "game", "games", "board", "log", "lines", "android", "ios", "iphone", "ipad", "windows", "linux", "macos", "mac", "desktop", "mobile",
+  "computer", "laptop", "notebook", "phone", "tablet", "user", "users", "admin", "administrator", "owner", "root", "home", "office", "work",
+  "family", "public", "local", "test", "player", "black", "white", "play", "watch", "study", "players", "the", "and", "you",
+].map((w) => w.toLowerCase()));
+
 const W = "[\\p{L}\\p{N}_]";
 const B = `(?:(?<=${W})(?!${W})|(?<!${W})(?=${W}))`;   // a Unicode-aware \b
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -63,12 +85,15 @@ const held = (v: string) => new RegExp(`^${HELD}$`).test(v);
 /** Strip what a bug report must not contain: saved logins and tokens, passwords, home folder paths, emails, account
  *  names, IP addresses, and @mentions (which would ping people on GitHub). */
 export function redact(text: string, ctx: RedactContext): string {
-  text = text.split(MARKER).join("\0MARKER\0");          // the relay requires this heading verbatim
+  text = text.split(MARKER).join("\0MARKER\0").split(RELAY_MARKER).join("\0OLDMARKER\0");    // the headings stay as they are
   for (const s of [...ctx.secrets].sort((a, b) => b.length - a.length)) text = text.split(s).join("<saved login>");
   if (ctx.home) text = text.split(ctx.home).join("~");
   const user = ctx.user || "";
-  if (user.length > 2)                                     // whole words only: "connor" must not eat "Gobana"
-    text = text.replace(new RegExp(`(?<![A-Za-z0-9])${esc(user)}(?![A-Za-z0-9])`, "giu"), "<user>");
+  if (user.length > 2) {                                   // whole words only: "connor" must not eat "Gobana"
+    const word = `(?<![A-Za-z0-9])${esc(user)}(?![A-Za-z0-9])`;
+    // one of the app's own words: only where it is the account (in a path, DOMAIN\name, name@host)
+    text = text.replace(new RegExp(PLAIN_WORDS.has(user.toLowerCase()) ? `(?<=[\\\\/])${word}|${word}(?=@)` : word, "giu"), "<user>");
+  }
   const w = `[\\p{L}\\p{N}_]`;
   text = text.replace(new RegExp(`[\\p{L}\\p{N}_.+-]{1,64}@[\\p{L}\\p{N}_-]{1,63}(?:\\.[\\p{L}\\p{N}_-]{1,63}){1,8}`, "gu"), "<email>");
   text = text.replace(new RegExp(`${B}(password|passwd|pwd|pass|secret|token|api[_-]?key)\\s*[:=]\\s*\\S+`, "giu"), "$1=<secret>");
@@ -85,7 +110,7 @@ export function redact(text: string, ctx: RedactContext): string {
   text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}_:])[0-9A-Fa-f:]{2,39}(?:%${w}{1,16})?(?![\\p{L}\\p{N}_:])`, "gu"),
                       (m) => { const k = ipv6(m.split("%")[0]); return k === null || k === "loopback" ? m : "<ip>"; });
   text = text.replace(/(?<![\p{L}\p{N}_`])@(?=[A-Za-z0-9])/gu, "@​");   // "@name" won't notify anyone
-  return text.split("\0MARKER\0").join(MARKER);
+  return text.split("\0MARKER\0").join(MARKER).split("\0OLDMARKER\0").join(RELAY_MARKER);
 }
 
 /** The saved Go server logins and OGS tokens, so a report can remove them by value wherever they appear. */
@@ -177,7 +202,7 @@ export async function summary(hub: Hub): Promise<string> {
 
 const enc = new TextEncoder();
 export function payload(title: string, body: string, version: string): string {
-  return JSON.stringify({ title, body, version, source: "connorgo" });
+  return JSON.stringify({ title, body: relayBody(body), version, source: "connorgo" });
 }
 
 /** Title and body as the person will see them before sending; trimmed (from the end) to what the relay accepts. */
@@ -210,7 +235,7 @@ export async function reportSend(hub: Hub, data: Json) {
   const ctx = { secrets: await savedSecrets(hub), home: d.home, user: d.user };
   const title = [...redact(String(data.title || "Problem report"), ctx)].slice(0, 100).join("");
   const text = [...redact(String(data.body || ""), ctx)].slice(0, 30000).join("");
-  if (!text.includes(MARKER)) return { status: 400, body: { ok: false, error: "the diagnostics section is missing" } };
+  if (!hasMarker(text)) return { status: 400, body: { ok: false, error: "the diagnostics section is missing" } };
   const p = payload(title, text, buildName(hub));
   if (enc.encode(p).length > PAYLOAD_MAX + 4000) return { status: 200, body: { ok: false, error: "the report is too long to send; shorten the description" } };
   let out: Json;
@@ -286,7 +311,7 @@ export function buildPageReport(i: PageReportInput): PageReport {
   const title = [...(what ? what.split(/\r?\n/)[0] : "Problem report")].slice(0, 100).join("");
   const info = [...redact((i.info || "").trim(), i.ctx)].slice(0, 2000).join("");
   let body = [...`### What happened\n\n${what || "(no description)"}\n\n### Page\n\n${info || "(unknown)"}\n\n${i.diagnostics}`].slice(0, BODY_MAX).join("");
-  if (!body.includes(MARKER)) body = [...body].slice(0, BODY_MAX - MARKER.length - 2).join("") + "\n\n" + MARKER;
+  if (!hasMarker(body)) body = [...body].slice(0, BODY_MAX - MARKER.length - 2).join("") + "\n\n" + MARKER;
   const page = String(i.page || "").replace(/[^\w .-]/g, "").slice(0, 40) || "unknown";
   // cut to size first (redacting a huge log is slow), then redact, then cut again ("<saved login>" is longer)
   const log = capLog(redact(capLog(i.log || "", LOG_MAX), i.ctx), LOG_MAX);
@@ -308,7 +333,7 @@ export function legacyPayload(r: PageReport): string {
     body = [...body].slice(0, Math.floor([...body].length * 0.9)).join("");
     if (!body.endsWith(note)) body = body.trimEnd() + note;
   }
-  if (!body.includes(MARKER)) body = [...body].slice(0, 2000).join("") + "\n\n" + MARKER;
+  if (!hasMarker(body)) body = [...body].slice(0, 2000).join("") + "\n\n" + MARKER;
   return payload(r.title, body, r.version);
 }
 
@@ -339,7 +364,7 @@ export async function sendPageReport(hub: Hub, r: PageReport): Promise<SendResul
     status === 429 ? LIMIT_TEXT
       : (out && typeof out.error === "string" && out.error) || `the report service answered ${status}`;
   try {
-    const a = await post(JSON.stringify(r));
+    const a = await post(JSON.stringify({ ...r, body: relayBody(r.body) }));
     if (a.status < 400 && a.out?.ok) return done(a.out);
     const oldRelay = a.status === 413 || (a.status === 400 && /not a ConnorGo report/i.test(String(a.out?.error || "")));
     if (!oldRelay) return { ok: false, error: a.status < 400 ? (a.out?.error || "the report service refused it") : why(a.status, a.out) };
