@@ -7,6 +7,7 @@ import {
   pickRelease, QUIET_AFTER_PLAY_MS, releaseNotes, shaFromSums, TESTING_URL, type AppNative, type AppUpdaterDeps,
 } from "../src/appupdate";
 import { Hub } from "../src/hub";
+import { endsBetas } from "../src/releases";
 import { fakePlatform } from "./fake";
 
 const SHA = "a".repeat(64), SHA2 = "b".repeat(64);
@@ -370,6 +371,26 @@ test("Stable: betas until there is a full release, then full releases only", () 
   assert.equal(pick([beta, { tag: "v1.0.0", code: 100000300, at: "2027-02-01T00:00:00Z" }, old]), "v1.0.0");
   assert.equal(pick([beta, { tag: "v1.0.0", at: "2027-02-01T00:00:00Z", draft: true }, old]), "v1.0.1-beta.1", "a draft isn't out yet");
   assert.equal(pick([beta, { tag: "v1.0.0", at: "2027-02-01T00:00:00Z", files: ["Gobana-Setup.exe"] }]), undefined, "no app in the full release: nothing");
+});
+
+// the releases as they are on GitHub: two full ones from before the beta, which stay there
+const REAL: Rel[] = [{ tag: "v1.0.0-beta.3", code: 100000400, at: "2026-12-30T00:00:00Z" }, { tag: "v1.0.0-beta.2", code: 100000300, at: "2026-12-20T00:00:00Z" }, { tag: "v1.0.0-beta.1", code: 100000250, at: "2026-12-10T00:00:00Z" },
+  { tag: "v0.9.9", at: "2026-11-02T00:00:00Z", files: ["ConnorGo-Setup.exe", "ConnorGo.pkg"] }, { tag: "v0.9.8", at: "2026-11-01T00:00:00Z", files: ["ConnorGo-Setup.exe", "ConnorGo.pkg"] }];
+test("an older full release (0.9.9) doesn't end the 1.0 betas: Stable and Beta get beta 3", async () => {
+  for (const app_channel of ["stable", "beta"]) {
+    const r = rig({ code: 100000300, settings: { app_channel, app_auto: false }, http: releasesHttp(REAL) });
+    await r.u.start(); await r.u.check(); r.u.stop();
+    assert.equal(r.u.state.offer?.versionCode, 100000400, app_channel);
+  }
+  for (const [full, beta, ends] of [["v0.9.9", "v1.0.0-beta.3", false], ["v1.0.0", "v1.0.0-beta.3", true], ["v1.0.0", "v1.0.1-beta.1", true], ["v1.2", "v2.0.0-beta.1", true], ["v0.9.9", "v0.9.9-beta.1", true], ["v1.0.0-rc.1", "v1.0.0-beta.3", false], ["nightly", "v1.0.0-beta.3", false]] as const)
+    assert.equal(endsBetas(full, beta), ends, `${full} ${beta}`);
+});
+
+test("Stable: a full release behind more than 20 pre-releases is still found", async () => {
+  const all: Rel[] = [...Array.from({ length: 25 }, (_, i) => ({ tag: `v1.0.1-beta.${25 - i}`, code: 100000600 - i, pre: true, at: `2027-03-${String(25 - i).padStart(2, "0")}T00:00:00Z` })), { tag: "v1.0.0", code: 100000500, at: "2027-02-01T00:00:00Z" }];
+  const r = rig({ code: 100000300, settings: { app_channel: "stable", app_auto: false }, http: (u) => releasesHttp(/releases\?/.test(u) ? (u.includes("page=2") ? all.slice(20) : all.slice(0, 20)) : all)(u) });
+  await r.u.start(); await r.u.check(); r.u.stop();
+  assert.equal(r.u.state.offer?.version, "1.0.0");
 });
 
 test("a release whose files don't answer: couldn't look, not 'up to date' or 'no checksum'", async () => {

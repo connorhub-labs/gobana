@@ -216,6 +216,13 @@ test("publish-beta: --publish makes a normal release marked Latest, at the build
   assert.match(r.out, /v1\.0\.0-beta\.3 is the latest release/);
 });
 
+test("publish-beta: the full releases from before the beta (0.9.9, 0.9.8) don't make it a pre-release", opts, () => {
+  const r = beta(setup({ releases: { "v1.0.0-beta.2": { apk: 100000290, app: 100000290 }, "v1.0.0-beta.1": { apk: 100000250, app: null }, "v0.9.9": {}, "v0.9.8": {} } }), "--publish");
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.log.split("\n").find((l) => l.startsWith("gh release create"))!, /--latest$/);
+  assert.match(r.out, /v1\.0\.0-beta\.3 is the latest release/);
+});
+
 test("publish-beta: once there is a full release a beta is a pre-release, and Latest stays", opts, () => {
   const old = { "v1.0.0-beta.2": { apk: 100000290, app: null } };
   const r = beta(setup({ releases: { "v1.0.0": { apk: 100000295, app: 100000295 }, ...old } }), "--publish");

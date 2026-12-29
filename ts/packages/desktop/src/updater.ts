@@ -187,7 +187,7 @@ async function update(hub: Hub): Promise<{ ok: boolean; error?: string }> {
   if (!can) return { ok: false, error: why };
   const { latest, tag, latest_build } = hub.update;
   if (!latest || !hub.update.available) return { ok: false, error: "no newer version found; check again first" };
-  const beta = hub.update.channel === "beta" && !!tag;
+  const beta = !!tag;                        // (Stable is offered betas too until there's a full release)
   const mode = restartMode();
   say(`update requested (${mode}, ${beta ? "beta" : "stable"}): ${hub.platform.build?.name || hub.platform.version} -> ${latest}${beta ? ` (build ${latest_build}, ${tag})` : ""}`);
   try {

@@ -72,8 +72,8 @@ shows what is sent before you send it. The screenshot can show other players' na
 3. Uninstalling Gobana on a phone deletes the logins saved in it, and Android's backup and phone-to-phone transfer don't
    include them or your settings. To move them, use Me → Copy to another device.
 4. Copying to another device doesn't bring the update channel and update choices along: each device keeps its own.
-5. To leave the beta, choose Me → Updates → Channel → Stable: you keep this version until a newer release comes.
-   (On Android, Stable still gets new betas until 1.0 is out.)
+5. To leave the beta, choose Me → Updates → Channel → Stable: you keep this version until a newer one comes.
+   (Until 1.0 is out, Stable gets the new betas too.)
 6. The computer player downloads its files the first time you play it.
 
 Build [version name] (build [number]). SHA256SUMS lists the files' checksums.
