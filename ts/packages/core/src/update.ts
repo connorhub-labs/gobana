@@ -183,8 +183,9 @@ export async function checkUpdate(hub: Hub, raw: string | CheckOptions = RAW): P
         } catch { /* the list is only for this check: the version decides */ }
       }
       if (!available && desktop && hub.platform.build?.code) {
-        let next: AppOffer | null = null;
-        try { next = (await offers(true))[0] ?? null; } catch (e) { hub.platform.log.info(`update check: ${errText(e)}`); }
+        unread = "";
+        const next = (await offers(true))[0] ?? null;
+        if (!next && unread) throw new Error(unread);        // (as on Beta: "up to date" isn't known then)
         if (next && defaultChannel(next.tag) === "beta" && next.build > mine) {
           Object.assign(u, { latest: next.version, latest_build: next.build, tag: next.tag, error: null, checked: Math.floor(Date.now() / 1000), available: true, notes: next.notes });
           hub.platform.log.info(`update available: ${current} (${mine}) -> ${next.version} (${next.build}, ${next.tag})`);

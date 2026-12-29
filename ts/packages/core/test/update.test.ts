@@ -160,6 +160,17 @@ test("until a full release is out Stable is offered the newest beta; the old 0.9
   assert.equal(hub.update.available, false);
 });
 
+test("Stable doesn't say up to date when GitHub couldn't be asked", async () => {
+  const main: Route = (q) => (q.url === `${RAW}/pyproject.toml` ? { text: 'version = "0.9.9"\n' } : undefined);
+  const rels: Rel[] = [{ tag: "v1.0.0-beta.3", at: "2026-12-30T00:00:00Z", build: 100000400 }];
+  for (const bad of [(q) => (q.url === RELEASES_LIST ? { status: 403, text: "rate limit" } : undefined), (q) => (q.url === RELEASES_LIST ? { text: "<html>sign in</html>" } : undefined),
+    (q) => (/gobana-app\.json$/.test(q.url) ? { status: 503 } : undefined)] as Route[]) {
+    const f = fakePlatform([bad, main, ...releases(rels)]); f.platform.build = { name: "1.0.0-test.300", code: 100000300 }; f.platform.version = "1.0.0";
+    const hub = new Hub(f.platform); await setDesktopChannel(hub, "stable"); await checkUpdate(hub);
+    assert.ok(hub.update.error, "tried again after half an hour"); assert.equal(hub.update.available, false);
+  }
+});
+
 test("versions: a release is newer than a beta of the same number; the old formula for builds without a number", () => {
   assert.equal(versionNewer("1.0.0", "1.0.0-test.300"), true);
   assert.equal(versionNewer("1.0.0", "1.0.0"), false);
