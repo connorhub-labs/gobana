@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildReport, ipv6, redact, reportPreview, reportSend, MARKER, REPORT_URL } from "../src/report";
+import { buildReport, ipv6, redact, reportPreview, reportSend, summary, MARKER, REPORT_URL } from "../src/report";
 import { Hub } from "../src/hub";
 import { fakePlatform } from "./fake";
 
@@ -45,4 +45,24 @@ test("preview then send: redacted, needs the diagnostics heading, goes to the re
   assert.deepEqual(r.body, { ok: true, url: "https://x/1" });
   assert.ok(!sent.body.includes("secretpass"));
   assert.equal(sent.source, "connorgo");   // the relay checks it (kept from before the rename)
+});
+
+test("the Android app's diagnostics show the full build, its versionCode and the update channel", async () => {
+  const f = fakePlatform([]);
+  f.platform.diagnostics = async () => ({ os: "Android 14" });
+  const hub = new Hub(f.platform);
+  const plain = await summary(hub);
+  assert.ok(plain.startsWith(MARKER));
+  assert.match(plain, /^- Gobana: 9\.9\.9-test \(desktop\)$/m);       // a computer: no app build, no channel
+  assert.doesNotMatch(plain, /Update channel/);
+  const build = { version: "1.0.0-test.238", code: 100000238, channel: "beta", chosen: false };
+  hub.appUpdater = { build: async () => build } as any;
+  let s = await summary(hub);
+  assert.ok(s.startsWith(MARKER));                                     // the relay checks for this heading
+  assert.match(s, /^- Gobana: 1\.0\.0-test\.238 \(desktop, versionCode 100000238\)$/m);
+  assert.match(s, /^- Update channel: beta \(the default for this build\)$/m);
+  Object.assign(build, { version: "1.0.0", code: 100000250, channel: "stable", chosen: true });
+  s = await summary(hub);
+  assert.match(s, /^- Gobana: 1\.0\.0 \(desktop, versionCode 100000250\)$/m);
+  assert.match(s, /^- Update channel: stable$/m);
 });

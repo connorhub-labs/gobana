@@ -138,7 +138,13 @@ export function serverLines(servers: Json): string[] {
 /** The redacted diagnostics block (markdown). */
 export async function summary(hub: Hub): Promise<string> {
   const d: DiagInfo = (await hub.platform.diagnostics?.().catch(() => ({}))) ?? {};
-  const lines = [MARKER, "", `- Gobana: ${hub.platform.version} (${hub.platform.kind})`];
+  // the Android app: the full build (1.0.0-test.238, its versionCode) and the update channel, so a tester's report can
+  // be tied to a build (the bundle itself only knows the version in pyproject.toml)
+  const app = await hub.appUpdater?.build().catch(() => null);
+  const lines = [MARKER, "", app?.version
+    ? `- Gobana: ${app.version} (${hub.platform.kind}${app.code ? `, versionCode ${app.code}` : ""})`
+    : `- Gobana: ${hub.platform.version} (${hub.platform.kind})`];
+  if (app) lines.push(`- Update channel: ${app.channel}${app.chosen ? "" : " (the default for this build)"}`);
   if (d.os) lines.push(`- OS: ${d.os}`);
   if (d.runtime) lines.push(`- ${d.runtime}`);
   if (d.port !== undefined) lines.push(`- Port: ${d.port}`);

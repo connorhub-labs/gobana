@@ -1,7 +1,10 @@
 /**
- * The Android app updates itself (Me → Updates). Two channels:
+ * The Android app updates itself (Me → Updates). Three channels:
  *  - Stable: the newest GitHub release of connorhub-labs/gobana that carries a signed Gobana.apk (and Gobana.apk.json,
- *    written by CI: {version, versionCode, sha256}).
+ *    written by CI: {version, versionCode, sha256}). Pre-releases are skipped.
+ *  - Beta: the same, pre-releases included (ts/tools/publish-beta.sh publishes them): the highest versionCode among the
+ *    newest few releases that have Gobana.apk, so a beta tester also gets each full release when it's newer. The
+ *    default for an install whose version name is a pre-release (1.0.0-beta.1, 1.0.0-test.238).
  *  - Testing: https://go.connorhub.com/download/latest.json, the test build on the home network (docs/android-updates.md).
  * Checked at start, every 6 hours and on "Check now"; a newer versionCode is downloaded in the background (the native
  * side checks nothing but writes the file and hashes it: the sha256 is compared here), then installed with Android's
@@ -14,10 +17,12 @@ import type { Http, Logger } from "./platform";
 import { REPO } from "./update";
 import { errText, type Json } from "./util";
 
-export type Channel = "stable" | "testing";
-export const CHANNELS: readonly Channel[] = ["stable", "testing"];
+export type Channel = "stable" | "beta" | "testing";
+export const CHANNELS: readonly Channel[] = ["stable", "beta", "testing"];
 export const TESTING_URL = "https://go.connorhub.com/download/latest.json";
-export const RELEASES_API = `https://api.github.com/repos/${REPO}/releases?per_page=10`;
+export const RELEASES_API = `https://api.github.com/repos/${REPO}/releases?per_page=20`;
+/** Beta: how many of the newest releases with Gobana.apk have their Gobana.apk.json read (one request each). */
+export const BETA_LOOK = 4;
 export const APK_NAME = "Gobana.apk";
 export const APK_INFO_NAME = "Gobana.apk.json";
 export const CHECK_EVERY_MS = 6 * 3600 * 1000;
@@ -44,6 +49,8 @@ export const APP_TEXT = {
   doneText: "Tap to open Gobana.",
   testingUnreachable: "the Testing channel is only reachable on the home network",
   noRelease: "no release with an Android app yet",
+  noBeta: "no beta or release with an Android app yet",
+  noChecksum: "the release has no checksum for the app",
   badSha: "the download didn't match its checksum, so it was thrown away",
   noPermission: "allow Gobana to install apps first",
   aborted: "the install was cancelled",
@@ -106,16 +113,45 @@ export function shaFromSums(sums: string, name: string): string | null {
   return null;
 }
 
-/** The newest GitHub release (not a draft or pre-release) that has Gobana.apk, with its assets by name. */
-export function pickRelease(list: Json): { tag: string; body: string; assets: Record<string, string> } | null {
-  if (!Array.isArray(list)) return null;
-  for (const r of list) {
-    if (!r || r.draft || r.prerelease || !Array.isArray(r.assets)) continue;
+export interface Release { tag: string; body: string; prerelease: boolean; assets: Record<string, string> }
+
+/** The published GitHub releases that have Gobana.apk, newest first (by publishing date; drafts are never offered),
+ *  pre-releases only when asked for, with their assets by name. */
+export function apkReleases(list: Json, prereleases: boolean): Release[] {
+  if (!Array.isArray(list)) return [];
+  const out: { r: Release; at: number; i: number }[] = [];
+  list.forEach((r: Json, i: number) => {
+    if (!r || typeof r !== "object" || r.draft || (r.prerelease && !prereleases) || !Array.isArray(r.assets)) return;
     const assets: Record<string, string> = {};
     for (const a of r.assets) if (a && typeof a.name === "string" && isHttps(a.browser_download_url)) assets[a.name] = a.browser_download_url;
-    if (assets[APK_NAME]) return { tag: String(r.tag_name || ""), body: String(r.body || ""), assets };
-  }
-  return null;
+    if (!assets[APK_NAME]) return;
+    const at = Date.parse(String(r.published_at || r.created_at || ""));
+    out.push({ r: { tag: String(r.tag_name || ""), body: String(r.body || ""), prerelease: !!r.prerelease, assets }, at: isNaN(at) ? 0 : at, i });
+  });
+  return out.sort((a, b) => b.at - a.at || a.i - b.i).map((x) => x.r);
+}
+
+/** The newest GitHub release (not a draft or pre-release) that has Gobana.apk, with its assets by name (Stable). */
+export function pickRelease(list: Json): Release | null {
+  return apkReleases(list, false)[0] ?? null;
+}
+
+/** Of the offers read from several releases (Beta), the one with the highest versionCode. */
+export function bestOffer(offers: (Offer | null)[]): Offer | null {
+  let best: Offer | null = null;
+  for (const o of offers) if (o && (!best || o.versionCode > best.versionCode)) best = o;
+  return best;
+}
+
+/** The channel of an install whose person never chose one: Beta for a pre-release build (1.0.0-beta.1,
+ *  1.0.0-test.238: a version name with "-" after the number), else Stable. */
+export function defaultChannel(versionName: string): Channel {
+  return /^v?\d+(\.\d+)*-[0-9A-Za-z]/.test(String(versionName || "").trim()) ? "beta" : "stable";
+}
+
+/** The channel in the settings, when the person chose one. */
+export function savedChannel(st: Record<string, Json>): Channel | null {
+  return CHANNELS.includes(st.app_channel as Channel) ? st.app_channel as Channel : null;
 }
 
 /** Is the offer newer than what's installed? Only a higher versionCode is (Android refuses lower ones anyway). */
@@ -197,11 +233,15 @@ export interface AppUpdaterDeps {
 }
 
 export type AppStatus = "idle" | "checking" | "up_to_date" | "available" | "downloading" | "ready" | "installing"
-  | "needs_user" | "needs_permission" | "failed";
+  | "needs_user" | "needs_permission" | "failed"
+  /** the channel has nothing to offer yet (no release with the app on it): not an error, the current version stays */
+  | "nothing";
 
 export interface AppState {
   status: AppStatus;
   channel: Channel;
+  /** the person chose the channel (false: the default for this build, defaultChannel) */
+  channelChosen: boolean;
   auto: boolean;
   installed: { version: string; code: number };
   offer: Offer | null;
@@ -228,7 +268,7 @@ export class AppUpdater {
   private downloading: Promise<void> | null = null;
 
   constructor(private d: AppUpdaterDeps) {
-    this.state = { status: "idle", channel: "stable", auto: true, installed: { version: "", code: 0 }, offer: null,
+    this.state = { status: "idle", channel: "stable", channelChosen: false, auto: true, installed: { version: "", code: 0 }, offer: null,
                    progress: null, checked: null, error: null, waiting: null, banner: false, updated: null };
     d.native.onResult((r) => void this.onResult(r));
   }
@@ -241,7 +281,17 @@ export class AppUpdater {
   async start(): Promise<void> {
     const st = await this.d.settings();
     const info = await this.d.native.info();
-    this.state.channel = st.app_channel === "testing" ? "testing" : "stable";
+    // a channel already saved is kept. Otherwise it follows the build: a pre-release (a beta or test build) → Beta,
+    // else Stable. The version name is Android's (PackageInfo.versionName, e.g. 1.0.0-test.238): the page's bundle
+    // only knows the version in pyproject.toml (1.0.0). Beta is then saved (marked as the default, not a choice), so a
+    // beta tester stays on Beta after it brings them a full release.
+    let saved = savedChannel(st);
+    if (!saved && defaultChannel(info.versionName) === "beta") {
+      st.app_channel = saved = "beta"; st.app_channel_default = true;
+      await this.d.saveSettings(st);
+    }
+    this.state.channel = saved ?? "stable";
+    this.state.channelChosen = !!saved && st.app_channel_default !== true;
     this.state.auto = st.app_auto !== false;
     this.state.installed = { version: info.versionName, code: info.versionCode };
     const last = typeof st.app_last_code === "number" ? st.app_last_code : 0;
@@ -281,16 +331,30 @@ export class AppUpdater {
     }
     let list: Json;
     try { list = JSON.parse(await get(RELEASES_API)); } catch (e) { throw new Error(`couldn't reach GitHub (${errText(e).slice(0, 60)})`); }
-    const rel = pickRelease(list);
-    if (!rel) throw new Error(APP_TEXT.noRelease);
-    let info: Json = {};
-    if (rel.assets[APK_INFO_NAME]) { try { info = JSON.parse(await get(rel.assets[APK_INFO_NAME])); } catch { info = {}; } }
-    let sha = isSha(info?.sha256) ? String(info.sha256).toLowerCase() : null;
-    if (!sha && rel.assets.SHA256SUMS) { try { sha = shaFromSums(await get(rel.assets.SHA256SUMS), APK_NAME); } catch { sha = null; } }
-    if (!sha) throw new Error("the release has no checksum for the app");
-    const version = typeof info?.version === "string" && info.version ? info.version : rel.tag.replace(/^v/, "");
-    const code = isCode(info?.versionCode) ? info.versionCode : codeFromVersion(version);
-    return { channel: "stable", version, versionCode: code, url: rel.assets[APK_NAME], sha256: sha, notes: releaseNotes(rel.body) };
+    // what one release offers: Gobana.apk.json gives the versionCode and sha256 (else SHA256SUMS); no sha256, no offer
+    const offerOf = async (rel: Release): Promise<Offer> => {
+      let info: Json = {};
+      if (rel.assets[APK_INFO_NAME]) { try { info = JSON.parse(await get(rel.assets[APK_INFO_NAME])); } catch { info = {}; } }
+      let sha = isSha(info?.sha256) ? String(info.sha256).toLowerCase() : null;
+      if (!sha && rel.assets.SHA256SUMS) { try { sha = shaFromSums(await get(rel.assets.SHA256SUMS), APK_NAME); } catch { sha = null; } }
+      if (!sha) throw new Error(APP_TEXT.noChecksum);
+      const version = typeof info?.version === "string" && info.version ? info.version.slice(0, 40) : rel.tag.replace(/^v/, "");
+      const code = isCode(info?.versionCode) ? info.versionCode : codeFromVersion(version);
+      return { channel, version, versionCode: code, url: rel.assets[APK_NAME], sha256: sha, notes: releaseNotes(rel.body) };
+    };
+    if (channel === "stable") {
+      const rel = pickRelease(list);
+      if (!rel) throw new Error(APP_TEXT.noRelease);
+      return offerOf(rel);
+    }
+    // Beta: the newest few releases and pre-releases with the app (read in parallel); the highest versionCode wins,
+    // not the list's order or the tag names (a release published later can carry an older build)
+    const rels = apkReleases(list, true).slice(0, BETA_LOOK);
+    if (!rels.length) throw new Error(APP_TEXT.noBeta);
+    const offers = await Promise.all(rels.map((r) => offerOf(r).catch((e) => { this.d.log.info(`beta channel: ${r.tag}: ${errText(e)}`); return null; })));
+    const best = bestOffer(offers);
+    if (!best) throw new Error(APP_TEXT.noChecksum);
+    return best;
   }
 
   /** Look for a newer build; with Update automatically on, download it and install when no game is going. */
@@ -315,7 +379,9 @@ export class AppUpdater {
       } catch (e) {
         this.state.checked = Math.floor(this.now() / 1000);
         this.d.log.info(`app update check (${this.state.channel}): ${errText(e)}`);
-        if (!busyWith) this.set({ status: "failed", error: errText(e) });
+        const none = [APP_TEXT.noRelease, APP_TEXT.noBeta].includes(errText(e));
+        if (!busyWith) this.set(none ? { status: "nothing", offer: null, error: errText(e), waiting: null, banner: false }
+                                     : { status: "failed", error: errText(e) });
       }
     })().finally(() => { this.checking = null; });
     return this.checking;
@@ -435,10 +501,12 @@ export class AppUpdater {
 
   // ---------- what the page asks (Me → Updates) ----------
   async setChannel(c: unknown): Promise<void> {
-    if (!CHANNELS.includes(c as Channel)) throw new Error("the channel is stable or testing");
+    if (!CHANNELS.includes(c as Channel)) throw new Error("the channel is stable, beta or testing");
     const st = await this.d.settings();
     st.app_channel = c as Channel;
+    delete st.app_channel_default;
     await this.d.saveSettings(st);
+    this.state.channelChosen = true;
     if (this.state.channel !== c) {
       this.state.channel = c as Channel;
       this.state.offer = null; this.file = null;
@@ -465,6 +533,14 @@ export class AppUpdater {
   }
 
   allowInstalls() { return this.d.native.allowInstalls(); }
+
+  /** The installed build and the channel, for problem reports: the full version name (1.0.0-test.238) and versionCode,
+   *  which the page's bundle doesn't know (it only has the version in pyproject.toml). */
+  async build(): Promise<{ version: string; code: number; channel: Channel; chosen: boolean }> {
+    let { version, code } = this.state.installed;
+    if (!version) { const i = await this.d.native.info().catch(() => null); if (i) { version = i.versionName; code = i.versionCode; } }
+    return { version, code, channel: this.state.channel, chosen: this.state.channelChosen };
+  }
 
   /** Resolves once a download under way has finished (tests). */
   whenIdle(): Promise<void> { return this.downloading ?? Promise.resolve(); }
