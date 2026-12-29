@@ -4157,9 +4157,10 @@ function parseSgf(s){
     i++; const seq=[]; ws();
     while(s[i]===";"){ i++; const props={}; ws();
       while(i<s.length&&/[A-Za-z]/.test(s[i])){ let id=""; while(i<s.length&&/[A-Za-z]/.test(s[i])) id+=s[i++]; id=id.replace(/[a-z]/g,""); ws(); const vals=[];
-        while(s[i]==="["){ i++; let v=""; while(i<s.length&&s[i]!=="]"){ if(s[i]==="\\") i++; v+=s[i++]||""; } i++; vals.push(v); ws(); }
+        while(s[i]==="["){ i++; let v=""; while(i<s.length&&s[i]!=="]"){ if(s[i]==="\\"){ i++; const br=/^(\r\n|\n\r|\r|\n)/.exec(s.slice(i,i+2)); if(br){ i+=br[0].length; continue; } } v+=s[i++]||""; } i++; vals.push(v); ws(); }
         (props[id]=props[id]||[]).push(...vals); }
-      seq.push(props); ws(); }
+      seq.push(props); if(props.B&&props.W){ const k=Object.keys(props).filter(x=>x==="B"||x==="W")[1]; seq.push({[k]:props[k]}); delete props[k]; }   // (two moves in one node: one after the other)
+      ws(); }
     const subs=[]; while(s[i]==="("){ subs.push(tree(depth+1)); ws(); }
     if(s[i]===")") i++;
     return {seq,subs};
