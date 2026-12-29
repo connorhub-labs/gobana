@@ -4137,7 +4137,7 @@ function rvMerge(){
 }
 /** Twelve reviews at most: the oldest goes, and it says so */
 function rvCut(){ while(RV.list.length>12){ const old=RV.list.splice(rvOldest(),1)[0]; toast(`Closed the oldest review (${rvTitle(old)}) to make room`,"wait",5000); } }
-window.addEventListener("storage",e=>{ if(e.key==="cg_reviews"&&rvMerge()&&S.tab==="review"&&!S.game&&(RV.mode||"reviews")==="reviews"&&!/TEXTAREA|INPUT/.test(document.activeElement?.tagName||"")) renderReview(); });
+window.addEventListener("storage",e=>{ if(e.key==="cg_reviews"&&rvMerge()&&S.tab==="review"&&!S.game&&(RV.mode||"reviews")==="reviews"&&(document.activeElement?.id==="rvcm"||!/TEXTAREA|INPUT/.test(document.activeElement?.tagName||""))) rvNews(); });
 let rvSaveT=0;
 function rvSave(){ clearTimeout(rvSaveT); rvSaveT=setTimeout(rvSaveNow,300); }
 function rvSaveNow(){ rvSaveT=0; rvMerge(); try{ localStorage.setItem("cg_reviews",JSON.stringify({list:RV.list,cur:RV.cur})); rvKnown=new Map(RV.list.map(r=>[r.id,rvJson(r)])); }catch(e){ toast("Couldn't keep this review on this device (storage full?)","bad",6000); } }
@@ -6452,12 +6452,15 @@ function rvBind(rv,pos){
   const mb=$("#rvmain"); if(mb) mb.onclick=()=>{ const p=[]; let n=rv.root; for(const i of rv.path){ const c=n.ch[i]; if(!c||!c.main) break; p.push(i); n=c; } rvGo(rv,p); };
   document.querySelectorAll("[data-rvk]").forEach(b=>b.onclick=()=>rvGo(rv,rv.path.concat(+b.dataset.rvk)));
   document.querySelectorAll("[data-rvt]").forEach(b=>b.onclick=()=>{ RV.tool=b.dataset.rvt; renderReview(); });
-  $("#rvpass").onclick=()=>rvPlay(rv,node,[-1,-1]);
+  $("#rvpass").onclick=()=>{ const n=here(); n?rvPlay(rv,n,[-1,-1]):renderReview(); };
   $("#rvest").onclick=()=>{ RV.est=!RV.est; renderReview(); };
   $("#rvdel").onclick=async()=>{ if(!rv.path.length){ toast("Nothing to delete at the start","wait"); return; }
     if((node.main||node.ch.length)&&!await askConfirm(node.main?"Delete this move of the actual game and everything after it, here in the review?":"Delete this move and everything after it?")) return;
     const par=rvNode(rv,rv.path.slice(0,-1)); par.ch.splice(rv.path[rv.path.length-1],1); rvGo(rv,rv.path.slice(0,-1)); toast("Deleted ✓","ok"); };
-  $("#rvcm").oninput=e=>{ node.cm=e.target.value.slice(0,5000); rvSave(); };
+  // (by its place, not by the object: another window's change to this review puts new ones there)
+  const at=rv.path.slice(), here=()=>{ const n=rvNode(rv,at); return n&&(n===node||String(n.m)===String(node.m))?n:null; }; let told=false;
+  $("#rvcm").oninput=e=>{ const n=here(); if(n){ n.cm=e.target.value.slice(0,5000); rvSave(); }
+    else if(!told){ told=true; toast("This move was deleted in another window: the note can't be saved","bad",7000); } };
   $("#rvcm").onblur=()=>setTimeout(()=>{ if(RV.late) rvNews(); },300);   // (after the click that took the focus)
   $("#rvsave").onclick=()=>saveText(sgfName(rv.src?.server,rv.src?.id,rv.black.name,rv.white.name).replace(/\.sgf$/,"-review.sgf"),reviewSgf(rv),"save");
   $("#rvai").onclick=()=>aiAnalyze({name:sgfName(rv.src?.server,rv.src?.id,rv.black.name,rv.white.name).replace(/\.sgf$/,"-review.sgf"),text:()=>reviewSgf(rv),url:rv.src?.url||"",server:rv.src?.server});
@@ -6465,6 +6468,7 @@ function rvBind(rv,pos){
   const tree=$("#rtree"); if(tree) tree.onclick=e=>{ const p=e.target.closest("[data-p]"); if(!p) return; rvGo(rv,p.dataset.p===""?[]:p.dataset.p.split(".").map(Number)); };
   $("#rhit").onclick=ev=>{ const svg=$("#rsvg"), pt=svg.createSVGPoint(); pt.x=ev.clientX; pt.y=ev.clientY; const q=pt.matrixTransform(svg.getScreenCTM().inverse());
     const x=Math.round((q.x-30)/30), y=Math.round((q.y-30)/30); if(x<0||y<0||x>=rv.W||y>=rv.H) return;
+    const node=here(); if(!node) return renderReview();
     if(RV.tool==="play") return rvPlay(rv,node,[x,y],pos);
     const k=x+","+y; node.mk=node.mk||{};
     if(RV.tool==="erase") delete node.mk[k];
