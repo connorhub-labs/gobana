@@ -436,10 +436,15 @@ export class HumanGame {
     await this.s.send(P.TIME, cat(be([this.room, 2], [this.owner, 1], [1, 1]), le32(mine), le32(theirs)));
   }
 
-  async play(x: number, y: number) {
-    if (this.phase !== "play") throw new Error("The game isn't in play");
+  /** While the game stands still nothing reaches the other side. */
+  private needGoing() {
     if (this.halted) throw new Error(this.dropped ? "Reconnecting to Tygem — the game is paused until you're back in the room"
                                                   : `The game is paused until ${this.opp.nick} is back`);
+  }
+
+  async play(x: number, y: number) {
+    if (this.phase !== "play") throw new Error("The game isn't in play");
+    this.needGoing();
     // (no check of Gobana's own clock: Tygem decides a time loss, and its clock may differ by a few seconds)
     if (this.sending) throw new Error("Your last move is still being sent");
     if (this.toMove() !== this.me) throw new Error("It's your opponent's turn");
@@ -475,6 +480,12 @@ export class HumanGame {
     }
     this.moves.push([x, y]);
     this.runClock();
+    // playing on is a no to what they asked: say so, or it stays open on one side and blocks the next request
+    for (const k of ["undo", "draw"] as const) if (this[k] && this[k]!.role !== this.me) {
+      this[k] = null;
+      await this.userInd(k === "undo" ? CHILD_WITHDRAW_RSP : CHILD_EQUAL_RSP, 0).catch(() => {});
+      await this.s.ev(this, k, { [k]: null });
+    }
     await this.sendTime();
     await this.s.push(this);
     if (this.lastTwoPasses()) await this.startCounting();
@@ -527,6 +538,7 @@ export class HumanGame {
       this.moves.pop();
       if (this.colourAt(i) === col) break;
     }
+    this.countEndedAt = -1;
     this.board = this.freshBoard();
     this.moves.forEach(([x, y], i) => { if (x >= 0) this.board.play(x, y, this.colourAt(i) === "black" ? 1 : 2); else this.board.ko = null; });
     this.runClock();
@@ -546,6 +558,7 @@ export class HumanGame {
     if (!this.undoAllowed) throw new Error("This game was set up with undo off (Tygem's \"Undo impossible\")");
     if (!this.moves.some((_, i) => this.colourAt(i) === this.me)) throw new Error("You haven't played a move yet");
     if (this.undo) throw new Error("There's already an undo request open");
+    this.needGoing();
     await this.userInd(CHILD_WITHDRAW_REQ);
     this.undo = this.mineReq(); this.undoApplied = false;
     await this.s.ev(this, "undo", { undo: this.undo });
@@ -599,10 +612,7 @@ export class HumanGame {
     this.moves = moves;
     this.board = this.freshBoard();
     moves.forEach(([x, y], i) => { if (x >= 0) this.board.play(x, y, this.colourAt(i) === "black" ? 1 : 2); else this.board.ko = null; });
-    if (this.phase === "stone removal" && !this.lastTwoPasses()) {     // (our second pass didn't get there: not counting)
-      this.phase = "play"; this.removed = new Map(); this.score = null; this.tygemCount = null; this.tygemDead = new Set();
-      this.countAsked = 0; this.agreeBy = 0; this.resultMine = this.resultPartner = null;
-    }
+    if (this.phase === "stone removal" && !this.lastTwoPasses()) { this.phase = "play"; this.clearCount(); }   // (our second pass didn't get there: not counting)
     this.runClock();
     // i18n: the page shows this
     if (lost) await this.s.notice("Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on");
@@ -623,6 +633,7 @@ export class HumanGame {
   async requestDraw() {
     if (this.phase !== "play") throw new Error("The game isn't in play");
     if (this.draw) throw new Error("There's already a draw offer open");
+    this.needGoing();
     await this.userInd(CHILD_EQUAL_REQ);
     this.draw = this.mineReq();
     await this.s.ev(this, "draw", { draw: this.draw });
@@ -651,6 +662,7 @@ export class HumanGame {
     if (this.count?.role === this.me) throw new Error("You've already asked — wait for the answer, or withdraw the request");
     if (this.count) throw new Error(`${this.opp.nick} has asked to count — answer that first`);
     if (this.toMove() !== this.me) throw new Error("On Tygem you can ask to count only on your own turn");
+    this.needGoing();
     const enough = countAskMin(this.n);
     if (this.moves.length < enough && !this.lastTwoPasses()) throw new Error(`Tygem counts only after ${enough} moves on ${this.n}×${this.n} (or two passes in a row)`);
     await this.s.send(P.DEAD_REQ, this.cvn(this.opp));
@@ -690,7 +702,7 @@ export class HumanGame {
     await this.s.send(P.DEAD_RSP, this.cvn(this.opp, yes ? 1 : 0));
     this.count = null;
     await this.s.ev(this, "count", { count: null });
-    if (yes) await this.startCounting();
+    if (yes) { await this.startCounting(); this.agreedAt = this.moves.length; }
   }
 
   async onCountAnswer(yes: boolean) {
@@ -698,7 +710,7 @@ export class HumanGame {
     if (was) this.count = null;
     if (was) await this.s.ev(this, "count", { count: null, declined: !yes });
     // (a yes after we stopped waiting still starts counting: their app has started it)
-    if (yes) { if (!was) await this.s.notice(`${this.opp.nick} agreed to count`); await this.startCounting(); }
+    if (yes) { if (!was && this.phase === "play") await this.s.notice(`${this.opp.nick} agreed to count`); await this.startCounting(); }
     else if (was) await this.s.notice(`${this.opp.nick} wants to keep playing`);
   }
 
@@ -751,8 +763,9 @@ export class HumanGame {
     if (this.phase !== "play") return;
     this.phase = "stone removal";
     for (const c of Object.values(this.clocks)) c.stop();
-    this.resultMine = this.resultPartner = null;
-    this.score = null; this.tygemCount = null; this.tygemDead = new Set(); this.removed = new Map(); this.agreeBy = 0;
+    this.halted = this.dropped = false;               // (counting has no clocks to wait for)
+    this.countEndedAt = this.agreedAt = -1;
+    this.clearCount();
     if (this.host) { await this.process(START_DEADSTONE, 1); await this.process(SHOW_AUTOGEGA, 1); }
     await this.askTygemCount();
     await this.s.push(this);
@@ -833,7 +846,7 @@ export class HumanGame {
     this.agreeBy = now() + AGREE_SECONDS;
     const by = this.agreeBy;
     this.later(this.s.agreeWaitMs, async () => {
-      if (this.phase !== "stone removal" || this.agreeBy !== by) return;
+      if (this.phase !== "stone removal" || this.agreeBy !== by || this.dropped) return;   // (while we're away: the time starts again when we're back)
       // i18n
       const why = `You didn't accept within ${AGREE_SECONDS} seconds, so (as in the Tygem app) that counts as no — play continues`;
       if (!this.resultMine) await this.rejectScore(why);
@@ -898,6 +911,13 @@ export class HumanGame {
     }
   }
 
+  /** Nothing is left of a count: no marks, no score, nobody's yes. */
+  private clearCount() {
+    this.removed = new Map();
+    this.score = null; this.tygemCount = null; this.tygemDead = new Set(); this.countAsked = 0; this.agreeBy = 0;
+    this.resultMine = this.resultPartner = null;
+  }
+
   async backToPlay(why: string) {
     // as the Tygem client going back to the game (RemoveDeadStoneReturnDaekuk): SHOW_AUTOGEGA off
     if (this.phase === "stone removal") {
@@ -905,12 +925,12 @@ export class HumanGame {
     }
     this.phase = "play";
     this.count = null;
-    this.removed = new Map();
-    this.score = null; this.tygemCount = null; this.tygemDead = new Set(); this.countAsked = 0; this.agreeBy = 0;
-    this.resultMine = this.resultPartner = null;
+    this.clearCount();
+    this.countEndedAt = this.moves.length;
     this.runClock();
     await this.s.notice(why);
     await this.s.push(this);
+    if (this.oppGone && !this.halted) await this.haltForOpp();      // they dropped during the counting: play waits for them
   }
 
   /** Report the opponent's time loss (3 s grace for lag). */
@@ -957,7 +977,9 @@ export class HumanGame {
     if (seq && seq <= this.seq) return;            // a repeat
     if (seq) this.seq = seq;
     if (this.phase === "stone removal") await this.backToPlay("Your opponent played on — counting cancelled");
-    if (this.undo && this.undo.role === this.me) { this.undo = null; await this.s.ev(this, "undo", { undo: null }); }
+    // (playing on is a no to what we asked)
+    for (const k of ["undo", "draw"] as const) if (this[k]?.role === this.me) { this[k] = null; await this.s.ev(this, k, { [k]: null }); }
+    if (this.halted && this.dropped && !this.replaying && colour !== this.me) this.halted = this.dropped = false;   // they play on: so do we
     this.clocks[colour].stop();
     if (x >= 0) {
       const err = this.board.play(x, y, col);
@@ -1030,18 +1052,54 @@ export class HumanGame {
   // signs in again; the server tells it about the halted game (GAME_JOIN_INFO), it joins the room again (JOIN_REQ with
   // the "master key" flag), and once back it asks the other to go on (USER_IND CHILD_DAEKUK_RESTART). The other answers
   // with BLOCK_IND in a playing state and both clocks, and the game continues.
+  //
+  // Each side is playing or counting, and "halted" (the game stands still); "dropped" = it's our own connection that
+  // went, until the game goes on again. How every pair gets back together:
+  // - they ask to go on and we play, halted or not: we answer with the playing state (they may be waiting, or counting).
+  // - both dropped: whoever is back first waits; once both are, the host answers and the guest asks again.
+  // - they ask while we count: they hear our yes again; without one, our 20 s end the counting on both sides.
+  // - we come back counting: we go on counting, unless the record or their answer says the game is played on.
+  // - we come back playing: a count we ended is ended again for them; two passes we missed the count of start it.
+  // - they left while we counted: if play goes on without them, it halts then.
 
   /** The opponent left the game room during the game (their app closed or lost its connection) or came back. */
   oppGone = false;
   oppDrops = 0;
   private haltSeq = 0;
+  /** how often our own connection dropped: what was going on before the last drop is over */
+  private drops = 0;
+  /** back after our drop, we asked to go on and wait for the answer */
+  private askedOn = false;
+  /** their "go on" that came before the room's record was read */
+  private goOn: [number, number, number] | null = null;
+  /** the number of moves at which a count was given up / at which we said yes to a count (-1: neither) */
+  private countEndedAt = -1;
+  private agreedAt = -1;
+
+  /** Open requests don't outlive a dropped connection: the answer may be lost with it, and a lost one would block the next. */
+  private async clearRequests() {
+    for (const k of ["undo", "draw", "count"] as const) if (this[k]) { this[k] = null; await this.s.ev(this, k, { [k]: null }); }
+  }
+
   async onOppLeft(left: boolean) {
     if (left === this.oppGone || !["play", "stone removal"].includes(this.phase)) return;
     this.oppGone = left;
     if (left) {
       await this.addChat({ user: "", text: `${this.opp.nick} left the game room`, mine: false, t: Date.now() });
       if (this.phase !== "play") { await this.s.notice(`${this.opp.nick} left the game (connection lost)`); return; }
+      await this.haltForOpp();
+    } else {
+      await this.addChat({ user: "", text: `${this.opp.nick} is back`, mine: false, t: Date.now() });
+      // they ask to go on (CHILD_DAEKUK_RESTART) once their app has the game again; if that never comes, go on anyway
+      const seq = ++this.haltSeq;
+      this.later(this.s.restartWaitMs, async () => { if (this.haltSeq === seq && this.halted && !this.dropped) await this.onOppRestart(); });
+    }
+  }
+
+  /** They're gone and the game is in play: it stands still, and they have Tygem's time to come back. */
+  private async haltForOpp() {
       this.oppDrops++;
+      await this.clearRequests();
       this.halted = true; this.dropped = false;
       this.runClock();
       const seq = ++this.haltSeq;
@@ -1057,12 +1115,6 @@ export class HumanGame {
         if (this.haltSeq !== seq || !this.halted || this.dropped || this.phase !== "play") return;
         this.phase = "ending"; await this.sendDone(this.me, "disconnection").catch(() => {}); await this.s.push(this);
       });
-    } else {
-      await this.addChat({ user: "", text: `${this.opp.nick} is back`, mine: false, t: Date.now() });
-      // they ask to go on (CHILD_DAEKUK_RESTART) once their app has the game again; if that never comes, go on anyway
-      const seq = ++this.haltSeq;
-      this.later(this.s.restartWaitMs, async () => { if (this.haltSeq === seq && this.halted && !this.dropped) await this.onOppRestart(); });
-    }
   }
 
   /** Tygem's playing state for this many moves (opening / middle game / endgame), as in BLOCK_IND. */
@@ -1075,12 +1127,24 @@ export class HumanGame {
     await this.s.send(P.BLOCK_IND, cat(be([this.room, 2], [state, 1], [1, 1]), le32(mine), le32(theirs), be([progmode, 1], [colour, 1], [0, 2])));
   }
 
-  /** The opponent is back and asks to go on: resume with both clocks (we are the one who stayed). */
+  /** The opponent is back and asks to go on: answer with both clocks (see the list above). */
   async onOppRestart() {
-    if (!this.halted || this.dropped || this.phase !== "play") return;
+    if (this.phase === "stone removal") {
+      this.oppGone = false;
+      if (this.agreedAt === this.moves.length) await this.s.send(P.DEAD_RSP, this.cvn(this.opp, 1));   // (our yes to their request may be lost)
+      if (this.resultMine) await this.userInd(CHILD_RESULT_RSP, 1);
+      return;
+    }
+    if (this.phase !== "play") return;
+    if (this.dropped) {
+      if (this.replaying) return;                      // we're only just coming back: our own "go on" follows
+      if (!this.host) { await this.userInd(CHILD_DAEKUK_RESTART, 1); return; }
+    }
     this.haltSeq++;
-    this.halted = false; this.oppGone = false;
+    const was = this.halted;
+    this.halted = this.dropped = false; this.oppGone = false; this.askedOn = false;
     try { await this.sendBlock(this.playState(), 0); } catch (e) { this.s.log(`Tygem game ${this.room}: resume not sent: ${errText(e)}`); }
+    if (!was) return;
     this.runClock();
     await this.s.notice(`${this.opp.nick} is back — the game goes on`);
     await this.s.push(this);
@@ -1089,13 +1153,22 @@ export class HumanGame {
   /** BLOCK_IND from the other side: STOP = they halted the game (our connection had dropped); a playing state = go on,
    *  with both clocks as Tygem has them (the first word's Black bit says whose word comes first). */
   async onBlock(state: number, w1: number, w2: number) {
-    if (this.phase !== "play") return;
-    if (state === STATE_STOP) { if (!this.halted) { this.halted = true; this.runClock(); await this.s.push(this); } return; }
-    if (state < 1 || state > 3 || !this.halted) return;
-    const was = this.dropped;
+    if (this.phase !== "play" && !(this.phase === "stone removal" && this.askedOn)) return;
+    if (state === STATE_STOP) {
+      if (this.halted || this.phase !== "play") return;
+      this.halted = true; this.runClock(); await this.s.push(this);
+      // they take us for gone, and we aren't: say so
+      const seq = ++this.haltSeq;
+      this.later(this.s.restartDelayMs, async () => { if (this.haltSeq === seq && this.halted && !this.dropped) await this.userInd(CHILD_DAEKUK_RESTART, 1); });
+      return;
+    }
+    if (state < 1 || state > 3 || !(this.halted || this.askedOn)) return;
+    if (this.replaying && this.dropped) { this.goOn = [state, w1, w2]; return; }     // (the room's record is still coming in: after that)
+    const was = this.dropped || this.askedOn;
     this.haltSeq++;
-    this.halted = false; this.dropped = false;
+    this.halted = false; this.dropped = false; this.askedOn = false; this.oppGone = false;
     await this.settleReplay();
+    if (this.phase === "stone removal") { this.phase = "play"; this.clearCount(); this.countEndedAt = this.moves.length; }   // they play on: the count is over
     const firstBlack = decTime(w1)[3], t = now();
     const byoLeft: Record<string, number> = {};
     for (const [w, colour] of [[w1, firstBlack ? "black" : "white"], [w2, firstBlack ? "white" : "black"]] as [number, string][]) {
@@ -1114,24 +1187,60 @@ export class HumanGame {
   async markDropped() {
     if (this.phase !== "play" && this.phase !== "stone removal") return;
     if (!this.dropped) this.droppedAt = now();
-    this.halted = true; this.dropped = true;
+    this.drops++;
+    this.halted = true; this.dropped = true; this.replaying = false; this.askedOn = false; this.goOn = null;
+    this.oppGone = false;                              // (whether they're there is only known again once we're back)
     this.runClock();
+    await this.clearRequests().catch(() => {});
     await this.s.push(this).catch(() => {});
   }
 
   /** Back in the room after a drop: once the room's record has come in, ask the other player to go on. */
   async afterRejoin() {
+    const n = this.drops;
     await sleep(this.s.restartDelayMs);
+    if (this.drops !== n) return;                      // (gone again meanwhile)
     await this.settleReplay();
     if (this.phase !== "play" && this.phase !== "stone removal") return;
-    if (this.phase === "stone removal" && this.dropped) {
+    // (a count we ended just before the drop: they may not have heard it)
+    if (this.phase === "play" && this.countEndedAt === this.moves.length) await this.userInd(CHILD_RESULT_RSP, 0);
+    if (this.dropped) this.askedOn = true;
+    if (this.goOn && this.dropped) { const b = this.goOn; this.goOn = null; await this.onBlock(...b); return; }
+    await this.userInd(CHILD_DAEKUK_RESTART, 1);
+    if (this.phase === "stone removal") {
+      if (!this.dropped) return;
       // counting has no clocks to start again and no "go on" to wait for: back in the room is back in the game
       this.haltSeq++;
       this.halted = false; this.dropped = false;
+      if (this.resultMine) await this.userInd(CHILD_RESULT_RSP, 1);
+      else if (this.countAsked) await this.askTygemCount();
+      else this.startAgreeTime();
       await this.s.push(this);
+    } else if (this.halted && this.dropped) {
+      if (this.lastTwoPasses() && this.countEndedAt !== this.moves.length) { await this.startCounting(); return; }   // (we missed the start of it)
+      await this.s.notice(`Back in the game room — waiting for ${this.opp.nick}'s app to go on`);
+      this.askAgain(n, 0);
     }
-    await this.userInd(CHILD_DAEKUK_RESTART, 1);
-    await this.s.notice(`Back in the game room — waiting for ${this.opp.nick}'s app to go on`);
+  }
+
+  /** Nobody answers our "go on": ask again, and find out whether they're there. If they're on Tygem and stay silent, their
+   *  app isn't waiting for anything: play on. If they're gone, it's their drop now. */
+  private askAgain(drop: number, times: number) {
+    const waiting = () => this.drops === drop && this.phase === "play" && this.halted && this.dropped;
+    this.later(this.s.restartWaitMs * 2, async () => {
+      if (!waiting()) return;
+      const on = await this.s.isOnline(this.opp).catch(() => null);
+      if (!waiting()) return;
+      if (on === false) { await this.onOppLeft(true); return; }
+      if (on && times >= 2) {
+        this.haltSeq++; this.halted = this.dropped = false; this.askedOn = false;
+        await this.sendBlock(this.playState(), 0).catch(() => {});
+        this.runClock(); await this.s.push(this);
+        return;
+      }
+      this.askAgain(drop, times + 1);
+      await this.userInd(CHILD_DAEKUK_RESTART, 1);
+    });
   }
 
   /** The opponent resigned: the winner reports the result. */
@@ -1420,6 +1529,9 @@ export class PlaySession {
     if (this.rejoining.has(room)) { this.rejoining.delete(room); void this.rejoinFailed(room, "Gobana couldn't reach its game server").catch(() => {}); }
   }
 
+  /** Dropped and not back in the room yet: what still comes from it is old (the room's record follows once we're back). */
+  private awayFrom(g: HumanGame): boolean { return g.dropped && !this.backIn.has(g.room); }
+
   /** JOIN_REQ again for a room whose game we're in: room, 0, the "master key" flag 1, no password. */
   async rejoin(room: number) {
     if (this.rejoining.has(room) || this.backIn.has(room)) return;
@@ -1553,7 +1665,7 @@ export class PlaySession {
       if (room && info === 1) {
         const g = this.games.get(room);
         if (!g || g.phase === "finished") await this.notice(`Tygem has a game of yours in room ${room} that was interrupted — going back into it`);
-        else await g.markDropped();
+        else if (!this.backIn.has(room)) await g.markDropped();
         await this.rejoin(room);
       }
     } else if (cmd === P.JOIN_INTEGRAL) {
@@ -1689,14 +1801,14 @@ export class PlaySession {
       }
       // a game going on in this room: the opponent leaving (or coming back) is all the other side hears when their app dies
       const g = this.games.get(room);
-      if (cmd === 103 && g && d.length > 12 && includes(d, rstripNul(g.opp.raw))) await g.onOppLeft(d[12] === 1);
+      if (cmd === 103 && g && !this.awayFrom(g) && d.length > 12 && includes(d, rstripNul(g.opp.raw))) await g.onOppLeft(d[12] === 1);
     } else if (cmd === P.MATCH_REQ) await this.onMatchReq(d);
     else if (cmd === P.MATCH_RSP) await this.onMatchRsp(d);
     else if (cmd === P.MATCH_IND) await this.onMatchInd(d);
     else {
       const room = d.length >= 6 ? u16(d, 4) : -1;
       const g = this.games.get(room);
-      if (!g) return;
+      if (!g || (this.awayFrom(g) && cmd !== P.DONE)) return;
       if (cmd === P.MOVE_EX) {
         // the gibo number is what the Tygem client itself goes by (first move = 2)
         const data = u16(d, 6), cnt = u16(d, 12), seq = u16(d, 14);
