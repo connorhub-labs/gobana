@@ -322,13 +322,31 @@ test("PlayOK: a table that closed while we were away doesn't keep us from openin
   const { f, a, ws, play, page } = await pokUp(); await play();
   try {
     a.rejoinWaitMs = 60; ws.close(); await until(() => f.sockets.length === 2 && a.connected, 8000);
-    f.sockets[1].push({ i: [18, 0], s: ["tester"] });
-    await until(() => a.my === null);
+    f.sockets[1].push({ i: [18, 0], s: ["tester"] }); f.sockets[1].push({ i: [71, 4, 3, 150, 0, 0, 0], s: ["15+5m, 9", "ann", "bob"] });
+    const talk = setInterval(() => f.sockets[1].push({ i: [1] }), 20);        // (the connection works; nothing about our table)
+    await until(() => a.my === null); clearInterval(talk);
     assert.equal(page.got.filter((m) => m.ev === "game").at(-1).game.outcome, ENDED_AWAY);
     const ask = async () => { f.sockets[1].push({ i: [75, 170], s: ["xena invites you", "xena"] }); await until(() => a.invites.size === 1); return a.invites.get(170)!.id; };
     const first = await ask(); await a.act("decline_invite", { challenge_id: first });
     assert.deepEqual(f.sockets[1].sent.at(-1), { i: [74, 170], s: ["xena"] });
     assert.notEqual(await ask(), first);
+  } finally { await a.stop(); }
+});
+
+test("PlayOK: a connection that carries nothing right after a reconnect doesn't end a game that's still on", async () => {
+  const { f, a, ws, play, page } = await pokUp(); await play();
+  try {
+    a.rejoinWaitMs = 40; page.got.length = 0;
+    ws.close(); await until(() => f.sockets.length === 2 && a.connected, 8000);
+    const asks = (n: number) => f.sockets[n].sent.filter((m: any) => m.i[0] === 72 && m.i[1] === 164).length;
+    await until(() => asks(1) >= 5);                       // silence: asked again and again, never "over"
+    assert.equal(a.overview.length, 1); assert.equal(page.got.some((m) => m.ev === "game" && m.game.phase === "finished"), false);
+    // the table is in PlayOK's list: still there, however long its state takes
+    f.sockets[1].push({ i: [71, 4, 3, 164, 0, 0, 0], s: ["15+5m, 9", "tester", "xena"] });
+    for (let k = 0; k < 10; k++) { f.sockets[1].push({ i: [1] }); await sleep(30); }
+    assert.equal(a.overview.length, 1);
+    f.sockets[1].push({ i: [90, 164, 15, 0, 8, 3, 0, 1, 1500, -1, 7, -1, -1, 6, 0, 5, 0, 0, 2, 1, 2, 0, 300, 0, 300] });
+    const n = asks(1) + 1; await sleep(150); assert.ok(asks(1) <= n, "found: no more asking"); assert.equal(a.overview.length, 1);
   } finally { await a.stop(); }
 });
 
