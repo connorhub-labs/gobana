@@ -3318,5 +3318,20 @@
 "PlayOK can't sign you in right now — trying again": "ตอนนี้ PlayOK ให้คุณเข้าสู่ระบบไม่ได้ — กำลังลองใหม่",
 "Starting the computer again": "กำลังเริ่มคอมพิวเตอร์อีกครั้ง",
 "Wait for the download to finish first": "รอให้ดาวน์โหลดเสร็จก่อน",
-"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "ตาล่าสุดของคุณไปไม่ถึง Tygem ก่อนการเชื่อมต่อหลุด — เดินอีกครั้งเมื่อเกมเล่นต่อ"
+"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "ตาล่าสุดของคุณไปไม่ถึง Tygem ก่อนการเชื่อมต่อหลุด — เดินอีกครั้งเมื่อเกมเล่นต่อ",
+"{0} stones / {1}": "{0} หมาก / {1}",
+"Couldn't keep this setting on this device (storage full?)": "เก็บการตั้งค่านี้ไว้ในอุปกรณ์ไม่ได้ (พื้นที่เต็มหรือเปล่า)",
+"DGS didn't say which stones are marked dead: try again in a moment": "DGS ไม่ได้บอกว่าหมากเม็ดไหนถูกทำเครื่องหมายว่าตาย: ลองอีกครั้งในอีกสักครู่",
+"Everyone is in one lobby again:": "ทุกคนกลับมาอยู่ในล็อบบี้เดียวกันแล้ว:",
+"Everyone is in one lobby again: {0} is hosting it": "ทุกคนกลับมาอยู่ในล็อบบี้เดียวกันแล้ว: {0} เป็นเจ้าของล็อบบี้",
+"is hosting it": "เป็นเจ้าของล็อบบี้",
+"no main time": "ไม่มีเวลาหลัก",
+"not confirmed": "ยังไม่ยืนยัน",
+"Still waiting for the answer: {0}": "ยังรอคำตอบอยู่: {0}",
+"The computer player is ready": "ผู้เล่นคอมพิวเตอร์พร้อมแล้ว",
+"The computer stopped": "คอมพิวเตอร์หยุดทำงาน",
+"This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "เกม Wi-Fi นี้ยังเล่นอยู่ การปิดที่นี่ไม่ได้ทำให้เกมจบ เกมจะกลับมาเมื่อมีการเดินหมากครั้งถัดไป แต่ไม่มีบันทึกของคุณ",
+"Your game against the computer has started": "เกมของคุณกับคอมพิวเตอร์เริ่มแล้ว",
+"Your Wi-Fi game has started": "เกม Wi-Fi ของคุณเริ่มแล้ว",
+"DGS doesn't have this game any more": "DGS ไม่มีเกมนี้แล้ว"
 }

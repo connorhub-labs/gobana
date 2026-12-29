@@ -3318,5 +3318,20 @@
 "PlayOK can't sign you in right now — trying again": "PlayOK ne peut pas vous connecter pour l'instant — nouvel essai",
 "Starting the computer again": "Redémarrage de l'ordinateur",
 "Wait for the download to finish first": "Attendez d'abord la fin du téléchargement",
-"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "Votre dernier coup n'est pas arrivé à Tygem avant la coupure — rejouez-le quand la partie reprendra"
+"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "Votre dernier coup n'est pas arrivé à Tygem avant la coupure — rejouez-le quand la partie reprendra",
+"{0} stones / {1}": "{0} pierres / {1}",
+"Couldn't keep this setting on this device (storage full?)": "Impossible de conserver ce réglage sur cet appareil (stockage plein ?)",
+"DGS didn't say which stones are marked dead: try again in a moment": "DGS n’a pas indiqué quelles pierres sont marquées mortes : réessaie dans un instant",
+"Everyone is in one lobby again:": "Tout le monde est de nouveau dans un seul salon :",
+"Everyone is in one lobby again: {0} is hosting it": "Tout le monde est de nouveau dans un seul salon : {0} l’héberge",
+"is hosting it": "l’héberge",
+"no main time": "pas de temps principal",
+"not confirmed": "non confirmé",
+"Still waiting for the answer: {0}": "Toujours en attente de la réponse : {0}",
+"The computer player is ready": "Le joueur ordinateur est prêt",
+"The computer stopped": "L'ordinateur s'est arrêté",
+"This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "Cette partie Wi-Fi est toujours en cours. La fermer ici n’y met pas fin : elle revient au prochain coup, sans tes notes.",
+"Your game against the computer has started": "Ta partie contre l'ordinateur a commencé",
+"Your Wi-Fi game has started": "Ta partie Wi-Fi a commencé",
+"DGS doesn't have this game any more": "DGS n’a plus cette partie"
 }

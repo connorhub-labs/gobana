@@ -6347,7 +6347,9 @@ function renderReviewInner(head){
 function rvGo(rv,path){ rv.path=path; rvSave(); renderReview(); }
 function rvBind(rv,pos){
   document.querySelectorAll("[data-rv]").forEach(b=>b.onclick=()=>{ RV.cur=b.dataset.rv; RV.est=false; rvSave(); renderReview(); });
-  document.querySelectorAll("[data-rvx]").forEach(b=>b.onclick=async()=>{ const r=RV.list.find(x=>x.id===b.dataset.rvx); if(!r||!await askConfirm(`Close the review “${rvTitle(r)}”? Its variations and notes go with it (save it as SGF first to keep them).`,"Close review")) return;
+  document.querySelectorAll("[data-rvx]").forEach(b=>b.onclick=async()=>{ const r=RV.list.find(x=>x.id===b.dataset.rvx); if(!r) return;
+    const on=r.local&&r.local.kind==="net"&&!r.local.over;          // (closing it doesn't end the game)
+    if(!await askConfirm(on?"This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.":`Close the review “${rvTitle(r)}”? Its variations and notes go with it (save it as SGF first to keep them).`,on?"Close":"Close review")) return;
     RV.list=RV.list.filter(x=>x!==r); if(RV.cur===r.id) RV.cur=RV.list[RV.list.length-1]?.id||null; rvSave(); renderReview(); toast("Review closed","ok"); });
   const nw=$("#rvnew"); if(nw) nw.onclick=()=>{ RV.cur="__new"; RV.est=false; renderReview(); };
   document.querySelectorAll("[data-rvb]").forEach(b=>b.onclick=()=>{ const n=+b.dataset.rvb; rvAdd(newReview({W:n,H:n,komi:n===19?6.5:n===13?6.5:5.5,title:`Empty ${n}×${n}`})); renderReview(); });

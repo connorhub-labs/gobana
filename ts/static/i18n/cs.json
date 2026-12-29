@@ -3318,5 +3318,20 @@
 "PlayOK can't sign you in right now — trying again": "PlayOK vás teď nemůže přihlásit — zkouší se znovu",
 "Starting the computer again": "Počítač se spouští znovu",
 "Wait for the download to finish first": "Nejdřív počkejte na dokončení stahování",
-"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "Váš poslední tah nedorazil na Tygem před výpadkem spojení — zahrajte ho znovu, až bude partie pokračovat"
+"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "Váš poslední tah nedorazil na Tygem před výpadkem spojení — zahrajte ho znovu, až bude partie pokračovat",
+"{0} stones / {1}": "{0} tahů / {1}",
+"Couldn't keep this setting on this device (storage full?)": "Toto nastavení se nepodařilo uchovat v tomto zařízení (plné úložiště?)",
+"DGS didn't say which stones are marked dead: try again in a moment": "DGS nesdělilo, které kameny jsou označené jako mrtvé: zkus to za chvíli znovu",
+"Everyone is in one lobby again:": "Všichni jsou zase v jednom lobby:",
+"Everyone is in one lobby again: {0} is hosting it": "Všichni jsou zase v jednom lobby: hostí ho {0}",
+"is hosting it": "ho hostí",
+"no main time": "bez základního času",
+"not confirmed": "nepotvrzeno",
+"Still waiting for the answer: {0}": "Stále se čeká na odpověď: {0}",
+"The computer player is ready": "Počítačový hráč je připraven",
+"The computer stopped": "Počítač se zastavil",
+"This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "Tato Wi-Fi partie ještě běží. Zavřením zde neskončí: vrátí se s dalším tahem, ale bez tvých poznámek.",
+"Your game against the computer has started": "Tvoje partie proti počítači začala",
+"Your Wi-Fi game has started": "Tvoje Wi-Fi partie začala",
+"DGS doesn't have this game any more": "DGS už tuto partii nemá"
 }

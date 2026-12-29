@@ -3318,5 +3318,20 @@
 "PlayOK can't sign you in right now — trying again": "PlayOK зараз не може виконати вхід — пробуємо знову",
 "Starting the computer again": "Комп'ютер запускається знову",
 "Wait for the download to finish first": "Спочатку дочекайтеся завершення завантаження",
-"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "Ваш останній хід не дійшов до Tygem до обриву зв'язку — зіграйте його ще раз, коли партія продовжиться"
+"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "Ваш останній хід не дійшов до Tygem до обриву зв'язку — зіграйте його ще раз, коли партія продовжиться",
+"{0} stones / {1}": "{0} каменів / {1}",
+"Couldn't keep this setting on this device (storage full?)": "Не вдалося зберегти це налаштування на пристрої (пам’ять заповнена?)",
+"DGS didn't say which stones are marked dead: try again in a moment": "DGS не повідомив, які камені позначено мертвими: спробуй ще раз трохи згодом",
+"Everyone is in one lobby again:": "Усі знову в одному лобі:",
+"Everyone is in one lobby again: {0} is hosting it": "Усі знову в одному лобі: його веде {0}",
+"is hosting it": "тепер веде лобі",
+"no main time": "без основного часу",
+"not confirmed": "не підтверджено",
+"Still waiting for the answer: {0}": "Усе ще чекаємо на відповідь: {0}",
+"The computer player is ready": "Комп'ютерний суперник готовий",
+"The computer stopped": "Комп'ютер зупинився",
+"This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "Ця партія через Wi-Fi ще триває. Якщо закрити її тут, вона не закінчиться: вона повернеться з наступним ходом, але без твоїх нотаток.",
+"Your game against the computer has started": "Твоя партія з комп'ютером почалася",
+"Your Wi-Fi game has started": "Твоя партія через Wi-Fi почалася",
+"DGS doesn't have this game any more": "На DGS цієї партії більше немає"
 }

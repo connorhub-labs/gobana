@@ -3318,5 +3318,20 @@
 "PlayOK can't sign you in right now — trying again": "Lúc này PlayOK không đăng nhập cho bạn được — đang thử lại",
 "Starting the computer again": "Đang khởi động lại máy",
 "Wait for the download to finish first": "Hãy đợi tải xong trước",
-"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "Nước đi cuối của bạn chưa tới Tygem trước khi mất kết nối — hãy đi lại khi ván cờ tiếp tục"
+"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "Nước đi cuối của bạn chưa tới Tygem trước khi mất kết nối — hãy đi lại khi ván cờ tiếp tục",
+"{0} stones / {1}": "{0} nước / {1}",
+"Couldn't keep this setting on this device (storage full?)": "Không lưu được cài đặt này trên thiết bị (hết bộ nhớ?)",
+"DGS didn't say which stones are marked dead: try again in a moment": "DGS không cho biết quân nào được đánh dấu là chết: hãy thử lại sau giây lát",
+"Everyone is in one lobby again:": "Mọi người lại ở cùng một sảnh:",
+"Everyone is in one lobby again: {0} is hosting it": "Mọi người lại ở cùng một sảnh: {0} làm chủ sảnh",
+"is hosting it": "làm chủ sảnh",
+"no main time": "không có thời gian chính",
+"not confirmed": "chưa xác nhận",
+"Still waiting for the answer: {0}": "Vẫn đang chờ trả lời: {0}",
+"The computer player is ready": "Người chơi máy đã sẵn sàng",
+"The computer stopped": "Máy đã dừng",
+"This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "Ván Wi-Fi này vẫn đang diễn ra. Đóng ở đây không kết thúc ván: ván sẽ trở lại khi có nước đi tiếp theo, nhưng không còn ghi chú của bạn.",
+"Your game against the computer has started": "Ván của bạn với máy đã bắt đầu",
+"Your Wi-Fi game has started": "Ván Wi-Fi của bạn đã bắt đầu",
+"DGS doesn't have this game any more": "DGS không còn ván này nữa"
 }

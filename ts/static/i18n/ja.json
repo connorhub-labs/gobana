@@ -3318,5 +3318,20 @@
 "PlayOK can't sign you in right now — trying again": "PlayOKに今はログインできません — 再試行しています",
 "Starting the computer again": "コンピューターを再開しています",
 "Wait for the download to finish first": "先にダウンロードが終わるのを待ってください",
-"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "接続が切れる前に最後の手がTygemに届きませんでした — 対局が再開したらもう一度打ってください"
+"Your last move didn't reach Tygem before the connection dropped — play it again once the game goes on": "接続が切れる前に最後の手がTygemに届きませんでした — 対局が再開したらもう一度打ってください",
+"{0} stones / {1}": "{1}で{0}手",
+"Couldn't keep this setting on this device (storage full?)": "この設定を端末に保存できませんでした（容量不足？）",
+"DGS didn't say which stones are marked dead: try again in a moment": "DGSから死に石の情報が届きませんでした。少し待ってからもう一度お試しください",
+"Everyone is in one lobby again:": "全員が同じロビーに戻りました：",
+"Everyone is in one lobby again: {0} is hosting it": "全員が同じロビーに戻りました：ホストは{0}です",
+"is hosting it": "がホストです",
+"no main time": "持ち時間なし",
+"not confirmed": "未確認",
+"Still waiting for the answer: {0}": "まだ応答を待っています：{0}",
+"The computer player is ready": "コンピューターの対局相手の準備ができました",
+"The computer stopped": "コンピューターが止まりました",
+"This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.": "このWi-Fi対局はまだ続いています。ここで閉じても対局は終わりません。次の着手で戻りますが、メモは残りません。",
+"Your game against the computer has started": "コンピューターとの対局が始まりました",
+"Your Wi-Fi game has started": "Wi-Fi対局が始まりました",
+"DGS doesn't have this game any more": "この対局はもうDGSにありません"
 }

@@ -52,6 +52,9 @@ export function dgsComments(txt: string, black: string, white: string): { node: 
   return out;
 }
 
+// i18n: the page shows this
+export const DGS_GONE = "DGS doesn't have this game any more";
+
 /** DGS errors in words; its messages are internal checks like "QuickHandlerGame.prepare(1,2).check.miss_handicap(...)". */
 export function dgsError(code: string, msg: string): string {
   const t = `${code} ${msg}`;
@@ -66,7 +69,7 @@ export function dgsError(code: string, msg: string): string {
     [/invalid_action.*delete|tried to delete/, "It's too late to delete this game (only in its first 10 moves)"],
     [/wrong_number_of_handicap_stone/, "That's the wrong number of handicap stones"],
     [/unknown_user/, "There's no DGS player by that name"],
-    [/unknown_game/, "DGS doesn't have this game any more"],
+    [/unknown_game/, DGS_GONE],
     [/move_id|already_played/, "The game moved on in the meantime: check the board and try again"],
   ];
   for (const [re, words] of known) if (re.test(t)) return words;
