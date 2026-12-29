@@ -729,8 +729,14 @@ function connect(){
     onEvent(m);};
   const me=ws;
   ws.onclose=()=>{ if(ws!==me) return; $("#srv").textContent="Gobana offline – retrying"; $("#srv").className="pill bad"; clearTimeout(S.reT); S.reT=setTimeout(connect,2500)};
-  ws.onopen=()=>{ if(S.game && !S.game.archived) gcall("open").catch(()=>{}); if(!document.hidden) takeBack(); loadMyPid(); };
+  ws.onopen=()=>{ askAgain(); if(S.bgw) reopened(S.bgw); if(RV.sub){ const [server,id]=RV.sub; reopened({server,id}); } if(!document.hidden) takeBack(); loadMyPid(); };
 }
+/* the game on screen, asked for again: many servers only answer with it (KGS, DGS, the computer), so the answer is shown
+   like a game the server sent */
+function reopened(g){
+  call("open",{server:g.server,game_id:g.id}).then(n=>{ if(n&&n.id!=null&&n.server) onEvent({ev:"game",server:n.server,game:n}); }).catch(()=>{});
+}
+function askAgain(){ const g=S.game; if(g&&!g.archived&&!g.failed) reopened(g); }
 /* phones can leave a socket half-dead after sleep or a network change (no close event): check it, and redial if it doesn't answer */
 async function heartbeat(){
   if(!ws || ws.readyState===0) return;
@@ -828,7 +834,7 @@ function onEvent(m){
           if(off) toast(trT("Connection to {0} lost — reconnecting…",LABEL[S.game.server]),"bad",6000);
           else if(was) toast(trT("Back online — {0} reconnected",LABEL[S.game.server]),"ok");
           renderGame(); } }
-      if(S.tab==="profile"&&!S.game&&!meTyping()&&!S.updating&&!S.srvBusy&&!($("#rwhat")&&$("#rwhat").value)) renderProfile(); break;
+      if(S.tab==="profile"&&!S.game&&!meTyping()&&!S.updating&&!S.srvBusy&&!($("#rwhat")&&$("#rwhat").value)) keepForm("#v-profile",renderProfile); break;
     case "games": {
         // a game of mine that wasn't there before (automatch found someone, a seek or challenge was accepted): open it
         S.seenGames=S.seenGames||new Set(); const first=!S.gamesLoaded?.has(m.server);
@@ -843,8 +849,7 @@ function onEvent(m){
         const g=fresh[0], already=g && S.game && S.game.server===m.server && S.game.id==g.id;
         if(af&&g) delete S.amFound[m.server];
         if((!first||af) && g && !already && m.server!=="computer"){     // (a game against the computer opens from its own Play button)
-          const busy=S.game && S.game.phase==="play" && S.game.me && !S.game.archived;
-          if(busy) toast(`New game on ${LABEL[m.server]} vs ${g.opponent||"?"} — it's on Home`,"wait",8000);
+          if(myGameOn()) toast(`New game on ${LABEL[m.server]} vs ${g.opponent||"?"} — it's on Home`,"wait",8000);
           else { toast(`Game found on ${LABEL[m.server]} — opening it`,"ok"); openGame(m.server,g.id); }
         }
       } break;
@@ -852,16 +857,15 @@ function onEvent(m){
       S.seeks.set(m.server,m.seeks); if(S.tab==="play"&&!S.game&&S.srv===m.server) renderSeeks();
       else if(S.tab==="games"&&!S.game&&S.gtab!=="done"&&(hadReq||(m.seeks||[]).some(s=>s.request))) renderGames();   // (a request on Home, or gone)
       if(S.game&&(hadReq||(m.seeks||[]).some(s=>s.request))) renderOffer(); } break;                                       // (an IGS rematch is a request)
-    case "bots": S.bots.set(m.server,m.bots); if(S.tab==="bots"&&!S.game&&S.srv===m.server) renderBots(); break;
+    case "bots": S.bots.set(m.server,m.bots); if(S.tab==="bots"&&!S.game&&S.srv===m.server) keepForm("#v-bots",renderBots); break;
     case "notice": if(m.gone&&m.game_id!=null) chalGone(m);                                          // (gone: a challenge that won't become a game)
       else if(!(m.offer&&holdOffer(m.server,m.speed))) toast(m.text,"wait",6000); break;              // (offer: someone wants to play you — #72)
     case "computer": compEv(m); break;
     case "rengo_started": {   // an OGS rengo game you joined: its creator started it (gobana-reports#44)
       if(m.game_id==null||(S.game&&S.game.server===m.server&&S.game.id==m.game_id)) break;
       (S.seenGames=S.seenGames||new Set()).add(m.server+":"+m.game_id);
-      const busy=S.game&&S.game.phase==="play"&&S.game.me&&!S.game.archived;
       play("start");
-      if(busy) toast(trT("Your rengo game on {0} started — it's on Home",LABEL[m.server]),"wait",8000);
+      if(myGameOn()) toast(trT("Your rengo game on {0} started — it's on Home",LABEL[m.server]),"wait",8000);
       else { toast(tr("Your rengo game is starting ✓"),"ok"); openGame(m.server,m.game_id); }
     } break;
     case "game_continued": // the server restarted a game under a new number (IGS 'load'): the open view follows it
@@ -904,7 +908,8 @@ function onEvent(m){
         if(S.game.phase && S.game.phase!=="finished" && m.game.phase==="finished"){ play("end"); if(m.game.me&&S.game.phase==="stone removal") toast(resultText(m.game),"ok",6000); }
         else if(Array.isArray(S.game.moves) && (m.game.moves||[]).length===S.game.moves.length+1){   // servers that send the whole game
           moveSound(m.game); }
-        const keepView=S.view; S.game=m.server==="computer"?compNames(m.game):m.game; S.clockT=0; S.sel=null; S.view=keepView; renderGame();
+        const keepView=S.view, was=S.game, same=ready(was)&&m.game.phase===was.phase&&(m.game.moves||[]).length===(was.moves||[]).length; if(S.game.phase&&S.game.phase!=="finished"&&m.game.phase==="finished") endedNow(m.game);
+        S.game=m.server==="computer"?compNames(m.game):m.game; S.clockT=0; if(!same) S.sel=null; S.view=keepView; renderGame();   // (nothing played since: a stone placed but not confirmed stays)
         if(!m.game.me&&S.bgw) bgDrop();   // (another game to watch, sent after opening it: it takes the kept one's place)
         if(S.pending && S.game.moves.length){ const l=S.game.moves[S.game.moves.length-1]; if(l[0]===S.pending.x&&l[1]===S.pending.y){ toast(l[0]<0?"Pass played ✓":"Move played ✓","ok"); clearTimeout(S.pending.t); S.pending=null; } }
       } else if(m.game && m.game.me && m.game.phase!=="finished" && m.game.rematch_of!=null && S.game && !S.game.archived && S.game.server===m.server && S.game.id==m.game.rematch_of){
@@ -933,7 +938,7 @@ function onEvent(m){
         S.clockT=0;
         renderGame(); } break;
     case "clock": if(isCur(m,m.game_id)){ S.game.clock=m.clock; S.clockT=Date.now(); renderPlayers(); renderActions(); } break;
-    case "phase": rvOnPhase(m); if(m.phase==="finished"){ markHistStale(); turnClear(m.server,m.game_id); } if(isCur(m,m.game_id)){ if(m.phase==="finished"&&S.game.phase!=="finished") play("end"); S.game.phase=m.phase; renderGame(); gcall("open").catch(()=>{}); } break;
+    case "phase": rvOnPhase(m); if(m.phase==="finished"){ markHistStale(); turnClear(m.server,m.game_id); } if(isCur(m,m.game_id)){ if(m.phase==="finished"&&S.game.phase!=="finished"){ play("end"); endedNow(S.game); } S.game.phase=m.phase; renderGame(); askAgain(); } break;
     case "removed": if(isCur(m,m.game_id)){
         // a changed set of dead stones undoes an accept (IGS, OGS and KGS want it again)
         if(typeof m.accepted==="boolean") S.game.accepted=m.accepted;
@@ -1061,12 +1066,31 @@ function renderProfileNow(){
   const head=`<div class="row" style="justify-content:space-between;margin-bottom:2px"><h2 style="margin:0;font-size:22px">Me</h2><button class="b" id="pref">Refresh</button></div>
     <div class="sub" style="margin-bottom:10px"><span>${signed} signed in</span>${need?` · <span>${need} need${need===1?"s":""} a login</span>`:""}${hid.length?` · <span>${hid.length} hidden</span>`:""}${S.profLoading?` · <span>checking each server…</span>`:""}</div>`;
   const main=vis.filter(c=>!c.experimental), exp=vis.filter(c=>c.experimental);
+  // a copy code on screen (and what was just received) stays through a redraw: it can be used for minutes
+  const kept=[$("#cpout"),$("#cpres")].filter(e=>e&&e.innerHTML&&(e.id==="cpout"?Date.now()<(S.cpEnd||0):Date.now()-(S.cpResAt||0)<60000));
   el.innerHTML=head+activeCard()+`<div class="sect" id="mesrv">Servers</div>`+main.map(serverCard).join("")+
     (exp.length?`<div class="sect">Experimental</div><div class="sub" style="margin:-4px 2px 8px">Gobana connects to these the way their own apps do. They can break when the apps update, and may suspend accounts that sign in this way. Fox and Tygem aren't encrypted: use a password you don't use anywhere else.</div>`+exp.map(serverCard).join(""):"")+
     proCard(cat)+
     (hid.length?`<button class="b" id="mehid" style="width:100%;justify-content:space-between;align-items:center;display:flex;border-style:dashed;margin-bottom:10px"><span>Hidden: ${esc(srvList(hid.map(c=>c.label)))}</span><span class="sub" style="flex:none;white-space:nowrap;margin-left:8px">${S.meHidden?"Close":"Show"}</span></button>`+(S.meHidden?hid.map(serverCard).join(""):""):"")+
     meExtras();
   bindProf();
+  for(const e of kept) $("#"+e.id)?.replaceWith(e);
+}
+/** Redraw part of the page because something came in, keeping what was typed or chosen in its fields meanwhile (each by
+ *  its id; only what differs from what the page itself put there) */
+function keepForm(root,draw){
+  const box=$(root), was=[], at=document.activeElement;
+  if(box) for(const e of box.querySelectorAll("input[id],select[id],textarea[id],details[id]")){
+    if(e.tagName==="DETAILS"){ if(e.open) was.push([e.id,"open",true]); continue; }
+    if(e.type==="file") continue;
+    if(e.type==="checkbox"||e.type==="radio"){ if(e.checked!==e.defaultChecked) was.push([e.id,"checked",e.checked]); continue; }
+    const first=e.tagName==="SELECT"?([...e.options].find(o=>o.defaultSelected)||e.options[0])?.value:e.defaultValue;
+    if(e.value!==first) was.push([e.id,"value",e.value]); }
+  const focus=box&&at&&at.id&&box.contains(at)?at.id:null, sel=focus&&typeof at.selectionStart==="number"?[at.selectionStart,at.selectionEnd]:null;
+  draw();
+  for(const [id,k,v] of was){ const e=$("#"+id); if(!e||(e.tagName==="SELECT"&&![...e.options].some(o=>o.value===v))) continue;
+    if(e[k]===v) continue; e[k]=v; if(k==="value"&&e.tagName==="SELECT"&&/^(bot|s_|b_|chd_)/.test(id)) try{ e.onchange?.({target:e}); }catch(x){} }
+  if(focus&&document.activeElement?.id!==focus){ const e=$("#"+focus); if(e){ e.focus({preventScroll:true}); if(sel) try{ e.setSelectionRange(...sel); }catch(x){} } }
 }
 /* someone is typing a login on Me: status updates mustn't redraw it away */
 const meTyping=()=>!!document.querySelector("#v-profile input:focus")||[...document.querySelectorAll('#v-profile input[type=password]')].some(i=>i.value);
@@ -1483,7 +1507,7 @@ function bindCopy(){
   const st=$("#cpstart"), rv=$("#cprecv"), sc=$("#cpscan"), app=!!window.GOBANA_APP;
   const showPass=()=>{ const f=$("#cppassf"); if(f) f.hidden=!isOfflineCode($("#cpcode")?.value); };
   if($("#cpcode")) $("#cpcode").oninput=showPass;
-  const countdown=(secs)=>{ const end=Date.now()+secs*1000; clearInterval(S.cpT);
+  const countdown=(secs)=>{ const end=S.cpEnd=Date.now()+secs*1000; clearInterval(S.cpT);
     S.cpT=setInterval(()=>{ const t=$("#cptime"); if(!t){ clearInterval(S.cpT); return; } const left=Math.max(0,Math.round((end-Date.now())/1000));
       t.textContent=left?`Expires in ${Math.floor(left/60)}:${String(left%60).padStart(2,"0")}`:"Expired: make a new one if it wasn't used";
       if(!left){ clearInterval(S.cpT); const q=$("#cpout .qr"); if(q) q.style.opacity=".15"; } },1000); };
@@ -1531,9 +1555,9 @@ function bindCopy(){
       if(!r.ok) throw new Error(r.error||"failed");
       $("#cpcode").value=""; if($("#cppass")) $("#cppass").value=""; showPass(); loadSaved();
       toast(`Copied ✓ ${r.servers.length} login${r.servers.length===1?"":"s"}`,"ok",5000);
-      $("#cpres").textContent=r.settings?`Copied: ${copiedList(r)} and settings. Signing in now.`:`Copied: ${copiedList(r)}. Signing in now.`;
+      S.cpResAt=Date.now(); $("#cpres").textContent=r.settings?`Copied: ${copiedList(r)} and settings. Signing in now.`:`Copied: ${copiedList(r)}. Signing in now.`;
       rv.disabled=false; btnSay(rv,"Received ✓","Receive"); }
-    catch(x){ toast("Not copied: "+x.message,"bad",9000); $("#cpres").textContent="Not copied: "+x.message; rv.disabled=false; btnSay(rv,"Not copied — try again","Receive",6000); } };
+    catch(x){ toast("Not copied: "+x.message,"bad",9000); S.cpResAt=Date.now(); $("#cpres").textContent="Not copied: "+x.message; rv.disabled=false; btnSay(rv,"Not copied — try again","Receive",6000); } };
   if(rv) rv.onclick=()=>receive($("#cpcode").value);
   if(sc) sc.onclick=async()=>{ try{ const c=await window.GobanaScan(); if(!c) return; $("#cpcode").value=c;
       if(isOfflineCode(c)){ showPass(); $("#cppass").focus(); toast("Code scanned ✓ — now type its passphrase","ok",6000); } else receive(c); }
@@ -1678,7 +1702,7 @@ function formVals(prefix){
   if($("#"+prefix+"handicap")) v.handicap=+val("handicap");
   if(val("komi")!=="") v.komi=+val("komi");
   if($("#"+prefix+"rules")) v.rules=val("rules");
-  if(val("main")!==""||val("byo")!==""){ v.main_time=Math.round(+(val("main")||10)*60); v.byo_time=+(val("byo")||0); v.byo_periods=+(val("per")||5); }
+  if(val("main")!==""||val("byo")!==""){ if(val("main")!=="") v.main_time=Math.round(+val("main")*60); v.byo_time=+(val("byo")||0); v.byo_periods=+(val("per")||5); }
   if(val("opp")) v.opponent=val("opp");
   if($("#"+prefix+"private")) v.private=chk("private");
   if($("#"+prefix+"choose")) v.auto_accept=!chk("choose");
@@ -2017,7 +2041,9 @@ function inviteCards(box,list,k){
       b.textContent=tr("Accepted ✓"); drop(i); if(d&&d.game_id) openGame(i.server,d.game_id); }
     catch(e){ i._busy=false; busy(b,false); b.textContent=lbl; if(/isn't open|does not exist|expired/.test(e.message)) drop(i); } });
   box.querySelectorAll("[data-ign]").forEach(b=>b.onclick=()=>{ const i=list[+b.dataset.ign]; busy(b,true); i._busy=true;
-    submit("Declining","decline_invite",{server:i.server||S.srv,challenge_id:i.challenge_id},"Declined ✓").catch(()=>{}).finally(()=>drop(i)); });
+    const lbl=b.textContent;
+    submit("Declining","decline_invite",{server:i.server||S.srv,challenge_id:i.challenge_id},"Declined ✓").then(()=>drop(i),   // (not declined: it stays, to try again)
+      e=>{ if(/isn't open|does not exist|expired|no longer/i.test(e&&e.message||"")) return drop(i); i._busy=false; busy(b,false); b.textContent=lbl; }); });
 }
 /* Game offers to you, wherever they're answered outside Play: Home's Active list (gobana-reports#24/#25) and the
    rematch pop-up on a finished game's screen (#23). An offer is an invitation (S.invites: OGS / KGS / Fox / PlayGo /
@@ -2029,8 +2055,10 @@ const offerKey=(server,id)=>server+"|"+id;
 const INVITE_KEEP={live:10*60e3, corr:7*864e5};
 S.offerSt=new Map();                 // key -> {st:"acc"|"dec" (sending), "accd"|"decd" (done), "fail", err}
 S.offerHidden=new Set();             // rematch pop-ups closed with Not now (the offer stays on Home and Play)
-S.offerDone=new Set((()=>{ try{ return JSON.parse(localStorage.getItem("cg_offdone")||"[]"); }catch(e){ return []; } })());
-function offerAnswered(key){ S.offerDone.add(key); try{ localStorage.setItem("cg_offdone",JSON.stringify([...S.offerDone].slice(-60))); }catch(e){} }
+// (each with when it was answered: a server can use a number again later, so an answer counts for a day; entries without
+// a time are from an older Gobana, whose ids for some servers were only the player's name)
+S.offerDone=new Map((()=>{ try{ return JSON.parse(localStorage.getItem("cg_offdone")||"[]").filter(x=>Array.isArray(x)&&typeof x[0]==="string"&&Date.now()-x[1]<864e5); }catch(e){ return []; } })());
+function offerAnswered(key){ S.offerDone.delete(key); S.offerDone.set(key,Date.now()); try{ localStorage.setItem("cg_offdone",JSON.stringify([...S.offerDone].slice(-60))); }catch(e){} }
 const isRematchOffer=i=>!!i&&(i.rematch_of!=null||/^rematch:/.test(String(i.challenge_id)));
 function offersToMe(){
   const now=Date.now(), out=[], seen=new Set();
@@ -2150,10 +2178,11 @@ function amFound(m){
   delete S.amFound[m.server];
   if(S.game&&S.game.server===m.server&&S.game.id==m.game_id) return;
   (S.seenGames=S.seenGames||new Set()).add(m.server+":"+m.game_id);   // (the games list doesn't open it a second time)
-  const busy=S.game && S.game.phase==="play" && S.game.me && !S.game.archived;
-  if(busy){ toast(trT("Automatch found a game on {0} — it's on Home",LABEL[m.server]),"wait",8000); return; }
+  if(myGameOn()){ toast(trT("Automatch found a game on {0} — it's on Home",LABEL[m.server]),"wait",8000); return; }
   toast(`Game found on ${LABEL[m.server]} — opening it`,"ok"); openGame(m.server,m.game_id);
 }
+/** A game of yours on screen that isn't over (played or being scored): another one that starts doesn't take its place */
+const myGameOn=()=>!!(S.game&&S.game.me&&!S.game.archived&&(S.game.phase==="play"||S.game.phase==="stone removal"));
 /** A game found by automatch on this server that hasn't opened yet (for two minutes at most) */
 function amFoundFor(k){ const f=S.amFound?.[k]; return !!f && Date.now()-f.at<120000; }
 function amFoundLine(k){ return amFoundFor(k)?`<div class="sub" id="am_found" style="margin:4px 0 8px"><span class="pill ok">Game found</span> <span>Starting the game — it opens here in a moment.</span></div>`:""; }
@@ -2702,9 +2731,18 @@ async function loadWatch(fresh){
     if(d.counts) Object.entries(d.counts).forEach(([s,c])=>W.counts[s]=c);
     else if(W.from===0) W.counts[k]=Object.assign(W.counts[k]||{},{total:d.total});
     renderSrvBar();
-    if(fresh||!W.data) W.data=d; else { W.data.games=W.data.games.concat(d.games); W.data.total=d.total; }
+    const next=(fresh||!W.data?0:W.from)+d.games.length;
+    if(fresh||!W.data) W.data=d;
+    else { const has=new Set(W.data.games.map(g=>(g.server||k)+":"+g.id));      // (the list moved on between two pages: no game twice)
+      W.data.games=W.data.games.concat(d.games.filter(g=>!has.has((g.server||k)+":"+g.id))); W.data.total=d.total; }
+    W.data.next=next; W.data.end=!d.games.length;
     drawWatch();
-  }catch(e){ if(W.gen===gen && $("#wl")){ $("#wl").innerHTML=`<div class="empty">Couldn't load games: ${esc(e.message||"no answer")}.<div style="margin-top:8px"><button class="b" id="wretry">Try again</button></div></div>`; $("#wretry").onclick=()=>{W.from=0; loadWatch(true)}; } }
+  }catch(e){
+    if(!fresh&&W.data&&W.gen===gen&&$("#wm")){      // (Show more failed: the games already here stay)
+      const b=$("#wm"); b.disabled=false; b.textContent="Try again";
+      let t=$("#wmerr"); if(!t){ t=document.createElement("div"); t.id="wmerr"; t.className="sub bad"; t.setAttribute("role","status"); $("#wmore").prepend(t); }
+      t.textContent=trT("Couldn't load games: {0}.",tr(e.message||"no answer")); return; }
+    if(W.gen===gen && $("#wl")){ $("#wl").innerHTML=`<div class="empty">Couldn't load games: ${esc(e.message||"no answer")}.<div style="margin-top:8px"><button class="b" id="wretry">Try again</button></div></div>`; $("#wretry").onclick=()=>{W.from=0; loadWatch(true)}; } }
 }
 function drawWatch(){
   const d=W.data; if(!d) return; const k=W.srv, all=k==="all", ph=W.phase!=="all";
@@ -2736,9 +2774,9 @@ function drawWatch(){
     $("#wl").querySelectorAll("[data-w]").forEach(c=>c.onclick=()=>openGame(c.dataset.ws,c.dataset.w)); return; }
   $("#wl").innerHTML=friendsFirst(d.games,k).map(card).join("")+recent;
   $("#wl").querySelectorAll("[data-w]").forEach(c=>c.onclick=()=>openGame(c.dataset.ws,c.dataset.w));
-  $("#wmore").innerHTML = d.games.length<d.total ? `<div class="actions"><button class="b" id="wm">Show more</button></div>` : "";
+  $("#wmore").innerHTML = (d.next??d.games.length)<d.total&&!d.end ? `<div class="actions"><button class="b" id="wm">Show more</button></div>` : "";
   if($("#wm")) $("#wm").onclick=e=>{ if(W.loadingMore) return; W.loadingMore=true; e.target.disabled=true; e.target.textContent="Loading…";
-    W.from=d.games.length; loadWatch(false).finally(()=>{ W.loadingMore=false; }); };
+    W.from=d.next??d.games.length; loadWatch(false).finally(()=>{ W.loadingMore=false; }); };
 }
 
 /* game cards are divs with click handlers: make them reachable and usable from the keyboard too */
@@ -2762,7 +2800,7 @@ async function openGame(srv,id){
   // the game kept open in the background (gobana-reports#41): back to it as it is now, no loading again
   if(bgSame(srv,id)){ const g=S.bgw; S.bgw=null; S.game=g; S.clockT=g._clockT||0; history.replaceState(null,"","#"+srv+"/"+id); renderGame(); return; }
   if(srv==="playok"&&S.bgw&&S.bgw.server==="playok") bgDrop();   // (PlayOK follows one table at a time)
-  const req=S.game={server:srv,id,loading:true}; history.replaceState(null,"","#"+srv+"/"+id);
+  const req=S.game={server:srv,id,loading:true}; askCheck(); history.replaceState(null,"","#"+srv+"/"+id);
   // its server still connecting (the app just started, the network just came back): Gobana waits for it
   if(srvState(srv)[0]==="off") $("#boardwrap").innerHTML=`<div class="empty">${esc(trT("Connecting to {0}…",LABEL[srv]||srv))}</div>`;
   turnClear(srv,id);
@@ -2776,6 +2814,9 @@ async function openGame(srv,id){
     else if(S.game===req) setTimeout(()=>{ if(S.game===req) failed(trT("no answer from {0} — the game may have ended or no longer exist",LABEL[srv]||srv)); },15000); }
   catch(e){ failed(e.message); }
 }
+/* the open question about a game (askGame) goes when its game does */
+const askFits=q=>!!(ready(S.game)&&gameKey(S.game.server,S.game.id)===q.key&&S.game.phase===q.phase&&(q.n==null||(S.game.moves||[]).length===q.n));
+function askCheck(){ const el=$("#askdlg"); if(el&&el._ask&&!askFits(el._ask)) el.remove(); }
 async function openArchived(srv,id,log){
   S.sel=null; S.view=null; $("#gnav").innerHTML="";
   document.querySelectorAll("main>section").forEach(s=>s.hidden=true);
@@ -2837,7 +2878,7 @@ function closeGame(silent,keep){
   // leaving an adjourned KGS game: KGS drops it once neither player is connected — said once per game (round 46)
   if(server==="kgs"&&!archived&&S.game.clock&&S.game.clock.adjourned){ S.dropWarned=S.dropWarned||{};
     if(!S.dropWarned[id]){ S.dropWarned[id]=1; toast(tr("If you both leave KGS, it may drop this adjourned game — keep Gobana connected to resume it"),"wait",8000); } }
-  S.game=null; if(S.pending) clearTimeout(S.pending.t); S.pending=null;
+  S.game=null; if(S.pending) clearTimeout(S.pending.t); S.pending=null; askCheck();
   $("#game").style.display="none"; $("#tabs").style.display=""; document.body.classList.remove("ingame"); history.replaceState(null,"",location.pathname);
   if(keep) bgKeep(was);                       // (still subscribed: see "a watched game kept open" below)
   else if(!archived) call("close",{server,game_id:id}).catch(()=>{});
@@ -2863,13 +2904,13 @@ async function bgClose(){ const g=S.bgw; if(!g) return;
 function bgEv(m){
   const g=S.bgw, id=m.game_id??m.game?.id; if(!g||m.ev==="games"||!bgSame(m.server,id)) return;
   switch(m.ev){
-    case "game": if(m.game) S.bgw=Object.assign(m.game,{_clockT:0}); break;
+    case "game": if(m.game){ S.bgw=Object.assign(m.game,{_clockT:0}); if(m.game.clock) m.game.clock._recv=Date.now(); } break;   // (_recv: what has run since counts when you come back)
     case "move": { const mv=g.moves||(g.moves=[]), lm=mv[mv.length-1];
       if(m.x>=0&&lm&&lm[0]===m.x&&lm[1]===m.y) return;               // a repeat of the last stone
       mv.push([m.x,m.y]);
       if(g.clock&&g.clock.to_move&&!(Date.now()-(g._clockT||0)<1500)) g.clock.to_move=g.clock.to_move==="black"?"white":"black";
       g._clockT=0; break; }
-    case "clock": g.clock=m.clock; g._clockT=Date.now(); break;
+    case "clock": g.clock=m.clock; if(g.clock) g.clock._recv=Date.now(); g._clockT=Date.now(); break;
     case "phase": g.phase=m.phase; break;
     case "removed": g.removed=m.removed; break;
     case "chat": { const c=g.chat||(g.chat=[]); if(m.line&&!c.some(x=>!x.pending&&sameChatLine(x,m.line))) c.push(m.line); break; }
@@ -2987,17 +3028,16 @@ async function takeShot(){
 function reportText(r,withShot){
   return `# ${r.title}\n\n${r.body}\n\n---------- log (page: ${r.page}) ----------\n${r.log}\n\n---------- screenshot ----------\n`+(withShot?"(the picture above, as a JPEG)":"(none)");
 }
-let REP_BUSY=false;
 /* The Bug button opens the form at once (gobana-reports#52: it used to wait for the screenshot first, several seconds
    on a phone). The screenshot is taken meanwhile, of the page as it was (the form itself is left out of it: noshot),
    and shows up in the form when it's ready; Send waits for it if it isn't yet. The log and diagnostics are gathered
    by the core when the report is sent (or shown in "See everything"). */
 function openReport(){
-  if(REP_BUSY) return; REP_BUSY=true;
+  if($("#repdlg")) return;               // (open already; a closed form whose screenshot is still being made is no reason to wait)
   const ctx=reportContext();            // before anything on screen changes
   const st={shot:null,err:"",done:false};
   st.ready=takeShot().then(u=>{ st.shot=u; },e=>{ st.err=String(e&&e.message||e).slice(0,160); })
-    .finally(()=>{ st.done=true; REP_BUSY=false; if(st.show) st.show(); });
+    .finally(()=>{ st.done=true; if(st.show) st.show(); });
   reportDialog(ctx,st);
   return st.ready;
 }
@@ -3022,6 +3062,8 @@ function reportDialog(ctx,st){
   el.addEventListener("click",e=>{ if(e.target===el&&(Date.now()-opened<1500||el.querySelector("#repwhat").value.trim())) e.stopImmediatePropagation(); },true);
   const what=el.querySelector("#repwhat"), send=el.querySelector("#repsend"), res=el.querySelector("#represult"), all=el.querySelector("#repall"), pre=el.querySelector("#repbody");
   el.querySelector("#repx").onclick=()=>el.remove();
+  // what's written stays through Back, Escape or Close, until it's sent
+  what.value=S.repDraft||""; what.addEventListener("input",()=>{ S.repDraft=what.value; });
   setTimeout(()=>what.focus(),0);
   // the screenshot, once it's ready: a thumbnail to check, or why there isn't one
   st.show=()=>{ const box=el.querySelector("#repshot"); if(!box) return; const shot=st.shot;
@@ -3052,7 +3094,7 @@ function reportDialog(ctx,st){
     try{
       const r=await (await fetch("/api/report/page",{method:"POST",headers:{"Content-Type":"application/json"},body:req({send:true,screenshot:shotOn()?st.shot:null})})).json();
       if(!r.ok) throw new Error(r.error||tr("the report service refused it"));
-      const num=r.id!=null?"#"+r.id:"";
+      const num=r.id!=null?"#"+r.id:""; S.repDraft="";
       say("ok",esc(num?trT("Sent ✓ Bug report {0}. Thank you!",num):tr("Sent ✓ Thank you!"))+(r.note?`<div class="sub">${esc(tr("Note"))}: ${esc(tr(r.note))}</div>`:""));
       send.textContent=tr("Sent ✓"); toast(num?trT("Bug report {0} sent ✓",num):tr("Bug report sent ✓"),"ok",5000);
     }catch(x){
@@ -3068,8 +3110,7 @@ function boardState(g,upto){
   const on=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<W&&y<H;
   for(const [x,y] of g.initial.black) if(on(x,y)) b[+y|0][+x|0]=1;
   for(const [x,y] of g.initial.white) if(on(x,y)) b[+y|0][+x|0]=2;
-  let color = g.initial_player==="white"?2:1, last=null, n=0, lastBy=0;
-  const hcap = g.free_handicap ? (g.handicap||0) : 0;
+  let color = moveColor(g,0), last=null, n=0, lastBy=0;
   const mvs = upto==null ? g.moves : g.moves.slice(0,upto);
   for(const [x,y] of mvs){
     n++; lastBy=color;
@@ -3077,13 +3118,19 @@ function boardState(g,upto){
       b[+y|0][+x|0]=color; last=[x,y];
       const opp=3-color;
       for(const [nx,ny] of nb(x,y,W,H)) if(b[ny][nx]===opp){const grp=group(b,nx,ny,W,H); if(!grp.libs){for(const [gx,gy] of grp.st) b[gy][gx]=0; caps[color]+=grp.st.length;}}
-      const own=group(b,x,y,W,H); if(!own.libs){for(const [gx,gy] of own.st) b[gy][gx]=0;}
+      const own=group(b,x,y,W,H); if(!own.libs){for(const [gx,gy] of own.st) b[gy][gx]=0; caps[opp]+=own.st.length;}
     } else last=null;
-    if(!(hcap>1 && n<hcap)) color=3-color;
+    color=moveColor(g,n);
   }
   // lastBy: who played the last move shown (1 black, 2 white; 0 before any); passed: that move was a pass (gobana-reports#64)
   const lm=mvs[mvs.length-1];
   return {b,last,caps,next:color,lastBy,passed:!!lm&&(lm[0]<0||lm[1]<0)};
+}
+/** Whose stone move i of a game is (1 black, 2 white): they alternate, after the first ones of a free handicap, which
+ *  are all the first player's. The board, the SGF and a review all go by this. */
+function moveColor(g,i){
+  const first=g.initial_player==="white"?2:1, h=g.free_handicap?(+g.handicap||0):0, k=h>1?Math.max(0,i-h+1):i;
+  return k%2?3-first:first;
 }
 /** A pass: every server reports it as a move with a negative point */
 const isPassMove=m=>!!m&&(m[0]<0||m[1]<0);
@@ -3093,7 +3140,7 @@ function nb(x,y,W,H){const r=[];if(x>0)r.push([x-1,y]);if(x<W-1)r.push([x+1,y]);
 function group(b,x,y,W,H){const c=b[y][x],seen=new Set([x+","+y]),st=[[x,y]];let libs=0;const ls=new Set();
   for(let i=0;i<st.length;i++){for(const [nx,ny] of nb(st[i][0],st[i][1],W,H)){const k=nx+","+ny;if(b[ny][nx]===0){if(!ls.has(k)){ls.add(k);libs++}}else if(b[ny][nx]===c&&!seen.has(k)){seen.add(k);st.push([nx,ny])}}}
   return {st,libs}}
-const LET="ABCDEFGHJKLMNOPQRST";
+const LET="ABCDEFGHJKLMNOPQRSTUVWXYZ";
 function coord(g,x,y){return (LET[x]||"?")+(g.height-y)}
 function stars(n){ if(n===19)return[3,9,15]; if(n===13)return[3,6,9]; if(n===9)return[2,4,6]; return[]}
 
@@ -3306,7 +3353,17 @@ function goMove(i){
   const g=S.game; if(!ready(g)) return; const n=g.moves.length;
   i=Math.max(0,Math.min(n,i)); S.view = i>=n ? null : i; S.sel=null; renderGame();
 }
+/* a card over the page has the keyboard: Escape closes it, Tab stays in it, and the board behind it doesn't move */
+const topDialog=()=>[...document.querySelectorAll("body > [role=dialog]")].reduce((a,b)=>!a||(+getComputedStyle(b).zIndex||0)>=(+getComputedStyle(a).zIndex||0)?b:a,null);
 document.addEventListener("keydown",e=>{
+  if(e.key!=="Escape"&&e.key!=="Tab") return; const el=topDialog(); if(!el) return;
+  if(e.key==="Escape"){ if(e.isComposing) return; e.preventDefault(); el.remove(); return; }
+  const f=[...el.querySelectorAll("a[href],button,input,select,textarea,summary,[tabindex]")].filter(x=>!x.disabled&&x.tabIndex>=0&&x.offsetParent!==null); if(!f.length) return;
+  const at=f.indexOf(document.activeElement), to=at<0?(e.shiftKey?f.length-1:0):e.shiftKey?(at===0?f.length-1:-1):(at===f.length-1?0:-1);
+  if(to>=0){ e.preventDefault(); f[to].focus(); }
+});
+document.addEventListener("keydown",e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey||topDialog()) return;      // (Alt+← is the browser's Back)
   if(!ready(S.game)||/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName||"")) return;
   const n=S.game.moves.length, cur=S.view==null?n:S.view;
   if(e.key==="ArrowLeft"){goMove(cur-1);e.preventDefault()} else if(e.key==="ArrowRight"){goMove(cur+1);e.preventDefault()}
@@ -3344,6 +3401,7 @@ function boardTap(ev,pad,c){
     if(i>=0) hs.splice(i,1); else if(hs.length<g.setup_handicap) hs.push([x,y]); else { toast(`That's all ${g.setup_handicap} — tap one to take it back`,"wait"); return; }
     renderGame(); return;
   }
+  if(S.pending){ toast(tr("Your move is still being sent"),"wait"); return; }        // (one move at a time: not twice, nor another point meanwhile)
   if(!myTurn(g)){ toast(g.me?"Not your turn":"You're watching this game","wait"); return; }
   if(g._st.b[y][x]){ toast("That point is taken","wait"); return; }
   if(S.sel && S.sel[0]===x && S.sel[1]===y){ playMove(x,y); return; }
@@ -3351,7 +3409,7 @@ function boardTap(ev,pad,c){
 }
 async function playMove(x,y){
   const g=S.game; const label = x<0?"Passing":`Playing ${coord(g,x,y)}`;
-  if(S.pending) clearTimeout(S.pending.t);
+  if(S.pending){ toast(tr("Your move is still being sent"),"wait"); return; }
   const mine={x,y}; S.pending=mine;
   // (a move the server didn't take: the stone tapped twice comes off the board again — it's the selection that shows it)
   const unplace=()=>{ if(S.game===g&&S.sel&&S.sel[0]===x&&S.sel[1]===y){ S.sel=null; renderGame(); } };
@@ -3361,7 +3419,7 @@ async function playMove(x,y){
   catch(e){ if(S.pending===mine){clearTimeout(mine.t);S.pending=null;} unplace(); }
 }
 function renderActions(){
-  const g=S.game, a=$("#gactions"), stt=$("#gstatus");
+  const g=S.game, a=$("#gactions"), stt=$("#gstatus"); askCheck();
   let h="";
   renderNext();                      // (Next game: on or off as the stone, the move being sent and whose game it is change — #70)
   // a finished game says so over the board, which colour and player won (gobana-reports#16)
@@ -3431,23 +3489,24 @@ function renderActions(){
     if(rmAns) h+=`<button class="b pri" id="a-rmplay">Play</button><button class="b" id="a-rmdec">Decline</button>`;
     else if(g.me && (g.caps||{}).rematch && !g.archived && !(rematchFor(g)&&["sending","sent"].includes(rematchFor(g).state))) h+=`<button class="b" id="a-rematch">Rematch</button>`;
   }
-  a.innerHTML=h; a.classList.toggle("g2", g.phase==="play" && !!g.me);
+  // (the same buttons: left in place, or a press just as the clock updates would hit nothing)
+  if(a._h!==h||!a.firstChild){ a.innerHTML=h; a._h=h; } a.classList.toggle("g2", g.phase==="play" && !!g.me);
   // two equal columns; an odd one out at the end takes the whole row instead of leaving a gap (gobana-reports#55)
   if(a.classList.contains("g2")){ const bs=[...a.children].filter(e=>e.matches("button.b:not(.quiet)")&&!e.style.gridColumn); if(bs.length%2) bs[bs.length-1].style.gridColumn="1/-1"; }
   const on=(id,f)=>{const e=$("#"+id); if(e) e.onclick=f};
   on("a-conf",()=>S.sel&&playMove(S.sel[0],S.sel[1]));
-  on("a-pass",async()=>{ if(await askConfirm("Pass?","Pass")) passMove(); });
+  on("a-pass",async()=>{ if(await askGame(g,"Pass?","Pass","Cancel",true)) passMove(); });
   on("a-plan",()=>planMoves(S.game));
   // (what the server made of it, when that's more than "resigned": KGS before the first move keeps no result)
-  on("a-res",async()=>{ if(await askConfirm("Resign this game?","Resign")) gsubmit("Resigning","resign",{},r=>{ if(r&&r.note){ toast(tr(r.note),"wait",10000); return null; } return "Resigned ✓"; }).catch(()=>{}); });
+  on("a-res",async()=>{ if(await askGame(g,"Resign this game?","Resign")) gsubmit("Resigning","resign",{},r=>{ if(r&&r.note){ toast(tr(r.note),"wait",10000); return null; } return "Resigned ✓"; }).catch(()=>{}); });
   // the second player to accept ends the game: then the result, not "waiting"
-  on("a-acc",()=>gsubmit("Accepting score","accept_score",g.done_id!=null?{done_id:g.done_id}:{},()=>{ const c=S.game;
+  on("a-acc",()=>gsubmit("Accepting score","accept_score",{seen:g.removed||[],...(g.done_id!=null?{done_id:g.done_id}:{})},()=>{ const c=S.game;
     return ready(c)&&c.server===g.server&&c.id==g.id&&c.phase==="finished" ? resultText(c) : "Score accepted ✓ — waiting for opponent"; }).catch(()=>{}));
   on("a-rej",()=>gsubmit("Resuming play","reject_score",{},"Back to play ✓").catch(()=>{}));
   // (against the computer a take-back happens at once: your last move and its answer)
   on("a-undo",()=>((g.caps||{}).undo_now?gsubmit("Taking back your last move","undo_request",{},"Taken back ✓"):gsubmit("Asking for an undo","undo_request",{},"Undo requested ✓ — waiting for your opponent")).catch(()=>{}));
-  on("a-draw",async()=>{ if(await askConfirm("Offer your opponent a draw?","Offer draw")) gsubmit("Offering a draw","draw_offer",{},"Draw offered ✓ — waiting for your opponent").catch(()=>{}); });
-  on("a-count",async()=>{ if(await askConfirm(g.server==="fox"?"Ask your opponent to count the game? If they agree, Fox counts the board and you both accept its count.":g.server==="tygem"?"Ask your opponent to count the game? If they agree, Tygem counts the board and you both have 20 seconds to accept its count.":"Ask your opponent to count the game? If they agree, you both mark the dead stones and accept the score.","Ask to count")) gsubmit("Asking to count","count_request",{},"Asked ✓ — waiting for your opponent").catch(()=>{}); });
+  on("a-draw",async()=>{ if(await askGame(g,"Offer your opponent a draw?","Offer draw")) gsubmit("Offering a draw","draw_offer",{},"Draw offered ✓ — waiting for your opponent").catch(()=>{}); });
+  on("a-count",async()=>{ if(await askGame(g,g.server==="fox"?"Ask your opponent to count the game? If they agree, Fox counts the board and you both accept its count.":g.server==="tygem"?"Ask your opponent to count the game? If they agree, Tygem counts the board and you both have 20 seconds to accept its count.":"Ask your opponent to count the game? If they agree, you both mark the dead stones and accept the score.","Ask to count")) gsubmit("Asking to count","count_request",{},"Asked ✓ — waiting for your opponent").catch(()=>{}); });
   on("a-rematch",()=>{
     // the game screen keeps saying where the rematch stands (a toast alone was gone before anything happened)
     const R=S.rematch={server:g.server,from:String(g.id),opp:oppName(g),state:"sending"}; renderGame();
@@ -3462,8 +3521,8 @@ function renderActions(){
   on("a-pause",()=>gsubmit("Pausing the clock","pause",{},"Clock paused ✓").catch(()=>{}));
   on("a-resume",()=>gsubmit("Resuming the clock","resume",{},"Clock running again ✓").catch(()=>{}));
   on("a-kresume",()=>gsubmit("Resuming the game","resume",{},"Asked to resume ✓ — the game goes on once both players are back").catch(()=>{}));
-  on("a-cancel",async()=>{ if(await askConfirm("Cancel this game? It ends with no result (only possible near the start).","Cancel game","Keep playing")) gsubmit("Cancelling the game","cancel_game",{},"Game cancelled ✓").catch(()=>{}); });
-  on("a-fc",async()=>{ if(await askConfirm(`Force a count? ${LABEL[g.server]} has judged the game decided: it ends now and the board is scored automatically.`)) gsubmit("Forcing a count","force_count",{},"Count forced ✓").catch(()=>{}); });
+  on("a-cancel",async()=>{ if(await askGame(g,"Cancel this game? It ends with no result (only possible near the start).","Cancel game","Keep playing")) gsubmit("Cancelling the game","cancel_game",{},"Game cancelled ✓").catch(()=>{}); });
+  on("a-fc",async()=>{ if(await askGame(g,`Force a count? ${LABEL[g.server]} has judged the game decided: it ends now and the board is scored automatically.`)) gsubmit("Forcing a count","force_count",{},"Count forced ✓").catch(()=>{}); });
   on("a-time",()=>gsubmit("Giving your opponent 1 minute","add_time",{seconds:60},"Added 1 minute to your opponent's clock ✓").catch(()=>{}));
   renderUndo(); renderDraw(); renderCount(); renderEmotes(); renderChat(); tickAgree(); renderOffer();
 }
@@ -3488,6 +3547,9 @@ function renderEmotes(){
     gsubmit("Sending the emote","emote",{emote:b.dataset.emo},"Emote sent ✓").catch(()=>{ cd[key]=0; renderEmotes(); });
   });
 }
+/** A day here, as 2026-03-01 (not UTC's day: that changes in the middle of the day in much of the world) */
+const dayKey=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+function endedNow(g){ (S.endedNow=S.endedNow||new Set()).add(gameKey(g.server,g.id)); }
 /* ---------- the game record (SGF), for any server ---------- */
 function gameSgf(g){
   const v=x=>String(x??"").replace(/[\\\]]/g,c=>"\\"+c), pt=([x,y])=>x<0||y<0?"":String.fromCharCode(97+x)+String.fromCharCode(97+y);
@@ -3495,13 +3557,14 @@ function gameSgf(g){
   const add=(k,val)=>{ if(val!=null&&val!=="") p.push(`${k}[${v(val)}]`); };
   const rk=r=>r&&r!=="?"?r:""; add("PB",g.black?.name); add("BR",rk(g.black?.rank)); add("PW",g.white?.name); add("WR",rk(g.white?.rank));
   add("KM",g.komi); add("RU",g.rules); if(g.handicap) add("HA",g.handicap); add("PC",g.url||LABEL[g.server]); add("GN",g.name);
-  add("DT",new Date().toISOString().slice(0,10));
+  // the day it was played: the server's or the game log's date; today for one going on, or that ended on this screen
+  const dt=/\d{4}-\d\d-\d\d/.exec(String(g.date||g.ended||""));
+  if(dt) add("DT",dt[0]); else if(!g.archived&&(g.phase!=="finished"||S.endedNow?.has(gameKey(g.server,g.id)))) add("DT",dayKey());
   if(g.phase==="finished"&&g.winner){ const w=g.winner==="black"?"B":"W", o=String(g.outcome||"").toLowerCase(), n=o.match(/[\d.]+/);
     add("RE",w+"+"+(o.includes("resign")?"R":o.includes("time")?"T":o.includes("forfeit")?"F":n?n[0]:"")); }
   const ab=(g.initial?.black||[]).map(pt).filter(Boolean), aw=(g.initial?.white||[]).map(pt).filter(Boolean);
   if(ab.length) p.push("AB"+ab.map(c=>`[${c}]`).join("")); if(aw.length) p.push("AW"+aw.map(c=>`[${c}]`).join(""));
-  let c=(g.initial_player||"black")==="white"?"W":"B";
-  const moves=(g.moves||[]).map(m=>{ const s=`;${c}[${pt(m)}]`; c=c==="B"?"W":"B"; return s; });
+  const moves=(g.moves||[]).map((m,i)=>`;${moveColor(g,i)===2?"W":"B"}[${pt(m)}]`);
   return `(;${p.join("")}${moves.join("")})\n`;
 }
 /* ---------- saving a game record: a file where you pick, or the share sheet ---------- */
@@ -3855,21 +3918,43 @@ const gameAiSrc=g=>({name:sgfName(g.server,g.id,g.black?.name,g.white?.name),tex
 
 /* ---------- Review: study games with variations, marks and comments; several open at once, as tabs ---------- */
 const RV={list:[],cur:null,tool:"play",sub:null,est:false};
-try{ const v=JSON.parse(localStorage.getItem("cg_reviews")||"null"); if(v&&Array.isArray(v.list)){ RV.list=v.list.filter(r=>r&&r.root&&r.W&&r.H&&Array.isArray(r.path)); RV.cur=v.cur; } }catch(e){}
+function rvStored(){ try{ const v=JSON.parse(localStorage.getItem("cg_reviews")||"null"); if(v&&Array.isArray(v.list)) return {cur:v.cur,list:v.list.filter(r=>r&&r.root&&r.W&&r.H&&Array.isArray(r.path))}; }catch(e){} return null; }
+/* Two windows share the saved reviews: each keeps what the other added, changed or closed since this one last read or
+   wrote them (rvKnown: what each review was then, less the place you're at in it). Changed in both: this window's. */
+const rvJson=r=>JSON.stringify({...r,path:0});
+let rvKnown=new Map();
+{ const v=rvStored(); if(v){ RV.list=v.list; RV.cur=v.cur; rvKnown=new Map(RV.list.map(r=>[r.id,rvJson(r)])); } }
+function rvMerge(){
+  const v=rvStored(); if(!v) return false; let changed=false; const theirs=new Map(v.list.map(r=>[r.id,r]));
+  for(const r of RV.list.slice()){ const k=rvKnown.get(r.id); if(k===undefined||rvJson(r)!==k) continue;       // new or changed here
+    const t=theirs.get(r.id);
+    if(!t){ if(r.id!==RV.cur){ RV.list.splice(RV.list.indexOf(r),1); rvKnown.delete(r.id); changed=true; } continue; }
+    const tj=rvJson(t); if(tj===k) continue;
+    const path=r.path; for(const p of Object.keys(r)) delete r[p]; Object.assign(r,t); r.path=path; if(!rvNode(r,path)) r.path=t.path;
+    rvKnown.set(r.id,tj); changed=true; }
+  for(const [id,t] of theirs) if(!rvKnown.has(id)&&!RV.list.some(r=>r.id===id)){ RV.list.push(t); rvKnown.set(id,rvJson(t)); changed=true; }
+  if(changed) RV.list.sort((a,b)=>(a.created||0)-(b.created||0));
+  while(RV.list.length>12){ const i=RV.list.findIndex(r=>r.id!==RV.cur); RV.list.splice(i,1); }
+  return changed;
+}
+window.addEventListener("storage",e=>{ if(e.key==="cg_reviews"&&rvMerge()&&S.tab==="review"&&!S.game&&(RV.mode||"reviews")==="reviews"&&!/TEXTAREA|INPUT/.test(document.activeElement?.tagName||"")) renderReview(); });
 let rvSaveT=0;
-function rvSave(){ clearTimeout(rvSaveT); rvSaveT=setTimeout(()=>{ try{ localStorage.setItem("cg_reviews",JSON.stringify({list:RV.list,cur:RV.cur})); }catch(e){ toast("Couldn't keep this review on this device (storage full?)","bad",6000); } },300); }
+function rvSave(){ clearTimeout(rvSaveT); rvSaveT=setTimeout(()=>{ rvMerge(); try{ localStorage.setItem("cg_reviews",JSON.stringify({list:RV.list,cur:RV.cur})); rvKnown=new Map(RV.list.map(r=>[r.id,rvJson(r)])); }catch(e){ toast("Couldn't keep this review on this device (storage full?)","bad",6000); } },300); }
 const rvNow=()=>RV.list.find(r=>r.id===RV.cur)||null;
 function rvNode(rv,path){ let n=rv.root; for(const i of path||rv.path){ n=n.ch[i]; if(!n) return null; } return n; }
 function rvPos(rv,path){
   const W=rv.W,H=rv.H,b=Array.from({length:H},()=>Array(W).fill(0)),caps={1:0,2:0},on=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<W&&y<H;
   for(const [x,y] of rv.initial.black||[]) if(on(x,y)) b[+y|0][+x|0]=1;
   for(const [x,y] of rv.initial.white||[]) if(on(x,y)) b[+y|0][+x|0]=2;
-  let node=rv.root,last=null,n=0;
-  for(const i of path||rv.path){ node=node.ch[i]; if(!node) break; n++; const [x,y]=node.m||[-1,-1], c=node.c===2?2:1;
+  // (st: stones a record put on or took off the board there, after the move: [x, y, 0 empty / 1 black / 2 white])
+  const setup=st=>{ for(const [x,y,v] of st||[]) if(on(x,y)) b[+y|0][+x|0]=v===1||v===2?v:0; };
+  let node=rv.root,last=null,n=0,st=null;
+  for(const i of path||rv.path){ if(st) setup(st); node=node.ch[i]; st=node&&node.st; if(!node) break; if(!node.set) n++; const [x,y]=node.m||[-1,-1], c=node.c===2?2:1;
     if(!on(x,y)){ last=null; continue; }
     const X=+x|0,Y=+y|0, opp=3-c; b[Y][X]=c; last=[X,Y];
     for(const [nx,ny] of nb(X,Y,W,H)) if(b[ny][nx]===opp){ const g=group(b,nx,ny,W,H); if(!g.libs){ for(const [gx,gy] of g.st) b[gy][gx]=0; caps[c]+=g.st.length; } }
     const own=group(b,X,Y,W,H); if(!own.libs){ for(const [gx,gy] of own.st) b[gy][gx]=0; caps[opp]+=own.st.length; } }
+  if(st){ setup(st); if(last&&!b[last[1]][last[0]]) last=null; }
   return {b,caps,last,n,node};
 }
 const rvNext=n=>n.ch.findIndex(c=>c.main)>=0?n.ch.findIndex(c=>c.main):0;   // "forward" follows the game, else the first line
@@ -3891,18 +3976,31 @@ function rvAdd(rv){
 }
 /* the game's moves as the main line; new moves of a live game are added as they come */
 function rvSync(rv,g){
-  // the game's moves must carry on this review's main line. A broadcast room that moved on to its next game (Yike rooms
-  // do), or a server that sent something else, doesn't: then the review keeps what it has and stops following.
-  const gm=g.moves||[], path=[]; let n=rv.root;
-  while(true){ const i=n.ch.findIndex(c=>c.main); if(i<0) break; n=n.ch[i]; path.push(i);
-    const want=gm[path.length-1];
-    if(!want||want[0]!==n.m[0]||want[1]!==n.m[1]){ rv.src=Object.assign(rv.src||{},{live:false,moved_on:true}); return false; } }
-  let c=path.length? (n.c===2?1:2) : (g.initial_player==="white"?2:1);
-  for(const m of gm.slice(path.length)){
-    const x=+m[0], y=+m[1];
-    if(x>=0&&y>=0){ const pos=rvPos(rv,path); if(!pos.b[y]||pos.b[y][x]){ rv.src=Object.assign(rv.src||{},{live:false,moved_on:true}); return false; } }
-    const node={m:[x,y],c,ch:[],mk:{},cm:"",main:true}; n.ch.push(node); path.push(n.ch.length-1); n=node; c=3-c; }
-  rv.src=Object.assign(rv.src||{}, {n:gm.length, phase:g.phase, outcome:g.outcome||"", winner:g.winner||null, mine:!!g.me,
+  // the game's moves must carry on this review's main line. Moves taken back are the same game: the line follows it, and
+  // what you wrote or tried on the moves that went stays as a variation. A broadcast room that moved on to its next game
+  // (Yike rooms do), or a server that sent something else, isn't: then the review keeps what it has and stops following.
+  const src=rv.src=rv.src||{}, gm=g.moves||[], path=[]; let n=rv.root, cut=-1;
+  const stop=()=>{ Object.assign(src,{live:false,moved_on:true}); return false; };
+  if(g.free_handicap!==undefined) src.free=g.free_handicap?+g.handicap||0:0;
+  const who={initial_player:rv.firstColor===2?"white":"black",free_handicap:!!src.free,handicap:src.free||0};
+  while(true){ const i=n.ch.findIndex(c=>c.main); if(i<0) break; const c=n.ch[i], want=gm[path.length];
+    if(!want||want[0]!==c.m[0]||want[1]!==c.m[1]){ cut=i; break; }
+    c.c=moveColor(who,path.length); n=c; path.push(i); }
+  if(cut>=0){
+    const gone=n.ch[cut], tail=rvMain({root:{ch:[gone]}}).length, name=(p,q)=>!p||p.name==null||p.name===q.name;
+    if(!name(g.black,rv.black)||!name(g.white,rv.white)||tail>20||(tail>3&&path.length<tail)) return stop();
+    const noted=x=>!!(x.cm||Object.keys(x.mk||{}).length||x.ch.some(c=>!c.main||noted(c)));
+    const keep=noted(gone); for(let x=gone;x;){ const nx=x.ch.find(c=>c.main); x.main=false; x=nx; }
+    if(!keep){ const at=path.length, on=path.every((v,i)=>rv.path[i]===v)&&rv.path.length>at; n.ch.splice(cut,1);
+      if(on){ if(rv.path[at]===cut) rv.path=path.slice(); else if(rv.path[at]>cut) rv.path[at]--; } } }
+  for(let i=path.length;i<gm.length;i++){
+    const x=+gm[i][0], y=+gm[i][1];
+    let j=n.ch.findIndex(c=>!c.set&&c.m&&c.m[0]===x&&c.m[1]===y);
+    if(j<0){ if(x>=0&&y>=0){ const pos=rvPos(rv,path); if(!pos.b[y]||pos.b[y][x]) return stop(); }
+      n.ch.push({m:[x,y],c:1,ch:[],mk:{},cm:""}); j=n.ch.length-1; }
+    n=n.ch[j]; n.main=true; n.c=moveColor(who,i); path.push(j); }
+  delete src.moved_on;
+  rv.src=Object.assign(src, {n:gm.length, phase:g.phase, outcome:g.outcome||"", winner:g.winner||null, mine:!!g.me,
     me:g.me==="black"||g.me==="white"?g.me:(rv.src?.me??null),              // your colour, for "You won" (#16)
     live:!rv.src?.archived && !rv.src?.moved_on && g.phase!=="finished"});
   return true;
@@ -3914,7 +4012,7 @@ function openReviewFromGame(g){
   if(!rv){
     rv=newReview({W:g.width,H:g.height,komi:g.komi??null,rules:g.rules||"",black:{name:g.black?.name||"Black",rank:g.black?.rank||""},
       white:{name:g.white?.name||"White",rank:g.white?.rank||""},initial:{black:(g.initial?.black||[]).map(p=>[p[0],p[1]]),white:(g.initial?.white||[]).map(p=>[p[0],p[1]])},
-      firstColor:g.initial_player==="white"?2:1, src:{server:g.server,id:g.id,archived:!!g.archived,url:g.url||""}});
+      firstColor:g.initial_player==="white"?2:1, src:{server:g.server,id:g.id,archived:!!g.archived,url:g.url||"",date:g.date||g.ended||""}});
     rvSync(rv,g); rvAdd(rv);
   } else { rvSync(rv,g); RV.cur=rv.id; }
   const upto=S.view==null?g.moves.length:S.view;           // start where you were looking
@@ -3966,8 +4064,29 @@ function parseSgf(s){
     if(s[i]===")") i++;
     return {seq,subs};
   }
-  const st=s.indexOf("("); if(st<0) throw new Error("this isn't an SGF file"); i=st; return tree(0);
+  const st=s.indexOf("("); if(st<0) throw new Error("this isn't an SGF file"); i=st; const t=tree(0);
+  t.more=0; try{ for(ws();s[i]==="(";ws()){ if(tree(0).seq.length) t.more++; } }catch(e){}        // further games in the file
+  return t;
 }
+/** An SGF's komi: "6,5" is 6.5, and Chinese servers count in their own stones ("375" or "3.75" is 3¾ stones, 7.5 points) */
+function sgfKomi(s){
+  const m=/^\s*([-+]?\d+(?:[.,]\d+)?)/.exec(String(s||"")); if(!m) return null;
+  let v=+m[1].replace(",","."); if(Math.abs(v)>=100) v/=100;
+  if(v*2%1!==0) v*=2;
+  return Number.isFinite(v)&&Math.abs(v)<=100?Math.round(v*100)/100:null;
+}
+/** An SGF file's text. Many are in the encoding of the place they were made, named in CA[…] or not at all: UTF-8 when it
+ *  reads as that, else what CA says, else the usual one for the page's language. (The same as core's sgfText.) */
+function sgfText(buf){
+  const b=new Uint8Array(buf), read=(e,strict)=>{ try{ return new TextDecoder(e,{fatal:!!strict}).decode(b); }catch(x){ return null; } };
+  if(b[0]===0xff&&b[1]===0xfe) return read("utf-16le"); if(b[0]===0xfe&&b[1]===0xff) return read("utf-16be");
+  let ca=(/CA\s*\[\s*([\w.:-]+)\s*\]/.exec(read("latin1").slice(0,5000))||[])[1]||""; if(/^(gb|cp936|ms936|x-gbk)/i.test(ca)) ca="gb18030"; else if(/^(cp932|ms932|sjis|shift.?jis)/i.test(ca)) ca="shift_jis"; else if(/^(cp949|uhc|ks_?c|euc.?kr)/i.test(ca)) ca="euc-kr"; else if(/^(cp950|big5)/i.test(ca)) ca="big5";
+  const u=read("utf-8",true); if(u!==null&&(!ca||/^utf-?8$/i.test(ca)||/[\u0800-\uffff]/.test(u)||!/[^\x00-\x7f]/.test(u))) return u;
+  const l=(I18N.lang||"en").toLowerCase(), own=l==="ja"?"shift_jis":l==="ko"?"euc-kr":l==="zh-hant"?"big5":l==="ru"||l==="uk"?"windows-1251":"gb18030";
+  return (ca&&!/^utf-?8$/i.test(ca)?read(ca,true)??read(ca):null)??read(own,true)??read("gb18030",true)??read("utf-8");
+}
+/** What to say once a record is open: which game it is when the file holds several */
+const openedSgf=(v,name)=>{ const n=v.more||0; delete v.more; return n?trT("Opened {0} ✓ The file holds {1} games: this is the first.",name,n+1):trT("Opened {0} ✓",name); };
 function sgfToReview(text,fname){
   const t=parseSgf(text), p0=t.seq[0]||{}, one=(p,k)=>(p[k]||[""])[0]||"";
   const sz=String(one(p0,"SZ")||"19").split(":"), W=Math.min(25,Math.max(2,+sz[0]||19)), H=Math.min(25,Math.max(2,+(sz[1]||sz[0])||19));
@@ -3977,18 +4096,30 @@ function sgfToReview(text,fname){
     const q=pt(v); return q[0]<0?[]:[q]; });
   const marks=p=>{ const mk={}; for(const k of ["TR","SQ","CR","MA"]) for(const q of pts(p[k])) mk[q.join(",")]=k;
     for(const v of p.LB||[]){ const j=v.indexOf(":"), q=pt(v.slice(0,j)); if(j>0&&q[0]>=0) mk[q.join(",")]="LB:"+v.slice(j+1).slice(0,3); } return mk; };
-  const rv=newReview({W,H,title:one(p0,"GN").slice(0,24)||"",komi:one(p0,"KM")===""?null:+one(p0,"KM"),rules:one(p0,"RU"),
+  const rv=newReview({W,H,title:one(p0,"GN").slice(0,24)||"",komi:sgfKomi(one(p0,"KM")),rules:one(p0,"RU"),
     black:{name:one(p0,"PB")||"Black",rank:one(p0,"BR")},white:{name:one(p0,"PW")||"White",rank:one(p0,"WR")},
-    initial:{black:pts(p0.AB),white:pts(p0.AW)},firstColor:one(p0,"PL").toUpperCase()==="W"?2:1,src:{file:fname||"",sgfRE:one(p0,"RE")}});
+    initial:{black:pts(p0.AB),white:pts(p0.AW)},firstColor:one(p0,"PL").toUpperCase()==="W"?2:1,src:{file:fname||"",sgfRE:one(p0,"RE"),date:one(p0,"DT")}});
+  if(t.more) rv.more=t.more;
+  // (0 empty, 1 black, 2 white; in the order AE, AB, AW)
+  const setup=p=>[...pts(p.AE).map(q=>[...q,0]),...pts(p.AB).map(q=>[...q,1]),...pts(p.AW).map(q=>[...q,2])], pl=p=>({W:2,B:1})[one(p,"PL").toUpperCase()[0]]||0;
   rv.root.mk=marks(p0); rv.root.cm=one(p0,"C");
   let count=0;
-  const build=(parent,tr,from)=>{ let cur=parent;
+  // stones put on or taken off after the start: part of the move before them, or (a variation that begins with them) a
+  // step of its own; right at the start they're simply the starting position
+  const build=(parent,tr,from,fork)=>{ let cur=parent;
     for(let k=from;k<tr.seq.length;k++){ const p=tr.seq[k], mv=p.B?[1,p.B[0]]:p.W?[2,p.W[0]]:null;
-      if(!mv){ if(p.C) cur.cm=(cur.cm?cur.cm+"\n":"")+p.C[0]; Object.assign(cur.mk,marks(p)); continue; }
+      if(!mv){ const st=setup(p), next=pl(p);
+        if(st.length&&cur===parent&&fork){ const n={m:null,set:true,c:3-(next||rvToPlay(rv,cur)),st,ch:[],mk:marks(p),cm:one(p,"C")}; cur.ch.push(n); cur=n; continue; }
+        if(st.length&&cur===rv.root){ for(const [x,y,v] of st){ for(const k of ["black","white"]) rv.initial[k]=rv.initial[k].filter(q=>q[0]!==x||q[1]!==y); if(v) rv.initial[v===1?"black":"white"].push([x,y]); } }
+        else if(st.length) cur.st=(cur.st||[]).concat(st);
+        if(next){ if(cur===rv.root) rv.firstColor=next; else cur.pl=next; }
+        if(p.C) cur.cm=(cur.cm?cur.cm+"\n":"")+p.C[0]; Object.assign(cur.mk,marks(p)); continue; }
       if(++count>20000) throw new Error("the file has too many moves");
-      const n={m:pt(mv[1]),c:mv[0],ch:[],mk:marks(p),cm:one(p,"C")}; cur.ch.push(n); cur=n; }
-    for(const sub of tr.subs) build(cur,sub,0); };
+      const n={m:pt(mv[1]),c:mv[0],ch:[],mk:marks(p),cm:one(p,"C")}; const st=setup(p); if(st.length) n.st=st; cur.ch.push(n); cur=n; }
+    for(const sub of tr.subs) build(cur,sub,0,tr.subs.length>1); };
   build(rv.root,t,1);
+  // who begins, when the record doesn't say: whoever its first move is by; with only black stones set up, White
+  if(!pl(p0)&&rv.firstColor===1){ const m1=rv.root.ch[0]; if(m1?m1.c===2&&!m1.set:rv.initial.black.length&&!rv.initial.white.length) rv.firstColor=2; }
   let n=rv.root; while(n.ch.length){ n.ch[0].main=true; n=n.ch[0]; }         // the file's first line counts as its main line
   return rv;
 }
@@ -3998,11 +4129,14 @@ function reviewSgf(rv){
   const mk=n=>{ const g={}; for(const [k,t] of Object.entries(n.mk||{})){ const p=pt(k.split(",").map(Number));
       if(t.startsWith("LB:")) (g.LB=g.LB||[]).push(p+":"+v(t.slice(3))); else (g[t]=g[t]||[]).push(p); }
     return Object.entries(g).map(([k,a])=>k+a.map(s=>`[${s}]`).join("")).join(""); };
-  const one=n=>`;${n.c===2?"W":"B"}[${pt(n.m)}]`+mk(n)+(n.cm?`C[${v(n.cm)}]`:"");
+  const put=n=>{ const at=new Map(); for(const [x,y,c] of n.st||[]) at.set(pt([x,y]),c);
+    const l=(k,c)=>{ const a=[...at].filter(([,z])=>z===c).map(([p])=>`[${p}]`).join(""); return a?k+a:""; };
+    return l("AE",0)+l("AB",1)+l("AW",2)+(n.pl||n.set?(rvToPlay(rv,n)===2?"PL[W]":"PL[B]"):""); };
+  const one=n=>(n.set?";"+put(n):`;${n.c===2?"W":"B"}[${pt(n.m||[-1,-1])}]`)+mk(n)+(n.cm?`C[${v(n.cm)}]`:"")+(!n.set&&n.st?";"+put(n):"");
   const seq=n=>{ let out="", cur=n; while(true){ out+=one(cur); if(cur.ch.length===1){ cur=cur.ch[0]; continue; } if(cur.ch.length>1) out+=cur.ch.map(c=>"("+seq(c)+")").join(""); return out; } };
   const r=rv.root, add=(k,x)=>x!=null&&x!==""?`${k}[${v(x)}]`:"", list=(k,a)=>a&&a.length?k+a.map(p=>`[${pt(p)}]`).join(""):"";
   let head=`;GM[1]FF[4]CA[UTF-8]AP[Gobana]`+(rv.W===rv.H?`SZ[${rv.W}]`:`SZ[${rv.W}:${rv.H}]`)+add("GN",rv.title)+add("PB",rv.black.name)+add("BR",rv.black.rank)+
-    add("PW",rv.white.name)+add("WR",rv.white.rank)+add("KM",rv.komi)+add("RU",rv.rules)+add("PC",rv.src?.url||"")+add("RE",rv.src?.sgfRE||"")+
+    add("PW",rv.white.name)+add("WR",rv.white.rank)+add("KM",rv.komi)+add("RU",rv.rules)+add("PC",rv.src?.url||"")+add("RE",rv.src?.sgfRE||"")+add("DT",rv.src?.date||"")+
     list("AB",rv.initial.black)+list("AW",rv.initial.white)+(rv.firstColor===2?"PL[W]":"")+mk(r)+(r.cm?`C[${v(r.cm)}]`:"");
   const body=r.ch.length===1?seq(r.ch[0]):r.ch.map(c=>"("+seq(c)+")").join("");
   return `(${head}${body})\n`;
@@ -4170,7 +4304,7 @@ function startLocal(n,kind,me,extra){
   if(kind==="bot"&&me===2) setTimeout(()=>botTurn(rv),400);
   return rv;
 }
-const rvToPlay=(rv,node)=>node===rv.root?rv.firstColor:(node.c===2?1:2);
+const rvToPlay=(rv,node)=>node.pl||(node===rv.root?rv.firstColor:(node.c===2?1:2));
 function koBlocked(rv,path,m){
   // simple ko: the move may not bring back the position before the opponent's last move
   if(path.length<2) return false;
@@ -4188,11 +4322,13 @@ function localMove(rv,m){
     if(p.length>=2&&JSON.stringify(after.b)===JSON.stringify(rvPos(rv,p.slice(0,-2)).b)){ node.ch.pop(); toast("Ko: play somewhere else first","wait",2000); return false; }
     rv.path=p; L.passes=0;
   } else {
-    node.ch.push({m:[-1,-1],c,ch:[],mk:{},cm:"",main:true}); rv.path=rv.path.concat(node.ch.length-1); L.passes++;
+    node.ch.push({m:[-1,-1],c,ch:[],mk:{},cm:"",main:true}); rv.path=rv.path.concat(node.ch.length-1); L.passes=lastPasses(rv);
     if(L.passes>=2) localEnd(rv);
   }
   rvSave(); return true;
 }
+/** Passes in a row at the end of the moves so far (after a take-back too) */
+function lastPasses(rv){ const m=mainMoves(rv); let n=0; while(n<m.length&&isPassMove(m[m.length-1-n])) n++; return n; }
 function localEnd(rv,resigned){
   const L=rv.local; L.over=true;
   L.result=localResultText(rv);
@@ -4281,8 +4417,8 @@ function renderLocalGame(el,chips,rv){
   const by=id=>$("#"+id);
   if(by("lppass")) by("lppass").onclick=()=>{ if(!mine()) return; if(localMove(rv,[-1,-1])){ if(L.kind==="net") netSend(rv,{t:"move",m:[-1,-1],n:pos.n+1}); renderReview(); if(L.kind==="bot") setTimeout(()=>botTurn(rv),350); } };
   if(by("lpundo")) by("lpundo").onclick=()=>{ if(!rv.path.length) return; const steps=L.kind==="bot"&&rv.path.length>=2&&c===L.me?2:1;
-    for(let i=0;i<steps;i++){ const par=rvNode(rv,rv.path.slice(0,-1)); par.ch.splice(rv.path[rv.path.length-1],1); rv.path=rv.path.slice(0,-1); } L.passes=0; rvSave(); renderReview(); };
-  if(by("lpres")) by("lpres").onclick=async()=>{ if(!await askConfirm("Resign this game?","Resign")) return; const loser=L.kind==="two"?c:L.me; L.resigned=loser; localEnd(rv,loser); rvSave(); renderReview(); };
+    for(let i=0;i<steps;i++){ const par=rvNode(rv,rv.path.slice(0,-1)); par.ch.splice(rv.path[rv.path.length-1],1); rv.path=rv.path.slice(0,-1); } L.passes=lastPasses(rv); rvSave(); renderReview(); };
+  if(by("lpres")) by("lpres").onclick=async()=>{ if(!await askConfirm("Resign this game?","Resign")||L.over||rvNow()!==rv) return; const loser=L.kind==="two"?c:L.me; L.resigned=loser; localEnd(rv,loser); rvSave(); renderReview(); };
   if(by("lpagain")) by("lpagain").onclick=()=>{ if(L.kind==="net"){ S.playMode="local"; return showTab("local"); } startLocal(rv.W,L.kind,L.me); };
   if(by("lpreview")) by("lpreview").onclick=()=>{ rv.local=null; rv.title=(rv.title||"")+" (review)"; rvSave(); renderReview(); };
   by("rvpic").onclick=()=>saveBoardPicture($("#rsvg"),`gobana-${rv.W}x${rv.H}-move${pos.n}.png`,"save");
@@ -4298,19 +4434,20 @@ const pzRank=r=>r==null?"":r>=30?`${r-29}d`:`${30-r}k`;
 function pzStreak(){ const s=pzStore(); return s.streak||0; }
 function pzSolved(id){
   const s=pzStore(); s.solved=s.solved||{}; const first=!s.solved[id]; s.solved[id]=Date.now();
-  const today=new Date().toISOString().slice(0,10), yest=new Date(Date.now()-864e5).toISOString().slice(0,10);
+  const d=new Date(), today=dayKey(d), yest=dayKey(new Date(d.getFullYear(),d.getMonth(),d.getDate()-1,12));   // (the days here, not UTC's)
   if(s.lastDay!==today){ s.streak=s.lastDay===yest?(s.streak||0)+1:1; s.lastDay=today; }
   pzSave(s); return first;
 }
 async function ogsGet(path){ return await call("ogs_public",{path}); }
+const pzHere=()=>RV.mode==="problems"&&S.tab==="review"&&!S.game;     // (still the Study tab on screen once OGS answers)
 async function renderProblems(el,head){
   if(!PZ.list){ el.innerHTML=head+`<div class="empty">Loading problem collections from OGS…</div>`;
-    try{ const d=await ogsGet("/api/v1/puzzles/collections/?page_size=100&ordering=-rating"); PZ.list=(d.results||[]).filter(c=>c.puzzle_count>0); }
-    catch(e){ el.innerHTML=head+`<div class="empty">Couldn't load the problems: ${esc(e.message||e)}.<div style="margin-top:8px"><button class="b" id="pzretry">Try again</button></div></div>`; $("#pzretry").onclick=()=>renderStudy(); return; } }
+    try{ const d=await ogsGet("/api/v1/puzzles/collections/?page_size=100&ordering=-rating"); PZ.list=(d.results||[]).filter(c=>c.puzzle_count>0); if(!pzHere()) return; }
+    catch(e){ if(!pzHere()) return; el.innerHTML=head+`<div class="empty">Couldn't load the problems: ${esc(e.message||e)}.<div style="margin-top:8px"><button class="b" id="pzretry">Try again</button></div></div>`; $("#pzretry").onclick=()=>renderStudy(); return; } }
   if(PZ.puz) return renderPuzzle(el,head);
   const lv={all:[0,99],beginner:[0,14],intermediate:[10,24],advanced:[22,99]}[PZ.level], s=pzStore(), solvedN=Object.keys(s.solved||{}).length;
   const list=PZ.list.filter(c=>(c.max_rank??0)>=lv[0]&&(c.min_rank??0)<=lv[1]);
-  el.innerHTML=head+`<div class="card" style="padding:10px 12px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>Problems</b><div class="sub">${solvedN} solved · ${pzStreak()} day streak${s.lastDay===new Date().toISOString().slice(0,10)?" · done today ✓":""}</div></div>
+  el.innerHTML=head+`<div class="card" style="padding:10px 12px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>Problems</b><div class="sub">${solvedN} solved · ${pzStreak()} day streak${s.lastDay===dayKey()?" · done today ✓":""}</div></div>
       <button class="b pri" id="pzdaily">Today's problem</button></div>
       <div class="seg" role="radiogroup" aria-label="Level" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-top:8px">${[["all","All"],["beginner","Beginner"],["intermediate","Middle"],["advanced","Strong"]].map(([k,l])=>`<button data-pzl="${k}" role="radio" aria-checked="${PZ.level===k}" class="${PZ.level===k?"on":""}">${l}</button>`).join("")}</div>
       <div class="sub" style="margin-top:6px">Collections made by OGS players, best rated first. Problems are played on Gobana; nothing is sent to OGS.</div></div>
@@ -4318,7 +4455,7 @@ async function renderProblems(el,head){
   pzCountAll(list.slice(0,60));
   el.querySelectorAll("[data-pzl]").forEach(b=>b.onclick=()=>{ PZ.level=b.dataset.pzl; renderStudy(); });
   el.querySelectorAll("[data-pzc]").forEach(b=>b.onclick=()=>pzOpenCollection(+b.dataset.pzc));
-  $("#pzdaily").onclick=()=>{ const pool=list.length?list:PZ.list, day=Math.floor(Date.now()/864e5), c=pool[day%pool.length]; pzOpenCollection(c.id,day); };
+  $("#pzdaily").onclick=()=>{ const pool=list.length?list:PZ.list, now=new Date(), day=Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/864e5), c=pool[day%pool.length]; pzOpenCollection(c.id,day); };
 }
 // Some OGS collections list each problem's answer as a puzzle of its own ("Exercise 029 - solution", "Problem Set 1 -
 // Question 3 (Answer)", "Answer001"). Those aren't problems: each goes with its problem (Show solution) when the names
@@ -4786,7 +4923,12 @@ function joSentences(n,path,nexts){
 }
 async function renderJoseki(el,head){
   const id=JS.path.length?JS.path[JS.path.length-1].id:"root";
-  let n; try{ n=await jNode(id); }catch(e){ el.innerHTML=head+`<div class="empty">Couldn't load the joseki dictionary: ${esc(e.message||e)}.<div style="margin-top:8px"><button class="b" id="jretry">Try again</button></div></div>`; $("#jretry").onclick=()=>renderStudy(); return; }
+  // (OGS can take a while: by now another Study tab, a game or another position may be on screen)
+  const depth=JS.path.length, jHere=()=>RV.mode==="joseki"&&S.tab==="review"&&!S.game&&JS.path.length===depth&&(depth?JS.path[depth-1].id:"root")===id;
+  // a tap counts for the position it was made on: while the next one loads, more taps on the old one do nothing
+  const step=st=>{ if(!jHere()) return; if(st) JS.path.push(st); else JS.path.pop(); renderStudy(); };
+  let n; try{ n=await jNode(id); }catch(e){ if(!jHere()) return; el.innerHTML=head+`<div class="empty">Couldn't load the joseki dictionary: ${esc(e.message||e)}.<div style="margin-top:8px"><button class="b" id="jretry">Try again</button></div></div>`; if(!jHere()) return; $("#jretry").onclick=()=>renderStudy(); return; }
+  if(!jHere()) return;
   const rv=newReview({W:19,H:19}); let c=1, node=rv.root;
   for(const st of JS.path){ const p=jPt(st.placement); const ch={m:p||[-1,-1],c,ch:[],mk:{},cm:""}; node.ch.push(ch); node=ch; rv.path.push(0); c=3-c; }
   node.mk=joMarks(n);                                           // OGS's letters (A, B…) for the note's <A:R16>
@@ -4808,15 +4950,15 @@ async function renderJoseki(el,head){
       ${n.joseki_source?.description?`<div class="sub">Source: <span data-noi18n>${esc(n.joseki_source.description)}</span></div>`:""}
       <div class="sub"><span>From OGS (online-go.com):</span> <a href="https://online-go.com/joseki/${esc(encodeURIComponent(n.node_id??id))}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(trT("joseki position {0}",n.node_id??id))}</a></div></div>
     <div class="actions"><button class="b" id="jback"${JS.path.length?"":" disabled"}>◀ Back</button><button class="b" id="jreset">Start over</button>${passes.length?`<button class="b" data-jn="${esc(passes[0].node_id)}" data-jp="pass">Tenuki (play elsewhere)</button>`:""}<button class="b" id="jstudy">Open in Review</button></div>`;
-  $("#jback").onclick=()=>{ JS.path.pop(); renderStudy(); };
+  $("#jback").onclick=()=>step(null);
   $("#jreset").onclick=()=>{ JS.path=[]; renderStudy(); };
-  el.querySelectorAll("[data-jn]").forEach(b=>b.onclick=()=>{ JS.path.push({id:b.dataset.jn,placement:b.dataset.jp}); renderStudy(); });
+  el.querySelectorAll("[data-jn]").forEach(b=>b.onclick=()=>step({id:b.dataset.jn,placement:b.dataset.jp}));
   el.querySelectorAll("[data-jpos]").forEach(a=>a.onclick=e=>{ e.preventDefault(); joOpen(a.dataset.jpos); });
   $("#jstudy").onclick=()=>{ const r=newReview({W:19,H:19,title:"Joseki"}); let nd=r.root, cc=1; for(const st of JS.path){ const p=jPt(st.placement); const ch={m:p||[-1,-1],c:cc,ch:[],mk:{},cm:"",main:true}; nd.ch.push(ch); nd=ch; r.path.push(0); cc=3-cc; } rvAdd(r); RV.mode="reviews"; renderStudy(); };
   $("#rhit").onclick=ev=>{ const s=$("#rsvg"), pt=s.createSVGPoint(); pt.x=ev.clientX; pt.y=ev.clientY; const q=pt.matrixTransform(s.getScreenCTM().inverse());
     const x=Math.round((q.x-30)/30), y=Math.round((q.y-30)/30), hit=nexts.find(m=>m.p&&m.p[0]===x&&m.p[1]===y);
     if(!hit) return toast("That move isn't in the dictionary here: try a coloured spot","wait",2200);
-    JS.path.push({id:hit.node_id,placement:hit.placement}); renderStudy(); };
+    step({id:hit.node_id,placement:hit.placement}); };
 }
 
 /* ---------- pro game records: the well-known collections, opened on their own sites ---------- */
@@ -5140,7 +5282,7 @@ function openSgfIn(r){
   if(!r||(!r.text&&!r.error)) return;
   if(r.error) return toast(trT("Couldn't open that game record: {0}",r.error),"bad",8000);
   const name=String(r.name||"game.sgf");
-  try{ const v=sgfToReview(String(r.text),name); closeGame(true); RV.mode="reviews"; showTab("review"); rvAdd(v); renderReview(); toast(trT("Opened {0} ✓",name),"ok"); }
+  try{ const v=sgfToReview(String(r.text),name), said=openedSgf(v,name); closeGame(true); RV.mode="reviews"; showTab("review"); rvAdd(v); renderReview(); toast(said,"ok",said.length>60?6000:2600); }
   catch(e){ toast(trT("Couldn't open that game record: {0}",e.message||e),"bad",8000); }
 }
 window.GobanaOpenSgf=openSgfIn;
@@ -5314,7 +5456,7 @@ function lanEv(m){
   if(m.ev==="lan"){ const before=JSON.stringify((LANS.st?.lobby?.members||[]).map(x=>[x.pid,x.ranks])); LANS.st=m.state; const L=m.state?.lobby;
     if(JSON.stringify((L?.members||[]).map(x=>[x.pid,x.ranks]))!==before) rkSoon();
     for(const mem of L?.members||[]) updatePerson({...mem,at:Date.now()},false);       // saved people met here: their latest usernames
-    if(S.tab==="local"&&!(document.activeElement&&/^(lmsg|cpost|cwhen|cwhere|sname|sdisc|ssheet|snote|ltitle|laddr|cname|cdisc|lname)$/.test(document.activeElement.id))) renderLocal();
+    if(S.tab==="local"&&!(document.activeElement&&/^(lmsg|cpost|cwhen|cwhere|sname|sdisc|ssheet|snote|ltitle|laddr|cname|cdisc|lname)$/.test(document.activeElement.id))) keepForm("#v-local",renderLocal);
     if(S.tab==="review") { const rv=rvNow(); if(rv?.local?.gid) renderReview(); }
     return; }
   if(m.ev==="lan_chat"){ if(S.tab!=="local") toast(`${m.msg.name}: ${m.msg.text}`.slice(0,120),"wait",4000); return; }
@@ -5322,7 +5464,7 @@ function lanEv(m){
   if(m.ev==="lan_challenge"){ wifiChallenged(m.challenge); return; }
   if(m.ev==="club"){ const cl=LANS.clubs?.clubs; if(cl){ const i=cl.findIndex(c=>c.id===m.club.id); if(i>=0) cl[i]=m.club; else cl.push(m.club); }
     for(const mem of m.club.members||[]) updatePerson(mem,false);
-    if(S.tab==="local") renderLocal(); return; }
+    if(S.tab==="local") keepForm("#v-local",renderLocal); return; }
   if(m.ev==="lan_match"){ const g=m.game;
     if(RV.list.some(r=>r.local?.gid===g.gid)) return;
     const rv=startLocal(g.size,"net",g.me,{gid:g.gid,club:g.club||null});
@@ -5848,6 +5990,12 @@ function askConfirm(text,yes="Yes",no="Cancel"){
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="b" data-a="0">${esc(no)}</button><button class="b pri" data-a="1">${esc(yes)}</button></div>`,'[data-a="1"]');
   const el=$("#askdlg"); el.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>el._fin(b.dataset.a==="1"));
   return p.then(v=>v===true); }
+/** A question about the game on screen (resign, pass, …): it belongs to that game, so it goes away (as a no) when another
+ *  game comes up, this one ends or goes to scoring, or (move: true) a move is played meanwhile. */
+function askGame(g,text,yes,no,move){
+  const p=askConfirm(text,yes,no), el=$("#askdlg"); el._ask={key:gameKey(g.server,g.id),phase:g.phase,n:move?(g.moves||[]).length:null};
+  return p.then(v=>v&&askFits(el._ask));
+}
 function askText(label,value=""){
   const p=askBox("askdlg",label,`<label style="display:block;margin:2px 0 8px">${esc(label)}</label>
     <input id="askin" style="width:100%;box-sizing:border-box" value="${esc(value)}">
@@ -5982,7 +6130,7 @@ function renderReviewInner(head){
     $("#rvback").onclick=()=>{ rvUnsub(); const {server,id}=rv.src; openGame(server,id); };
     return;
   }
-  const pos=rvPos(rv), node=pos.node||rv.root, toPlay=node===rv.root?rv.firstColor:(node.c===2?1:2);
+  const pos=rvPos(rv), node=pos.node||rv.root, toPlay=rvToPlay(rv,node);
   // Gobana's estimate at once; KataGo's instead once it has answered for this position (#60). Its answer redraws the
   // review unless a note is being written (the next redraw shows it then)
   const est=RV.est?kataEstimate(pos.b,rv.W,rv.H,pos.caps,toPlay,rv.komi,rv.rules,()=>{ if(RV.est&&rvNow()===rv&&document.activeElement?.id!=="rvcm") renderReview(); })
@@ -6018,7 +6166,7 @@ function rvBind(rv,pos){
   document.querySelectorAll("[data-rvb]").forEach(b=>b.onclick=()=>{ const n=+b.dataset.rvb; rvAdd(newReview({W:n,H:n,komi:n===19?6.5:n===13?6.5:5.5,title:`Empty ${n}×${n}`})); renderReview(); });
   const op=$("#rvopen"), fi=$("#rvfile");
   if(op&&fi){ op.onclick=()=>fi.click(); fi.onchange=async()=>{ const f=fi.files[0]; if(!f) return; toast(`Opening ${f.name}…`,"wait",0);
-    try{ if(f.size>2e6) throw new Error("that file is too big for a game record"); rvAdd(sgfToReview(await f.text(),f.name)); toast(`Opened ${f.name} ✓`,"ok"); renderReview(); }
+    try{ if(f.size>2e6) throw new Error("that file is too big for a game record"); const v=sgfToReview(sgfText(await f.arrayBuffer()),f.name), said=openedSgf(v,f.name); rvAdd(v); toast(said,"ok",said.length>60?6000:2600); renderReview(); }
     catch(e){ toast("Couldn't open it: "+e.message,"bad",7000); } fi.value=""; }; }
   if(!rv) return;
   const node=pos.node||rv.root;
@@ -6070,9 +6218,9 @@ function rvBind(rv,pos){
     rvSave(); renderReview(); };
 }
 function rvPlay(rv,node,m,pos){
-  const pass=m[0]<0, toPlay=node===rv.root?rv.firstColor:(node.c===2?1:2);
+  const pass=m[0]<0, toPlay=rvToPlay(rv,node);
   if(!pass&&pos&&pos.b[m[1]][m[0]]){ toast("That point is taken","wait"); return; }
-  const same=node.ch.findIndex(c=>(c.m||[-1,-1])[0]===m[0]&&(c.m||[-1,-1])[1]===m[1]);
+  const same=node.ch.findIndex(c=>!c.set&&(c.m||[-1,-1])[0]===m[0]&&(c.m||[-1,-1])[1]===m[1]);
   if(same>=0) return rvGo(rv,rv.path.concat(same));
   const child={m,c:toPlay,ch:[],mk:{},cm:""}; node.ch.push(child);
   const p=rv.path.concat(node.ch.length-1);
@@ -6154,10 +6302,13 @@ $("#gchatform").onsubmit=async e=>{ e.preventDefault();
     if(d&&d.queued){ line.queued=true; renderChat(); toast("Message saved ✓ — it goes with your next move","ok"); }
     else if(!changed) toast("Message sent ✓","ok");
     if(!(d&&d.queued)) setTimeout(()=>{ if(line.pending&&!line.failed){ line.pending=false; renderChat(); } },8000); }   // shown once the server echoes it
-  catch(x){ line.failed=true; renderChat(); toast("Message not sent: "+x.message,"bad",7000); inp.value=inp.value||text; }
+  catch(x){ line.failed=true; renderChat(); toast("Message not sent: "+x.message,"bad",7000);
+    // back in the box of the game it was written in (another game may be on screen by now)
+    const key=gameKey(g.server,g.id);
+    if(S.game&&gameKey(S.game.server,S.game.id)===key) inp.value=inp.value||text; else { S.drafts=S.drafts||{}; S.drafts[key]=S.drafts[key]||text; } }
 };
 async function passMove(){
-  const g=S.game;
+  const g=S.game; if(S.pending){ toast(tr("Your move is still being sent"),"wait"); return; }
   const mine=S.pending={x:-1,y:-1,t:setTimeout(()=>{ if(S.pending){ toast(`No confirmation from ${LABEL[g.server]} yet`,"bad",6000); S.pending=null; } },g.server==="dgs"?25000:12000)};
   // the server's "Pass played ✓" can arrive before our own reply: then don't cover it with "waiting"
   try{ await gsubmit("Passing","pass",{},()=>S.pending===mine?`Pass sent, waiting for ${LABEL[g.server]}…`:null); }catch(e){ if(S.pending){clearTimeout(S.pending.t);S.pending=null;} }
@@ -6180,9 +6331,9 @@ function clockText(cl,color){
   let inByo=!!t.byo && !t.bank && !t.moves_left;
   const roll=()=>{ main+=pt; periods--; if(t.stones) ml=t.stones; else inByo=!t.bank&&!t.moves_left; };
   if(!inByo && !t.bank && !t.moves_left && pt && periods>0 && main<=0) roll();
-  if(cl.to_move===color && !cl.paused && cl.last_move){
+  if(cl.to_move===color && cl.last_move && (!cl.paused||cl.used)){          // (used: seconds used before a pause, OGS)
     if(!cl._recv) cl._recv=Date.now();
-    const el=(cl.elapsed||0) + (Date.now()-cl._recv)/1000;
+    const el=cl.paused?cl.used:(cl.elapsed||0) + (Date.now()-cl._recv)/1000;
     main-=el;
     while(main<0 && periods>0 && pt){ roll(); if(main<0 && periods===0){main=0;break} }
     if(main<0) main=0;
@@ -6224,8 +6375,8 @@ i18nStart(); connect(); showTab("games");
 fetch("/api/report/status",{cache:"no-store"}).then(r=>r.json()).then(d=>setReportMode(d&&d.testing===true)).catch(()=>{});   // the testing switch
 { const o=location.hash.match(/^#ogs-oauth=(\w+)/); if(o){ history.replaceState(null,"",location.pathname);
     setTimeout(()=>{ toast({ok:"Connected to OGS ✓ — signing in…",denied:"OGS sign-in was cancelled",expired:"That OGS sign-in took too long — try again",failed:"OGS didn't accept the sign-in — check the Client ID and Redirect URI"}[o[1]]||"OGS: "+o[1], o[1]==="ok"?"ok":"bad", 8000); showTab("profile"); },400); } }
-{ const h=location.hash.match(/^#(ogs|kgs|igs|dgs|playgo|fox|tygem|playok|littlegolem)\/([0-9a-z-]+)$/i);
-  if(h){ const go=(n=0)=>{ const on=S.status&&S.status.servers&&S.status.servers[h[1]];
+{ const h=location.hash.match(/^#([a-z]+)\/([\w:.-]+)$/i);
+  if(h){ const go=(n=0)=>{ const on=S.status&&S.status.servers&&Object.prototype.hasOwnProperty.call(S.status.servers,h[1]);
       if(on) openGame(h[1],h[2]); else if(n<20) setTimeout(()=>go(n+1),500); };   // wait for status: Tygem only if it's on
     setTimeout(go,700); } }
 </script>
