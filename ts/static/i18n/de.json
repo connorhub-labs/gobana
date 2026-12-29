@@ -3312,7 +3312,6 @@
 "{0}: press Enter again to play it": "{0}: noch einmal Enter drücken, um zu spielen",
 "Download": "Herunterladen",
 "Go board: the arrow keys move, Enter plays": "Go-Brett: Pfeiltasten bewegen, Enter spielt",
-"Gobana can't write to its data folder: check that your account may change it": "Gobana kann nicht in seinen Datenordner schreiben: Prüfe, ob dein Konto ihn ändern darf",
 "No answer from {0} — check whether it went through": "Keine Antwort von {0} — prüfe, ob es angekommen ist",
 "PlayOK can't sign you in right now — trying again": "PlayOK kann dich gerade nicht anmelden — neuer Versuch läuft",
 "Starting the computer again": "Der Computer wird neu gestartet",
@@ -3370,5 +3369,8 @@
 "Gobana stopped before it was ready. Open it again.": "Gobana wurde beendet, bevor es bereit war. Öffne es noch einmal.",
 "Another account on this computer is using Gobana.": "Ein anderes Konto auf diesem Computer benutzt Gobana.",
 "That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "Deshalb ist deins nicht gestartet. Um deins zu benutzen, beende das andere oder melde das Konto ab und öffne Gobana dann noch einmal.",
-"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Um beide gleichzeitig zu benutzen, gib deinem Konto einen anderen Port: Setze GOBANA_PORT zum Beispiel auf 8111. Wie das geht, steht in der README."
+"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Um beide gleichzeitig zu benutzen, gib deinem Konto einen anderen Port: Setze GOBANA_PORT zum Beispiel auf 8111. Wie das geht, steht in der README.",
+"Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobana kann nicht in seinen Datenordner schreiben: Ein anderes Programm hat dort eine Datei geöffnet, oder dein Konto darf ihn nicht ändern",
+"the saved login can't be read just now: another program may have the file open": "der gespeicherte Login kann gerade nicht gelesen werden: Vielleicht hat ein anderes Programm die Datei geöffnet",
+"the download stalled: check the internet connection and try again": "der Download ist stehen geblieben: Prüfe die Internetverbindung und versuch es noch einmal"
 }

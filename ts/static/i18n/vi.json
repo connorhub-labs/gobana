@@ -3312,7 +3312,6 @@
 "{0}: press Enter again to play it": "{0}: nhấn Enter lần nữa để đi",
 "Download": "Tải xuống",
 "Go board: the arrow keys move, Enter plays": "Bàn cờ vây: phím mũi tên di chuyển, Enter đi quân",
-"Gobana can't write to its data folder: check that your account may change it": "Gobana không ghi được vào thư mục dữ liệu: hãy kiểm tra xem tài khoản của bạn có được thay đổi nó không",
 "No answer from {0} — check whether it went through": "{0} không trả lời — hãy kiểm tra xem đã tới chưa",
 "PlayOK can't sign you in right now — trying again": "Lúc này PlayOK không đăng nhập cho bạn được — đang thử lại",
 "Starting the computer again": "Đang khởi động lại máy",
@@ -3370,5 +3369,8 @@
 "Gobana stopped before it was ready. Open it again.": "Gobana đã dừng trước khi sẵn sàng. Hãy mở lại.",
 "Another account on this computer is using Gobana.": "Một tài khoản khác trên máy tính này đang dùng Gobana.",
 "That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "Vì vậy Gobana của bạn chưa khởi động. Để dùng bản của bạn, hãy dừng bản kia hoặc đăng xuất tài khoản đó, rồi mở lại Gobana.",
-"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Để dùng cả hai cùng lúc, hãy đặt cổng khác cho tài khoản của bạn: ví dụ đặt GOBANA_PORT thành 8111. README có hướng dẫn."
+"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Để dùng cả hai cùng lúc, hãy đặt cổng khác cho tài khoản của bạn: ví dụ đặt GOBANA_PORT thành 8111. README có hướng dẫn.",
+"Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobana không ghi được vào thư mục dữ liệu: một chương trình khác đang mở tệp ở đó, hoặc tài khoản của bạn không có quyền thay đổi",
+"the saved login can't be read just now: another program may have the file open": "hiện không đọc được thông tin đăng nhập đã lưu: có thể chương trình khác đang mở tệp",
+"the download stalled: check the internet connection and try again": "quá trình tải xuống bị dừng: hãy kiểm tra kết nối internet rồi thử lại"
 }

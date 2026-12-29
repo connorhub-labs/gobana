@@ -137,7 +137,11 @@ export const COPY_PORT_TAKEN = "Another program is using the connection Gobana n
 // i18n: the page shows this
 export const DISK_FULL = "there isn't enough free space on this computer";
 // i18n: the page shows it when saving fails because the data folder is read-only
-export const CANT_WRITE = "Gobana can't write to its data folder: check that your account may change it";
+export const CANT_WRITE = "Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it";
+// i18n: the page shows it in place of "no KGS login saved yet"
+export const LOGIN_HELD = "the saved login can't be read just now: another program may have the file open";
+// i18n: the page shows it when a download of the computer player fails for want of internet
+export const DL_STALLED = "the download stalled: check the internet connection and try again";
 // i18n: the same on a phone
 const PHONE_FULL = "there isn't enough free space on the phone";
 // i18n: the page shows it when another program has one of Gobana's files open

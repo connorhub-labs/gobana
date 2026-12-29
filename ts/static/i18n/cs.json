@@ -3312,7 +3312,6 @@
 "{0}: press Enter again to play it": "{0}: dalším stisknutím Enter zahrajete",
 "Download": "Stáhnout",
 "Go board: the arrow keys move, Enter plays": "Deska go: šipky posouvají, Enter hraje",
-"Gobana can't write to its data folder: check that your account may change it": "Gobana nemůže zapisovat do své složky s daty: zkontrolujte, že ji váš účet smí měnit",
 "No answer from {0} — check whether it went through": "{0} neodpovídá — zkontrolujte, jestli to prošlo",
 "PlayOK can't sign you in right now — trying again": "PlayOK vás teď nemůže přihlásit — zkouší se znovu",
 "Starting the computer again": "Počítač se spouští znovu",
@@ -3370,5 +3369,8 @@
 "Gobana stopped before it was ready. Open it again.": "Gobana skončila dřív, než byla připravená. Otevři ji znovu.",
 "Another account on this computer is using Gobana.": "Gobanu používá jiný účet na tomto počítači.",
 "That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "Proto se tvoje nespustila. Chceš-li používat svou, zastav tu druhou nebo ten účet odhlas a pak Gobanu otevři znovu.",
-"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Chceš-li používat obě najednou, dej svému účtu jiný port: nastav GOBANA_PORT třeba na 8111. Jak na to, je v README."
+"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Chceš-li používat obě najednou, dej svému účtu jiný port: nastav GOBANA_PORT třeba na 8111. Jak na to, je v README.",
+"Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobana nemůže zapisovat do své složky s daty: jiný program tam má otevřený soubor, nebo ji tvůj účet nesmí měnit",
+"the saved login can't be read just now: another program may have the file open": "uložené přihlášení teď nejde přečíst: soubor má možná otevřený jiný program",
+"the download stalled: check the internet connection and try again": "stahování se zastavilo: zkontroluj připojení k internetu a zkus to znovu"
 }

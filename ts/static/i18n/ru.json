@@ -3312,7 +3312,6 @@
 "{0}: press Enter again to play it": "{0}: нажмите Enter ещё раз, чтобы сходить",
 "Download": "Скачать",
 "Go board: the arrow keys move, Enter plays": "Доска го: стрелки перемещают, Enter делает ход",
-"Gobana can't write to its data folder: check that your account may change it": "Gobana не может записывать в свою папку данных: проверьте, может ли ваша учётная запись её изменять",
 "No answer from {0} — check whether it went through": "Нет ответа от {0} — проверьте, дошло ли",
 "PlayOK can't sign you in right now — trying again": "PlayOK сейчас не может выполнить вход — пробуем снова",
 "Starting the computer again": "Компьютер запускается снова",
@@ -3370,5 +3369,8 @@
 "Gobana stopped before it was ready. Open it again.": "Gobana остановилась раньше, чем была готова. Открой её снова.",
 "Another account on this computer is using Gobana.": "Gobana сейчас открыта в другой учётной записи на этом компьютере.",
 "That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "Поэтому твоя не запустилась. Чтобы пользоваться своей, останови ту или выйди из той учётной записи, а потом снова открой Gobana.",
-"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Чтобы пользоваться обеими сразу, задай своей учётной записи другой порт: например, установи GOBANA_PORT в 8111. Как это сделать, написано в README."
+"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Чтобы пользоваться обеими сразу, задай своей учётной записи другой порт: например, установи GOBANA_PORT в 8111. Как это сделать, написано в README.",
+"Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobana не может записывать в свою папку данных: другая программа открыла там файл или у твоей учётной записи нет прав на изменение",
+"the saved login can't be read just now: another program may have the file open": "сохранённый логин сейчас не прочитать: возможно, файл открыт в другой программе",
+"the download stalled: check the internet connection and try again": "загрузка остановилась: проверь подключение к интернету и попробуй ещё раз"
 }

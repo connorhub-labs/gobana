@@ -3312,7 +3312,6 @@
 "{0}: press Enter again to play it": "{0}: naciśnij Enter jeszcze raz, aby zagrać",
 "Download": "Pobierz",
 "Go board: the arrow keys move, Enter plays": "Plansza go: strzałki przesuwają, Enter gra",
-"Gobana can't write to its data folder: check that your account may change it": "Gobana nie może zapisywać w swoim folderze danych: sprawdź, czy twoje konto może go zmieniać",
 "No answer from {0} — check whether it went through": "Brak odpowiedzi od {0} — sprawdź, czy doszło",
 "PlayOK can't sign you in right now — trying again": "PlayOK nie może cię teraz zalogować — ponawiam próbę",
 "Starting the computer again": "Ponowne uruchamianie komputera",
@@ -3370,5 +3369,8 @@
 "Gobana stopped before it was ready. Open it again.": "Gobana zakończyła działanie, zanim była gotowa. Otwórz ją ponownie.",
 "Another account on this computer is using Gobana.": "Inne konto na tym komputerze używa Gobany.",
 "That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "Dlatego twoja się nie uruchomiła. Aby używać swojej, zatrzymaj tamtą albo wyloguj tamto konto, a potem otwórz Gobanę ponownie.",
-"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Aby używać obu naraz, nadaj swojemu kontu inny port: ustaw GOBANA_PORT na przykład na 8111. Jak to zrobić, opisuje README."
+"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Aby używać obu naraz, nadaj swojemu kontu inny port: ustaw GOBANA_PORT na przykład na 8111. Jak to zrobić, opisuje README.",
+"Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobana nie może zapisywać w swoim folderze danych: inny program ma tam otwarty plik albo twoje konto nie może go zmieniać",
+"the saved login can't be read just now: another program may have the file open": "zapisanego logowania nie da się teraz odczytać: plik może być otwarty w innym programie",
+"the download stalled: check the internet connection and try again": "pobieranie stanęło: sprawdź połączenie z internetem i spróbuj ponownie"
 }

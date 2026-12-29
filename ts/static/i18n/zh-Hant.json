@@ -3312,7 +3312,6 @@
 "{0}: press Enter again to play it": "{0}：再按一次 Enter 落子",
 "Download": "下載",
 "Go board: the arrow keys move, Enter plays": "棋盤：方向鍵移動，Enter 落子",
-"Gobana can't write to its data folder: check that your account may change it": "Gobana 無法寫入資料夾：請檢查你的帳戶是否有權修改它",
 "No answer from {0} — check whether it went through": "{0} 沒有回應 — 請確認是否已送達",
 "PlayOK can't sign you in right now — trying again": "PlayOK 目前無法登入 — 正在重試",
 "Starting the computer again": "正在重新啟動電腦棋手",
@@ -3370,5 +3369,8 @@
 "Gobana stopped before it was ready. Open it again.": "Gobana 還沒準備好就停止了。請重新開啟。",
 "Another account on this computer is using Gobana.": "這台電腦上的另一個帳戶正在使用 Gobana。",
 "That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "所以你的 Gobana 沒有啟動。要使用你自己的，請停止另一個或登出那個帳戶，然後重新開啟 Gobana。",
-"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "要同時使用兩個，請為你的帳戶設定另一個連接埠：例如把 GOBANA_PORT 設為 8111。方法見 README。"
+"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "要同時使用兩個，請為你的帳戶設定另一個連接埠：例如把 GOBANA_PORT 設為 8111。方法見 README。",
+"Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobana 無法寫入資料資料夾：其他程式正開啟著裡面的檔案，或者你的帳戶沒有修改權限",
+"the saved login can't be read just now: another program may have the file open": "暫時無法讀取已儲存的登入資訊：可能有其他程式正開啟著該檔案",
+"the download stalled: check the internet connection and try again": "下載停住了：請檢查網路連線後再試一次"
 }

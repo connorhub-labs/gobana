@@ -3312,7 +3312,6 @@
 "{0}: press Enter again to play it": "{0}: もう一度Enterを押すと打ちます",
 "Download": "ダウンロード",
 "Go board: the arrow keys move, Enter plays": "碁盤: 矢印キーで移動、Enterで着手",
-"Gobana can't write to its data folder: check that your account may change it": "Gobanaがデータフォルダーに書き込めません: お使いのアカウントで変更できるか確認してください",
 "No answer from {0} — check whether it went through": "{0}から応答がありません — 届いたかどうか確認してください",
 "PlayOK can't sign you in right now — trying again": "PlayOKに今はログインできません — 再試行しています",
 "Starting the computer again": "コンピューターを再開しています",
@@ -3370,5 +3369,8 @@
 "Gobana stopped before it was ready. Open it again.": "準備ができる前にGobanaが終了しました。もう一度開いてください。",
 "Another account on this computer is using Gobana.": "このコンピューターの別のアカウントがGobanaを使っています。",
 "That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "そのため、あなたのGobanaは起動しませんでした。使うには、もう一方のGobanaを止めるか、そのアカウントをサインアウトしてから、もう一度Gobanaを開いてください。",
-"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "両方を同時に使うには、自分のアカウントに別のポートを割り当ててください。たとえばGOBANA_PORTを8111にします。方法はREADMEにあります。"
+"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "両方を同時に使うには、自分のアカウントに別のポートを割り当ててください。たとえばGOBANA_PORTを8111にします。方法はREADMEにあります。",
+"Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobanaのデータフォルダーに書き込めません。別のプログラムがそこのファイルを開いているか、アカウントに変更する権限がありません",
+"the saved login can't be read just now: another program may have the file open": "保存したログインを今は読み込めません。別のプログラムがファイルを開いている可能性があります",
+"the download stalled: check the internet connection and try again": "ダウンロードが止まりました。インターネット接続を確認して、もう一度お試しください"
 }

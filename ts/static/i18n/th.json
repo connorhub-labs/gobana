@@ -3312,7 +3312,6 @@
 "{0}: press Enter again to play it": "{0}: กด Enter อีกครั้งเพื่อเดิน",
 "Download": "ดาวน์โหลด",
 "Go board: the arrow keys move, Enter plays": "กระดานโกะ: ปุ่มลูกศรเลื่อน, Enter เดินหมาก",
-"Gobana can't write to its data folder: check that your account may change it": "Gobana เขียนลงโฟลเดอร์ข้อมูลไม่ได้: ตรวจสอบว่าบัญชีของคุณแก้ไขโฟลเดอร์นี้ได้",
 "No answer from {0} — check whether it went through": "ไม่มีคำตอบจาก {0} — ตรวจสอบว่าส่งถึงหรือไม่",
 "PlayOK can't sign you in right now — trying again": "ตอนนี้ PlayOK ให้คุณเข้าสู่ระบบไม่ได้ — กำลังลองใหม่",
 "Starting the computer again": "กำลังเริ่มคอมพิวเตอร์อีกครั้ง",
@@ -3370,5 +3369,8 @@
 "Gobana stopped before it was ready. Open it again.": "Gobana หยุดทำงานก่อนที่จะพร้อม เปิดใหม่อีกครั้ง",
 "Another account on this computer is using Gobana.": "บัญชีอื่นในคอมพิวเตอร์เครื่องนี้กำลังใช้ Gobana อยู่",
 "That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "Gobana ของคุณจึงไม่เริ่มทำงาน หากต้องการใช้ของคุณ ให้หยุดอีกตัวหนึ่งหรือออกจากระบบบัญชีนั้น แล้วเปิด Gobana อีกครั้ง",
-"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "หากต้องการใช้ทั้งสองพร้อมกัน ให้กำหนดพอร์ตอื่นให้บัญชีของคุณ เช่น ตั้ง GOBANA_PORT เป็น 8111 วิธีทำอยู่ใน README"
+"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "หากต้องการใช้ทั้งสองพร้อมกัน ให้กำหนดพอร์ตอื่นให้บัญชีของคุณ เช่น ตั้ง GOBANA_PORT เป็น 8111 วิธีทำอยู่ใน README",
+"Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobana เขียนลงโฟลเดอร์ข้อมูลไม่ได้: โปรแกรมอื่นเปิดไฟล์ในนั้นอยู่ หรือบัญชีของคุณไม่มีสิทธิ์แก้ไข",
+"the saved login can't be read just now: another program may have the file open": "อ่านข้อมูลเข้าสู่ระบบที่บันทึกไว้ไม่ได้ในตอนนี้: โปรแกรมอื่นอาจเปิดไฟล์อยู่",
+"the download stalled: check the internet connection and try again": "การดาวน์โหลดหยุดชะงัก: ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง"
 }

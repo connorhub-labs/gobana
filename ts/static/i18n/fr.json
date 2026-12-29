@@ -3312,7 +3312,6 @@
 "{0}: press Enter again to play it": "{0} : appuyez encore sur Entrée pour jouer",
 "Download": "Télécharger",
 "Go board: the arrow keys move, Enter plays": "Goban : les flèches déplacent, Entrée joue",
-"Gobana can't write to its data folder: check that your account may change it": "Gobana ne peut pas écrire dans son dossier de données : vérifiez que votre compte peut le modifier",
 "No answer from {0} — check whether it went through": "Pas de réponse de {0} — vérifiez si c'est passé",
 "PlayOK can't sign you in right now — trying again": "PlayOK ne peut pas vous connecter pour l'instant — nouvel essai",
 "Starting the computer again": "Redémarrage de l'ordinateur",
@@ -3370,5 +3369,8 @@
 "Gobana stopped before it was ready. Open it again.": "Gobana s'est arrêté avant d'être prêt. Ouvre-le à nouveau.",
 "Another account on this computer is using Gobana.": "Un autre compte de cet ordinateur utilise Gobana.",
 "That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "C'est pourquoi le tien n'a pas démarré. Pour utiliser le tien, arrête l'autre ou ferme la session de ce compte, puis ouvre Gobana à nouveau.",
-"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Pour utiliser les deux en même temps, donne un autre port à ton compte : mets GOBANA_PORT à 8111, par exemple. Le README explique comment."
+"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Pour utiliser les deux en même temps, donne un autre port à ton compte : mets GOBANA_PORT à 8111, par exemple. Le README explique comment.",
+"Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobana ne peut pas écrire dans son dossier de données : un autre programme y a un fichier ouvert, ou ton compte n'a pas le droit de le modifier",
+"the saved login can't be read just now: another program may have the file open": "l'identifiant enregistré ne peut pas être lu pour le moment : un autre programme a peut-être ouvert le fichier",
+"the download stalled: check the internet connection and try again": "le téléchargement s'est arrêté : vérifie la connexion internet et réessaie"
 }

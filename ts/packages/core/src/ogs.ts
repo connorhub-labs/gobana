@@ -5,7 +5,7 @@ import { Liveness } from "./live";
 import type { WebSocketConn } from "./platform";
 import { checkHeaders, HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
-import { AskAgain, challengeBody, decList, enc, errText, isObj, isPage, playerIdArg, pyInt, rankStr, same, SEARCH_LOST, sleep, tcStr, withTimeout, type Json } from "./util";
+import { AskAgain, challengeBody, decList, enc, errText, isObj, isPage, LOGIN_HELD, playerIdArg, pyInt, rankStr, same, SEARCH_LOST, sleep, tcStr, withTimeout, type Json } from "./util";
 
 export const OGS_OAUTH = "https://online-go.com/oauth2/";
 
@@ -363,6 +363,8 @@ export class OGS implements Adapter {
       if (tok && !this.jwt) this.error = "signed in with OGS OAuth, but OGS sent no live-game token — playing may not work";
     } else if (tok) {
       this.error = "OGS didn't accept the saved OAuth sign-in — connect again from Me > Logins";
+    } else if (!cred && this.hub.store.held.has(this.name)) {
+      this.error = LOGIN_HELD;
     } else if (!cred) {
       this.error = "not signed in (no OGS login saved yet)";
       if (this.lastUid !== null) { this.forgetAccount(); this.lastUid = null; }      // (the login was removed)

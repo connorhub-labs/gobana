@@ -8,7 +8,7 @@ import { steady } from "./clock";
 import { HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
 import { readData } from "./store";
-import { Deferred, errText, isObj, isPage, MARKS_CHANGED, pyInt, pyStr, pyTitle, same, SEARCH_LOST, Signal, sleep, stripTags, withTimeout, type Json } from "./util";
+import { Deferred, errText, isObj, isPage, LOGIN_HELD, MARKS_CHANGED, pyInt, pyStr, pyTitle, same, SEARCH_LOST, Signal, sleep, stripTags, withTimeout, type Json } from "./util";
 
 export const KGS_URL = "https://www.gokgs.com/json/access";
 /** KGS's answers to joining a channel that can't be joined (the JSON protocol's names; any that never come are harmless). */
@@ -827,7 +827,7 @@ export class KGS implements Adapter {
       const name = cred?.[0].toLowerCase() ?? null;
       if (name !== this.account) { this.dropGames(); this.account = name; }
       if (!cred) {
-        this.error = "no KGS login saved yet";
+        this.error = this.hub.store.held.has(this.name) ? LOGIN_HELD : "no KGS login saved yet";
         this.connected = false;
         this.kick.clear();
         await this.kick.wait(30000);
