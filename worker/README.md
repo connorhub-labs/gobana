@@ -29,7 +29,7 @@ Updating from the KV version: `wrangler deploy` creates the Durable Object (see 
 
 ## Limits
 
-5 reports per sender per day, 200 a day in total, 30 KB per report. It must contain the `## ConnorGo diagnostics`
+5 reports per sender per day, 200 a day in total, 30 KB per report. It must contain the `## ConnorGo diagnostics` (or `## Gobana diagnostics`)
 section. It redacts emails, tokens, home paths, IP addresses and @mentions again. It never stores the sender's IP: only a
 salted hash, for the current day, inside the rate limiter, and nothing that identifies the sender goes into the issue.
 The limits are counted in a Durable Object, so they hold exactly even when reports arrive at the same moment. It runs on Cloudflare's free plan.

@@ -103,6 +103,17 @@ export function windowsStopAll(alsoTray = true) {
     { windowsHide: true });
 }
 
+/** Stop the copy a service manager keeps running, until the next login (it still starts then). */
+export function managedStop(): boolean {
+  if (process.platform === "darwin") {
+    const p = existsSync(macPlist()) ? macPlist() : LEGACY.plist();
+    return existsSync(p) && spawnSync("launchctl", ["unload", p]).status === 0;    // (no -w: that would turn it off for good)
+  }
+  if (process.platform === "linux")
+    return spawnSync("systemctl", ["--user", "stop", existsSync(linuxUnit()) || !existsSync(LEGACY.unit()) ? "gobana" : "connorgo"]).status === 0;
+  return false;
+}
+
 async function windows(action: string, say: (m: string) => void): Promise<number> {
   const vbs = newVbs(), tvbs = winTrayVbs();
   if (action === "status") { say(existsSync(vbs) || existsSync(LEGACY.vbs()) ? "on" : "off"); return 0; }

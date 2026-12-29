@@ -6,7 +6,7 @@ import { join } from "node:path";
 import vm from "node:vm";
 import {
   buildPageReport, capLog, checkShot, legacyPayload, reportPage, reportStatus, sendPageReport,
-  LOG_MAX, MARKER, OLD_RELAY_NOTE, PAYLOAD_MAX, REPORT_URL, REQUEST_MAX, SHOT_MAX, TESTING_REPORTS,
+  LOG_MAX, MARKER, OLD_RELAY_NOTE, RELAY_MARKER, PAYLOAD_MAX, REPORT_URL, REQUEST_MAX, SHOT_MAX, TESTING_REPORTS,
 } from "../src/report";
 import { Hub } from "../src/hub";
 import { fakePlatform } from "./fake";
@@ -91,7 +91,7 @@ test("send: the old relay (413 report too large, or not a ConnorGo report) gets 
     assert.equal(sent.length, 2);
     assert.deepEqual(Object.keys(sent[1]).sort(), ["body", "source", "title", "version"]);
     assert.equal(sent[1].source, "connorgo");
-    assert.ok(sent[1].body.includes(MARKER));
+    for (const s of sent) assert.ok(s.body.includes(RELAY_MARKER) && !s.body.includes(MARKER));   // the heading the relay requires
     assert.ok(Buffer.byteLength(legacyPayload(r)) <= PAYLOAD_MAX);
   }
   // only once: a second refusal is the answer

@@ -25,20 +25,20 @@ function igs(answers: Record<string, string[]> = {}) {
   return { g, sent, page, answers };
 }
 
-/** Game 31 as in the live test: Pandanet's aoeui1 White, Gobana Black on 9×9; C7, its 'say Hi!' and G3, then C3. */
+/** Game 31 as in the live test: Pandanet's acorn1 White, Gobana Black on 9×9; C7, its 'say Hi!' and G3, then C3. */
 async function game31() {
-  const t = igs({ "games 31": [GL(31, "aoeui1", "test", 9, 0, "6.5", 3)], "games 127": [GL(127, "aoeui1", "test", 9, 0, "6.5", 4)] });
-  await t.g.onLine("9 Match [31] with aoeui1 in 10 accepted.");
-  for (const l of ["15 Game 31 I: aoeui1 (0 600 -1) vs test (0 600 -1)", "15   0(B): C7"]) await t.g.onLine(l);
-  await t.g.onLine("51 Say in game 31"); await t.g.onLine("19 *aoeui1*: Hi!");
-  for (const l of ["15 Game 31 I: aoeui1 (0 590 -1) vs test (0 595 -1)", "15   1(W): G3"]) await t.g.onLine(l);
-  for (const l of ["15 Game 31 I: aoeui1 (0 590 -1) vs test (0 588 -1)", "15   2(B): C3"]) await t.g.onLine(l);
+  const t = igs({ "games 31": [GL(31, "acorn1", "test", 9, 0, "6.5", 3)], "games 127": [GL(127, "acorn1", "test", 9, 0, "6.5", 4)] });
+  await t.g.onLine("9 Match [31] with acorn1 in 10 accepted.");
+  for (const l of ["15 Game 31 I: acorn1 (0 600 -1) vs test (0 600 -1)", "15   0(B): C7"]) await t.g.onLine(l);
+  await t.g.onLine("51 Say in game 31"); await t.g.onLine("19 *acorn1*: Hi!");
+  for (const l of ["15 Game 31 I: acorn1 (0 590 -1) vs test (0 595 -1)", "15   1(W): G3"]) await t.g.onLine(l);
+  for (const l of ["15 Game 31 I: acorn1 (0 590 -1) vs test (0 588 -1)", "15   2(B): C3"]) await t.g.onLine(l);
   await ticks();
   return t;
 }
 
-/** IGS's 'moves 127' after Pandanet's 'load aoeui1-test': the whole game, with G7 played while we were offline. */
-const GAME127 = ["15 Game 127 I: aoeui1 (0 560 -1) vs test (0 580 -1)", "15   0(B): C7", "15   1(W): G3", "15   2(B): C3", "15   3(W): G7"];
+/** IGS's 'moves 127' after Pandanet's 'load acorn1-test': the whole game, with G7 played while we were offline. */
+const GAME127 = ["15 Game 127 I: acorn1 (0 560 -1) vs test (0 580 -1)", "15   0(B): C7", "15   1(W): G3", "15   2(B): C3", "15   3(W): G7"];
 
 test("IGS reconnect (game 31 → 127): the new game's header while 31 is still 'play' is its continuation, not a new game", async () => {
   const t = await game31();
@@ -56,7 +56,7 @@ test("IGS reconnect (game 31 → 127): the new game's header while 31 is still '
   assert.equal(n.moves.length, 4);
   assert.equal(n.me, "black");
   assert.equal(n.clock.to_move, "black", "our move in 127");
-  assert.deepEqual(n.chat.map((c: Json) => [c.user, c.text]), [["aoeui1", "Hi!"]]);
+  assert.deepEqual(n.chat.map((c: Json) => [c.user, c.text]), [["acorn1", "Hi!"]]);
   const moved = t.page.got.find((e: any) => e.ev === "game_continued");
   assert.deepEqual([moved.server, moved.old_id, moved.game_id], ["igs", 31, 127]);
   assert.ok(t.page.got.findIndex((e: any) => e.ev === "game_continued")
@@ -65,7 +65,7 @@ test("IGS reconnect (game 31 → 127): the new game's header while 31 is still '
   assert.ok(t.page.got.some((e: any) => e.ev === "notice" && /goes on \(IGS restarted it as game 127\)/.test(e.text)));
   assert.deepEqual(t.g.overview.map((e: Json) => [e.id, e.my_turn]), [[127, true]], "Home lists 127, our move");
   // the checks after signing in again (and the watchdog) find 31 gone: it stays continued, never "ended on IGS"
-  t.answers["games"] = [GL(127, "aoeui1", "test", 9, 0, "6.5", 4)];
+  t.answers["games"] = [GL(127, "acorn1", "test", 9, 0, "6.5", 4)];
   delete t.answers["games 31"];
   await t.g.verify(31, true);
   await t.g.afterSignIn();
@@ -81,7 +81,7 @@ test("IGS reconnect: after Gobana restarted, 127 found in the games list takes 3
   (t.g as any).recheck.add(31);
   (t.g as any).signedInAt = Date.now(); (t.g as any).dropBefore = false;
   delete t.answers["games 31"];
-  t.answers["games"] = [GL(5, "ann", "bob"), GL(127, "aoeui1", "test", 9, 0, "6.5", 4)];
+  t.answers["games"] = [GL(5, "ann", "bob"), GL(127, "acorn1", "test", 9, 0, "6.5", 4)];
   t.answers["moves 127"] = GAME127;
   t.page.got.length = 0;
   await t.g.afterSignIn();
@@ -121,7 +121,7 @@ test("IGS: the same two players in either colour; a game with someone else isn't
 test("Completed: a game closed as 'continued' isn't listed (it goes on under its new number)", async () => {
   const f = fakePlatform([]);
   const gl = await StorageGameLog.open(f.platform.storage, f.platform.log);
-  const base = { server: "igs", width: 9, height: 9, me: "black", black: { name: "test" }, white: { name: "aoeui1" }, moves: [], winner: null };
+  const base = { server: "igs", width: 9, height: 9, me: "black", black: { name: "test" }, white: { name: "acorn1" }, moves: [], winner: null };
   gl.mark("igs", 31, "test"); gl.mark("igs", 127, "test");
   gl.onBroadcast({ ev: "game", server: "igs", game: { ...base, id: 31, phase: "finished", outcome: "continued" } });
   gl.onBroadcast({ ev: "game", server: "igs", game: { ...base, id: 127, phase: "finished", outcome: "B+Resign", winner: "black" } });

@@ -7,7 +7,7 @@ import qrcode from "qrcode-generator";
 import { api, copy, report, update as upd, type Hub, type Client } from "@gobana/core";
 import { lanBase, serveCopy } from "./copylan";
 import { CHECK, howInstalled, runUpdate } from "./updater";
-import { guard, sameOrigin } from "./guard";
+import { forwardedIps, guard, sameOrigin } from "./guard";
 import { takeSgf } from "./opensgf";
 import { HOME } from "./paths";
 
@@ -16,7 +16,9 @@ const MIME: Record<string, string> = {
   ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json", ".webmanifest": "application/manifest+json",
 };
 
-export interface ServerOptions { hub: Hub; staticDir: string; port: number; env?: NodeJS.ProcessEnv; home?: string }
+export interface ServerOptions { hub: Hub; staticDir: string; port: number; env?: NodeJS.ProcessEnv; home?: string;
+  /** `gobana stop`: end this copy, unless a service manager keeps it running (then it only says so). */
+  stop?: () => { managed: boolean } }
 
 function send(res: ServerResponse, status: number, body: string | Buffer, type = "text/plain; charset=utf-8",
               extra: Record<string, string> = {}) {
@@ -50,6 +52,11 @@ function publicBase(req: IncomingMessage): string {
 function openedRemotely(req: IncomingMessage): boolean {
   const h = (req.headers.host || "").replace(/:\d+$/, "").replace(/^\[|\]$/g, "").toLowerCase();
   return !["localhost", "127.0.0.1", "::1"].includes(h);
+}
+
+/** Asked by a program on this computer itself, not through a proxy or from another device. */
+function fromThisComputer(req: IncomingMessage): boolean {
+  return ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress || "") && !openedRemotely(req) && !forwardedIps(req).length;
 }
 
 export function makeServer(o: ServerOptions): Server {
@@ -135,6 +142,10 @@ export function makeServer(o: ServerOptions): Server {
       return json(res, 200, { ...hub.update, ok: true });
     }
     if (path === "/api/update/run" && post) return json(res, 200, await runUpdate(hub));
+    if (path === "/api/stop" && post && o.stop) {     // `gobana stop`
+      if (!fromThisComputer(req)) return json(res, 403, { ok: false, error: "only from this computer" });
+      return json(res, 200, { ok: true, ...o.stop() }, true);
+    }
     if (path === "/api/report/status" && method === "GET") return reply(await report.reportStatus(hub));
     if (path === "/api/report/preview" && post) return reply(await report.reportPreview(hub, await body()));
     if (path === "/api/report/send" && post) {

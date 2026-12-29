@@ -54,11 +54,11 @@ test("KGS: everything sent for 30 s after signing in is logged, the password hid
   (k as any).session = { request: async () => ({ status: 200, text: "" }) };
   (k as any).outTraceUntil = Date.now() + 30000;
   await k.post({ type: "LOGIN", name: "chris", password: "secret", locale: "en_US" });
-  await k.post({ type: "JOIN_REQUEST", channelId: 110008320 });
+  await k.post({ type: "JOIN_REQUEST", channelId: 110000320 });
   const lines = f.logs.filter((l) => l.startsWith("KGS out: "));
   assert.equal(lines.length, 2);
   assert.ok(!lines.join("\n").includes("secret") && lines[0].includes('"password":"[hidden]"'));
-  assert.ok(lines[1].includes('"channelId":110008320'));
+  assert.ok(lines[1].includes('"channelId":110000320'));
 });
 
 test("KGS Resume: a game the archive doesn't list is still tried (the archive lacks short games); no answer — one plain message", async () => {

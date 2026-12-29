@@ -41,7 +41,7 @@ test("resultCode: every server's words become KGS/IGS's form; no winner or other
 function dgsGame(score: string, status = "FINISHED") {
   const d = new DGS(new Hub(fakePlatform([]).platform));
   (d as any).games.set(5, { root: {}, moves: [], chat: [],
-    info: { id: 5, status, score, move_color: "W", my_id: 1, size: 9, black_user: { id: 1, handle: "chris" }, white_user: { id: 2, handle: "aoeui1" },
+    info: { id: 5, status, score, move_color: "W", my_id: 1, size: 9, black_user: { id: 1, handle: "chris" }, white_user: { id: 2, handle: "acorn1" },
             black_gameinfo: { remtime: "5d 3h" }, white_gameinfo: { remtime: "7d" } } });
   return d;
 }
@@ -92,15 +92,15 @@ test("PlayGo: our resign with a record that gives only the winner reads W+Resign
   };
   hub.clients.add(fakeClient());
   await p.onMessage({ type: "joined", gameId: "g1", size: 9, color: 1, moves: [{ x: 4, y: 4, color: 1 }], turn: 0,
-                      players: { black: { username: "test" }, white: { username: "aoeui1" } } });
+                      players: { black: { username: "test" }, white: { username: "acorn1" } } });
   await p.act("resign", { game_id: "g1" });
   for (let i = 0; i < 200 && p.norm("g1").phase !== "finished"; i++) await new Promise((r) => setImmediate(r));
   assert.deepEqual([p.norm("g1").phase, p.norm("g1").winner, p.norm("g1").outcome], ["finished", "white", "W+Resign"]);
   // their resign (gameEnd with PlayGo's reason) and a count read the same way
-  await p.onMessage({ type: "joined", gameId: "g2", size: 9, color: 2, moves: [], players: { black: { username: "aoeui1" }, white: { username: "test" } } });
+  await p.onMessage({ type: "joined", gameId: "g2", size: 9, color: 2, moves: [], players: { black: { username: "acorn1" }, white: { username: "test" } } });
   await p.onMessage({ type: "gameEnd", gameId: "g2", winnerColor: "white", winReason: "resign" });
   assert.equal(p.norm("g2").outcome, "W+Resign");
-  await p.onMessage({ type: "joined", gameId: "g3", size: 9, color: 2, moves: [], players: { black: { username: "aoeui1" }, white: { username: "test" } } });
+  await p.onMessage({ type: "joined", gameId: "g3", size: 9, color: 2, moves: [], players: { black: { username: "acorn1" }, white: { username: "test" } } });
   await p.onMessage({ type: "gameEnd", gameId: "g3", winnerColor: "black", winReason: "score", score: 7.5 });
   assert.equal(p.norm("g3").outcome, "B+7.5");
 });

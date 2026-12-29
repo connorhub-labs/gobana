@@ -94,7 +94,13 @@ test("text that showed in English has its translations", () => {
 test("Android: the notification channels are named in the app's language, else the phone's", () => {
   const ch = JAVA("Channels.java");
   for (const l of ["en", ...LANGS]) assert.ok(ch.includes(`{"${l}", `), l);
-  assert.ok(ch.includes('{"de", "Du bist am Zug", "Spielverbindungen", "Updates"}'));
+  assert.ok(ch.includes('{"de", "Du bist am Zug", "Spielverbindungen", "Updates", "Hält deine Go-Partien verbunden"}'));
+  // the lasting notification while Gobana is in the background: in each language too, and nowhere in English only
+  const keep = [...ch.matchAll(/^ {8}\{"([A-Za-z-]+)", "[^"]+", "[^"]+", "[^"]+", "([^"]+)"\},$/gm)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(keep.map((k) => k[0]).sort(), ["en", ...LANGS].sort());
+  assert.equal(new Set(keep.map((k) => k[1])).size, keep.length);
+  assert.ok(JAVA("KeepAliveService.java").includes(".setContentText(Channels.keeping(this))"));
+  for (const f of ["KeepAliveService.java", "ConnorNetPlugin.java"]) assert.ok(!JAVA(f).includes("Keeping your"), f);
   assert.ok(ch.includes("nm.createNotificationChannel(new NotificationChannel(channel, name(c, channel), importance(channel)))"));
   assert.ok(ch.includes('"zh-Hant"') && ch.includes('"pt-BR"') && ch.includes("Locale.getDefault()"));
   assert.ok(JAVA("AppUpdatePlugin.java").includes("Channels.ensure(c, CHANNEL);"));

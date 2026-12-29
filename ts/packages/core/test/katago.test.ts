@@ -141,7 +141,7 @@ test("a game against the computer: its move, mine, take back, two passes, its de
   assert.deepEqual(g.d.moves, [[4, 4]]);
   // pass; it passes (no more moves scripted): counting, with its dead stones
   await c.act("pass", { game_id: id });
-  await until(() => g.d.phase === "stone removal");
+  await until(() => g.d.phase === "stone removal" && !g.thinking);     // (the phase changes before its dead stones arrive)
   assert.ok(e.sent.filter((s) => s === "boardsize 9").length >= 2, "after a take back the engine's board starts again");
   assert.ok(e.sent.includes("final_status_list dead"));
   assert.deepEqual(g.d.removed, [[4, 4]]);
@@ -227,7 +227,7 @@ function engineReleases(rels: { tag: string; at: string; katago?: boolean; sums?
     assets: [...(r.katago !== false ? [NAME, ...(r.sums !== null ? ["katago-SHA256SUMS"] : [])] : ["Gobana.apk"]), ...(r.build ? ["gobana-app.json"] : [])]
       .map((n) => ({ name: n, browser_download_url: DL + r.tag + "/" + n })) }));
   return fakePlatform([
-    (q) => (q.url.includes("api.github.com") && q.url.includes("/releases?") ? { text: JSON.stringify(list) } : undefined),
+    (q) => (new URL(q.url).hostname === "api.github.com" && new URL(q.url).pathname.endsWith("/releases") ? { text: JSON.stringify(list) } : undefined),
     (q) => { for (const r of rels) {
       if (q.url === DL + r.tag + "/katago-SHA256SUMS") return { text: r.sums ?? `${"d".repeat(64)}  ${NAME}\n` };
       if (q.url === DL + r.tag + "/gobana-app.json") return { text: JSON.stringify({ version: "x", build: r.build, sha256: "e".repeat(64) }) };

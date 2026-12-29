@@ -291,7 +291,7 @@
   null
  ],
  [
-  "(\n;FF[4]GM[1]\nSZ[19]PB[Rolle]PW[aoeui1]\n;B[pd]\n;W[dd])\n",
+  "(\n;FF[4]GM[1]\nSZ[19]PB[Rolle]PW[acorn1]\n;B[pd]\n;W[dd])\n",
   {
    "server": "ogs",
    "id": 123,
@@ -304,8 +304,8 @@
     "rank": ""
    },
    "white": {
-    "id": "aoeui1",
-    "name": "aoeui1",
+    "id": "acorn1",
+    "name": "acorn1",
     "rank": ""
    },
    "initial": {

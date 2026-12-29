@@ -230,6 +230,9 @@ button.b.quiet{background:none;border-color:transparent;color:#f0a0a0;min-height
 body.ingame #idlebar{display:none}
 /* a phone turned sideways (wide, little height): the board on the left at the full height, players, clocks, controls
    and chat in a column beside it. Larger screens keep the layout above. */
+/* a computer's window: the whole board and both players in view without scrolling, and Watch's stages in one row */
+@media (min-width:900px) and (min-height:561px){ body.ingame #boardwrap{max-width:min(640px,max(400px,calc(100vh - 290px)))} }
+@media (min-width:700px){ #wphase{grid-template-columns:repeat(5,minmax(0,1fr))!important} #wphase>button{grid-column:auto!important} }
 @media (orientation:landscape) and (max-height:560px){
   body.ingame header{display:none}
   body.ingame main{max-width:none;padding:8px calc(8px + env(safe-area-inset-right)) 8px calc(8px + env(safe-area-inset-left))}
@@ -618,7 +621,13 @@ async function loadSaved(){
   catch(e){ S.savedErr="Couldn't read the saved logins"; }
   if(S.tab==="profile"&&!S.game) renderProfile();
   refreshActiveCard();
+  if(S.status) renderStatus();
 }
+const hasLogin=k=>!!(S.saved&&S.saved[k]&&(S.saved[k].saved||S.saved[k].oauth));
+/** The logins are read, and there is none. */
+const noLogins=()=>!!S.saved&&!Object.keys(S.saved).some(hasLogin);
+/** No login for this server yet, so its forms on Play are no use: Play says what's needed instead. */
+const needsLogin=k=>!!S.saved&&!!SIGNUP[k]&&!hasLogin(k)&&srvState(k)[0]!=="ok"&&!S.status?.servers?.[k]?.elsewhere;
 function altLogin(k){
   if(k==="ogs") return `<details style="margin-top:8px"><summary class="sub" style="cursor:pointer">Signed up with Google, GitHub or Facebook? Connect with OGS instead</summary>
     <div class="sub" id="ogsoa" style="margin-top:6px">Loading…</div></details>`;
@@ -974,7 +983,9 @@ function renderStatus(){
   if(!S.status){p.textContent="…";return}
   const n=ONLINE.filter(([k])=>srvState(k)[0]!=="off").length;
   p.title=ONLINE.map(([k,l])=>{const s=srvState(k)[0]; return l+(s==="ok"?" ✓":s==="guest"?" ◐":" ✕");}).join("  ");
-  p.textContent=`${n} of ${ONLINE.length} servers online`;
+  // nobody has a login here yet: "2 of 4 online" read as if two were broken (the others need an account)
+  if(S.saved===undefined){ S.saved=null; loadSaved(); }
+  p.textContent=n&&noLogins()?trT("Guest on {0} server{1}",n,n===1?"":"s"):`${n} of ${ONLINE.length} servers online`;
   p.className="pill "+(n?"ok":"bad");
   renderSrvBar();
   if(S.tab==="games"&&!S.game) renderGames();
@@ -1004,8 +1015,8 @@ function srvNote(k, need){
   if(S.status?.servers?.[k]?.elsewhere) return awayCard(k);
   if(s==="guest" && !need) return `<div class="card sub">${esc(l)}: ${esc(txt)}.</div>`;
   // a watch-only server (no account to make or add): just what's wrong
-  if(!SIGNUP[k]) return `<div class="card"><b>${esc(l)}: ${s==="guest"?"signed in as guest":"not connected"}.</b><div class="sub">${esc(txt)}</div></div>`;
-  return `<div class="card"><b>${esc(l)}: ${s==="guest"?"signed in as guest":"not connected"}.</b><div class="sub">${esc(txt)}</div><div class="sub" style="margin-top:6px"><span>No account yet?</span> ${signupLink(k)}. <span>Already have one?</span> <a href="#" onclick="openLogins('${k}');return false" style="color:var(--accent)">Add your login</a>.</div></div>`;
+  if(!SIGNUP[k]) return `<div class="card"><b>${esc(l)}: not connected.</b><div class="sub">${esc(txt)}</div></div>`;
+  return `<div class="card"><b>${s==="guest"?`You need an account to play on ${esc(l)}.`:`${esc(l)}: not connected.`}</b>${s==="guest"&&txt==="not signed in"?"":`<div class="sub">${esc(txt)}</div>`}<div class="sub" style="margin-top:6px"><span>No account yet?</span> ${signupLink(k)}. <span>Already have one?</span> <a href="#" onclick="openLogins('${k}');return false" style="color:var(--accent)">Add your login</a>.</div></div>`;
 }
 
 /* ---------- tabs ---------- */
@@ -1053,7 +1064,7 @@ function renderProfileNow(){
   el.innerHTML=head+activeCard()+`<div class="sect" id="mesrv">Servers</div>`+main.map(serverCard).join("")+
     (exp.length?`<div class="sect">Experimental</div><div class="sub" style="margin:-4px 2px 8px">Gobana connects to these the way their own apps do. They can break when the apps update, and may suspend accounts that sign in this way. Fox and Tygem aren't encrypted: use a password you don't use anywhere else.</div>`+exp.map(serverCard).join(""):"")+
     proCard(cat)+
-    (hid.length?`<button class="b" id="mehid" style="width:100%;justify-content:space-between;display:flex;border-style:dashed;margin-bottom:10px"><span>Hidden: ${esc(srvList(hid.map(c=>c.label)))}</span><span class="sub" style="flex:none;white-space:nowrap;margin-left:8px">${S.meHidden?"Close":"Show"}</span></button>`+(S.meHidden?hid.map(serverCard).join(""):""):"")+
+    (hid.length?`<button class="b" id="mehid" style="width:100%;justify-content:space-between;align-items:center;display:flex;border-style:dashed;margin-bottom:10px"><span>Hidden: ${esc(srvList(hid.map(c=>c.label)))}</span><span class="sub" style="flex:none;white-space:nowrap;margin-left:8px">${S.meHidden?"Close":"Show"}</span></button>`+(S.meHidden?hid.map(serverCard).join(""):""):"")+
     meExtras();
   bindProf();
 }
@@ -1066,8 +1077,8 @@ function proCard(cat){
     const on=c.mode!=="hidden", playing=c.mode==="play";
     const btn=playing?`<span class="sub">On (you also play on ${esc(c.label)})</span>`
       :`<button class="b${on?"":" pri"}" data-smode="${k}" data-m="${on?"hidden":"watch"}" style="min-height:34px">${on?"Turn off":"Turn on"}</button>`;
-    return `<div class="row srow" style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="grow"><b>${esc(c.label)}</b><div class="sub">${what}</div></div><div class="ctl">${btn}</div></div>`; };
-  const rows=row("yike","Top Chinese and Korean pro games as they're played, often with commentary")+row("fox","Fox's featured pro broadcasts");
+    return `<div class="row srow" style="padding:8px 0;border-top:1px solid var(--line)"><div class="grow"><b>${esc(c.label)}</b><div class="sub">${what}</div></div><div class="ctl">${btn}</div></div>`; };
+  const rows=row("yike","Top Chinese and Korean pro games as they're played, often with commentary")+row("fox","Fox's featured pro broadcasts. This only turns on watching; to play on Fox, use the Fox card under Servers.");
   return rows?`<div class="sect">Pro broadcasts</div><div class="card"><div class="sub" style="margin-bottom:4px">Watch only: you can't play here, and no account is used. They show in Watch → Live.</div>${rows}</div>`:"";
 }
 /* The labels of the rows a server's profile adds (the core's extra: ogs.ts, igs.ts, fox.ts, tygem.ts), written here so
@@ -1106,7 +1117,7 @@ function serverCard(c){
   }
   return `<div class="card mcard" data-card="${k}"><button class="mhead" data-mo="${k}" aria-expanded="${open}"><span class="sd ${dot}"></span>
     <span class="grow" style="min-width:0"><span class="row" style="justify-content:space-between;gap:8px"><b style="font-size:16px">${esc(c.label)}${c.experimental?' <span class="sub">β</span>':""}</b><span class="sub mst">${esc(status)}</span></span>
-    <span class="sub" style="display:block">${esc(line)}</span></span><span class="sub" aria-hidden="true" style="transform:rotate(${open?180:0}deg)">⌄</span></button>${body}</div>`;
+    <span class="sub" style="display:block">${esc(line)}</span></span><span class="sub" aria-hidden="true" style="font-size:20px;line-height:1;transform:rotate(${open?180:0}deg)">▾</span></button>${body}</div>`;
 }
 /* Me's dot: an update to look at. Opening Me marks it seen; it comes back only for news: another version, or the
    update needing something else from you (gobana-reports#33). */
@@ -1397,6 +1408,7 @@ document.addEventListener("click",e=>{ if(e.target.closest("[data-golog]")) open
 /* Play doesn't redraw on every status (it has forms): its card follows on its own */
 function refreshActiveCard(){
   const a=$("#v-play #activecard"); if(!a||S.tab!=="play"||S.game) return;
+  if(S.playLocked!==needsLogin(S.srv)) return renderPlay();       // a login was saved, or the logins are read now: its forms come or go
   const was=S.actLast, h=activeCard(); if(h!==was) a.outerHTML=h||"<div id=\"activecard\" hidden></div>";
 }
 function activeCard(){
@@ -1457,7 +1469,7 @@ function copyCard(){
     <div id="cpout"></div><div class="actions"><button class="b pri" id="cpstart">${app?"Make copy code":"Show copy code"}</button></div>
     <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px"><b>Receive from another device</b>
     <div class="sub" style="margin-top:4px">On the device that has your logins, open Gobana → Me → Copy to another device. ${app?"Then scan its code here, or paste it.":"Then paste its code here."} If it shows a passphrase, type it too. Logins you've saved here for the same servers are replaced.</div>
-    <label class="f" style="margin-top:6px">Copy code<input id="cpcode" autocomplete="off" spellcheck="false" placeholder="https://…/api/copy/…#k=… or copy2:…"></label>
+    <label class="f" style="margin-top:6px">Copy code<input id="cpcode" autocomplete="off" spellcheck="false" placeholder="Paste the code from the other device"></label>
     <label class="f" id="cppassf" hidden>Passphrase<input id="cppass" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH JKMN"></label>
     <div class="actions">${app?`<button class="b pri" id="cpscan">Scan code</button>`:""}<button class="b${app?"":" pri"}" id="cprecv">Receive</button></div><div class="sub" id="cpres"></div></div></div>`;
 }
@@ -1825,7 +1837,9 @@ function renderPlay(){
   else if(k==="tygem") top=`<div class="card"><b>Play people on Tygem</b><div class="sub" style="margin-bottom:8px">Pick the settings, then tap <b>Challenge</b> next to a player. Challenges from others show at the top of Play with a countdown: Tygem keeps them only 14 seconds, so Accept or Decline quickly. After you accept, their game settings (time, colour, rated or friendly) show at the top too: accept those to start. Your Tygem rank comes from games against people here. Korean rules, komi 6.5. While Gobana is online on Tygem, the Tygem app can't sign in with your account (Tygem allows one sign-in); Gobana signs out after 20 idle minutes.</div>${formHTML("s_")}</div>`;
   else top=`<div class="card"><b>Post an offer on DGS</b><div class="sub" style="margin-bottom:8px">Turn-based: days per move. Anyone on DGS can join your offer from the waiting room, or name a player to send them an invitation instead.</div>${dgsFormHTML("dg_",true)}
       <div class="actions"><button class="b pri" id="dgpost">Post offer</button></div></div>`;
-  el.innerHTML=`<div id="tinvites"></div><div id="reqtop"></div>`+activeCard()+srvNote(k,true)+(k==="ogs"?eventsCard():"")+myRankCard(k)+top+pfNoteHTML(k)+`<h2>${k==="igs"||k==="tygem"?"Players & requests":k==="dgs"?"Game offers":(k==="playgo"||k==="fox")?"Your search":k==="playok"?"Tables waiting for an opponent":k==="littlegolem"?"Invitations you've sent":"Open games"} on ${l}</h2>
+  // without a login the forms can't be used: only what's needed shows (Little Golem's Waiting Room and ladders are public)
+  const locked=S.playLocked=needsLogin(k); if(locked&&k!=="littlegolem") top="";
+  el.innerHTML=`<div id="tinvites"></div><div id="reqtop"></div>`+activeCard()+srvNote(k,true)+(k==="ogs"?eventsCard():"")+(locked?"":myRankCard(k))+top+(locked?"":pfNoteHTML(k))+`<h2>${k==="igs"||k==="tygem"?"Players & requests":k==="dgs"?"Game offers":(k==="playgo"||k==="fox")?"Your search":k==="playok"?"Tables waiting for an opponent":k==="littlegolem"?"Invitations you've sent":"Open games"} on ${l}</h2>
       ${k==="igs"||k==="tygem"?igsFilterHTML():""}<div class="row" style="gap:8px;margin-bottom:8px${k==="igs"||k==="tygem"?";display:none":""}"><select id="fs"><option value="all">All sizes</option>${SIZES.map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select>
       ${k==="ogs"||k==="kgs"?`<select id="fsp"><option value="all">All speeds</option><option value="live">Live</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="correspondence">Correspondence</option></select>`:""}
       ${PULL.has(k)&&k!=="igs"?`<button class="b" id="sref">Refresh</button>`:""}</div>
@@ -4048,7 +4062,7 @@ function setLook(k,v){ LOOK[k]=v; try{ localStorage.setItem("cg_look",JSON.strin
 applyLook();
 function lookCard(){
   let cur="auto"; try{ cur=localStorage.getItem("cg_lang")||"auto"; }catch(e){}
-  return `<div class="row srow" style="margin-top:12px"><div class="grow"><b>Language</b><div class="sub">Automatic follows your phone or browser</div></div>
+  return `<div class="row srow" style="margin-top:12px"><div class="grow"><b>Language</b><div class="sub">Automatic follows this device's language</div></div>
     <div class="ctl"><select id="lklang" aria-label="Language" data-noi18n><option value="auto"${cur==="auto"?" selected":""}>Automatic · ${esc((LANGS.find(([k])=>k===langPick())||LANGS[0])[1])}</option>${LANGS.map(([k,l])=>`<option value="${k}"${cur===k?" selected":""}>${esc(l)}</option>`).join("")}</select></div></div>
     <div class="row srow" style="margin-top:12px"><div class="grow"><b>Board</b><div class="sub">How boards look everywhere</div></div>
     <div class="ctl"><select id="lkboard" aria-label="Board colour">${Object.entries(BOARDS).map(([k,[l]])=>`<option value="${k}"${LOOK.board===k?" selected":""}>${l}</option>`).join("")}</select>
@@ -4139,7 +4153,7 @@ function localPlayCard(){
     <div class="grid2"><label class="f">Board<select id="lp_size"><option value="9">9×9</option><option value="13">13×13</option><option value="19">19×19</option></select></label>
     <label class="f">You play<select id="lp_color"><option value="1">Black</option><option value="2">White</option></select></label></div>
     <div class="actions"><button class="b pri" data-lp="two">Two players, one device</button><button class="b" data-lp="bot">Practice bot</button></div>
-    <div class="sub">The practice bot is a simple rule-based player (not an AI): good for trying ideas, easy to beat.</div></div>`;
+    <div class="sub" style="margin-top:8px">The practice bot is a simple rule-based player (not an AI): good for trying ideas, easy to beat.</div></div>`;
 }
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-lp]"); if(!b) return;
@@ -4262,7 +4276,7 @@ function renderLocalGame(el,chips,rv){
     if(L.over&&!L.resigned){ if(!pos.b[y][x]) return; const k=x+","+y, g=group(pos.b,x,y,rv.W,rv.H), keys=g.st.map(([a,d])=>a+","+d);
       L.dead=(L.dead||[]).some(d=>keys.includes(d))?L.dead.filter(d=>!keys.includes(d)):(L.dead||[]).concat(k);
       L.result=localResultText(rv); rvSave(); return renderReview(); }
-    if(!mine()) return toast(!linked?"The other phone isn't connected":L.kind==="bot"?"Wait for the bot":"Wait for your friend's move","wait",1500);
+    if(!mine()) return toast(!linked?"The other device isn't connected":L.kind==="bot"?"Wait for the bot":"Wait for your friend's move","wait",1500);
     if(localMove(rv,[x,y])){ if(L.kind==="net") netSend(rv,{t:"move",m:[x,y],n:pos.n+1}); renderReview(); if(L.kind==="bot") setTimeout(()=>botTurn(rv),350); } };
   const by=id=>$("#"+id);
   if(by("lppass")) by("lppass").onclick=()=>{ if(!mine()) return; if(localMove(rv,[-1,-1])){ if(L.kind==="net") netSend(rv,{t:"move",m:[-1,-1],n:pos.n+1}); renderReview(); if(L.kind==="bot") setTimeout(()=>botTurn(rv),350); } };
@@ -5565,8 +5579,8 @@ function renderPlayersTab(){
   const convs=new Map(); for(const m of pms()){ const key=m.server+"|"+m.with.toLowerCase(); convs.set(key,m); }
   const conv=[...convs.values()].sort((a,b)=>b.at-a.at).slice(0,8);
   el.innerHTML=`<div class="card" style="padding:10px 12px"><b>Friends</b><div class="sub">Your friends on each server: who's online, and Message, Challenge or Watch.</div>
-      <div class="actions" style="margin-top:6px"><button class="b pri" id="pladd">Add friend</button><button class="b" id="plcheck"${PL.busy?" disabled":""}>${PL.busy?"Checking…":"Check who's on"}</button></div>
-      ${PL.checked?`<div class="sub" style="margin-top:4px">${esc(trT("Checked {0}.",new Date(PL.checked).toLocaleTimeString(uiLoc(),{hour:"numeric",minute:"2-digit"})))}</div>`:""}</div>
+      <div class="actions" style="margin-top:6px"><button class="b pri" id="pladd">Add friend</button>${groups.length?`<button class="b" id="plcheck"${PL.busy?" disabled":""}>${PL.busy?"Checking…":"Check who's on"}</button>`:""}</div>
+      ${PL.checked&&groups.length?`<div class="sub" style="margin-top:4px">${esc(trT("Checked {0}.",new Date(PL.checked).toLocaleTimeString(uiLoc(),{hour:"numeric",minute:"2-digit"})))}</div>`:""}</div>
     ${conv.length?`<div class="row" style="justify-content:space-between;align-items:center"><div class="sect">Messages</div><button class="b" id="pmclearall" style="min-height:34px;padding:2px 12px">Clear all</button></div><div class="card" style="padding:4px 12px">${conv.map(m=>{ const unread=pms().filter(x=>x.server===m.server&&x.with.toLowerCase()===m.with.toLowerCase()&&!x.mine&&!x.read).length;
       return `<button class="b" data-pmopen="${esc(m.server)}|${esc(m.with)}" style="display:block;width:100%;text-align:left;margin:6px 0;${unread?"border-color:var(--accent)":""}"><b data-noi18n>${esc(m.with)}</b> <span class="sub">${esc(LABEL[m.server]||m.server)} · ${new Date(m.at).toLocaleString(uiLoc(), {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}${unread?` · ${unread} new`:""}</span><div class="sub" data-noi18n style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${m.mine?esc(tr("You:"))+" ":""}${esc(m.text)}</div></button>`; }).join("")}</div>`:""}
     ${lob.length?`<div class="sect">Here on Wi-Fi</div><div class="card" style="padding:4px 12px">${lob.map(m=>`<div class="row" style="gap:6px;padding:6px 0"><b class="grow" data-noi18n>${esc(m.name)}</b><button class="b pri" data-plwifi="${esc(m.pid)}" style="min-height:34px;padding:2px 12px">Challenge on Wi-Fi</button></div>`).join("")}</div>`:""}
@@ -5648,7 +5662,7 @@ async function removeFriend(k,name){
 }
 function bindPlayers(lob){
   const el=$("#v-players");
-  el.querySelector("#plcheck").onclick=()=>checkPresence(true);
+  const chk=el.querySelector("#plcheck"); if(chk) chk.onclick=()=>checkPresence(true);
   el.querySelector("#pladd").onclick=()=>addFriendDialog();
   el.querySelector("#pmclearall")?.addEventListener("click",()=>pmClearAll());
   el.querySelectorAll("[data-pmopen]").forEach(b=>b.onclick=()=>{ const [k,...u]=b.dataset.pmopen.split("|"); pmDialog(k,u.join("|")); });

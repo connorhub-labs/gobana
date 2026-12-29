@@ -29,10 +29,10 @@ function igs(answers: Record<string, string[]> = {}) {
   return { g, sent, page, answers };
 }
 
-/** our game 12 with xeno, two moves in, our move */
+/** our game 12 with xylo, two moves in, our move */
 async function igsGame(answers: Record<string, string[]> = {}) {
-  const t = igs({ "games 12": [GL(12, "xeno", "chris")], ...answers });
-  for (const l of ["15 Game 12 I: xeno (0 600 -1) vs chris (0 600 -1)", "15   0(B): C3", "15   1(W): G7"]) await t.g.onLine(l);
+  const t = igs({ "games 12": [GL(12, "xylo", "chris")], ...answers });
+  for (const l of ["15 Game 12 I: xylo (0 600 -1) vs chris (0 600 -1)", "15   0(B): C3", "15   1(W): G7"]) await t.g.onLine(l);
   await ticks();
   return t;
 }
@@ -40,7 +40,7 @@ async function igsGame(answers: Record<string, string[]> = {}) {
 test("IGS: a game that ended while we were offline is shown as over, never as 'Your move'", async () => {
   const t = await igsGame();
   assert.equal(t.g.norm(12).clock.to_move, "black");
-  // back online: IGS no longer lists game 12, and there's no adjourned game with xeno
+  // back online: IGS no longer lists game 12, and there's no adjourned game with xylo
   delete t.answers["games 12"];
   t.page.got.length = 0;
   await t.g.verify(12, true);
@@ -69,7 +69,7 @@ test("IGS: a game number IGS gave to someone else's game isn't taken for ours", 
   t.answers["games 12"] = [GL(12, "ann", "bob")];
   await t.g.verify(12, true);
   assert.equal(t.g.norm(12).phase, "finished");
-  assert.equal(t.g.norm(12).white.name, "xeno", "our game keeps its players");
+  assert.equal(t.g.norm(12).white.name, "xylo", "our game keeps its players");
   // re-opening it shows what we had, without watching the stranger's game
   t.sent.length = 0;
   await t.g.act("open", { game_id: 12 });
@@ -81,22 +81,22 @@ test("IGS: a game number IGS gave to someone else's game isn't taken for ours", 
 });
 
 test("IGS: adjourned games show Adjourned with Resume (load), on Home and in the game", async () => {
-  const t = await igsGame({ "stored": ["18 Found 1 stored games.", "18 xeno-chris", "1 5"] });
+  const t = await igsGame({ "stored": ["18 Found 1 stored games.", "18 xylo-chris", "1 5"] });
   t.page.got.length = 0;
-  await t.g.onLine("9 {Game 12: xeno vs chris : has adjourned.}");
+  await t.g.onLine("9 {Game 12: xylo vs chris : has adjourned.}");
   const n = t.g.norm(12);
   assert.equal(n.phase, "play");
   assert.equal(n.clock.adjourned, true);
-  assert.deepEqual(t.g.overview.map((e: Json) => [e.id, e.adjourned, e.timestamp, e.my_turn]), [[12, true, "xeno", false]]);
+  assert.deepEqual(t.g.overview.map((e: Json) => [e.id, e.adjourned, e.timestamp, e.my_turn]), [[12, true, "xylo", false]]);
   await assert.rejects(t.g.act("move", { game_id: 12, x: 3, y: 3 }), /adjourned — Resume it first/);
   // Resume: load, and the game comes back under a new number (that one takes the old entry's place)
-  t.answers["load xeno"] = [];
-  t.answers["games 30"] = [GL(30, "xeno", "chris", 19, 0, "6.5", 2)];
-  const r = t.g.act("resume", { timestamp: "xeno" });
+  t.answers["load xylo"] = [];
+  t.answers["games 30"] = [GL(30, "xylo", "chris", 19, 0, "6.5", 2)];
+  const r = t.g.act("resume", { timestamp: "xylo" });
   await ticks();
-  await t.g.onLine("15 Game 30 I: xeno (0 500 -1) vs chris (0 500 -1)");
+  await t.g.onLine("15 Game 30 I: xylo (0 500 -1) vs chris (0 500 -1)");
   assert.deepEqual(await r, { game_id: 30 });
-  assert.ok(t.sent.includes("load xeno"));
+  assert.ok(t.sent.includes("load xylo"));
   assert.equal(t.g.mine.has(12), false);
   assert.ok(!t.g.overview.some((e: Json) => e.adjourned));
 });
@@ -105,14 +105,14 @@ test("IGS: after a restart, our game still going is picked up and adjourned ones
   const t = igs({
     "games": [GL(40, "ann", "bob"), GL(41, "chris", "zed", 9, 0, "-5.5", 4)],
     "games 41": [GL(41, "chris", "zed", 9, 0, "-5.5", 4)],
-    "stored": ["18 xeno-chris  amy-bob"],
+    "stored": ["18 xylo-chris  amy-bob"],
   });
   await t.g.afterSignIn();
   await ticks(10);
   assert.ok(t.g.mine.has(41));
   assert.ok(!t.g.mine.has(40));
-  assert.deepEqual(t.g.overview.map((e: Json) => [e.id, e.opponent, !!e.adjourned]).sort(), [[41, "zed", false], ["adj:xeno", "xeno", true]]);
-  assert.deepEqual(storedGames(["18 Found 2 stored games.", "18 xeno-chris  amy-bob", "1 5"], "chris"), [["xeno", "chris"]]);
+  assert.deepEqual(t.g.overview.map((e: Json) => [e.id, e.opponent, !!e.adjourned]).sort(), [[41, "zed", false], ["adj:xylo", "xylo", true]]);
+  assert.deepEqual(storedGames(["18 Found 2 stored games.", "18 xylo-chris  amy-bob", "1 5"], "chris"), [["xylo", "chris"]]);
 });
 
 test("IGS: a request card shows the terms from its own command; IGS's rank-based terms go in the game chat", async () => {
@@ -156,38 +156,38 @@ test("IGS: text goes out as plain ASCII (and says what was sent); UTF-8 from oth
   assert.equal(await t.g.act("chat", { game_id: 12, text: "plain" }), null);
   await assert.rejects(t.g.act("chat", { game_id: 12, text: "你好" }), /plain English letters/);
   // ü loses its accent; ß has no plain-letter form, so it becomes "?"
-  assert.deepEqual(await t.g.act("pm", { name: "xeno", text: "Grüße" }), { sent: "Gru?e" });
+  assert.deepEqual(await t.g.act("pm", { name: "xylo", text: "Grüße" }), { sent: "Gru?e" });
 });
 
 test("IGS: the opponent's 'Hi!' (the Pandanet app's greeting, its own 'say') shows; one in our own name doesn't", async () => {
-  const t = igs({ "games 70": [GL(70, "xeno", "chris")] });
-  for (const l of ["15 Game 70 I: xeno (0 600 -1) vs chris (0 600 -1)", "15   0(B): C3", "15   1(W): G7"]) await t.g.onLine(l);
+  const t = igs({ "games 70": [GL(70, "xylo", "chris")] });
+  for (const l of ["15 Game 70 I: xylo (0 600 -1) vs chris (0 600 -1)", "15   0(B): C3", "15   1(W): G7"]) await t.g.onLine(l);
   await ticks();
-  await t.g.onLine("51 Say in game 70"); await t.g.onLine("19 *xeno*: Hi!");
-  assert.deepEqual(t.g.norm(70).chat.map((c: any) => [c.user, c.text]), [["xeno", "Hi!"]]);
+  await t.g.onLine("51 Say in game 70"); await t.g.onLine("19 *xylo*: Hi!");
+  assert.deepEqual(t.g.norm(70).chat.map((c: any) => [c.user, c.text]), [["xylo", "Hi!"]]);
   await t.g.onLine("51 Say in game 70"); await t.g.onLine("19 *chris*: Hi!");
   assert.equal(t.g.norm(70).chat.length, 1);
 });
 
 test("IGS: chat at the very start of a game, before its header, isn't lost (the Pandanet app's 'say Hi!')", async () => {
-  const t = igs({ "games 71": [GL(71, "xeno", "chris")] });
+  const t = igs({ "games 71": [GL(71, "xylo", "chris")] });
   // as captured: the game starts, the app says Hi! before its first move, so before Gobana has the game
-  await t.g.onLine("9 Match [71] with xeno in 10 accepted.");
-  await t.g.onLine("51 Say in game 71"); await t.g.onLine("19 *xeno*: Hi!");
-  await t.g.onLine("19 *xeno*: good luck");        // (no "51" line: matched by name once the game is known)
-  for (const l of ["15 Game 71 I: chris (0 600 -1) vs xeno (0 600 -1)", "15   0(B): C3"]) await t.g.onLine(l);
+  await t.g.onLine("9 Match [71] with xylo in 10 accepted.");
+  await t.g.onLine("51 Say in game 71"); await t.g.onLine("19 *xylo*: Hi!");
+  await t.g.onLine("19 *xylo*: good luck");        // (no "51" line: matched by name once the game is known)
+  for (const l of ["15 Game 71 I: chris (0 600 -1) vs xylo (0 600 -1)", "15   0(B): C3"]) await t.g.onLine(l);
   await ticks();
-  assert.deepEqual(t.g.norm(71).chat.map((c: any) => [c.user, c.text]), [["xeno", "Hi!"], ["xeno", "good luck"]]);
+  assert.deepEqual(t.g.norm(71).chat.map((c: any) => [c.user, c.text]), [["xylo", "Hi!"], ["xylo", "good luck"]]);
   assert.ok(t.page.got.some((e: any) => e.ev === "chat" && e.game_id === 71 && e.line.text === "Hi!"));
 });
 
 test("IGS reconnect: the opponent's 'load' restarted our game under a new number — Gobana follows it, not 'over'", async () => {
-  const t = await igsGame();                            // game 12, xeno (White) vs chris (Black)
-  await t.g.onLine("51 Say in game 12"); await t.g.onLine("19 *xeno*: good luck");
+  const t = await igsGame();                            // game 12, xylo (White) vs chris (Black)
+  await t.g.onLine("51 Say in game 12"); await t.g.onLine("19 *xylo*: good luck");
   // back after a drop: 12 is gone; Pandanet loaded it again, now game 228 (same players), and IGS sent us nothing
   (t.g as any).dropBefore = true; (t.g as any).signedInAt = Date.now();
   delete t.answers["games 12"];
-  t.answers["games"] = [GL(5, "ann", "bob"), GL(228, "xeno", "chris", 19, 0, "6.5", 4)];
+  t.answers["games"] = [GL(5, "ann", "bob"), GL(228, "xylo", "chris", 19, 0, "6.5", 4)];
   t.page.got.length = 0;
   await t.g.verify(12, true);
   assert.equal(t.g.norm(12).phase, "finished");
@@ -209,12 +209,12 @@ test("IGS reconnect: a game not found right after our drop isn't called over wit
   assert.notEqual(t.g.norm(12).phase, "finished", "kept (Resume), not 'ended on IGS'");
   assert.equal(t.g.norm(12).clock.adjourned, true);
   // IGS has it stored: Gobana loads it itself (once), as the Pandanet app does
-  const t2 = await igsGame({ "stored": ["18 xeno-chris"], "load xeno": [] });
+  const t2 = await igsGame({ "stored": ["18 xylo-chris"], "load xylo": [] });
   (t2.g as any).dropBefore = true; (t2.g as any).signedInAt = Date.now();
   delete t2.answers["games 12"];
   t2.answers["games"] = [];
   await t2.g.verify(12, true);
-  assert.ok(t2.sent.includes("load xeno"));
+  assert.ok(t2.sent.includes("load xylo"));
   // long after the drop, still nowhere: over (IGS sends results only to players online then)
   const t3 = await igsGame();
   (t3.g as any).dropBefore = true; (t3.g as any).signedInAt = Date.now() - 10 * 60_000;
@@ -224,36 +224,36 @@ test("IGS reconnect: a game not found right after our drop isn't called over wit
 });
 
 test("IGS: Pandanet's 'Hi!' in the order captured for game 149 (we're Black; its say comes before its first move)", async () => {
-  const t = igs({ "games 149": [GL(149, "aoeui1", "chris", 9)], "D4": ["15 Game 149 I: aoeui1 (0 600 -1) vs chris (0 594 -1)", "15   0(B): D4"] });
-  await t.g.onLine("9 Match [149] with aoeui1 in 10 accepted.");
-  await t.g.onLine("15 Game 149 I: aoeui1 (0 600 -1) vs chris (0 600 -1)");
+  const t = igs({ "games 149": [GL(149, "acorn1", "chris", 9)], "D4": ["15 Game 149 I: acorn1 (0 600 -1) vs chris (0 594 -1)", "15   0(B): D4"] });
+  await t.g.onLine("9 Match [149] with acorn1 in 10 accepted.");
+  await t.g.onLine("15 Game 149 I: acorn1 (0 600 -1) vs chris (0 600 -1)");
   await ticks();
   await t.g.act("move", { game_id: 149, x: 3, y: 5 });           // our first move (its answer comes in the command's output)
-  for (const l of ["15 Game 149 I: aoeui1 (0 600 -1) vs chris (0 594 -1)", "15   0(B): D4"]) await t.g.onLine(l);
+  for (const l of ["15 Game 149 I: acorn1 (0 600 -1) vs chris (0 594 -1)", "15   0(B): D4"]) await t.g.onLine(l);
   // the app's 'say Hi!' as IGS passes it on (with and without IGS's "51 Say in game" line before it), then its G3
-  await t.g.onLine("51 Say in game 149"); await t.g.onLine("19 *aoeui1*: Hi!");
-  for (const l of ["15 Game 149 I: aoeui1 (0 596 -1) vs chris (0 594 -1)", "15   1(W): G3"]) await t.g.onLine(l);
-  await t.g.onLine("19 *aoeui1*: Hi!");
+  await t.g.onLine("51 Say in game 149"); await t.g.onLine("19 *acorn1*: Hi!");
+  for (const l of ["15 Game 149 I: acorn1 (0 596 -1) vs chris (0 594 -1)", "15   1(W): G3"]) await t.g.onLine(l);
+  await t.g.onLine("19 *acorn1*: Hi!");
   await ticks();
-  assert.deepEqual(t.g.norm(149).chat.filter((c: any) => c.text === "Hi!").map((c: any) => c.user), ["aoeui1", "aoeui1"]);
+  assert.deepEqual(t.g.norm(149).chat.filter((c: any) => c.text === "Hi!").map((c: any) => c.user), ["acorn1", "acorn1"]);
 });
 
 test("IGS: 'Setting you open for matches.' around a match request isn't a failure; a real refusal is", async () => {
   const t = igs({
-    "match xeno B 9 10 10": ["5 Setting you open for matches.", "9 Requesting match in 10 min with xeno as Black."],
+    "match xylo B 9 10 10": ["5 Setting you open for matches.", "9 Requesting match in 10 min with xylo as Black."],
     "match bob B 9 10 10": ["5 bob is currently not accepting matches."],
   });
-  assert.deepEqual(await t.g.act("accept_seek", { challenge_id: "player:xeno", size: 9, time: "live", color: "black" }), { sent: true });
+  assert.deepEqual(await t.g.act("accept_seek", { challenge_id: "player:xylo", size: 9, time: "live", color: "black" }), { sent: true });
   await assert.rejects(t.g.act("accept_seek", { challenge_id: "player:bob", size: 9, time: "live", color: "black" }), /not accepting matches/);
 });
 
 test("IGS: a challenge sent while not taking games doesn't leave us open for matches", async () => {
-  const t = igs({ "match xeno B 9 10 10": ["5 Setting you open for matches."], "match ann B 9 10 10": [] });
+  const t = igs({ "match xylo B 9 10 10": ["5 Setting you open for matches."], "match ann B 9 10 10": [] });
   (t.g as any).hub.available = () => false;          // Watching on IGS
   (t.g as any).openForChallengeMs = 40;
-  await t.g.act("accept_seek", { challenge_id: "player:xeno", size: 9, time: "live", color: "black" });
+  await t.g.act("accept_seek", { challenge_id: "player:xylo", size: 9, time: "live", color: "black" });
   assert.ok(!t.sent.includes("toggle open false"), "open while the request waits for their answer");
-  await t.g.onLine("9 xeno declines your request for a match.");
+  await t.g.onLine("9 xylo declines your request for a match.");
   assert.equal(t.sent.filter((s) => s === "toggle open false").length, 1, "closed again once they declined");
   // no answer at all: closed when the time is up
   t.sent.length = 0;
@@ -263,8 +263,8 @@ test("IGS: a challenge sent while not taking games doesn't leave us open for mat
   // taking games: open is how it should be, nothing closes it
   (t.g as any).hub.available = () => true;
   t.sent.length = 0;
-  await t.g.act("accept_seek", { challenge_id: "player:xeno", size: 9, time: "live", color: "black" });
-  await t.g.onLine("9 xeno declines your request for a match.");
+  await t.g.act("accept_seek", { challenge_id: "player:xylo", size: 9, time: "live", color: "black" });
+  await t.g.onLine("9 xylo declines your request for a match.");
   assert.ok(!t.sent.includes("toggle open false"));
 });
 
@@ -272,7 +272,7 @@ test("IGS: Give 1 min shows on the opponent's clock as soon as IGS says so", asy
   const t = await igsGame();
   const before = t.g.norm(12).clock.white.main;
   t.page.got.length = 0;
-  await t.g.onLine("9 Increase xeno's time by 1 minute");
+  await t.g.onLine("9 Increase xylo's time by 1 minute");
   assert.equal(t.g.norm(12).clock.white.main, before + 60);
   assert.ok(t.page.got.some((e: any) => e.ev === "clock" && e.game_id === 12));
 });
@@ -280,10 +280,10 @@ test("IGS: Give 1 min shows on the opponent's clock as soon as IGS says so", asy
 test("IGS: the opponent losing the connection is said; an undo that went through says 'accepted'", async () => {
   const t = await igsGame();
   t.page.got.length = 0;
-  await t.g.onLine("9 xeno has lost his connection.");
-  assert.ok(t.page.got.some((e: any) => e.ev === "notice" && /^xeno left the game/.test(e.text)));
+  await t.g.onLine("9 xylo has lost his connection.");
+  assert.ok(t.page.got.some((e: any) => e.ev === "notice" && /^xylo left the game/.test(e.text)));
   t.page.got.length = 0;
-  await t.g.onLine("28 xeno undid the last move (G7) .");
+  await t.g.onLine("28 xylo undid the last move (G7) .");
   assert.ok(t.page.got.some((e: any) => e.ev === "undo" && e.undo === null && e.accepted === true));
   assert.equal(gameline("nonsense"), null);
 });
@@ -308,7 +308,7 @@ function fox() {
 test("Fox: after a reconnect our game's room is entered again and the record read, so missed moves show", async () => {
   const { f, sent, page } = fox();
   const gid = "31000-61-562-1796101195";
-  await f.startMyGame(gid, 31000, 61, { users: [cat(fInt(1, 4242), fBytes(3, "me"), fInt(6, 1)), cat(fInt(1, 77), fBytes(3, "xeno"), fInt(6, 2))] });
+  await f.startMyGame(gid, 31000, 61, { users: [cat(fInt(1, 4242), fBytes(3, "me"), fInt(6, 1)), cat(fInt(1, 77), fBytes(3, "xylo"), fInt(6, 2))] });
   f.games.get(gid).moves.push([3, 3]);
   let setups = 0;
   (f as any).fetchSetup = async (g: string, quiet: boolean) => { setups++; assert.equal(g, gid); assert.equal(quiet, true); };
@@ -343,12 +343,12 @@ test("Fox: a rematch in the same room takes komi and colours from its start reco
   (f as any).fetchSetup = async () => {};
   (f as any).joinChat = async () => {};
   const rule = cat(fInt(1, 19), fInt(3, 0), fInt(4, 375), fInt(6, 300), fInt(7, 30), fInt(8, 3));
-  const users = [cat(fInt(1, 4242), fBytes(3, "me"), fInt(6, 2)), cat(fInt(1, 77), fBytes(3, "xeno"), fInt(6, 1))];
+  const users = [cat(fInt(1, 4242), fBytes(3, "me"), fInt(6, 2)), cat(fInt(1, 77), fBytes(3, "xylo"), fInt(6, 1))];
   await f.onMessage(107, 31000, cat(fBytes(1, rule), fInt(6, 562), fInt(7, 99), ...users.map((u) => fBytes(9, u)), fInt(11, 31000), fInt(12, 61)));
   const n = f.norm(gid + "-2");          // a rematch has its own id: the room key and a rematch number
   assert.equal(n.komi, 7.5);
   assert.equal(n.me, "white");
-  assert.equal(n.black.name, "xeno");
+  assert.equal(n.black.name, "xylo");
   assert.equal(hex(idKey(gid + "-2")), hex(idKey(gid)), "sent with the room's key");
 });
 

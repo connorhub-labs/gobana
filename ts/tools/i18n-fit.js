@@ -64,7 +64,6 @@ const ONLY = arg("screens") ? arg("screens").split(",") : null;
 
 /* Accepted after a look at the screenshots: [kind, screen (regex), element path (regex), why, language (regex; all if left out)]. */
 const ALLOW = [
-  ["select", "^play", "#(s_time|b_time)$", "7px short at 360 wide: it shows リアルタイム 約10, still clear, and the open list shows it whole", "^ja$"],
 ];
 
 /* ---------------------------------------------------------------- made-up state ---------------------------------- */
@@ -468,6 +467,11 @@ function startProxy(core) {
   return new Promise((res) => server.listen(0, "127.0.0.1", () => res({ server, port: server.address().port })));
 }
 
+/** A value written into script code: as JSON, with what could end a <script> or a line written as \u escapes too. */
+const js = (v) => (JSON.stringify(v) ?? "undefined").replace(/[<>/\u2028\u2029]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+/** Text in a Markdown table cell: a backslash first, else one before a "|" would undo the "|"'s own escape. */
+const cell = (v) => String(v ?? "").replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ");
+
 /* ---------------------------------------------------------------- Chrome over the DevTools protocol ------------------ */
 function findChrome() {
   const c = [arg("chrome"), process.env.CHROME_PATH,
@@ -528,7 +532,7 @@ async function main() {
     ({ sessionId: s } = await cdp.send("Target.attachToTarget", { targetId, flatten: true }));
     await cdp.send("Page.enable", {}, s); await cdp.send("Runtime.enable", {}, s);
     if (process.env.FIT_DEBUG) await cdp.send("Debugger.enable", {}, s);
-    await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `try{ const s=${JSON.stringify(SEED)}; for(const k in s) if(localStorage.getItem(k)==null) localStorage.setItem(k,s[k]); }catch(e){}
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `try{ const s=${js(SEED)}; for(const k in s) if(localStorage.getItem(k)==null) localStorage.setItem(k,s[k]); }catch(e){}
       window.sleep=ms=>new Promise(r=>setTimeout(r,ms));` }, s);
     if (size) await setSize(...size);
   };
@@ -536,7 +540,7 @@ async function main() {
     await cdp.send("Page.navigate", { url: base + "?lang=" + lang }, s);
     // wait for the page, its language and the made-up games
     for (let i = 0; i < 100; i++) { await sleep(150);
-      try { if (await ev(`typeof I18N!=="undefined"&&I18N.lang===${JSON.stringify(lang)}&&!!S.status&&S.gamesLoaded&&S.gamesLoaded.has("ogs")&&document.fonts.status==="loaded"`, 3000)) return true; } catch { /* loading */ } }
+      try { if (await ev(`typeof I18N!=="undefined"&&I18N.lang===${js(lang)}&&!!S.status&&S.gamesLoaded&&S.gamesLoaded.has("ogs")&&document.fonts.status==="loaded"`, 3000)) return true; } catch { /* loading */ } }
     return false;
   };
   await newTab();
@@ -547,7 +551,7 @@ async function main() {
     // what the screen shows, from the top, then scrolled to each part named in `at`
     let first = null;
     for (const [i, at] of [null, ...(sc.at || [])].entries()) {
-      if (at) { const ok = await ev(`(()=>{ const e=document.querySelector(${JSON.stringify(at)}); if(!e) return false; e.scrollIntoView({block:"start"}); window.scrollBy(0,-60); return true; })()`, 10000); if (!ok) continue; await sleep(150); }
+      if (at) { const ok = await ev(`(()=>{ const e=document.querySelector(${js(at)}); if(!e) return false; e.scrollIntoView({block:"start"}); window.scrollBy(0,-60); return true; })()`, 10000); if (!ok) continue; await sleep(150); }
       const img = await cdp.send("Page.captureScreenshot", { format: "png" }, s, 20000);
       const f = path.join(OUT, "shots", sz, `${lang}-${sc.name}${i ? "-" + i : ""}.png`);
       fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(img.data, "base64"));
@@ -572,7 +576,7 @@ async function main() {
           try { await ev(`Promise.race([(async()=>{ try{ if(S.game) closeGame(false); }catch(e){} window.scrollTo(0,0); ${sc.go} })(), sleep(8000).then(()=>{ throw new Error("still opening after 8 s"); })])`, 15000); }
           catch (e) { if (/^timeout/.test(e.message)) throw e; fail(e.message, "couldn't open the screen"); continue; }
           await sleep(sc.name.startsWith("game") ? 700 : 450);
-          await ev(`window.__fitRoot=${JSON.stringify(sc.root || null)}; window.scrollTo(0,0); { const t=document.getElementById("toast"); if(t) t.style.display="none"; }`, 10000);
+          await ev(`window.__fitRoot=${js(sc.root || null)}; window.scrollTo(0,0); { const t=document.getElementById("toast"); if(t) t.style.display="none"; }`, 10000);
           const m = await ev(`(${measure.toString()})()`, 60000);
           for (const ch of m.chars) chars.add(ch);
           const want = SHOTS === "all" || (SHOTS === "main" && sc.main && (kind === "phone" ? w === 384 : lang === "en" || lang === "de"));
@@ -585,7 +589,7 @@ async function main() {
           await newTab(); if (!(await load(lang))) { fail("the page didn't load again after freezing", "rest of this language not measured"); break; }
         }
       }
-      if (!glyphs[lang]) { try { glyphs[lang] = await ev(`(${glyphCheck.toString()})(${JSON.stringify([...chars].join(""))})`, 60000); } catch { glyphs[lang] = ""; } }
+      if (!glyphs[lang]) { try { glyphs[lang] = await ev(`(${glyphCheck.toString()})(${js([...chars].join(""))})`, 60000); } catch { glyphs[lang] = ""; } }
       process.stdout.write(`${w}x${h} ${lang} ✓  `);
     }
     process.stdout.write("\n");
@@ -611,7 +615,7 @@ function report(results, glyphs) {
     `Languages: ${LANGS.join(", ")}. Sizes: ${SIZES.map(([w, h]) => w + "x" + h).join(", ")}. Screens: ${[...new Set(results.map((r) => r.screen))].join(", ")}.`, "",
     `${fail} fault(s)${accepted ? `, ${accepted} accepted` : ""}. A fault English has too is listed once, under en.`, "",
     "| lang | size | screen | kind | element | text | detail |", "| --- | --- | --- | --- | --- | --- | --- |",
-    ...rows.map((x) => `| ${x.lang} | ${x.size} | ${x.screen} | ${x.kind}${x.allowed ? " (accepted: " + x.allowed + ")" : ""} | \`${x.path.replace(/\|/g, "\\|")}\` | ${String(x.text).replace(/\|/g, "\\|")} | ${String(x.detail || "").replace(/\|/g, "\\|")} |`)];
+    ...rows.map((x) => `| ${x.lang} | ${x.size} | ${x.screen} | ${x.kind}${x.allowed ? " (accepted: " + x.allowed + ")" : ""} | \`${cell(x.path)}\` | ${cell(x.text)} | ${cell(x.detail)} |`)];
   fs.writeFileSync(path.join(OUT, "report.md"), md.join("\n") + "\n");
   english(results);
   const by = {}; for (const x of rows) if (!x.allowed) by[x.lang] = (by[x.lang] || 0) + 1;
@@ -645,10 +649,10 @@ function english(results) {
   fs.writeFileSync(path.join(OUT, "english.md"), ["# English text left on screen in another language", "",
     "The same text at the same place as in English. Names, server messages and words a language keeps show up here too.", "",
     "| text | languages | screens | element | in the translations |", "| --- | --- | --- | --- | --- |",
-    ...rows.map(([x, f]) => `| ${x.replace(/\|/g, "\\|")} | ${f.langs.size === LANGS.length - 1 ? "all" : [...f.langs].join(" ")} | ${[...f.screens].join(" ")} | \`${f.where.replace(/\|/g, "\\|")}\` | ${f.key} |`)].join("\n") + "\n");
+    ...rows.map(([x, f]) => `| ${cell(x)} | ${f.langs.size === LANGS.length - 1 ? "all" : [...f.langs].join(" ")} | ${[...f.screens].join(" ")} | \`${cell(f.where)}\` | ${f.key} |`)].join("\n") + "\n");
 }
 
 if (require.main === module) {
   main().then((code) => { cleanup(); process.exit(code); }).catch((e) => { console.error(e.stack || e.message); cleanup(); process.exit(2); });
 }
-module.exports = { measure, glyphCheck, SCREENS };
+module.exports = { measure, glyphCheck, SCREENS, cell, js };

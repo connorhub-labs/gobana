@@ -13,13 +13,13 @@ test("PlayGo Home: games waiting for our move (/me/correspondence-games) and cha
   const asked: string[] = [];
   (p as any).rest = async (_m: string, path: string) => {
     asked.push(path);
-    if (path === "/me/correspondence-games") return { ok: true, games: [{ gameId: "g-corr", fromUserId: "u2", fromDisplayName: "aoeui1", size: 9, moveNumber: 0 }] };
+    if (path === "/me/correspondence-games") return { ok: true, games: [{ gameId: "g-corr", fromUserId: "u2", fromDisplayName: "acorn1", size: 9, moveNumber: 0 }] };
     if (path === "/challenges/accepted") return { ok: true, challenges: [{ gameId: "g-acc" }] };
     throw new Error("PlayGo: not here");                // (the older endpoints: logged, not fatal)
   };
   const connected: string[] = [];
   (p as any).connectGame = async (gid: string) => { connected.push(gid); };
-  p.sentCh.set("g-acc", { to: "aoeui1", text: "9×9" });
+  p.sentCh.set("g-acc", { to: "acorn1", text: "9×9" });
   await p.refreshOverview();
   assert.ok(asked.includes("/me/correspondence-games") && asked.includes("/challenges/accepted"));
   assert.deepEqual(connected.sort(), ["g-acc", "g-corr"], "both games are opened, so they show on Home once their state is in");
@@ -33,7 +33,7 @@ test("PlayGo: a challenge to us is a card at the top of Play (anywhere), and goe
   p.connected = true; p.user = { id: "u1", username: "chris" };
   const page = fakeClient();
   hub.clients.add(page);
-  await p.onChallenge({ gameId: "g9", fromDisplayName: "aoeui1", size: 9, initialTime: 300, increment: 20, challengerColor: "white", komi: 6.5 });
+  await p.onChallenge({ gameId: "g9", fromDisplayName: "acorn1", size: 9, initialTime: 300, increment: 20, challengerColor: "white", komi: 6.5 });
   const inv = page.got.find((e: any) => e.ev === "invite");
   assert.equal(inv.anywhere, true);
   assert.equal(inv.challenge_id, "g9");
@@ -46,18 +46,18 @@ test("PlayGo: a challenge to us is a card at the top of Play (anywhere), and goe
 test("Connection log: a game's frames sent and received, newest last, with passwords and tokens left out", async () => {
   const f = fakePlatform([]);
   const g = await StorageGameLog.open(f.platform.storage, f.platform.log);
-  g.mark("ogs", 93075858, "test");
-  g.raw("ogs", 93075858, "out", { cmd: "game/removed_stones/set", data: { game_id: 93075858, removed: true, stones: "cc" } });
-  g.raw("ogs", 93075858, "in", { msg: "removed_stones_accepted", data: { players: { white: { accepted_stones: null } } } });
-  g.raw("ogs", 93075858, "out", { cmd: "authenticate", data: { auth: "s3cret", jwt: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop", player_id: 7 } });
-  g.onAction({ op: "accept_score", server: "ogs", game_id: 93075858 }, true, null, null, 5);
-  const fr = await g.frames("ogs", 93075858);
+  g.mark("ogs", 90000003, "test");
+  g.raw("ogs", 90000003, "out", { cmd: "game/removed_stones/set", data: { game_id: 90000003, removed: true, stones: "cc" } });
+  g.raw("ogs", 90000003, "in", { msg: "removed_stones_accepted", data: { players: { white: { accepted_stones: null } } } });
+  g.raw("ogs", 90000003, "out", { cmd: "authenticate", data: { auth: "s3cret", jwt: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop", player_id: 7 } });
+  g.onAction({ op: "accept_score", server: "ogs", game_id: 90000003 }, true, null, null, 5);
+  const fr = await g.frames("ogs", 90000003);
   assert.deepEqual(fr.map((x: any) => x.dir), ["out", "in", "out", "op"]);
   assert.equal(fr[0].data.cmd, "game/removed_stones/set");
   assert.deepEqual(fr[2].data.data, { auth: "[redacted]", jwt: "[redacted]", player_id: 7 });
   assert.equal(fr[3].data.op, "accept_score");
   assert.ok(!JSON.stringify(fr).includes("s3cret") && !JSON.stringify(fr).includes("eyJhbGci"));
-  assert.equal((await g.frames("ogs", 93075858, 2)).length, 2, "the last N");
+  assert.equal((await g.frames("ogs", 90000003, 2)).length, 2, "the last N");
   assert.deepEqual(await g.frames("ogs", 1), [], "nothing logged for another game");
   assert.equal(redact({ password: "x", text: "a".repeat(500) }).password, "[redacted]");
   assert.equal(redact("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.sigsigsigsigsig"), "[redacted]");

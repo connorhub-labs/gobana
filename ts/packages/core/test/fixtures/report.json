@@ -5,7 +5,7 @@
 "plain text with nothing"
 ],
 [
-"signed in as chrisc, token=abc123 and password: hunter22 then user=bob; uid 12345",
+"signed in as annab, token=abc123 and password: hunter22 then user=bob; uid 12345",
 "signed in as <name>, token=<secret> and password=<secret> then user=<name>; uid <n>"
 ],
 [
@@ -50,14 +50,14 @@
 "",
 [
 "Problem report",
-"### What happened\n\n(no description)\n\n## ConnorGo diagnostics\n\nx"
+"### What happened\n\n(no description)\n\n## Gobana diagnostics\n\nx"
 ]
 ],
 [
 "It broke\nsecond line s3cretPW",
 [
 "It broke",
-"### What happened\n\nIt broke\nsecond line <saved login>\n\n## ConnorGo diagnostics\n\n- a"
+"### What happened\n\nIt broke\nsecond line <saved login>\n\n## Gobana diagnostics\n\n- a"
 ]
 ],
 [

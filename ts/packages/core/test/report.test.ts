@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildReport, ipv6, redact, reportPreview, reportSend, summary, MARKER, REPORT_URL } from "../src/report";
+import { buildReport, ipv6, redact, payload, reportPreview, reportSend, summary, MARKER, REPORT_URL } from "../src/report";
 import { Hub } from "../src/hub";
 import { fakePlatform } from "./fake";
 
@@ -23,8 +23,41 @@ test("redaction leaves placeholders it put in alone (gobana-reports: 'Fox connec
   assert.equal(redact("connected as <bob", ctx), "connected as <name>");
 });
 
+test("an account named like one of the app's words: the server list and labels stay, its paths don't; a real name is hidden everywhere", () => {
+  const c = { secrets: [], home: "C:\\Users\\Computer", user: "Computer" };
+  assert.equal(redact("- Computer (KataGo): connected\nkatago: Computer is thinking", c), "- Computer (KataGo): connected\nkatago: Computer is thinking");
+  assert.equal(redact("D:\\Users\\Computer\\x, C:\\\\Users\\\\Computer\\\\y, file:///c:/users/computer/z, PC-7\\Computer, computer@PC-7", c).replace("\u200b", ""),
+               "D:\\Users\\<user>\\x, C:\\\\Users\\\\<user>\\\\y, file:///c:/users/<user>/z, PC-7\\<user>, <user>@PC-7");
+  assert.equal(redact("signed in as Computer; user: Computer", c), "signed in as <name>; user=<name>");
+  assert.equal(redact("- Fox: off (experimental)", { ...c, user: "fox" }), "- Fox: off (experimental)");
+  for (const user of ["Marigold", "Will"])
+    assert.equal(redact(`${user} said hi, /home/${user}/x`, { secrets: [], user }), "<user> said hi, /home/<user>/x");
+});
+
+test("another account's folder in a path is hidden too", () => {
+  const c = { secrets: [], home: "/home/tester", user: "tester" };
+  assert.equal(redact("Node: v22 (C:\\Users\\Marigold\\node.exe), C:\\Users\\Ann Lee\\x, /Users/marigold/y, /home/marigold", c),
+               "Node: v22 (C:\\Users\\<user>\\node.exe), C:\\Users\\<user>\\x, /Users/<user>/y, /home/<user>");
+  assert.equal(redact("GET /api/home/x and https://example.com/home/x; /home/tester/z", c), "GET /api/home/x and https://example.com/home/x; ~/z");
+});
+
+test("the heading says Gobana; the relay gets the one it requires, also at the size limit; an older page's heading is taken", async () => {
+  const sent: any[] = [];
+  const f = fakePlatform([(r) => (r.url === REPORT_URL ? (sent.push(JSON.parse(r.body!)), { text: '{"ok": true}' }) : undefined)]);
+  const hub = new Hub(f.platform);
+  assert.ok((await summary(hub)).startsWith("## Gobana diagnostics\n"));
+  for (const body of ["a\n## Gobana diagnostics\nb", "a\n## ConnorGo diagnostics\nb"]) {
+    assert.equal((await reportSend(hub, { title: "t", body })).body.ok, true);
+    assert.equal(sent.at(-1).body, "a\n## ConnorGo diagnostics\nb");
+  }
+  const full = "x ".repeat(14990) + "\n" + "## Gobana diagnostics";
+  const atMax = full.slice(full.length - 30000);
+  const got = JSON.parse(payload("t", atMax.padStart(30000, "y"), "1")).body;
+  assert.ok(got.length <= 30000 && got.includes("## ConnorGo diagnostics"), String(got.length));
+});
+
 test("reports are built and trimmed as the fixtures say", () => {
-  const diags = ["## ConnorGo diagnostics\n\nx", "## ConnorGo diagnostics\n\n- a", "### x\n" + "日本語のログ行です。\n".repeat(3000)];
+  const diags = [MARKER + "\n\nx", MARKER + "\n\n- a", "### x\n" + "日本語のログ行です。\n".repeat(3000)];
   fx.build.forEach(([what, want]: [string, [string, string]], i: number) => {
     assert.deepEqual(buildReport(what, diags[i], ctx, "1.0.0"), want, what);
   });

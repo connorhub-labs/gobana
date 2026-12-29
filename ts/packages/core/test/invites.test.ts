@@ -52,7 +52,7 @@ function page() {
 /** an object made in the page's context, as plain data (its prototypes are the context's) */
 const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
 
-const tygemCard =(secs = 14) => ({ ev: "invite", server: "tygem", from: "aoeui1", challenge_id: "req:aoeui1", direct: true,
+const tygemCard =(secs = 14) => ({ ev: "invite", server: "tygem", from: "acorn1", challenge_id: "req:acorn1", direct: true,
   text: "19×19 · 7k", secs, silent: true, accepted: "Accepted ✓ — their game settings come next", _until: Date.now() + secs * 1000 });
 
 test("a Tygem request is a card at the top of Play (even with another server picked) with a countdown, Accept and Decline", async () => {
@@ -60,7 +60,7 @@ test("a Tygem request is a card at the top of Play (even with another server pic
   ctx.S.invites.push(tygemCard());
   ctx.api.renderInvites();
   const html = boxes["#tinvites"].innerHTML;
-  assert.match(html, /aoeui1 invites you to play/);
+  assert.match(html, /acorn1 invites you to play/);
   assert.match(html, /Tygem/, "names the server when Play shows another one");
   assert.match(html, /1[34] s left to answer/);
   assert.equal(boxes["#invites"].innerHTML, "", "not in the other server's own list");
@@ -69,7 +69,7 @@ test("a Tygem request is a card at the top of Play (even with another server pic
   assert.deepEqual([acc.textContent, dec.textContent], ["Accept", "Decline"]);
   // Accept: "Sending…" and both buttons off while it goes; done: the card goes
   const p = acc.onclick();
-  assert.deepEqual(plain(calls.at(-1)), { label: "Accepting the invitation", op: "accept_seek", args: { server: "tygem", challenge_id: "req:aoeui1", direct: true },
+  assert.deepEqual(plain(calls.at(-1)), { label: "Accepting the invitation", op: "accept_seek", args: { server: "tygem", challenge_id: "req:acorn1", direct: true },
                                          ok: "Accepted ✓ — their game settings come next" });
   assert.equal(acc.textContent, "Sending…"); assert.equal(acc.disabled, true); assert.equal(dec.disabled, true);
   reply(true, { status: "accepted" }); await p;
@@ -79,11 +79,11 @@ test("a Tygem request is a card at the top of Play (even with another server pic
 test("a Tygem host's game settings are a card in the same box: all the terms, its countdown, Accept / Decline to Tygem", async () => {
   const { ctx, boxes, calls, reply } = page();
   const terms = "19×19 · 10 min + 3×20s · friendly · you play Black · 4 handicap stones for you";
-  ctx.S.invites.push({ ev: "invite", server: "tygem", from: "aoeui1", challenge_id: "set:aoeui1", direct: true, kind: "settings",
+  ctx.S.invites.push({ ev: "invite", server: "tygem", from: "acorn1", challenge_id: "set:acorn1", direct: true, kind: "settings",
                        text: terms, secs: 120, silent: true, accepted: "Accepted ✓ — the game starts when Tygem opens it", _until: Date.now() + 120000 });
   ctx.api.renderInvites();
   const html = boxes["#tinvites"].innerHTML;
-  assert.match(html, /aoeui1's game settings — accept to start the game/);
+  assert.match(html, /acorn1's game settings — accept to start the game/);
   assert.ok(html.includes(terms), "every term is on the card");
   assert.match(html, /Tygem/);
   assert.match(html, /1(19|20) s left to answer/);
@@ -91,16 +91,16 @@ test("a Tygem host's game settings are a card in the same box: all the terms, it
   assert.deepEqual([acc.textContent, dec.textContent], ["Accept", "Decline"]);
   const p = acc.onclick();
   assert.deepEqual(plain([calls.at(-1).op, calls.at(-1).args, calls.at(-1).ok]),
-    ["accept_seek", { server: "tygem", challenge_id: "set:aoeui1", direct: true }, "Accepted ✓ — the game starts when Tygem opens it"]);
+    ["accept_seek", { server: "tygem", challenge_id: "set:acorn1", direct: true }, "Accepted ✓ — the game starts when Tygem opens it"]);
   assert.equal(acc.textContent, "Sending…");
   reply(true, { status: "accepted" }); await p;
   assert.equal(ctx.S.invites.length, 0);
   // Decline goes to Tygem too
-  ctx.S.invites.push({ ev: "invite", server: "tygem", from: "aoeui1", challenge_id: "set:aoeui1", kind: "settings", text: terms, _until: Date.now() + 120000 });
+  ctx.S.invites.push({ ev: "invite", server: "tygem", from: "acorn1", challenge_id: "set:acorn1", kind: "settings", text: terms, _until: Date.now() + 120000 });
   ctx.api.renderInvites();
   void dec;
   boxes["#tinvites"].buttons[1].onclick();
-  assert.deepEqual(plain([calls.at(-1).op, calls.at(-1).args]), ["decline_invite", { server: "tygem", challenge_id: "set:aoeui1" }]);
+  assert.deepEqual(plain([calls.at(-1).op, calls.at(-1).args]), ["decline_invite", { server: "tygem", challenge_id: "set:acorn1" }]);
   reply(true); await new Promise((r) => setTimeout(r, 0));
   assert.equal(ctx.S.invites.length, 0);
 });
@@ -110,7 +110,7 @@ test("Decline sends decline_invite and the card goes; an Accept that comes too l
   ctx.S.invites.push(tygemCard());
   ctx.api.renderInvites();
   boxes["#tinvites"].buttons[1].onclick();
-  assert.deepEqual(plain([calls.at(-1).op, calls.at(-1).args]), ["decline_invite", { server: "tygem", challenge_id: "req:aoeui1" }]);
+  assert.deepEqual(plain([calls.at(-1).op, calls.at(-1).args]), ["decline_invite", { server: "tygem", challenge_id: "req:acorn1" }]);
   reply(true); await new Promise((r) => setTimeout(r, 0));
   assert.equal(ctx.S.invites.length, 0);
   // Accept fails because it ran out on the server: the card goes

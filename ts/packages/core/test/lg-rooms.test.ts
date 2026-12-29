@@ -17,9 +17,9 @@ test("Little Golem tournaments: Go's ladder and championship for each size, from
   const t = lgTournaments(JSON.parse(OVERVIEW), false);
   assert.deepEqual(t.rows.map((r: any) => r.size), [19, 13, 9]);
   const [r19, r13, r9] = t.rows;
-  assert.deepEqual(r19.ladder, { players: 76, registered: false, leader: "Crelo", url: "https://www.littlegolem.net/web/ladder/go19/DEFAULT" });
-  assert.deepEqual([r13.ladder.players, r13.ladder.leader], [34, "Force majeure"]);
-  assert.deepEqual([r9.ladder.players, r9.ladder.leader, r9.ladder.url], [50, "Bernhard Herwig", "https://www.littlegolem.net/web/ladder/go19/GO9"]);
+  assert.deepEqual(r19.ladder, { players: 76, registered: false, leader: "Larch", url: "https://www.littlegolem.net/web/ladder/go19/DEFAULT" });
+  assert.deepEqual([r13.ladder.players, r13.ladder.leader], [34, "Long Winter"]);
+  assert.deepEqual([r9.ladder.players, r9.ladder.leader, r9.ladder.url], [50, "Quiet River", "https://www.littlegolem.net/web/ladder/go19/GO9"]);
   assert.deepEqual([r19.championship.season, r19.championship.state, r19.championship.players], [21, "Finished", 86]);
   assert.equal(r19.championship.url, "https://www.littlegolem.net/web/results?gtid=go19&type=ch&variant=DEFAULT");
   assert.deepEqual([r9.championship.season, r9.championship.state, r9.championship.players], [63, "In progress", 58]);
@@ -36,7 +36,7 @@ function lg(opts: { login?: boolean; joinWorks?: boolean; reply?: "yes" | "no" }
   const f = fakePlatform([(r) => {
     let body: any = null; try { body = r.body ? JSON.parse(r.body) : null; } catch { body = r.body; }
     if (r.url.includes("api.littlegolem.net")) reqs.push({ method: r.method, path: r.url.replace("https://api.littlegolem.net", ""), auth: r.headers?.Authorization, body });
-    if (r.url.endsWith("/admin/loginPassword")) return { text: JSON.stringify({ token: "t0k", player: { plid: 178302, real_name: "aoeui1" } }) };
+    if (r.url.endsWith("/admin/loginPassword")) return { text: JSON.stringify({ token: "t0k", player: { plid: 100001, real_name: "acorn1" } }) };
     if (r.url.includes("/tournaments/overview")) return { text: JSON.stringify(overview) };
     if (r.url.endsWith("/trn/register")) {
       if (opts.joinWorks !== false)
@@ -141,7 +141,7 @@ test("Play on Little Golem: the ladders and championships card (Join / Leave onl
   ctx.setCall(pub, null);
   await ctx.load(false);
   let h = els.lgtourb.innerHTML;
-  assert.match(h, /19×19 ladder/); assert.match(h, /76 players · top: Crelo/);
+  assert.match(h, /19×19 ladder/); assert.match(h, /76 players · top: Larch/);
   assert.match(h, /9×9 championship/); assert.match(h, /season 63 · in progress · 58 players/);
   assert.doesNotMatch(h, /data-lglad/);                               // not signed in: no Join
   assert.match(h, /Save a Little Golem login/);
@@ -152,7 +152,7 @@ test("Play on Little Golem: the ladders and championships card (Join / Leave onl
   h = els.lgtourb.innerHTML;
   assert.match(h, /data-lglad="19" data-join="1">Join</);
   assert.match(h, /data-lglad="9" data-join="0">Leave</);
-  assert.match(h, /9×9 ladder<\/b><div class="sub">50 players · top: Bernhard Herwig · <b>you're on it/);
+  assert.match(h, /9×9 ladder<\/b><div class="sub">50 players · top: Quiet River · <b>you're on it/);
   // a Join press: sending, then done; and a failure says so
   const btn: any = { dataset: { lglad: "13", join: "1" }, disabled: false };
   els.lgtourb.btns = [btn];

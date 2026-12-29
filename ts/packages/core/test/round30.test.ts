@@ -20,7 +20,7 @@ async function atTable() {
     : r.url.includes("login.phtml?js=1") ? { text: '{ "ksession": "s3ss" }' } : undefined]);
   const hub = new Hub(f.platform);
   hub.gamelog = await StorageGameLog.open(f.platform.storage, f.platform.log);
-  await hub.store.saveCred("playok", "aoeui1", "secret");
+  await hub.store.saveCred("playok", "acorn1", "secret");
   const a = new PlayOK(hub);
   a.openWaitMs = 300; a.startGapMs = 0; a.reinviteGapS = 0;
   hub.adapters.set("playok", a);
@@ -30,7 +30,7 @@ async function atTable() {
   stops.push(() => a.stop());
   await until(() => f.sockets.length === 1 && a.connected);
   const ws = f.sockets[0];
-  ws.push({ i: [18, 0, 0], s: ["aoeui1", "en", "", "go"] });
+  ws.push({ i: [18, 0, 0], s: ["acorn1", "en", "", "go"] });
   await until(() => a.status().signed_in === true);
   const opening = a.act("create_seek", { size: 9, main_time: 900, byo_minutes: 5, rated: false });
   await until(() => ws.sent.some((m: any) => m.i[0] === 71));
@@ -38,7 +38,7 @@ async function atTable() {
   await opening;
   ws.push({ i: [88, 113, 4, 4, 0] });
   await until(() => a.my?.seat === 0);
-  ws.push({ i: [70, 113, 0, 1, 1], s: ["15+5m, 9, x", "aoeui1", "guest_x"] });
+  ws.push({ i: [70, 113, 0, 1, 1], s: ["15+5m, 9, x", "acorn1", "guest_x"] });
   return { f, hub, a, ws, pg };
 }
 const RUNNING = (turn: number) => [90, 113, 15, turn, 8, 3, 1, 1, 1500, -1, 7, -1, -1, 6, 0, 5, 0, 0, 2, 1, 2, 0, 300, 0, 300];
@@ -133,7 +133,7 @@ test("PlayOK: Rematch after PlayOK freed our seat sits down again, presses start
   assert.match(a.normMine().finish_note, /taking your seat again/);
   assert.equal(a.normMine().caps.rematch, false, "no second Rematch while this one is on its way");
   assert.ok(pg.got.some((e: any) => e.ev === "game" && e.game.rematch === "seating"), "the page hears at once");
-  ws.push({ i: [70, 113, 0, 1, 1], s: ["15+5m, 9, x", "aoeui1", "guest_x"] });
+  ws.push({ i: [70, 113, 0, 1, 1], s: ["15+5m, 9, x", "acorn1", "guest_x"] });
   const starts = count(ws, 85);
   ws.push({ i: [88, 113, 4, 8, 0] });                                // seated; the table waits for start
   await until(() => count(ws, 85) === starts + 1);
@@ -149,7 +149,7 @@ test("PlayOK: a Rematch that doesn't start says why (opponent's seat empty, then
   const { a, ws, pg } = await atTable();
   a.rematchWaitMs = 150;
   const id1 = await firstGame(a, ws);
-  ws.push({ i: [70, 113, 0, 1, 1], s: ["15+5m, 9, x", "aoeui1", ""] });       // they left
+  ws.push({ i: [70, 113, 0, 1, 1], s: ["15+5m, 9, x", "acorn1", ""] });       // they left
   await until(() => /opponent's seat is empty/.test(a.normMine().finish_note ?? ""));
   await a.act("rematch", { game_id: id1 });
   assert.match(a.normMine().finish_note, /Waiting for your opponent to sit down again/);

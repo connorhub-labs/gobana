@@ -76,7 +76,7 @@ test("OGS chat: a bot's greeting in several languages, a shared variation or rev
   await ogs.onMessage(["game/9/gamedata", gd]);
   const line = (id: string, body: unknown) =>
     ["game/9/chat", { channel: "main", line: { chat_id: id, date: 1797021572, move_number: null, player_id: 58542, username: "Fuego", ui_class: "bot", body } }];
-  // the frames from the report (OGS game 93274536 against Fuego)
+  // the frames from the report (OGS game 90000001 against Fuego)
   await ogs.onMessage(line("h", { en: "Hello, I am a bot. Good luck, have fun!", fr: "Bonjour, je suis un bot. Bonne chance !", de: "Hallo, ich bin ein Bot." }));
   await ogs.onMessage(line("t", { type: "translated", en: "Thank you for the game!", fr: "Merci pour la partie!" }));
   await ogs.onMessage(line("a", { type: "analysis", name: "Better: hane", from: 12, moves: "ddpppd" }));

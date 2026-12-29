@@ -69,12 +69,12 @@ const shown = (p: ReturnType<typeof page>) => p.document.querySelector("#pmdlg")
 
 test("a message sent from the open panel shows there at once, and stays after the server's answer", async () => {
   const p = page();
-  p.ctx.api.pmAdd({ server: "igs", with: "aoeui1", text: "old one", at: Date.now() - 60000, mine: false, read: true });
-  p.ctx.api.pmDialog("igs", "aoeui1");
+  p.ctx.api.pmAdd({ server: "igs", with: "acorn1", text: "old one", at: Date.now() - 60000, mine: false, read: true });
+  p.ctx.api.pmDialog("igs", "acorn1");
   assert.match(shown(p), /old one/);
   p.document.querySelector("#pmtext")!.value = "test34 PM check";
   p.document.querySelector("#pmsend")!.onclick();
-  assert.deepEqual(JSON.parse(JSON.stringify(p.calls.at(-1))), ["pm", { server: "igs", name: "aoeui1", text: "test34 PM check" }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.calls.at(-1))), ["pm", { server: "igs", name: "acorn1", text: "test34 PM check" }]);
   assert.match(shown(p), /test34 PM check/, "in the open panel before the server answers");
   assert.match(shown(p), /Sending…/);
   p.reply(null);

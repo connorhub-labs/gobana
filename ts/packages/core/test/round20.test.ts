@@ -14,9 +14,9 @@ import { fakePlatform } from "./fake";
 
 const P = (plid: number, name: string) => ({ player: { plid, real_name: name, country: "" }, rating: 1500 });
 const GAME = (moves: string[], extra = {}) => ({
-  gid: 2574600, gtid: "go19", variant: "GO9", players: [P(178302, "aoeui1"), P(178303, "xenograph")], status: 0, results: [0, 0],
-  onmove: moves.length % 2 ? 178303 : 178302, expire_time: Date.UTC(2026, 11, 15, 2, 8),
-  moves: [{ nmove: 0, plid: 1, jmove: "6.5|0", dmove: "" }, ...moves.map((j, i) => ({ nmove: i + 1, plid: i % 2 ? 178303 : 178302, jmove: j, dmove: "" }))],
+  gid: 2000100, gtid: "go19", variant: "GO9", players: [P(100001, "acorn1"), P(100002, "xylophone")], status: 0, results: [0, 0],
+  onmove: moves.length % 2 ? 100002 : 100001, expire_time: Date.UTC(2026, 11, 15, 2, 8),
+  moves: [{ nmove: 0, plid: 1, jmove: "6.5|0", dmove: "" }, ...moves.map((j, i) => ({ nmove: i + 1, plid: i % 2 ? 100002 : 100001, jmove: j, dmove: "" }))],
   ...extra,
 });
 const NO_ROWS = JSON.stringify({ name: "fault", id: "x", message: "sql: no rows in result set", temporary: false, timeout: false, fault: true });
@@ -30,7 +30,7 @@ function lg(opts: { login?: (n: number) => { status?: number; text: string }; ga
   const f = fakePlatform([(r) => {
     if (r.url.endsWith("/admin/loginPassword")) {
       logins++;
-      return opts.login ? opts.login(logins) : { text: JSON.stringify({ token: issue.token, vacation: opts.vacation ?? 0, player: { plid: 178302, real_name: "aoeui1", country: "cz" } }) };
+      return opts.login ? opts.login(logins) : { text: JSON.stringify({ token: issue.token, vacation: opts.vacation ?? 0, player: { plid: 100001, real_name: "acorn1", country: "cz" } }) };
     }
     const tok = String(r.headers?.Authorization ?? "").replace("Bearer ", "");
     if (!tokens.has(tok)) return { status: 401, text: "{}" };
@@ -55,7 +55,7 @@ test("Little Golem: no 'Clock paused' — the move deadline is the clock text; t
   await t.hub.store.saveCred("littlegolem", "me@example.com", "pw");
   const a = t.make();
   await a.refresh();
-  const g = await a.act("open", { game_id: "2574600" });
+  const g = await a.act("open", { game_id: "2000100" });
   assert.equal(g.clock.paused, false);
   assert.equal(g.clock.pause_text, undefined);
   assert.equal(g.clock.black.text, "move by 2026-12-15 02:08 UTC", "the turn deadline, which the page shows (and doesn't count down)");
@@ -65,16 +65,16 @@ test("Little Golem: no 'Clock paused' — the move deadline is the clock text; t
   await v.hub.store.saveCred("littlegolem", "me@example.com", "pw");
   const b = v.make();
   await b.refresh();
-  const gv = await b.act("open", { game_id: "2574600" });
+  const gv = await b.act("open", { game_id: "2000100" });
   assert.equal(gv.clock.paused, false);
   assert.equal(gv.clock.pause_text, undefined);
-  const card = await b.act("player_info", { name: "aoeui1" });
+  const card = await b.act("player_info", { name: "acorn1" });
   assert.equal(card.vacation_days_left, 5);
   assert.equal(card.about, undefined);
   // kept with the token: still known after a restart that reuses it
   const c = v.make();
   await c.refresh();
-  assert.equal((await c.act("player_info", { name: "aoeui1" })).vacation_days_left, 5);
+  assert.equal((await c.act("player_info", { name: "acorn1" })).vacation_days_left, 5);
 });
 
 test("Little Golem: Resign is greyed out on the opponent's turn, with Little Golem's reason; the page draws it that way", async () => {
@@ -82,7 +82,7 @@ test("Little Golem: Resign is greyed out on the opponent's turn, with Little Gol
   await t.hub.store.saveCred("littlegolem", "me@example.com", "pw");
   const a = t.make();
   await a.refresh();
-  const g = await a.act("open", { game_id: "2574600" });
+  const g = await a.act("open", { game_id: "2000100" });
   assert.equal(g.caps.resign_my_turn, "Little Golem only lets you resign on your turn");
   const file = [3, 4].map((n) => join(__dirname, ...Array(n).fill(".."), "static", "index.html")).find((p) => existsSync(p))!;
   const page = readFileSync(file, "utf8");
@@ -102,11 +102,11 @@ test("Little Golem: after our resign the result names the winner (W+Resign), eve
   await t.hub.store.saveCred("littlegolem", "me@example.com", "pw");
   const a = t.make();
   await a.refresh();
-  await a.act("open", { game_id: "2574600" });
-  assert.deepEqual(a.norm(2574600).moves, [[4, 4], [6, 6]], "their G3 is x 6, y 6 from the top-left");
+  await a.act("open", { game_id: "2000100" });
+  assert.deepEqual(a.norm(2000100).moves, [[4, 4], [6, 6]], "their G3 is x 6, y 6 from the top-left");
   assert.equal(a.overview.length, 1);
-  await a.act("resign", { game_id: "2574600" });
-  const g = a.norm(2574600);
+  await a.act("resign", { game_id: "2000100" });
+  const g = a.norm(2000100);
   assert.deepEqual([g.phase, g.winner, g.outcome, g.clock.to_move], ["finished", "white", "W+Resign", null]);
   assert.deepEqual(a.overview, [], "off Home");
 });
@@ -120,7 +120,7 @@ test("Little Golem notation: columns a… without skipping, rows from the bottom
 });
 
 test("Little Golem: a wrong email or password ('sql: no rows in result set') is said as such and not tried again until the login changes", async () => {
-  const t = lg({ login: (n) => n <= 1 ? { status: 500, text: NO_ROWS } : { text: JSON.stringify({ token: "t1", player: { plid: 178302, real_name: "aoeui1" } }) } });
+  const t = lg({ login: (n) => n <= 1 ? { status: 500, text: NO_ROWS } : { text: JSON.stringify({ token: "t1", player: { plid: 100001, real_name: "acorn1" } }) } });
   await t.hub.store.saveCred("littlegolem", "me@example.com", "wrong");
   const a = t.make();
   await assert.rejects(a.call("GET", "/games/mygames"), /didn't accept the email or password/);
@@ -152,7 +152,7 @@ test("Little Golem: the sign-in token is kept on the device and reused on the ne
   const b = t.make();
   await b.refresh();
   assert.equal(t.logins(), 1, "the kept token is used");
-  assert.deepEqual(b.status().user, { id: 178302, username: "aoeui1", rank: "" });
+  assert.deepEqual(b.status().user, { id: 100001, username: "acorn1", rank: "" });
   assert.equal(b.overview.length, 1, "and the games load with it");
   // Little Golem stops taking it: one password sign-in, and the new token is kept
   t.tokens.clear(); t.tokens.add("t2"); t.issue.token = "t2";
@@ -166,7 +166,7 @@ test("Little Golem: the sign-in token is kept on the device and reused on the ne
   const d = t.make();
   await d.refresh();
   assert.equal(t.logins(), 3);
-  assert.equal(d.status().user?.username, "aoeui1");
+  assert.equal(d.status().user?.username, "acorn1");
 });
 
 test("Copy to another device leaves the kept token behind; saving a login drops it", async () => {

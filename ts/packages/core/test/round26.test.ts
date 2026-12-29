@@ -85,7 +85,7 @@ function kgs() {
 
 test("KGS challenge with handicap and komi: the proposal carries them (no nigiri), and the invitation says so", async () => {
   const { k, posted } = kgs();
-  await k.act("create_seek", { size: 19, opponent: "xeno", color: "black", handicap: 2, komi: 0.5, time: "live", ranked: false, private: true });
+  await k.act("create_seek", { size: 19, opponent: "xylo", color: "black", handicap: 2, komi: 0.5, time: "live", ranked: false, private: true });
   const create = posted.find((p) => p.type === "CHALLENGE_CREATE");
   assert.equal(create.proposal.rules.handicap, 2);
   assert.equal(create.proposal.rules.komi, 0.5);
@@ -94,7 +94,7 @@ test("KGS challenge with handicap and komi: the proposal carries them (no nigiri
   assert.match(posted.at(-1).text, /19x19 free game, 2 stones, komi 0\.5/);
   // handicap without a komi: KGS's usual 0.5
   posted.length = 0; (k as any).myChallenge = null;
-  await k.act("create_seek", { size: 13, opponent: "xeno", color: "black", handicap: 3 });
+  await k.act("create_seek", { size: 13, opponent: "xylo", color: "black", handicap: 3 });
   assert.equal(posted.find((p) => p.type === "CHALLENGE_CREATE").proposal.rules.komi, 0.5);
 });
 
@@ -139,10 +139,10 @@ test("the page: KGS's challenge dialog has Handicap and Komi (0.5 with a handica
 
 test("Little Golem: both passed → nobody to move and 'Little Golem is scoring the game', then the result", () => {
   const lg = new LittleGolem(new Hub(fakePlatform([]).platform), "https://api.test");
-  lg.user = { id: 178302, username: "aoeui1", rank: "" };
+  lg.user = { id: 100001, username: "acorn1", rank: "" };
   const P = (plid: number, name: string) => ({ player: { plid, real_name: name } });
-  const base = { gid: 5, gtid: "go19", variant: "GO9", players: [P(178302, "aoeui1"), P(178303, "xenograph")], results: [0, 0], expire_time: Date.UTC(2026, 11, 15),
-                 moves: [{ jmove: "6.5|0", plid: 1 }, { jmove: "ee", plid: 178302 }, { jmove: "gc", plid: 178303 }, { jmove: "pass", plid: 178302 }, { jmove: "pass", plid: 178303 }] };
+  const base = { gid: 5, gtid: "go19", variant: "GO9", players: [P(100001, "acorn1"), P(100002, "xylophone")], results: [0, 0], expire_time: Date.UTC(2026, 11, 15),
+                 moves: [{ jmove: "6.5|0", plid: 1 }, { jmove: "ee", plid: 100001 }, { jmove: "gc", plid: 100002 }, { jmove: "pass", plid: 100001 }, { jmove: "pass", plid: 100002 }] };
   lg.games.set(5, { ...base, status: 0, onmove: 2 });                // GoArbiter (Little Golem's scorer) has the move
   let g = lg.norm(5);
   assert.deepEqual([g.phase, g.clock.to_move, g.status_note], ["play", null, "Both passed — Little Golem is scoring the game"]);
@@ -151,7 +151,7 @@ test("Little Golem: both passed → nobody to move and 'Little Golem is scoring 
   assert.equal(g.phase, "finished");
   assert.equal(g.status_note, undefined);
   // one pass isn't the end
-  lg.games.set(5, { ...base, moves: base.moves.slice(0, 4), status: 0, onmove: 178303 });
+  lg.games.set(5, { ...base, moves: base.moves.slice(0, 4), status: 0, onmove: 100002 });
   assert.equal(lg.norm(5).status_note, undefined);
   // (round 39: a note can carry names — status_vars; without them it's translated as before)
   assert.ok(page().includes("g.status_note ? `<b>${esc(Array.isArray(g.status_vars)?trT(g.status_note,...g.status_vars):tr(g.status_note))}</b>`"));

@@ -180,5 +180,5 @@ App.addListener("appStateChange", ({ isActive }) => {
   void hubReady.then((hub) => hub.appUpdater?.appState(isActive)).catch(() => {});
   if (kept === !isActive) return;
   kept = !isActive;
-  void ConnorNet.keepAlive({ on: kept, text: "Keeping your Go games connected" }).catch(() => {});
+  void ConnorNet.keepAlive({ on: kept }).catch(() => {});
 });

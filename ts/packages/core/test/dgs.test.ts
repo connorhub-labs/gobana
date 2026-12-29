@@ -205,7 +205,7 @@ test("a wrong DGS password is reported", async () => {
 });
 
 test("DGS errors read as words", () => {
-  assert.equal(dgsError("x", "QuickHandlerGame.prepare(179406,1512964).check.miss_handicap(179406,move,0,2)"), "Place your handicap stones first");
+  assert.equal(dgsError("x", "QuickHandlerGame.prepare(100406,1500964).check.miss_handicap(100406,move,0,2)"), "Place your handicap stones first");
   assert.equal(dgsError("x", "QuickHandlerGame.prepare(1,2).check.status.finished"), "The game is already over");
   assert.equal(dgsError("ko", ""), "That's a ko: play elsewhere first");
   assert.equal(dgsError("odd_thing", "something new"), "DGS: something new");

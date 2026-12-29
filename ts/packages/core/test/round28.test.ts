@@ -48,7 +48,7 @@ async function pokTableGame(opp = "") {
     : r.url.includes("login.phtml?js=1") ? { text: '{ "ksession": "s3ss" }' } : undefined]);
   const hub = new Hub(f.platform);
   hub.gamelog = await StorageGameLog.open(f.platform.storage, f.platform.log);
-  await hub.store.saveCred("playok", "aoeui1", "secret");
+  await hub.store.saveCred("playok", "acorn1", "secret");
   const a = new PlayOK(hub);
   a.openWaitMs = 300; a.startGapMs = 0; a.reinviteGapS = 0;
   hub.adapters.set("playok", a);
@@ -58,7 +58,7 @@ async function pokTableGame(opp = "") {
   stops.push(() => a.stop());
   await until(() => f.sockets.length === 1 && a.connected);
   const ws = f.sockets[0];
-  ws.push({ i: [18, 0, 0], s: ["aoeui1", "en", "", "go"] });
+  ws.push({ i: [18, 0, 0], s: ["acorn1", "en", "", "go"] });
   await until(() => a.status().signed_in === true);
   const opening = a.act("create_seek", { size: 9, main_time: 900, byo_minutes: 5, rated: false, ...(opp ? { opponent: opp } : {}) });
   await until(() => ws.sent.some((m: any) => m.i[0] === 71));
@@ -71,7 +71,7 @@ async function pokTableGame(opp = "") {
 
 test("PlayOK: a rematch at the same table is its own game — its own id, an empty chat, and Completed keeps both", async () => {
   const { hub, a, ws, pg } = await pokTableGame();
-  ws.push({ i: [70, 113, 0, 1, 1], s: ["15+5m, 9, x", "aoeui1", "guest_x"] });
+  ws.push({ i: [70, 113, 0, 1, 1], s: ["15+5m, 9, x", "acorn1", "guest_x"] });
   ws.push({ i: [88, 113, 12, 9, 0] });                              // game 1 is on
   await until(() => a.my?.started === true);
   const id1 = a.normMine().id;
@@ -147,7 +147,7 @@ test("DGS: game end times are UTC — in Completed they show in the device's tim
 
 test("PlayOK undo: answering (Allow or Decline) ends the request at once; so does a new move or PlayOK's 'over'", async () => {
   const { a, ws, pg } = await pokTableGame();
-  ws.push({ i: [70, 113, 0, 1, 1], s: ["15+5m, 9, x", "aoeui1", "guest_x"] });
+  ws.push({ i: [70, 113, 0, 1, 1], s: ["15+5m, 9, x", "acorn1", "guest_x"] });
   ws.push({ i: [88, 113, 12, 9, 0] });
   await until(() => a.my?.started === true);
   ws.push({ i: [93, 113, 2], s: [""] });                             // they ask
@@ -177,8 +177,8 @@ test("IGS undo: declining ends the request at once (the card went, Ask for undo 
   (g as any).cmd = async () => [];
   const pg = fakeClient();
   hub.clients.add(pg);
-  for (const l of ["15 Game 12 I: xeno (0 600 -1) vs chris (0 600 -1)", "15   0(B): C3"]) await g.onLine(l);
-  g.games.get(12)!.undo = { by: "xeno", state: "asked" };
+  for (const l of ["15 Game 12 I: xylo (0 600 -1) vs chris (0 600 -1)", "15   0(B): C3"]) await g.onLine(l);
+  g.games.get(12)!.undo = { by: "xylo", state: "asked" };
   await g.act("undo_decline", { game_id: 12 });
   assert.equal(g.games.get(12)!.undo, null);
   assert.ok(pg.got.some((e: any) => e.ev === "undo" && e.game_id === 12 && e.undo === null));

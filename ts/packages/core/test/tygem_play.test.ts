@@ -673,11 +673,11 @@ test("Tygem: the host's game settings are a card too — Accept, Decline (MATCH_
 
 test("Tygem: the server's auto-match offer (PK_GAME_IMMEDIATE_IND 220) gets the Tygem client's answer: a no, at once", async () => {
   const { log, B } = await twoSessions();
-  // the server's offer: Type 0, PlayType 4 (19×19), RecvID/Nick = bob (us), SendID/Nick = sunwoolim, then stats
+  // the server's offer: Type 0, PlayType 4 (19×19), RecvID/Nick = bob (us), SendID/Nick = stranger1, then stats
   const offer = new Uint8Array(200);
   offer[0] = 0; offer[1] = 4;
   offer.set(utf8("bob"), 4); offer[19] = 18; offer.set(utf8("bob"), 20);
-  offer.set(utf8("sunwoolim"), 52); offer[67] = 11; offer.set(utf8("sunwoolim"), 68);
+  offer.set(utf8("stranger1"), 52); offer[67] = 11; offer.set(utf8("stranger1"), 68);
   offer[150] = 7;                                    // (somewhere in the stats: must come back as it was)
   const pk = new Uint8Array(4 + offer.length); pk[3] = 220; pk.set(offer, 4);
   await B.onPacket(220, pk);
@@ -686,9 +686,9 @@ test("Tygem: the server's auto-match offer (PK_GAME_IMMEDIATE_IND 220) gets the 
   const b = Buffer.from(String(out[0][2]), "hex");
   // as the app's own answer (capture 2026-12-04): 01 04 | response 0 | auto-reject | RecvID = the partner | RecvNick = us
   assert.deepEqual([b[0], b[1], b[2], b[3]], [1, 4, 0, 1]);
-  assert.equal(b.subarray(4, 19).toString("latin1").replace(/\0+$/, ""), "sunwoolim");
+  assert.equal(b.subarray(4, 19).toString("latin1").replace(/\0+$/, ""), "stranger1");
   assert.equal(b.subarray(20, 30).toString("latin1").replace(/\0+$/, ""), "bob");
-  assert.equal(b.subarray(52, 67).toString("latin1").replace(/\0+$/, ""), "sunwoolim");
+  assert.equal(b.subarray(52, 67).toString("latin1").replace(/\0+$/, ""), "stranger1");
   assert.equal(b.length, 200); assert.equal(b[150], 7);
   // our own answer coming back (Type 1) isn't answered again
   const back = new Uint8Array(pk); back[4] = 1;
