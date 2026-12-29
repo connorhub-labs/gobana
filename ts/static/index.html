@@ -2439,7 +2439,7 @@ function redrawComputerCard(){ const c=$("#ccard"); if(!c) return; c.outerHTML=c
    a browser goes by navigator.connection where it has one, else it doesn't ask. */
 const compNeedsHuman=level=>!["strong","max"].includes(level)&&!compEng().have?.human;
 function browserMetered(){ const c=navigator.connection; return !!c&&(c.type==="cellular"||c.saveData===true); }
-function compMeteredAsk(mb,go,wait){
+function compMeteredAsk(mb,go){
   const el=sheet("cmetered","On mobile data",`<b>You're on mobile data</b>
     <div style="margin:8px 0 6px">${esc(trT("The human-like strengths (20 kyu to 1 dan) need a one-time download of about {0} MB. On mobile data that uses your data allowance and can cost money.",mb))}</div>
     <div class="sub" style="margin-bottom:14px">${esc(trT("Strong and Strongest need only about {0} MB.",compNeedMB("strong")))}</div>
@@ -4035,7 +4035,6 @@ function rvMerge(){
     if(!t){ if(r.id!==RV.cur){ RV.list.splice(RV.list.indexOf(r),1); rvKnown.delete(r.id); changed=true; } continue; }
     const tj=rvJson(t); if(tj===k) continue;
     const path=r.path; for(const p of Object.keys(r)) delete r[p]; Object.assign(r,t); r.path=path; if(r.local||!rvNode(r,path)) r.path=t.path;   // (a game played here: its place is its moves)
-   
     rvKnown.set(r.id,tj); changed=true; }
   for(const [id,t] of theirs) if(!rvKnown.has(id)&&!RV.list.some(r=>r.id===id)){ RV.list.push(t); rvKnown.set(id,rvJson(t)); changed=true; }
   if(changed) RV.list.sort((a,b)=>(a.created||0)-(b.created||0));

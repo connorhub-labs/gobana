@@ -28,6 +28,7 @@ test("one that did arrive stays, and so does everything when the record isn't wh
   assert.equal(g.moves.length, 3); assert.equal(said.some((t) => /didn't reach/.test(t)), false);
   g.startReplay(); await feed(4, 1, 4, 4); await g.afterRejoin(); assert.equal(g.moves.length, 3);
   g.startReplay(); await g.afterRejoin(); assert.equal(g.moves.length, 3, "no record at all");
+  g.startReplay(); await feed(2, 1, 2, 2); await g.afterRejoin(); assert.equal(g.moves.length, 3, "only its beginning came"); assert.equal(g.seq, 4);
 });
 
 test("a first move that never arrived, a second pass that never arrived, and an undo while away", async (tc) => {

@@ -590,8 +590,10 @@ export class HumanGame {
       if (r.kind !== "WIT") { moves.push([r.x, r.y]); continue; }
       while (moves.length) { moves.pop(); if (this.colourAt(moves.length) === (r.col === 1 ? "black" : "white")) break; }
     }
-    this.seq = rec.length ? rec[rec.length - 1].seq : 1;
     const had = this.moves;
+    // (only our last move can be missing; more missing, with nothing taken back, is a record that hasn't all come)
+    if (moves.length < had.length - 1 && !rec.some((r) => r.kind === "WIT")) return;
+    this.seq = rec.length ? rec[rec.length - 1].seq : 1;
     if (moves.length === had.length && moves.every((m, i) => m[0] === had[i][0] && m[1] === had[i][1])) return;
     const lost = had.length === moves.length + 1 && this.colourAt(moves.length) === this.me && moves.every((m, i) => m[0] === had[i][0] && m[1] === had[i][1]);
     this.moves = moves;

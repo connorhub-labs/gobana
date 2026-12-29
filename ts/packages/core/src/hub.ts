@@ -10,7 +10,7 @@ import { Clubs } from "./clubs";
 import { learnBias, overall, type ServerRank } from "./ranks";
 import type { Platform } from "./platform";
 import { Store } from "./store";
-import { errText, MARKS_CHANGED, NET_UNSURE, netFailure, plainNetError, rankStr, sleep, withTimeout, type Json } from "./util";
+import { errText, MARKS_CHANGED, NET_UNSURE, netFailure, plainNetError, rankStr, READ_OPS, sleep, withTimeout, type Json } from "./util";
 import { CATALOG, SERVER_ORDER, type Mode } from "./servers";
 import { gameBusy, type AppUpdater } from "./appupdate";
 
@@ -567,7 +567,7 @@ export class Hub {
         await this.broadcast({ ev: "invite_gone", server: req.server, challenge_id: req.challenge_id });
       // "connection: UnknownHostException: Unable to resolve host…" -> "You're offline — the move wasn't sent"
       const label = this.adapters.get(req?.server ?? "ogs")?.label ?? String(req?.server ?? "the server");
-      lost = op !== "open" && NET_UNSURE.test(err);                  // (it may have worked: the page doesn't call it failed)
+      lost = !READ_OPS.has(String(op)) && NET_UNSURE.test(err);                  // (it may have worked: the page doesn't call it failed)
       err = plainNetError(err, String(op), label) ?? err;
     }
     const out = err === null ? { re: rid, ok: true, data: res ?? null } : { re: rid, ok: false, error: err, ...(lost ? { lost } : {}) };

@@ -64,6 +64,7 @@ const ONLY = arg("screens") ? arg("screens").split(",") : null;
 
 /* Accepted after a look at the screenshots: [kind, screen (regex), element path (regex), why, language (regex; all if left out)]. */
 const ALLOW = [
+  ["split", /^home/, /b$/, "a 28-letter name on Home breaks at the edge, so all of it can be read"],
 ];
 
 /* ---------------------------------------------------------------- made-up state ---------------------------------- */

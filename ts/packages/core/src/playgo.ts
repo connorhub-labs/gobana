@@ -57,11 +57,11 @@ export function playgoRank(elo: number): string {
   return n >= 3100 ? `${Math.min(9, floorDiv(n - 3100, 100) + 1)}d` : `${Math.max(1, Math.min(30, 30 - floorDiv(n - 100, 100)))}k`;
 }
 
-/** The payload of a JWT (no signature check: PlayGo's servers do that). */
 /** When this token runs out, by this device's clock (which may be wrong): from how long it's good for. */
 export function tokenEnd(cl: Json): number {
   return cl.exp ? now() + (typeof cl.iat === "number" && cl.iat < cl.exp ? cl.exp - cl.iat : cl.exp - now()) : now() + 3000;
 }
+/** The payload of a JWT (no signature check: PlayGo's servers do that). */
 export function jwtClaims(tok: string): Json {
   try {
     let body = tok.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");

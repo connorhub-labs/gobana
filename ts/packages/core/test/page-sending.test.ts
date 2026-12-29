@@ -1,6 +1,7 @@
 /** What the page sends and how it's confirmed: once, for the right game, and never called failed when it may have worked. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { READ_OPS } from "../src/util";
 import { PAGE, run } from "./page";
 
 const tick = async (n = 6) => { for (let i = 0; i < n; i++) await Promise.resolve(); };
@@ -12,6 +13,11 @@ function line() {
     ws: { readyState: 1, send: (t: string) => sent.push(JSON.parse(t)) } });
   return { c, sent };
 }
+
+const same = (a: Iterable<string>) => [...a].sort().join();
+test("the page and the core have the same list of what only reads", () => {
+  assert.equal(same(JSON.parse(/const READS=new Set\((\[.*?\])\)/.exec(PAGE)![1])), same(READ_OPS));
+});
 
 test("the same thing sent twice (a double tap) goes out once, and again after its answer", async () => {
   const { c, sent } = line();
