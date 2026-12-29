@@ -34,6 +34,13 @@ test("an account named like one of the app's words: the server list and labels s
     assert.equal(redact(`${user} said hi, /home/${user}/x`, { secrets: [], user }), "<user> said hi, /home/<user>/x");
 });
 
+test("another account's folder in a path is hidden too", () => {
+  const c = { secrets: [], home: "/home/tester", user: "tester" };
+  assert.equal(redact("Node: v22 (C:\\Users\\Marigold\\node.exe), C:\\Users\\Ann Lee\\x, /Users/marigold/y, /home/marigold", c),
+               "Node: v22 (C:\\Users\\<user>\\node.exe), C:\\Users\\<user>\\x, /Users/<user>/y, /home/<user>");
+  assert.equal(redact("GET /api/home/x and https://example.com/home/x; /home/tester/z", c), "GET /api/home/x and https://example.com/home/x; ~/z");
+});
+
 test("the heading says Gobana; the relay gets the one it requires, also at the size limit; an older page's heading is taken", async () => {
   const sent: any[] = [];
   const f = fakePlatform([(r) => (r.url === REPORT_URL ? (sent.push(JSON.parse(r.body!)), { text: '{"ok": true}' }) : undefined)]);

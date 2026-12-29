@@ -94,6 +94,8 @@ export function redact(text: string, ctx: RedactContext): string {
     // one of the app's own words: only where it is the account (in a path, DOMAIN\name, name@host)
     text = text.replace(new RegExp(PLAIN_WORDS.has(user.toLowerCase()) ? `(?<=[\\\\/])${word}|${word}(?=@)` : word, "giu"), "<user>");
   }
+  // any account's own folder, not only this one's (a program can sit in another account's): C:\Users\name, /Users/name, /home/name
+  text = text.replace(/((?:\b[A-Za-z]:[\\/]+[Uu]sers|(?<![\p{L}\p{N}_.])\/(?:Users|home))[\\/]+)(?!<user>)([^\\/:*?"<>|\r\n]{1,64}(?=[\\/])|[^\\/:*?"<>|\s]{1,64})/gu, "$1<user>");
   const w = `[\\p{L}\\p{N}_]`;
   text = text.replace(new RegExp(`[\\p{L}\\p{N}_.+-]{1,64}@[\\p{L}\\p{N}_-]{1,63}(?:\\.[\\p{L}\\p{N}_-]{1,63}){1,8}`, "gu"), "<email>");
   text = text.replace(new RegExp(`${B}(password|passwd|pwd|pass|secret|token|api[_-]?key)\\s*[:=]\\s*\\S+`, "giu"), "$1=<secret>");
