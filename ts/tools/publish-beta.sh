@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Publish a beta of Gobana for every platform from CI builds: a normal GitHub release v<version>-beta.<n> of
 # connorhub-labs/gobana, marked Latest, so every https://github.com/connorhub-labs/gobana/releases/latest/download/<file>
-# link (README, get-gobana.sh) gives it. It carries:
+# link (README, get-gobana.sh) gives it. Once there is a full release (v1.0.0), a beta is published as a pre-release:
+# Latest, and Stable, stay with the full release. It carries:
 #   android   Gobana.apk, Gobana.apk.json                                   (CI job "Android app")
 #   windows   Gobana-Setup.exe, katago-<v>-windows-x64.tar.gz               ("Windows installer", "KataGo windows-x64")
 #   mac       Gobana.pkg, katago-<v>-macos-universal.tar.gz                 ("Mac installer", "KataGo macos-universal")
@@ -10,7 +11,8 @@
 #   with any computer: gobana-app.tar.gz + gobana-app.json (what installed computers update from; "App bundle"),
 #             katago-SHA256SUMS
 #   always    SHA256SUMS (every file's checksum)
-# The phone's Beta and Stable channels and the computers' Beta channel offer it (core/src/appupdate.ts, update.ts).
+# The phone's Beta channel (Stable too until the first full release) and the computers' Beta channel offer it
+# (core/src/appupdate.ts, update.ts).
 #
 #   ts/tools/publish-beta.sh <run id>[,<run id>] <beta number> <notes file> [--without <platform>[,…]] [--publish]
 #   ts/tools/publish-beta.sh <run id>[,<run id>] --add-to <tag> [<notes file>] [--without <platform>[,…]] [--publish]
@@ -261,14 +263,15 @@ ANDROID_CODE=""; APP_BUILD=""
 [ -z "$ANDROID_RUN" ] || ANDROID_CODE=$((100000000 + $(run_var RUN_NUMBER "$ANDROID_RUN")))
 [ -z "$COMPUTER_RUN" ] || APP_BUILD=$((100000000 + $(run_var RUN_NUMBER "$COMPUTER_RUN")))
 # published (not draft) releases, one "<tag> <apk> <app>" line each: json (has the info file), none (the file without
-# it: the old 1.2.3 → 1002003 formula), - (no such file)
+# it: the old 1.2.3 → 1002003 formula), - (no such file); then "pre" for a pre-release
 gh api "repos/$REPO/releases?per_page=100" --paginate --jq \
-  '.[] | select(.draft | not) | "\(.tag_name) \(if any(.assets[]; .name == "Gobana.apk") then (if any(.assets[]; .name == "Gobana.apk.json") then "json" else "none" end) else "-" end) \(if any(.assets[]; .name == "gobana-app.tar.gz") then (if any(.assets[]; .name == "gobana-app.json") then "json" else "none" end) else "-" end)"' \
+  '.[] | select(.draft | not) | "\(.tag_name) \(if any(.assets[]; .name == "Gobana.apk") then (if any(.assets[]; .name == "Gobana.apk.json") then "json" else "none" end) else "-" end) \(if any(.assets[]; .name == "gobana-app.tar.gz") then (if any(.assets[]; .name == "gobana-app.json") then "json" else "none" end) else "-" end) \(if .prerelease then "pre" else "" end)"' \
   > "$WORK/releases.txt" || die "couldn't list the releases"
 formula() { echo "\"$1\"" | jget '(p=>p[0]*1e6+p[1]*1e3+p[2])(j.replace(/^v/,"").split(/[.-]/).slice(0,3).map(x=>/^\d+$/.test(x)?+x:0).concat([0,0,0]))'; }
-HI_APK=0; HI_APK_TAG="(none)"; HI_APP=0; HI_APP_TAG="(none)"
-while read -r rtag apk app; do
+HI_APK=0; HI_APK_TAG="(none)"; HI_APP=0; HI_APP_TAG="(none)"; FULL=""
+while read -r rtag apk app pre; do
   [ -n "${rtag:-}" ] || continue
+  if [ "${pre:-}" != pre ] && [[ "$rtag" =~ ^v?[0-9]+(\.[0-9]+)+$ ]]; then FULL="${FULL:-$rtag}"; fi
   [ "$rtag" != "$ADD_TO" ] || continue
   mkdir -p "$WORK/rel/$rtag"
   if [ -n "$ANDROID_CODE" ] && [ "$apk" != "-" ]; then
@@ -492,7 +495,8 @@ if [ -n "$ADD_TO" ]; then
   CMD=(gh release upload "$TAG" "${FILES[@]}" --repo "$REPO" --clobber)
   EDIT=(); [ -z "$NOTES" ] || EDIT=(gh release edit "$TAG" --repo "$REPO" --notes-file "$NOTES")
 else
-  CMD=(gh release create "$TAG" "${FILES[@]}" --repo "$REPO" --target "$TARGET" --title "Gobana $BASE beta $BETA" --notes-file "$NOTES" --latest)
+  KIND=--latest; [ -z "$FULL" ] || { KIND=--prerelease; say "there is a full release ($FULL): this beta is a pre-release, not Latest"; }
+  CMD=(gh release create "$TAG" "${FILES[@]}" --repo "$REPO" --target "$TARGET" --title "Gobana $BASE beta $BETA" --notes-file "$NOTES" "$KIND")
   EDIT=()
 fi
 if [ -n "$LEFT_OUT" ]; then
@@ -507,11 +511,16 @@ if [ "$PUBLISH" != yes ]; then
 fi
 "${CMD[@]}"
 [ "${#EDIT[@]}" -eq 0 ] || "${EDIT[@]}"
-# what GitHub now says: a normal release (not a pre-release or draft), and for a new beta the latest one
+# what GitHub now says: a normal release (not a pre-release or draft), and for a new beta the latest one; with a full
+# release out, a pre-release, and the latest is still another one
+WANT_PRE=false; [ -z "$FULL" ] || WANT_PRE=true
 gh release view "$TAG" --repo "$REPO" --json tagName,isPrerelease,isDraft,url \
-  | jget '`${j.tagName}: ${j.isPrerelease?"a PRE-RELEASE (it should be a normal release!)":"a normal release"}${j.isDraft?" (DRAFT!)":""} ${j.url}`'
+  | jget '`${j.tagName}: ${j.isPrerelease?"a pre-release":"a normal release"}${j.isPrerelease!=='"$WANT_PRE"'?" (it should be the other kind!)":""}${j.isDraft?" (DRAFT!)":""} ${j.url}`'
 LATEST="$(gh api "repos/$REPO/releases/latest" --jq .tag_name 2>/dev/null || true)"
-if [ -z "$ADD_TO" ]; then
+if [ -z "$ADD_TO" ] && [ -n "$FULL" ]; then
+  [ "$LATEST" != "$TAG" ] && echo "GitHub's latest release is still ${LATEST:-unknown}" \
+    || echo "! $TAG is GitHub's latest release: mark $FULL Latest on its page" >&2
+elif [ -z "$ADD_TO" ]; then
   [ "$LATEST" = "$TAG" ] && echo "$TAG is the latest release: releases/latest/download/<file> gives it" \
     || echo "! GitHub's latest release is ${LATEST:-unknown}, not $TAG: mark it Latest on its page" >&2
 fi

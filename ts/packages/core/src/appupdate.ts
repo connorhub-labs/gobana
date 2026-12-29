@@ -3,7 +3,7 @@
  *  - Stable: the newest GitHub release of connorhub-labs/gobana that carries a signed Gobana.apk (and Gobana.apk.json,
  *    written by CI: {version, versionCode, sha256}). Pre-releases are skipped.
  *  - Beta: the same, pre-releases included (ts/tools/publish-beta.sh now publishes betas as normal releases marked
- *    Latest, so during the 1.0 beta Stable gets them too): the highest versionCode among the
+ *    Latest until there is a full release, so during the 1.0 beta Stable gets them too): the highest versionCode among the
  *    newest few releases that have Gobana.apk, so a beta tester also gets each full release when it's newer. The
  *    default for an install whose version name is a pre-release (1.0.0-beta.1, 1.0.0-test.238).
  *  - Testing: https://go.connorhub.com/download/latest.json, the test build on the developer's home network (docs/android-updates.md).
@@ -93,9 +93,11 @@ export function apkReleases(list: Json, prereleases: boolean): Release[] {
   return releasesWith(list, APK_NAME, prereleases);
 }
 
-/** The newest GitHub release (not a draft or pre-release) that has Gobana.apk, with its assets by name (Stable). */
+/** The newest GitHub release (not a draft or pre-release) that has Gobana.apk, with its assets by name (Stable). Until
+ *  the first full release that may be a beta; from then on only full releases count. */
 export function pickRelease(list: Json): Release | null {
-  return apkReleases(list, false)[0] ?? null;
+  const full = Array.isArray(list) && list.some((r: Json) => r && !r.draft && !r.prerelease && /^v?\d+(\.\d+)+$/.test(String(r.tag_name || "")));
+  return apkReleases(list, false).find((r) => !full || defaultChannel(r.tag) === "stable") ?? null;
 }
 
 /** Of the offers read from several releases (Beta), the one with the highest versionCode. */

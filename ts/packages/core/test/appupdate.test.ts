@@ -363,6 +363,29 @@ test("Stable still ignores pre-releases, even newer ones", async () => {
   assert.equal(pickRelease(JSON.parse(releasesHttp(rels)("https://api.github.com/x")!.text))?.tag, "v1.0.0");
 });
 
+test("Stable: betas until there is a full release, then full releases only", () => {
+  const pick = (rels: Rel[]) => pickRelease(JSON.parse(releasesHttp(rels)("https://api.github.com/x")!.text))?.tag;
+  const beta: Rel = { tag: "v1.0.1-beta.1", code: 100000400, at: "2027-03-01T00:00:00Z" }, old: Rel = { tag: "v1.0.0-beta.3", code: 100000262, at: "2027-01-09T00:00:00Z" };
+  assert.equal(pick([beta, old]), "v1.0.1-beta.1");
+  assert.equal(pick([beta, { tag: "v1.0.0", code: 100000300, at: "2027-02-01T00:00:00Z" }, old]), "v1.0.0");
+  assert.equal(pick([beta, { tag: "v1.0.0", at: "2027-02-01T00:00:00Z", draft: true }, old]), "v1.0.1-beta.1", "a draft isn't out yet");
+  assert.equal(pick([beta, { tag: "v1.0.0", at: "2027-02-01T00:00:00Z", files: ["Gobana-Setup.exe"] }]), undefined, "no app in the full release: nothing");
+});
+
+test("a release whose files don't answer: couldn't look, not 'up to date' or 'no checksum'", async () => {
+  const rels: Rel[] = [{ tag: "v1.0.0-beta.4", code: 100000300, at: "2027-01-12T00:00:00Z" }, { tag: "v1.0.0-beta.3", code: 100000262, at: "2027-01-09T00:00:00Z" }];
+  const broken = (list: Rel[]) => { const http = releasesHttp(list); return (u: string): Reply => (u.includes("beta.4/") ? { status: 503, text: "" } : http(u)); };
+  for (const app_channel of ["beta", "stable"]) for (const list of [rels, [rels[0]]]) {
+    const r = rig({ code: 100000262, settings: { app_channel, app_auto: false }, http: broken(list) });
+    await r.u.start(); await r.u.check(); r.u.stop();
+    assert.deepEqual([r.u.state.status, r.u.state.error], ["failed", "couldn't reach GitHub (HTTP 503)"], `${app_channel} ${list.length}`);
+  }
+  // an older one than the unread one, but newer than what's installed: offered
+  const r = rig({ code: 100000200, settings: { app_channel: "beta", app_auto: false }, http: broken(rels) });
+  await r.u.start(); await r.u.check(); r.u.stop();
+  assert.equal(r.u.state.offer?.version, "1.0.0-beta.3");
+});
+
 test("no downgrade on Beta: an installed build newer than every release stays", async () => {
   const rels: Rel[] = [{ tag: "v1.0.0-beta.3", code: 100000262, pre: true, at: "2027-01-09T10:00:00Z" }, { tag: "v1.0.0", code: 100000250, at: "2027-01-05T10:00:00Z" }];
   for (const code of [100000262, 100000300]) {

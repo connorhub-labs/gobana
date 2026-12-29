@@ -73,15 +73,15 @@ case "$1 $2" in
   "auth status") exit 0 ;;
   "run view") cat "$STUB/run-$3.json" ;;
   "run download") [ -d "$STUB/artifacts/$3/$name" ] || exit 1; mkdir -p "$dir" && cp -R "$STUB/artifacts/$3/$name/." "$dir/" ;;
-  "release view") if [ -f "$STUB/created" ] && [ "$(cat "$STUB/created")" = "$3" ]; then echo '{"tagName":"'"$3"'","isPrerelease":false,"isDraft":false,"url":"https://example.invalid/r"}'; exit 0; fi
+  "release view") if [ -f "$STUB/created" ] && [ "$(cat "$STUB/created")" = "$3" ]; then echo '{"tagName":"'"$3"'","isPrerelease":'"$([ -f "$STUB/pre" ] && echo true || echo false)"',"isDraft":false,"url":"https://example.invalid/r"}'; exit 0; fi
                   [ -f "$STUB/release-$3.json" ] && cat "$STUB/release-$3.json" ;;
   "release download") [ -f "$STUB/releases/$3/$pat" ] || exit 1; mkdir -p "$dir" && cp "$STUB/releases/$3/$pat" "$dir/" ;;
-  "release create") echo "$3" > "$STUB/created" ;;
+  "release create") echo "$3" > "$STUB/created"; case "$*" in *--prerelease*) touch "$STUB/pre" ;; esac ;;
   "release upload") touch "$STUB/uploaded" ;;
   "release edit") touch "$STUB/edited" ;;
   "api "*) p="$2"
     case "$p" in
-      */releases/latest) [ -f "$STUB/created" ] && cat "$STUB/created" ;;
+      */releases/latest) if [ -f "$STUB/pre" ]; then echo v1.0.0; elif [ -f "$STUB/created" ]; then cat "$STUB/created"; fi ;;
       */releases\\?*) cat "$STUB/releases.txt" ;;
       */contents/pyproject.toml*) cat "$STUB/pyproject.toml" ;;
       */contents/ts/installer/linux/get-gobana.sh*) cat "$STUB/get-gobana.sh" ;;
@@ -101,7 +101,7 @@ type Opts = {
   /** a second run (id 9002) carrying the computers, with this run number and head */
   second?: { run: number; head?: string };
   /** published releases: tag → {apk, app} builds (null: none) */
-  releases?: Record<string, { apk?: number | null; app?: number | null }>;
+  releases?: Record<string, { apk?: number | null; app?: number | null; pre?: boolean }>;
   files?: Record<string, string>; small?: string; magic?: string;
 };
 
@@ -160,7 +160,7 @@ function setup(o: Opts = {}) {
     artifacts(stub, 9001, run, o, { android: true, computers: true });
   }
   const rels = o.releases ?? { "v1.0.0-beta.1": { apk: 100000290, app: null } };
-  writeFileSync(join(stub, "releases.txt"), Object.entries(rels).map(([t, r]) => `${t} ${r.apk ? "json" : "-"} ${r.app ? "json" : "-"}\n`).join(""));
+  writeFileSync(join(stub, "releases.txt"), Object.entries(rels).map(([t, r]) => `${t} ${r.apk ? "json" : "-"} ${r.app ? "json" : "-"}${r.pre ? " pre" : ""}\n`).join(""));
   for (const [t, r] of Object.entries(rels)) {
     if (r.apk) put(join(stub, "releases", t, "Gobana.apk.json"), JSON.stringify({ version: t.slice(1), versionCode: r.apk }));
     if (r.app) put(join(stub, "releases", t, "gobana-app.json"), JSON.stringify({ version: t.slice(1), build: r.app, sha256: "a".repeat(64) }));
@@ -214,6 +214,20 @@ test("publish-beta: --publish makes a normal release marked Latest, at the build
   assert.match(create, new RegExp(`--target ${HEAD} --title Gobana 1\\.0\\.0 beta 3 --notes-file .*notes\\.md --latest$`));
   assert.match(r.out, /v1\.0\.0-beta\.3: a normal release/);
   assert.match(r.out, /v1\.0\.0-beta\.3 is the latest release/);
+});
+
+test("publish-beta: once there is a full release a beta is a pre-release, and Latest stays", opts, () => {
+  const old = { "v1.0.0-beta.2": { apk: 100000290, app: null } };
+  const r = beta(setup({ releases: { "v1.0.0": { apk: 100000295, app: 100000295 }, ...old } }), "--publish");
+  assert.equal(r.code, 0, r.out);
+  const create = r.log.split("\n").find((l) => l.startsWith("gh release create"))!;
+  assert.match(create, /--prerelease$/);
+  assert.doesNotMatch(create, /--latest/);
+  assert.match(r.out, /v1\.0\.0-beta\.3: a pre-release https/);
+  assert.match(r.out, /latest release is still v1\.0\.0/);
+  // one that is itself only a pre-release isn't a full release
+  const p = beta(setup({ releases: { "v1.0.0": { apk: 100000295, app: 100000295, pre: true }, ...old } }));
+  assert.match(p.out.split("\n").find((l) => l.includes("gh release create"))!, /--latest$/);
 });
 
 test("publish-beta: --without leaves a platform out, loudly; a failed job stops it unless it's left out", opts, () => {
