@@ -23,7 +23,7 @@ import type { EngineFile, EngineProcess } from "./platform";
 import { Board, gtpVertex, parseVertex } from "./tygem_ai";
 import { resultCode } from "./sgf";
 import { readData } from "./store";
-import { diskError, errText, Mutex, pyInt, same, withTimeout, type Json } from "./util";
+import { diskError, DL_STALLED, errText, netFailure, netOdd, Mutex, pyInt, same, withTimeout, type Json } from "./util";
 import { releasesWith } from "./releases";
 import { APP_INFO, BETA_LOOK, RELEASES_LIST } from "./update";
 
@@ -514,7 +514,8 @@ export class Computer implements Adapter {
       await this.push({ dl: this.dl, ready: level, have: this.have });
     } catch (err) {
       this.hub.platform.log.warn(`computer download: ${errText(err)}`);
-      this.dl = { ...this.dl, busy: false, error: errText(err) };
+      const text = errText(err);
+      this.dl = { ...this.dl, busy: false, error: diskError(err, this.hub.platform.kind === "mobile") ?? (netFailure(text) || /^timeout$|timed out/i.test(text) ? DL_STALLED : netOdd(err) ?? text) };
       await this.push({ dl: this.dl, failed: level, have: this.have });
     }
   }
