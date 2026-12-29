@@ -339,6 +339,8 @@ export class KGS implements Adapter {
   private createKey = 0;
   private stopped = false;
   private loginChanged = false;
+  /** counts the logins saved or removed: a sign-in begun with an earlier one ends without a session */
+  private loginGen = 0;
   private signedInAt = 0;
   /** a session that lasted this long was a good one: after it, reconnecting starts from the short wait again */
   steadyMs = 20000;
@@ -374,6 +376,8 @@ export class KGS implements Adapter {
   async takeBack() { this.elsewhere = false; await this.relogin(); }
 
   async relogin() {
+    this.loginGen++;
+    this.belongTo((await this.hub.loginFor(this.name))?.[0]);
     this.loginChanged = true;          // reconnect straight away when this session ends, without the usual 5 s wait
     this.kick.set();
     if (this.connected && this.session) {
@@ -784,19 +788,23 @@ export class KGS implements Adapter {
 
   /** the login name the games here belong to, in lower case */
   private account: string | null = null;
+  /** Another account, or none: the last one's games leave Home. */
+  private belongTo(login: string | undefined): void {
+    const name = login?.toLowerCase() ?? null, was = this.account;
+    if (was === name) return;
+    this.account = name;
+    for (const [cid, g] of this.games) if (Object.values<Json>(g.summary.players || {}).some((p) => String(p?.name ?? "").toLowerCase() === was)) this.watching.delete(cid);
+    this.games.clear(); this.adjourned.clear(); this.adjournedAt = 0; this.mailbox = [];
+    this.refreshOverview();
+  }
 
   async run() {
     let backoff = 5;
     while (!this.stopped) {
+      const gen = this.loginGen, old = () => !this.connected && (this.stopped || gen !== this.loginGen);
       const cred = await this.hub.loginFor(this.name);
-      const name = cred?.[0].toLowerCase() ?? null;
-      if (this.account !== name) {
-        // another account, or none: the last one's games leave Home
-        const was = this.account; this.account = name;
-        for (const [cid, g] of this.games) if (Object.values<Json>(g.summary.players || {}).some((p) => String(p?.name ?? "").toLowerCase() === was)) this.watching.delete(cid);
-        this.games.clear(); this.adjourned.clear(); this.adjournedAt = 0; this.mailbox = [];
-        this.refreshOverview();
-      }
+      if (old()) continue;
+      this.belongTo(cred?.[0]);
       if (!cred) {
         this.error = "no KGS login saved yet";
         this.connected = false;
@@ -817,8 +825,10 @@ export class KGS implements Adapter {
         // from KGS about 15 s after Gobana signed in again — this shows whether anything we send is the cause)
         this.outTraceUntil = steady() + 30000;
         await this.post({ type: "LOGIN", name: cred[0], password: cred[1], locale: "en_US" });
-        while (!this.stopped) {
+        while (!this.stopped || old()) {
+          if (old()) { await this.post({ type: "LOGOUT" }).catch(() => {}); break; }       // (changed or removed meanwhile: not this one)
           const r = await this.session.request("GET", KGS_URL, { timeoutMs: 90000 });
+          if (old()) continue;
           if (r.status !== 200) break;
           const d = r.text.trim() ? parseJson(r.text) : {};
           if (!isObj(d)) throw new Error("KGS sent something unexpected");

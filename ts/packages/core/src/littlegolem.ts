@@ -237,7 +237,10 @@ export class LittleGolem implements Adapter {
 
   async start() { this.stopped = false; void this.loop(); }
   async stop() { this.stopped = true; if (this.timer) clearTimeout(this.timer); }
+  /** counts the logins saved or removed: a sign-in begun with an earlier one ends without a session */
+  private loginGen = 0;
   async relogin() {
+    this.loginGen++;
     if (this.refreshing) await this.refreshing.catch(() => {});       // (one under way is still the last account's)
     this.token = ""; this.user = null; this.refused = null; this.limitedUntil = 0; this.limitStep = 0;
     // (the login may be another account's, or gone: the last one's games and invitations aren't shown for it)
@@ -267,8 +270,8 @@ export class LittleGolem implements Adapter {
 
   /** The token from an earlier sign-in with this login, kept on the device: used until Little Golem stops taking it. */
   private async resume(cred: [string, string]): Promise<boolean> {
-    const s = await this.hub.store.readSession(this.name);
-    if (!s || typeof s.token !== "string" || !s.token || String(s.email ?? "").toLowerCase() !== cred[0].toLowerCase()) return false;
+    const gen = this.loginGen, s = await this.hub.store.readSession(this.name);
+    if (gen !== this.loginGen || !s || typeof s.token !== "string" || !s.token || String(s.email ?? "").toLowerCase() !== cred[0].toLowerCase()) return false;
     this.token = s.token;
     this.webOk = false;
     this.user = { id: Number(s.plid), username: String(s.name || cred[0]), rank: "" };
@@ -287,7 +290,8 @@ export class LittleGolem implements Adapter {
   /** Sign in with the saved login (Little Golem now and then answers 500: try again after a pause). A token kept from
    *  an earlier sign-in is used first; a login Little Golem refused isn't tried again until it's changed. */
   private async login(): Promise<boolean> {
-    const cred = await this.hub.loginFor(this.name);
+    const gen = this.loginGen, cred = await this.hub.loginFor(this.name);
+    if (gen !== this.loginGen) return false;
     if (!cred) { this.user = null; this.token = ""; this.connected = true; this.error = null; return false; }   // watching needs no login
     if (!cred[0].includes("@")) {
       this.connected = false; this.user = null;
@@ -298,9 +302,11 @@ export class LittleGolem implements Adapter {
     const key = this.credKey(cred);
     if (this.refused === key) return false;              // refused: the error says so; waits for a changed login
     if (await this.resume(cred)) return true;
+    if (gen !== this.loginGen) return false;
     if (steady() < this.limitedUntil) return false;   // rate limited: wait it out (the error already says so)
     for (let i = 0; i < 4; i++) {
       const r = await this.http.request("POST", `${this.api}/admin/loginPassword`, { json: { email: cred[0], password: cred[1] } });
+      if (gen !== this.loginGen) return false;          // (relogin() signs in with the new one)
       let d: Json = null;
       try { d = JSON.parse(r.text); } catch { /* not JSON */ }
       if (r.status === 200 && isObj(d) && d.token) {
@@ -339,6 +345,7 @@ export class LittleGolem implements Adapter {
       }
       if (r.status >= 200 && r.status < 500) break;     // an answer we don't understand: not a hiccup to retry now
       await this.pause(4000 * (i + 1));
+      if (gen !== this.loginGen) return false;
     }
     this.connected = false; this.user = null;
     this.error = "Little Golem isn't answering sign-ins right now — trying again in a minute";

@@ -416,7 +416,8 @@ export class Tygem implements Adapter {
     this.kick.set();
     this.ws?.close();
     // the games session is one account's: another login (or none) signs it out. The same one saved again keeps it
-    if (this.play.active && this.play.signedAs !== (this.cred?.[0] ?? null)) {
+    // (one just beginning hasn't said whose it is)
+    if (this.play.active && (!this.cred || this.play.signedAs !== this.cred[0])) {
       await this.play.signOut();
       if (this.cred) void this.goOnline(true);
     }

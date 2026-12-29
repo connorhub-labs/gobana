@@ -298,6 +298,7 @@ export class PlayOK implements Adapter {
   }
   /** A login was saved or removed: connect again with it. Another account (or none) can't use the last one's table. */
   async relogin() {
+    this.loginGen++;
     const cred = await this.hub.loginFor(this.name);
     if (this.my && (!cred || cred[0].toLowerCase() !== this.account)) {
       try { this.send([73, this.my.t]); } catch { /* gone anyway */ }
@@ -310,10 +311,13 @@ export class PlayOK implements Adapter {
   }
   /** the login name of this connection, in lower case */
   private account = "";
+  /** counts the logins saved or removed: a sign-in begun with an earlier one ends without a session */
+  private loginGen = 0;
 
   private async run() {
     let wait = 5;
     while (!this.stopped) {
+      const gen = this.loginGen;
       try {
         await this.connect();
         wait = 5;
@@ -326,6 +330,7 @@ export class PlayOK implements Adapter {
       if (this.ping) { clearInterval(this.ping); this.ping = null; }
       this.ws = null;
       if (this.stopped) break;
+      if (gen !== this.loginGen) { this.kicked = false; this.error = null; wait = 5; continue; }        // another login: at once
       this.kick.clear();
       if (this.kicked && !this.user) {
         // as a guest: another device at home is watching PlayOK under the same guest name. Nothing of the person's is
@@ -430,7 +435,7 @@ export class PlayOK implements Adapter {
     const ge = /window\.ge\s*=\s*(\d+)/.exec(r.text)?.[1] ?? "";
     let session = `+|${ap}|${ge}`, loginError: string | null = null;
     this.hasLogin = false; this.user = null;
-    const cred = await this.hub.loginFor(this.name);
+    const gen = this.loginGen, cred = await this.hub.loginFor(this.name);
     if (cred) {
       const lr = await s.request("POST", LOGIN, { form: { username: cred[0], pw: cred[1] },
         headers: { Referer: "https://www.playok.com/en/login.phtml", Origin: "https://www.playok.com" } });
@@ -442,7 +447,7 @@ export class PlayOK implements Adapter {
       else loginError = "PlayOK didn't accept the saved login — watching as a guest";
     }
     const ws = await this.hub.platform.ws.connect(this.base.ws, { Origin: "https://www.playok.com", "User-Agent": UA, Cookie: s.jar.header() });
-    if (this.stopped) { ws.close(); throw new Error(GONE); }
+    if (this.stopped || gen !== this.loginGen) { ws.close(); throw new Error(GONE); }
     this.ws = ws; this.account = cred ? cred[0].toLowerCase() : "";
     this.pulse?.stop();
     const pulse = this.pulse = new Liveness({ quietMs: this.deadMs, deadMs: this.deadMs, tickMs: Math.max(5, Math.min(1000, this.deadMs / 4)),

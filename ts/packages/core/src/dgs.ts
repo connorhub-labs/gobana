@@ -493,6 +493,7 @@ export class DGS implements Adapter {
     const gen = this.loginGen;
     this.refused = null;
     const cred = await this.hub.loginFor(this.name);
+    if (gen !== this.loginGen) return null;
     if (!cred) {
       this.error = "no DGS login saved yet"; this.user = null; this.connected = false;
       return false;

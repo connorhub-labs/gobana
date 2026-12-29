@@ -6,7 +6,7 @@ import { FakeNet } from "./fake-net";
 import { plain, run } from "./page";
 
 const OWN = ["myGameOn", "wifiGameOn"];
-const RVS = ["newReview", "rvStored", "rvJson", "rvKnown", "rvMerge", "rvCut", "rvSaveT", "rvSave", "rvSaveNow", "rvNow", "rvOldest", "rvTitle", "PNAMES", "pName", "rvAdd"];
+const RVS = ["newReview", "WCH", "wifiMatched", "rvStored", "rvJson", "rvKnown", "rvMerge", "rvCut", "rvSaveT", "rvSave", "rvSaveNow", "rvNow", "rvOldest", "rvTitle", "PNAMES", "pName", "rvAdd"];
 const live = { server: "ogs", id: 5, me: "black", phase: "play", moves: [] };
 
 function page(game: object | null, more: string[] = []) {

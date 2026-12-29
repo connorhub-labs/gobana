@@ -437,6 +437,8 @@ export class IGS implements Adapter {
     // games still going are looked at again once signed in (same account: picked up, or shown as over)
     for (const gid of this.mine) if (this.games.get(gid)?.phase !== "finished") this.recheck.add(gid);
     this.mine.clear(); this.requests.clear(); this.overview = []; this.stored.clear();
+    // (another login, or none: while there's no connection, nothing else would take the last one's name away)
+    if (((await this.hub.loginFor(this.name))?.[0] ?? null) !== (this.user?.username ?? null)) this.user = null;
     this.loginChanged = true;         // reconnect straight away, without waiting out the backoff
     this.conn?.close();
     this.kick.set();

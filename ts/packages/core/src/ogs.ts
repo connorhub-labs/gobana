@@ -383,12 +383,12 @@ export class OGS implements Adapter {
     while (!this.stopped) {
       let restartNow = false, upAt = 0;
       try {
+        const gen = this.loginGen;             // (before the login is read)
+        this.loginChanged = false;
         const hdr: Record<string, string> = { "User-Agent": `Gobana/${this.hub.platform.version}` };
         this.tok = (await this.hub.loginFor(this.name)) || this.hub.modes[this.name] === "watch" ? null : await ogsToken(this.hub);
         if (this.tok) hdr["Authorization"] = `Bearer ${this.tok}`;
         this.session = new HttpSession(this.hub.platform.http, hdr);
-        const gen = this.loginGen;
-        this.loginChanged = false;
         await this.login();
         const wsHeaders: Record<string, string> = { ...hdr };
         const cookie = this.session.jar.header();

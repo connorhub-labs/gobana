@@ -312,6 +312,7 @@ export class PlayGo implements Adapter {
         const url = this.idToken ? `${PLAYGO_WS}?idToken=${this.idToken}` : `${PLAYGO_WS}?guestId=${this.guest}`;
         const ws = await this.hub.platform.ws.connect(url, { ...HEADERS });
         if (this.stopped) { ws.close(); break; }               // hidden while it was connecting
+        if (gen !== this.loginGen) { ws.close(); continue; }
         this.ws = ws;
         let queue: Promise<void> = Promise.resolve();
         const closed = new Promise<string>((resolve) => ws.onClose(resolve));
