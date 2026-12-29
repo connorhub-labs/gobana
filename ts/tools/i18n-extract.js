@@ -11,6 +11,7 @@ const path = require("node:path");
 const repo = path.resolve(__dirname, "..", "..");
 const PAGE = path.join(repo, "ts", "static", "index.html");
 const CORE = path.join(repo, "ts", "packages", "core", "src");
+const NOTICE = path.join(repo, "ts", "packages", "desktop", "src", "notice.ts");      // the small pages of the computer version
 const OUT = path.join(repo, "ts", "static", "i18n");
 const HOLE = "\u0001";
 
@@ -109,9 +110,9 @@ function pageKeys(out) {
 }
 
 function coreKeys(out) {
-  for (const f of fs.readdirSync(CORE)) {
+  for (const f of [...fs.readdirSync(CORE), NOTICE]) {
     if (!f.endsWith(".ts")) continue;
-    const src = fs.readFileSync(path.join(CORE, f), "utf8");
+    const src = fs.readFileSync(path.resolve(CORE, f), "utf8");
     for (const [text] of literalsOf(src, f, (node) => {
       // what reaches the page: errors, notices, and the text/error/note/why_not fields it shows
       // tables of text the page shows, marked with an "i18n" comment above the declaration

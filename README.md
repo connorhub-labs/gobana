@@ -145,6 +145,16 @@ All optional, as environment variables:
 | `GOBANA_HOME` | `~/.gobana` | Where logins, game logs and settings are kept |
 | `GOBANA_COPY_PORT` | Gobana's port + 2 (`8103`) | Port the other device collects a copy from, open only while a copy code is waiting |
 
+**More than one account on a computer.** Each account has its own Gobana, with its own logins, but only one of them can use
+port 8101 at a time. When another account that is still logged in has it, yours says so and doesn't start: stop the other
+one (`gobana stop` there) or log that account out. To use both at once, give your account another port, 8111 for example:
+
+- **Windows:** run `setx GOBANA_PORT 8111` in a Command Prompt, log out and in again, and open Gobana as usual.
+- **Mac:** run `GOBANA_PORT=8111 gobana autostart on` in the Terminal, and open Gobana from its icon in the menu bar.
+- **Linux:** add `export GOBANA_PORT=8111` to `~/.profile`, log out and in again, and run `gobana autostart on`.
+
+While the other account's Gobana runs, `http://localhost:8101` in a browser is its page, not yours: open yours from its icon.
+
 ## Signing in to each server
 
 Open **Me → Servers** and tap a server. Saved logins live in `~/.gobana/logins/` (readable only by you) and are never shown

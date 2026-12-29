@@ -6,28 +6,19 @@ import { createServer } from "node:net";
 import { startCore, update as upd, type Hub } from "@gobana/core";
 import { cleanTemps, nodePlatform, fileLogger } from "./platform-node";
 import { nodeEngine } from "./engine-node";
-import { makeServer } from "./server";
+import { makeServer, startingServer } from "./server";
 import { diagnostics, tail } from "./diag-node";
 import { autostart } from "./autostart";
-import { HOME, PORT, PORT_OK, build, buildLabel, findStatic, running, version } from "./paths";
+import { HOME, PORT, PORT_OK, build, buildLabel, copyId, findStatic, version, whose } from "./paths";
+import { OTHER } from "./notice";
 import { CHECK, howInstalled, restartMode } from "./updater";
 
 export { findStatic } from "./paths";
 
-/** Listen, waiting up to `waitMs` for an old copy (one being updated or restarted) to free the port. */
-export function listen(server: Server, port: number, host: string, waitMs = 20000): Promise<void> {
-  const until = Date.now() + waitMs;
+function listen(server: Server, port: number, host: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    // one pair of listeners for all the tries (a pair per try ended in a MaxListenersExceededWarning)
-    const done = () => { server.off("error", failed); resolve(); };
-    const failed = (e: NodeJS.ErrnoException) => {
-      if (e.code === "EADDRINUSE" && Date.now() < until) { setTimeout(() => server.listen(port, host), 500); return; }
-      server.off("error", failed); server.off("listening", done);
-      reject(e);
-    };
-    server.on("error", failed);
-    server.once("listening", done);
-    server.listen(port, host);
+    server.once("error", reject);
+    server.listen(port, host, () => { server.off("error", reject); resolve(); });
   });
 }
 
@@ -39,16 +30,17 @@ function portFree(port: number, host: string): Promise<boolean> {
   });
 }
 
-/** Who has the port? "gobana" once a copy has answered for `settleMs` (a copy that is updating or restarting answers for
- *  a moment, then makes room for this one); "other" when it stays taken for `waitMs` and what's there isn't Gobana. */
-export async function claimPort(port: number, host: string, settleMs: number, waitMs: number, up = running): Promise<"free" | "gobana" | "other"> {
+/** Who has the port? "gobana" ("account": another account's) once a copy has answered for `settleMs` (a copy that is updating or
+ *  restarting answers for a moment, then makes room for this one); "other" when it stays taken for `waitMs` and what's there isn't Gobana. */
+export async function claimPort(port: number, host: string, settleMs: number, waitMs: number, up: () => Promise<"own" | "other" | null> = whose): Promise<"free" | "gobana" | "account" | "other"> {
   const start = Date.now();
   let since = 0;
   for (;;) {
     if (await portFree(port, host)) return "free";
-    if (await up()) {
+    const who = await up();
+    if (who) {
       since ||= Date.now();
-      if (Date.now() - since >= settleMs) return "gobana";
+      if (Date.now() - since >= settleMs) return who === "own" ? "gobana" : "account";
     } else {
       since = 0;
       if (Date.now() - start >= waitMs) return "other";
@@ -57,13 +49,36 @@ export async function claimPort(port: number, host: string, settleMs: number, wa
   }
 }
 
-/** Before starting: null to go on, or what to say (and the exit code) when the port is taken. */
-export async function portTaken(): Promise<{ say: string; code: number } | null> {
+/** What to say (and the exit code) when Gobana can't have the port */
+export interface Taken { say: string; code: number; account?: boolean }
+
+/** Before anything else: take the port, or say why not. It's the lock that keeps a second copy from starting (and signing in)
+ *  beside this one, and the computer frees it however this copy ends. */
+export async function takePort(): Promise<Server | Taken> {
+  for (let tries = 0; ; tries++) {
+    const taken = await portTaken();
+    if (taken) return taken;
+    makeHome(HOME);
+    const server = startingServer({ stop: stopThis, copyId: copyId(HOME, true) });
+    try { await listen(server, PORT, process.env.GOBANA_HOST || "127.0.0.1"); return server; }
+    catch (e) { if ((e as NodeJS.ErrnoException).code !== "EADDRINUSE" || tries >= 20) throw e; }       // (another start took it just now: look who)
+  }
+}
+
+/** `gobana stop`: end this copy (the service manager would start it again: then `gobana stop` asks the manager instead) */
+function stopThis(): { managed: boolean } {
+  const managed = restartMode() === "managed";
+  if (!managed) setTimeout(() => process.exit(0), 200);
+  return { managed };
+}
+
+async function portTaken(): Promise<Taken | null> {
   if (!PORT_OK) return { say: `Gobana can't start: GOBANA_PORT is "${process.env.GOBANA_PORT}", and a port is a number from 1 to 65535. Change it, or leave it out to use 8101.`, code: 1 };
   // started by the service manager, which would only start it again: wait as long as it takes a copy to restart
   const managed = restartMode() === "managed";
   const who = await claimPort(PORT, process.env.GOBANA_HOST || "127.0.0.1", managed ? 20000 : 1500, managed ? 20000 : process.stdout.isTTY ? 4000 : 8000);
   if (who === "gobana") return { say: `Gobana is already running: open http://localhost:${PORT}`, code: 0 };
+  if (who === "account") return { say: OTHER, code: 1, account: true };
   if (who === "other") return { say: `Gobana can't start: another program is using port ${PORT}. Close that program, or set GOBANA_PORT to another number.`, code: 1 };
   return null;
 }
@@ -114,9 +129,8 @@ export function cantRead(e: unknown): Error {
   return new Error(`Gobana can't start: ${basename(x.path)} in its data folder can't be read (${x.code === "EBUSY" ? "another program has it open: a virus scanner or a backup, for example" : "this account isn't allowed to, or another program has it open"}). Try again in a moment.`);
 }
 
-export async function main() {
-  makeHome(HOME);
-  const host = process.env.GOBANA_HOST || "127.0.0.1";
+/** `server` has the port already (takePort) */
+export async function main(server: Server) {
   const log = fileLogger(HOME, underLoginItem(HOME));
   void cleanTemps(HOME);
   const v = version();
@@ -134,13 +148,7 @@ export async function main() {
   // the update channel shows on the Updates card before the first check (Beta for a beta or test build)
   try { const ch = await upd.desktopChannel(hub); Object.assign(hub.update, { channel: ch.channel, channel_chosen: ch.chosen }); }
   catch (e) { log.warn(`update channel: ${(e as Error).message}`); }
-  const server = makeServer({ hub, staticDir: findStatic(), port: PORT, stop: () => {
-    const managed = restartMode() === "managed";
-    // (the service manager would start it again: `gobana stop` asks the manager instead)
-    if (!managed) setTimeout(() => quit(), 200);
-    return { managed };
-  } });
-  await listen(server, PORT, host);
+  makeServer({ hub, staticDir: findStatic(), port: PORT, copyId: copyId(HOME, true), stop: stopThis }, server);
   // from here on it runs: something that fails unnoticed is logged, and never ends a game (a start that fails still says so)
   process.on("unhandledRejection", (e) => log.error("something failed", e));
   log.info(`Gobana ${buildLabel()} (desktop, Node ${process.version}) on http://localhost:${PORT}`);

@@ -3365,5 +3365,10 @@
 "KGS isn't answering properly ({0})": "KGS neodpovídá správně ({0})",
 "KGS isn't answering properly (": "KGS neodpovídá správně (",
 "PlayGo isn't answering properly ({0})": "PlayGo neodpovídá správně ({0})",
-"PlayGo isn't answering properly (": "PlayGo neodpovídá správně ("
+"PlayGo isn't answering properly (": "PlayGo neodpovídá správně (",
+"Gobana is starting…": "Gobana se spouští…",
+"Gobana stopped before it was ready. Open it again.": "Gobana skončila dřív, než byla připravená. Otevři ji znovu.",
+"Another account on this computer is using Gobana.": "Gobanu používá jiný účet na tomto počítači.",
+"That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "Proto se tvoje nespustila. Chceš-li používat svou, zastav tu druhou nebo ten účet odhlas a pak Gobanu otevři znovu.",
+"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Chceš-li používat obě najednou, dej svému účtu jiný port: nastav GOBANA_PORT třeba na 8111. Jak na to, je v README."
 }

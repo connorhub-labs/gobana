@@ -6,7 +6,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
-import { APP_DIR, ENTRY, HOME, INSTALLED, LABEL, NODE, PROBE, TRAY_LABEL, URL_, findTray, running } from "./paths";
+import { APP_DIR, ENTRY, HOME, INSTALLED, LABEL, NODE, PROBE, TRAY_LABEL, URL_, findTray, running, whose } from "./paths";
+import { OTHER } from "./notice";
 
 const envVars = () => Object.entries(process.env).filter(([k]) => k.startsWith("GOBANA_")) as [string, string][];
 
@@ -83,6 +84,11 @@ export async function autostart(action: "on" | "off" | "status", say = (m: strin
   return linux(action, say);
 }
 
+/** Turned on: another account's copy may have the port, and then this one couldn't start */
+async function onAndRunning(say: (m: string) => void): Promise<void> {
+  say((await whose()) === "other" ? `Gobana will start at login. ${OTHER}` : `Gobana is running and will start at login. Open ${URL_}`);
+}
+
 /** Turned off: a copy that's still running (started by hand, or the service manager doesn't work here) is stopped too. */
 async function offAndStopped(say: (m: string) => void): Promise<number> {
   if ((await running()) && !(await stopRunning())) {
@@ -118,7 +124,7 @@ async function mac(action: string, say: (m: string) => void): Promise<number> {
     spawnSync("launchctl", ["unload", "-w", tp]);
     spawnSync("launchctl", ["load", "-w", tp]);
   }
-  say(`Gobana is running and will start at login. Open ${URL_}`);
+  await onAndRunning(say);
   return 0;
 }
 
@@ -179,7 +185,7 @@ async function windows(action: string, say: (m: string) => void): Promise<number
   mkdirSync(startupDir(), { recursive: true });
   const head = 'Set sh = CreateObject("WScript.Shell")\r\n' + vbsEnv();
   writeVbs(vbs, head + vbsRun([NODE, ENTRY, "serve"]));
-  if (!(await running())) spawnSync("wscript", [vbs], { windowsHide: true });
+  if (!(await whose())) spawnSync("wscript", [vbs], { windowsHide: true });
   const tray = trayCommand();
   if (tray) {
     writeVbs(tvbs, head + vbsRun(tray));
@@ -188,7 +194,7 @@ async function windows(action: string, say: (m: string) => void): Promise<number
       { encoding: "utf8", windowsHide: true }).stdout?.trim();
     if (!n || n === "0") spawnSync("wscript", [tvbs], { windowsHide: true });
   }
-  say(`Gobana is running and will start at login. Open ${URL_}`);
+  await onAndRunning(say);
   return 0;
 }
 
@@ -223,7 +229,7 @@ WantedBy=default.target
     const r = spawnSync("systemctl", ["--user", ...cmd], { encoding: "utf8" });
     if (r.status !== 0) { say("systemctl failed: " + (r.stderr || "").trim()); return 1; }
   }
-  say(`Gobana is running and will start at login. Open ${URL_}`);
+  await onAndRunning(say);
   say("On a headless machine (like a Raspberry Pi) it only starts at boot after: sudo loginctl enable-linger $USER");
   return 0;
 }

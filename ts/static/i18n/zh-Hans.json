@@ -3365,5 +3365,10 @@
 "KGS isn't answering properly ({0})": "KGS 响应异常（{0}）",
 "KGS isn't answering properly (": "KGS 响应异常（",
 "PlayGo isn't answering properly ({0})": "PlayGo 响应异常（{0}）",
-"PlayGo isn't answering properly (": "PlayGo 响应异常（"
+"PlayGo isn't answering properly (": "PlayGo 响应异常（",
+"Gobana is starting…": "Gobana 正在启动…",
+"Gobana stopped before it was ready. Open it again.": "Gobana 还没准备好就停止了。请重新打开。",
+"Another account on this computer is using Gobana.": "这台电脑上的另一个账户正在使用 Gobana。",
+"That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "所以你的 Gobana 没有启动。要使用你自己的，请停止另一个或注销那个账户，然后重新打开 Gobana。",
+"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "要同时使用两个，请给你的账户设置另一个端口：例如把 GOBANA_PORT 设为 8111。方法见 README。"
 }

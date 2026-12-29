@@ -3365,5 +3365,10 @@
 "KGS isn't answering properly ({0})": "KGS відповідає некоректно ({0})",
 "KGS isn't answering properly (": "KGS відповідає некоректно (",
 "PlayGo isn't answering properly ({0})": "PlayGo відповідає некоректно ({0})",
-"PlayGo isn't answering properly (": "PlayGo відповідає некоректно ("
+"PlayGo isn't answering properly (": "PlayGo відповідає некоректно (",
+"Gobana is starting…": "Gobana запускається…",
+"Gobana stopped before it was ready. Open it again.": "Gobana зупинилася раніше, ніж була готова. Відкрий її знову.",
+"Another account on this computer is using Gobana.": "Gobana зараз відкрита в іншому обліковому записі на цьому комп'ютері.",
+"That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "Тому твоя не запустилася. Щоб користуватися своєю, зупини ту або вийди з того облікового запису, а потім знову відкрий Gobana.",
+"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Щоб користуватися обома одночасно, задай своєму обліковому запису інший порт: наприклад, встанови GOBANA_PORT на 8111. Як це зробити, написано в README."
 }

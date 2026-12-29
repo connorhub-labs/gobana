@@ -3365,5 +3365,10 @@
 "KGS isn't answering properly ({0})": "KGS không phản hồi đúng cách ({0})",
 "KGS isn't answering properly (": "KGS không phản hồi đúng cách (",
 "PlayGo isn't answering properly ({0})": "PlayGo không phản hồi đúng cách ({0})",
-"PlayGo isn't answering properly (": "PlayGo không phản hồi đúng cách ("
+"PlayGo isn't answering properly (": "PlayGo không phản hồi đúng cách (",
+"Gobana is starting…": "Gobana đang khởi động…",
+"Gobana stopped before it was ready. Open it again.": "Gobana đã dừng trước khi sẵn sàng. Hãy mở lại.",
+"Another account on this computer is using Gobana.": "Một tài khoản khác trên máy tính này đang dùng Gobana.",
+"That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "Vì vậy Gobana của bạn chưa khởi động. Để dùng bản của bạn, hãy dừng bản kia hoặc đăng xuất tài khoản đó, rồi mở lại Gobana.",
+"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Để dùng cả hai cùng lúc, hãy đặt cổng khác cho tài khoản của bạn: ví dụ đặt GOBANA_PORT thành 8111. README có hướng dẫn."
 }

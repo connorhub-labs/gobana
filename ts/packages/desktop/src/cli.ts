@@ -19,9 +19,10 @@ import { openApp } from "./appwindow";
 import { stashSgf } from "./opensgf";
 import { finishSwap } from "./updater";
 import { diagnostics } from "./diag-node";
-import { ENTRY, HOME, NODE, PORT, PROBE, URL_, build, buildLabel, migrateHome, running, version } from "./paths";
+import { ENTRY, HOME, NODE, PORT, PROBE, URL_, build, buildLabel, migrateHome, running, version, whose } from "./paths";
+import { OTHER, showOther } from "./notice";
 import { report } from "@gobana/core";
-import { main, makeHome, portTaken } from "./main";
+import { main, makeHome, takePort } from "./main";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -41,8 +42,9 @@ const HELP = `Gobana ${buildLabel()}
   gobana --version
 `;
 
-async function startIfNeeded(): Promise<boolean> {
-  if (await running()) return true;
+async function startIfNeeded(): Promise<"own" | "other" | null> {
+  const now = await whose();
+  if (now) return now;
   repairStartup();
   makeHome(HOME);                                   // (it's started in that folder)
   let failed = false;
@@ -51,8 +53,8 @@ async function startIfNeeded(): Promise<boolean> {
   kid.on("error", (e) => { failed = true; console.error(`Couldn't start Gobana: ${e.message}`); });
   kid.unref();
   // (it may wait 30 s for a file another program has open)
-  for (let i = 0; i < 80 && !failed; i++) { await new Promise((r) => setTimeout(r, 500)); if (await running()) return true; }
-  return false;
+  for (let i = 0; i < 80 && !failed; i++) { await new Promise((r) => setTimeout(r, 500)); const who = await whose(); if (who) return who; }
+  return null;
 }
 
 /** The redacted summary, from outside the server (it may not be running). */
@@ -87,7 +89,7 @@ async function ownNames(): Promise<string[]> {
   try { const n = JSON.parse(readFileSync(join(HOME, "logins", "ogs.oauth.json"), "utf8")).username; if (typeof n === "string") out.add(n); } catch { /* none */ }
   try { const l = JSON.parse(readFileSync(join(HOME, "past-names.json"), "utf8")); if (Array.isArray(l)) for (const n of l) out.add(String(n)); } catch { /* none */ }
   try {
-    const r = await (await fetch(PROBE + "/api/report/names", { signal: AbortSignal.timeout(3000) })).json() as any;
+    const r = await running() ? await (await fetch(PROBE + "/api/report/names", { signal: AbortSignal.timeout(3000) })).json() as any : null;
     for (const n of r?.names || []) out.add(String(n));
   } catch { /* not running */ }
   return [...out].filter((n) => n.length >= 2);
@@ -134,7 +136,9 @@ async function sendReport(args: string[]): Promise<number> {
 
 /** Stop the running copy only: its login item, and the tray icon, stay. */
 async function stop(): Promise<number> {
-  if (!(await running())) { console.log("Gobana is not running"); return 0; }
+  const who = await whose();
+  if (who === "other") { console.log(OTHER); return 1; }
+  if (!who) { console.log("Gobana is not running"); return 0; }
   if (await stopRunning()) { console.log("Gobana is stopped. Start it again with: gobana open"); return 0; }
   console.log("Couldn't stop Gobana. `gobana autostart off` stops it, and also stops starting it at login.");
   return 1;
@@ -157,18 +161,23 @@ export async function cli(args: string[]): Promise<number | null> {
   if (cmd === "-h" || cmd === "--help" || cmd === "help") { console.log(HELP); return 0; }
   if (cmd === "--version") { console.log(buildLabel()); return 0; }
   if (cmd === "status") {
-    if (await running()) { console.log(`Gobana is running: ${URL_}`); return 0; }
-    console.log("Gobana is not running"); return 1;
+    const who = await whose();
+    console.log(who === "own" ? `Gobana is running: ${URL_}` : who ? OTHER : "Gobana is not running");
+    return who === "own" ? 0 : 1;
   }
   if (cmd === "stop") return stop();
   if (cmd === "open") {
     // `gobana open game.sgf` (a .sgf file opened with Gobana: gobana-reports#36): Study shows it
+    const other = async () => { console.log(OTHER); await showOther(); return 1; };
+    if ((await whose()) === "other") return other();
     let hash = "";
     if (args[1]) {
       try { hash = "#open-sgf=" + stashSgf(HOME, args[1]); }
       catch (e) { console.log(`Couldn't open ${args[1]}: ${(e as Error).message}`); }
     }
-    if (!(await startIfNeeded())) { console.log("Gobana didn't start; see `gobana doctor`"); return 1; }
+    const who = await startIfNeeded();
+    if (who === "other") return other();
+    if (!who) { console.log("Gobana didn't start; see `gobana doctor`"); return 1; }
     openApp(URL_ + "/" + hash); return 0;
   }
   if (cmd === "doctor") { console.log(await summaryText()); return 0; }
@@ -195,21 +204,22 @@ export async function cli(args: string[]): Promise<number | null> {
     return 0;
   }
   // run the server (`serve`, or no command, or --open)
-  const taken = await portTaken();
-  if (taken) {
-    (taken.code ? console.error : console.log)(taken.say);
-    if (!taken.code && args.includes("--open")) openApp(URL_);
-    return taken.code;
-  }
-  try { finishSwap(); } catch (e) { console.error(`Couldn't finish an update that was cut off: ${(e as Error).message}`); }
-  repairStartup();
-  try { await main(); }
+  let got;
+  try { got = await takePort(); }
   catch (e) {
     const err = e as NodeJS.ErrnoException;
     if (err.syscall !== "listen") throw e;
     console.error(`Gobana can't start: port ${PORT} can't be used (${err.code || err.message}). Set GOBANA_PORT to another number.`);
     return 1;
   }
+  if ("say" in got) {
+    (got.code ? console.error : console.log)(got.say);
+    if (args.includes("--open")) { if (got.account) await showOther(); else if (!got.code) openApp(URL_); }
+    return got.code;
+  }
+  try { finishSwap(); } catch (e) { console.error(`Couldn't finish an update that was cut off: ${(e as Error).message}`); }
+  repairStartup();
+  await main(got);
   if (args.includes("--open")) setTimeout(() => openApp(URL_), 1500);
   return null;                                     // keep running
 }

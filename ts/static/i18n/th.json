@@ -3365,5 +3365,10 @@
 "KGS isn't answering properly ({0})": "KGS ตอบกลับไม่ถูกต้อง ({0})",
 "KGS isn't answering properly (": "KGS ตอบกลับไม่ถูกต้อง (",
 "PlayGo isn't answering properly ({0})": "PlayGo ตอบกลับไม่ถูกต้อง ({0})",
-"PlayGo isn't answering properly (": "PlayGo ตอบกลับไม่ถูกต้อง ("
+"PlayGo isn't answering properly (": "PlayGo ตอบกลับไม่ถูกต้อง (",
+"Gobana is starting…": "Gobana กำลังเริ่มทำงาน…",
+"Gobana stopped before it was ready. Open it again.": "Gobana หยุดทำงานก่อนที่จะพร้อม เปิดใหม่อีกครั้ง",
+"Another account on this computer is using Gobana.": "บัญชีอื่นในคอมพิวเตอร์เครื่องนี้กำลังใช้ Gobana อยู่",
+"That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "Gobana ของคุณจึงไม่เริ่มทำงาน หากต้องการใช้ของคุณ ให้หยุดอีกตัวหนึ่งหรือออกจากระบบบัญชีนั้น แล้วเปิด Gobana อีกครั้ง",
+"To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "หากต้องการใช้ทั้งสองพร้อมกัน ให้กำหนดพอร์ตอื่นให้บัญชีของคุณ เช่น ตั้ง GOBANA_PORT เป็น 8111 วิธีทำอยู่ใน README"
 }
