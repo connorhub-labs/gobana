@@ -4,7 +4,7 @@ import { Liveness } from "./live";
 import type { WebSocketConn } from "./platform";
 import { checkHeaders, HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
-import { challengeBody, decList, enc, errText, isObj, playerIdArg, pyInt, rankStr, same, sleep, tcStr, withTimeout, type Json } from "./util";
+import { challengeBody, decList, enc, errText, isObj, playerIdArg, pyInt, rankStr, same, SEARCH_LOST, sleep, tcStr, withTimeout, type Json } from "./util";
 
 export const OGS_OAUTH = "https://online-go.com/oauth2/";
 
@@ -239,6 +239,9 @@ export class OGS implements Adapter {
   private ovRaw: Json[] = [];
   /** automatch search: its uuid and settings, while searching */
   automatch: Json | null = null;
+  /** the uuid of a search the last connection ended with, to cancel on the next one */
+  private lostSearch: string | null = null;
+  private lastUid: Json = null;
   private reqId = 0;
   private pending = new Map<number, Pending>();
   keepalive = new Map<number, [Json, number]>();   // challenge id -> [game id, until (ms)]
@@ -305,8 +308,10 @@ export class OGS implements Adapter {
     if (cred) {
       const r = await s.request("POST", `${this.base}/api/v0/login`, {
         json: { username: cred[0], password: cred[1] }, headers: { Referer: this.base + "/" } });
+      // OGS busy or broken for a moment isn't a refused password: try again shortly instead of staying a guest
+      if (r.status === 429 || r.status >= 500) throw new Error(`OGS can't sign you in right now (${r.status}) — trying again`);
       if (r.status !== 200) {
-        this.error = `login failed (${r.status}): ${r.text.slice(0, 200)}`;
+        this.error = `login failed (${r.status}): ${/<\w/.test(r.text) ? "OGS didn't accept it" : r.text.slice(0, 200)}`;
         this.hub.platform.log.warn(`OGS ${this.error}`);
       }
     }
@@ -319,6 +324,11 @@ export class OGS implements Adapter {
     if ((cred || tok) && u.id && !u.anonymous) {
       this.jwt = cfg.user_jwt || "";
       this.user = { id: u.id, username: u.username, ranking: u.ranking };
+      if (this.lastUid !== null && this.lastUid !== u.id) {
+        // another account: the last one's challenges and invitations aren't ours
+        this.invites.clear(); this.keepalive.clear(); this.direct.clear(); this.sentTo.clear(); this.lostSearch = null;
+      }
+      this.lastUid = u.id;
       this.learnRank(u.id, u.ranking);
       if (tok && !this.jwt) this.error = "signed in with OGS OAuth, but OGS sent no live-game token — playing may not work";
     } else if (tok) {
@@ -338,9 +348,9 @@ export class OGS implements Adapter {
   }
 
   async run(): Promise<void> {
-    let backoff = 2;
+    let backoff = 2, quick = 500;
     while (!this.stopped) {
-      let restartNow = false;
+      let restartNow = false, upAt = 0;
       try {
         const hdr: Record<string, string> = { "User-Agent": `Gobana/${this.hub.platform.version}` };
         this.tok = (await this.hub.loginFor(this.name)) || this.hub.modes[this.name] === "watch" ? null : await ogsToken(this.hub);
@@ -373,14 +383,18 @@ export class OGS implements Adapter {
             try { await this.onMessage(msg); } catch (e) { this.hub.platform.log.error("OGS message", e); }
           });
         });
-        if (gen !== this.loginGen) {
-          ws.close();          // the login was changed while this one connected: start over with it
-          restartNow = true;
+        if (gen !== this.loginGen || this.stopped) {
+          ws.close();          // the login was changed while this one connected: start over with it (or OGS was hidden)
+          restartNow = !this.stopped;
         } else {
           await this.send("authenticate", { jwt: this.jwt, client: "gobana", client_version: this.hub.platform.version,
                                              device_id: "connorgo" });   // (an id, kept from before the rename to Gobana)
           this.connected = true;
-          backoff = 2;
+          backoff = 2; upAt = Date.now();
+          // the open games come again from here: one that went away meanwhile isn't in the new list
+          if (this.seeks.size) { this.seeks.clear(); await this.hub.broadcast(this.seeksMsg()); }
+          // a search from before the drop was ended here (see lostConnection): make sure OGS ended it too
+          if (this.lostSearch) { await this.send("automatch/cancel", { uuid: this.lostSearch }); this.lostSearch = null; }
           await this.send("seek_graph/connect", { channel: "global" });
           for (const gid of this.watching) await this.send("game/connect", { game_id: gid, chat: true });
           for (const [, [gid]] of this.keepalive) if (gid && !this.watching.has(pyInt(gid))) await this.send("game/connect", { game_id: gid, chat: true });
@@ -410,8 +424,11 @@ export class OGS implements Adapter {
       if (this.loginChanged) { this.loginChanged = false; continue; }
       // OGS drops a live challenge a few seconds after its keepalives stop: come back at once while one is waiting
       if (this.keepalive.size) {
-        this.hub.platform.log.info(`OGS reconnecting in 0.5 s: ${this.keepalive.size} live challenge(s) waiting`);
-        await this.nap(500);
+        // (at once the first time; each try signs in again, so tries that keep failing wait longer and longer)
+        if (upAt && Date.now() - upAt > 10000) quick = 500;
+        this.hub.platform.log.info(`OGS reconnecting in ${quick / 1000} s: ${this.keepalive.size} live challenge(s) waiting`);
+        await this.nap(quick);
+        quick = Math.min(quick * 2, 30000);
         continue;
       }
       // a socket found dead (no close frame): straight back; with a live game of ours, never wait long between tries
@@ -425,6 +442,14 @@ export class OGS implements Adapter {
   /** The socket is gone: what happens in the games now never reaches us, so no copy is current until OGS sends it again
    *  after game/connect (gobana-reports#74). Like a closed game's, each still beats overview rows asked for before now. */
   private lostConnection(): void {
+    // An automatch search ends with the connection. Whether OGS keeps it (or found a game meanwhile) can't be known, and
+    // sending it again could start a second game: it's over, and the person is told
+    if (this.automatch) {
+      this.lostSearch = this.automatch.uuid ?? null;
+      this.automatch = null;
+      void this.hub.broadcast({ ev: "automatch", server: this.name, on: false });
+      if (!this.stopped && !this.loginChanged) void this.hub.broadcast({ ev: "notice", server: this.name, text: SEARCH_LOST });
+    }
     for (const gid of this.fresh) this.closedAt.set(gid, this.ovAsked);
     this.fresh.clear();
   }
@@ -771,8 +796,15 @@ export class OGS implements Adapter {
         this.ex(gid).undo = null;
         await this.hub.broadcast({ ev: "undo", server: this.name, game_id: gid, undo: null });
       } else if (kind === "move") {
-        const mv = data.move || [];
-        (g.moves ??= []).push(mv);
+        const mv = data.move || [], had = (g.moves ??= []), no = Number(data.move_number);
+        // OGS numbers each move: one we have already isn't played twice, and after a gap the whole game is asked for again
+        if (Number.isInteger(no) && no >= 1 && no !== had.length + 1) {
+          const same = had[no - 1];
+          if (same && same[0] === mv[0] && same[1] === mv[1]) return;
+          this.hub.platform.log.info(`OGS game ${gid}: move ${no} came with ${had.length} here — asking for the game again`);
+          void this.send("game/connect", { game_id: gid, chat: true }).catch(() => {});
+        }
+        had.push(mv);
         if (this.ex(gid).undo) {       // playing on answers an open undo request
           this.ex(gid).undo = null;
           await this.hub.broadcast({ ev: "undo", server: this.name, game_id: gid, undo: null });
@@ -832,6 +864,8 @@ export class OGS implements Adapter {
     }
   }
 
+  gameNow(gid: Json): Json { const n = Number(gid); return this.games.has(n) ? this.norm(n) : null; }
+
   // ---------- normalising ----------
   /** Why OGS stopped the clock when no player paused it (correspondence games stop for weekends and vacations,
    *  which neither player can resume): the game view says that instead of "Either player can resume it". */
@@ -886,12 +920,14 @@ export class OGS implements Adapter {
     // OGS keeps paused_since after a resume; pause.paused says whether it's paused now
     const paused = isObj(c.pause) ? Boolean(c.pause.paused) : Boolean(c.paused_since);
     const why = paused ? OGS.pauseWhy(c) : null;
+    // (a pause uses no time: what was used counts up to where the pause began)
+    const upTo = paused && Number(c.paused_since) > 0 ? Math.min(c.now || now, Number(c.paused_since)) : c.now || now;
     return { to_move: toMove, black: side(c.black_time), white: side(c.white_time),
              last_move: c.last_move ?? null,
              paused, ...(why ? { pause_text: why } : {}),
              pauses_left: this.pausesLeft(c),
              // seconds the player to move has used since their clock was last set
-             elapsed: Math.max(0, ((c.now || now) - (c.last_move || now)) / 1000),
+             elapsed: Math.max(0, (upTo - (c.last_move || now)) / 1000),
              // rengo: your team's turn isn't yet yours; only the player OGS names moves
              ...(teams ? { current_player: cur ?? null, rengo_turn: Boolean(this.user && cur != null && Number(cur) === Number(this.user.id)) } : {}) };
   }
