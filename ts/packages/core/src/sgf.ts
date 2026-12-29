@@ -123,6 +123,17 @@ function pts(vals: string[], w: number, h: number): number[][] {
 const INFO = ["RE", "PB", "PW", "BR", "WR", "KM", "RU", "DT", "GN", "HA", "TM"];
 const isDigits = (s: string) => /^\d+$/.test(s);
 
+/** An SGF's komi: "6,5" is 6.5, and Chinese servers count in their own stones ("375" or "3.75" is 3¾ stones, 7.5 points).
+ *  (The page has the same.) */
+export function sgfKomi(s: string): number | null {
+  const m = /^\s*([-+]?\d*(?:[.,]?\d+)?)/.exec(s || "");
+  if (!m || !/\d/.test(m[1])) return null;
+  let v = Number(m[1].replace(",", "."));
+  if (Math.abs(v) >= 100) v /= 100;
+  if ((v * 2) % 1 !== 0) v *= 2;
+  return Number.isFinite(v) && Math.abs(v) <= 100 ? Math.round(v * 100) / 100 : null;
+}
+
 export function toSnapshot(sgf: string, server: string, gid: Json, meName?: string | null, url?: string | null): Json {
   if (!/\(\s*;/.test(sgf)) throw new Error("not an SGF game record");
   const ns = nodes(sgf);
@@ -148,18 +159,18 @@ export function toSnapshot(sgf: string, server: string, gid: Json, meName?: stri
       init.white.push(...pts(n.AW || [], width, height));
     }
   });
-  const re = g("RE");
-  const r0 = re.slice(0, 1).toUpperCase();
-  const winner = r0 === "B" ? "black" : r0 === "W" ? "white" : null;
-  const rest = re.length > 2 ? re.slice(2) : "";
-  const why: Record<string, string> = { R: "Resignation", RESIGN: "Resignation", T: "Time", TIME: "Time", F: "Forfeit", FORFEIT: "Forfeit" };
-  const outcome = why[rest.toUpperCase()] ?? (rest ? `${rest} points` : "");
+  // "B+3.5", "W+R", "B+Resign"; 0, Draw and Jigo are a draw; anything else ("Void", "?", words) has no winner
+  const re = g("RE").trim(), won = /^([BW])\s*\+\s*(.*)$/i.exec(re);
+  const winner = won ? (won[1].toUpperCase() === "B" ? "black" : "white") : null;
+  const rest = won ? won[2].trim() : "";
+  const why: Record<string, string> = { R: "Resignation", RESIGN: "Resignation", RESIGNATION: "Resignation", T: "Time", TIME: "Time", F: "Forfeit", FORFEIT: "Forfeit" };
+  const outcome = won ? why[rest.toUpperCase()] ?? (/^\d/.test(rest) ? `${rest} points` : rest)
+    : /^(0+([.,]0+)?|draw|jigo)$/i.test(re) ? "draw" : re === "?" ? "" : re;
   const pb = g("PB", "Black"), pw = g("PW", "White");
   let me: string | null = null;
   if (meName) me = pb.toLowerCase() === meName.toLowerCase() ? "black" : pw.toLowerCase() === meName.toLowerCase() ? "white" : null;
   const kmRaw = g("KM", "0") || "0";
-  const km = Number(kmRaw.trim());
-  const komi = kmRaw.trim() !== "" && !Number.isNaN(km) ? km : null;
+  const komi = sgfKomi(kmRaw);
   const tm = g("TM");
   return {
     server, id: gid, name: g("GN") || null, width, height,

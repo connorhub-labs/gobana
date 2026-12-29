@@ -83,6 +83,9 @@ test("two windows: each keeps the reviews, notes and closings of the other", () 
 
 test("SGF files from other programs: komi, stones set up later, several games, other encodings", () => {
   const c = run(RVF), open = (s: string) => c.sgfToReview(s, "x.sgf");
+  // (longer than any game: refused in words, before a review too deep to keep is made)
+  assert.equal(open("(;SZ[9]" + ";B[];W[]".repeat(2000) + ")").root.ch.length, 1);
+  assert.throws(() => open("(;SZ[9]" + ";B[];W[]".repeat(2001) + ")"), /too many moves/);
   assert.deepEqual(["375", "3.75", "6,5", "6.5", "650", "0", "-7.5", "", "none"].map((k) => c.sgfKomi(k)), [7.5, 7.5, 6.5, 6.5, 6.5, 0, -7.5, null, null]);
   const rv = open("(;SZ[9]KM[375];AB[aa][bb]AW[cc];AE[aa];W[dd];B[ee];AE[ee]AB[ff];W[gg])");
   const count = (p: number[]) => c.rvPos(rv, p).b.flat().reduce((a: number[], v: number) => { a[v]++; return a; }, [0, 0, 0]).slice(1);

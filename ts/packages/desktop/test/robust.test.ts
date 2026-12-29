@@ -1,0 +1,214 @@
+/** The computer app when something goes wrong: odd requests, a full disk, an update or a move of the data folder that was
+ *  cut off, folder names in any script. Own temporary folders and ports only. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { connect, type AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import WebSocket from "ws";
+import { Hub, api } from "@gobana/core";
+import { pickLan, routeAddress } from "../src/lanip";
+import { nodePlatform, fileLogger } from "../src/platform-node";
+import { makeServer } from "../src/server";
+import { findStatic } from "../src/main";
+import { nodeEngine } from "../src/engine-node";
+import { migrateHome } from "../src/paths";
+import { detached } from "../src/appwindow";
+import { finishSwap, swapIn, underSystemd } from "../src/updater";
+import { ownProcesses, repairStartup, startupDir } from "../src/autostart";
+
+const tmp = () => mkdtempSync(join(tmpdir(), "cg-"));
+
+async function served(fn: (port: number) => Promise<void>) {
+  const home = tmp();
+  const hub = new Hub(nodePlatform(home, "9.9.9-test", fileLogger(home, true)));
+  const server = makeServer({ hub, staticDir: findStatic(), port: 0, env: {}, home });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  try { await fn((server.address() as AddressInfo).port); } finally { server.close(); server.closeAllConnections(); }
+}
+test("two settings saved at the same moment are both kept; no temporary files stay", async () => {
+  const home = tmp(), hub = new Hub(nodePlatform(home, "9.9.9-test", fileLogger(home, true)));
+  await hub.store.saveSettings({ server_modes: {}, update_check: true, active: true });
+  for (let i = 0; i < 25; i++) {
+    const v = i % 2 === 0;
+    const r = await Promise.all([api.settings(hub, "POST", { update_check: v }), hub.store.changeSettings((s) => { s.app_auto = v; })]);
+    assert.equal(r[0].status, 200);
+    const s = await hub.store.settings();
+    assert.deepEqual([s.update_check, s.app_auto], [v, v]);
+  }
+  await Promise.all(Array.from({ length: 20 }, (_, i) => hub.platform.storage.set("x.json", String(i))));
+  assert.deepEqual(readdirSync(home).filter((f) => f.endsWith(".tmp")), []);
+});
+
+test("the home network's address: the one with the internet connection, never a virtual network's", async () => {
+  const wifi: [string, string] = ["Wi-Fi", "192.168.1.20"], vbox: [string, string] = ["VirtualBox Host-Only Network", "192.168.56.1"], ten: [string, string] = ["Ethernet", "10.0.0.20"];
+  assert.equal(pickLan([vbox, wifi], null), "192.168.1.20");
+  assert.equal(pickLan([vbox, ten], null), "10.0.0.20");
+  assert.equal(pickLan([["Ethernet 3", "192.168.56.1"], ten], "10.0.0.20"), "10.0.0.20");
+  assert.equal(pickLan([["utun4", "10.8.0.2"], wifi], "10.8.0.2"), "192.168.1.20", "a VPN isn't the home network");
+  assert.equal(pickLan([vbox], null), "192.168.56.1");
+  assert.equal(pickLan([], null), null);
+  const a = await routeAddress();
+  assert.ok(a === null || /^\d+\.\d+\.\d+\.\d+$/.test(a));
+});
+
+/** One raw request; the first line of the answer. */
+const raw = (port: number, text: string) => new Promise<string>((resolve) => {
+  const s = connect(port, "127.0.0.1", () => s.write(text));
+  let t = "";
+  s.on("data", (d) => { t += d; }); s.on("error", () => {});
+  s.on("close", () => resolve(t.split("\r\n")[0]));
+  setTimeout(() => s.destroy(), 1500);
+});
+
+test("server: handles odd request paths", async () => {
+  await served(async (port) => {
+    const H = `Host: localhost:${port}\r\n`;
+    const up = "Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n";
+    for (const p of ["//", "//:x/ws", "/\\"]) assert.match(await raw(port, `GET ${p} HTTP/1.1\r\n${H}${up}\r\n`), /403/, p);
+    assert.match(await raw(port, `GET // HTTP/1.1\r\n${H}Connection: close\r\n\r\n`), /404/);
+    assert.match(await raw(port, `GET /static/%zz HTTP/1.1\r\n${H}Connection: close\r\n\r\n`), /404/);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/`)).status, 200, "still running");
+  });
+});
+
+test("server: a damaged or too big page message closes that connection only", async () => {
+  await served(async (port) => {
+    for (const how of ["big", "frame"]) {
+      const w = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { Host: `localhost:${port}`, Origin: `http://localhost:${port}` } });
+      w.on("error", () => {});
+      await new Promise((r) => w.once("open", r));
+      const closed = new Promise((r) => w.once("close", r));
+      if (how === "big") w.send("a".repeat(1_100_000)); else (w as any)._socket.write(Buffer.from([0xff, 0xff, 0, 0, 0, 0]));
+      await closed;
+    }
+    assert.equal((await fetch(`http://127.0.0.1:${port}/`)).status, 200);
+  });
+});
+
+test("server: page headers", async () => {
+  await served(async (port) => {
+    const r = await fetch(`http://127.0.0.1:${port}/`);
+    assert.equal(r.headers.get("x-frame-options"), "DENY");
+    assert.match(r.headers.get("content-security-policy") || "", /frame-ancestors 'none'/);
+    assert.doesNotMatch(readFileSync(join(findStatic(), "index.html"), "utf8"), /<iframe/i, "nothing of ours uses a frame");
+  });
+});
+
+test("an engine download whose file can't be written says so, and the next try works", async () => {
+  const body = Buffer.alloc(600_000, 7), home = tmp();
+  const s = createServer((_, r) => { r.end(body); });
+  await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
+  const own = process.env.GOBANA_KATAGO; process.env.GOBANA_KATAGO = "none";     // (any computer has a target then)
+  try {
+    const e = nodeEngine(home)!;
+    const f = { name: "net.bin.gz", url: `http://127.0.0.1:${(s.address() as AddressInfo).port}/x`, sha256: createHash("sha256").update(body).digest("hex"), size: body.length };
+    mkdirSync(join(home, "katago", "net.bin.gz.part"), { recursive: true });
+    await assert.rejects(e.download(f as any, () => {}), /EISDIR|EACCES|EPERM|directory/);
+    (await import("node:fs")).rmSync(join(home, "katago", "net.bin.gz.part"), { recursive: true, force: true });
+    await e.download(f as any, () => {});
+    assert.equal(readFileSync(join(home, "katago", "net.bin.gz")).length, body.length);
+  } finally { s.close(); s.closeAllConnections(); if (own === undefined) delete process.env.GOBANA_KATAGO; else process.env.GOBANA_KATAGO = own; }
+});
+
+test("a copy of the old data folder that stopped half way is made again, not used", () => {
+  const d = tmp(), old = join(d, ".connorgo"), neu = join(d, ".gobana");
+  mkdirSync(join(old, "logins"), { recursive: true });
+  writeFileSync(join(old, "logins", "ogs.cred"), "testplayer\nmadeup-pass\n");
+  mkdirSync(join(neu + ".copying", "gamelogs"), { recursive: true });            // what an interrupted copy leaves
+  writeFileSync(join(neu + ".copying", "gamelogs", "g1.jsonl"), "{}\n");
+  assert.equal(migrateHome(neu, old, {}, 1), "moved");
+  assert.ok(existsSync(join(neu, "logins", "ogs.cred")));
+  assert.deepEqual(readdirSync(d).sort(), [".gobana"]);
+});
+
+/** An app folder and a new version for it. */
+function app() {
+  const d = tmp(), a = join(d, "app"), n = join(d, "new");
+  for (const [dir, v] of [[a, "old"], [n, "new"]]) {
+    mkdirSync(join(dir, "static"), { recursive: true });
+    writeFileSync(join(dir, "gobana.js"), v); writeFileSync(join(dir, "static", "index.html"), v); writeFileSync(join(dir, "VERSION"), v);
+  }
+  writeFileSync(join(a, "node.exe"), "runtime");
+  const read = () => ["gobana.js", "static/index.html", "VERSION", "node.exe"].map((f) => readFileSync(join(a, f), "utf8"));
+  return { a, n, read };
+}
+
+test("an update cut off half way is taken back at the next start; one that got to the end stays", () => {
+  const x = app();
+  swapIn(x.n, x.a);
+  assert.deepEqual(x.read(), ["new", "new", "new", "runtime"]);
+  assert.equal(finishSwap(x.a), null, "nothing left to do");
+  // cut off after the page was swapped, before gobana.js: as the files are then
+  const y = app();
+  mkdirSync(join(y.a, ".old")); mkdirSync(join(y.a, ".new"));
+  const mv = (f: string, t: string) => (require("node:fs") as typeof import("node:fs")).renameSync(f, t);
+  writeFileSync(join(y.a, ".swapping"), "x"); writeFileSync(join(y.a, ".old", "gobana.js"), "old");
+  mv(join(y.a, "static"), join(y.a, ".old", "static")); mv(join(y.n, "static"), join(y.a, "static"));
+  mv(join(y.a, "VERSION"), join(y.a, ".old", "VERSION"));
+  mv(join(y.n, "gobana.js"), join(y.a, ".new", "gobana.js"));
+  assert.equal(finishSwap(y.a), "back");
+  assert.deepEqual(y.read(), ["old", "old", "old", "runtime"]);
+  assert.equal(finishSwap(y.a), null);
+  // everything was in place, only the marker is left
+  writeFileSync(join(x.a, ".swapping"), "x");
+  assert.equal(finishSwap(x.a), "done");
+  assert.deepEqual(x.read(), ["new", "new", "new", "runtime"]);
+});
+
+test("the new files may be on another drive than the program", () => {
+  const x = app(), fs = require("node:fs") as typeof import("node:fs"), real = fs.renameSync;
+  // a rename between the two folders fails, as it does between drives
+  (fs as any).renameSync = (a: string, b: string) => { if (String(a).startsWith(x.n)) throw Object.assign(new Error("EXDEV: cross-device link not permitted"), { code: "EXDEV" }); real(a, b); };
+  try { swapIn(x.n, x.a); } finally { (fs as any).renameSync = real; }
+  assert.deepEqual(x.read(), ["new", "new", "new", "runtime"]);
+});
+
+test("started by systemd itself, or only from a desktop or terminal that systemd runs", () => {
+  const cg = (s: string) => () => `0::/user.slice/user-1000.slice/user@1000.service/app.slice/${s}\n`;
+  const id = { INVOCATION_ID: "abc" };
+  assert.equal(underSystemd({}, 5, cg("gobana.service")), false);
+  assert.equal(underSystemd({ ...id, SYSTEMD_EXEC_PID: "5" }, 5, cg("my-go.service")), true);
+  assert.equal(underSystemd({ ...id, SYSTEMD_EXEC_PID: "4" }, 5, cg("gnome-terminal-server.service")), false);
+  assert.equal(underSystemd(id, 5, cg("gobana.service")), true);
+  assert.equal(underSystemd(id, 5, cg("my-go.service")), true);
+  assert.equal(underSystemd(id, 5, cg("gnome-terminal-server.service")), false);
+  assert.equal(underSystemd(id, 5, cg("app-gnome-gobana-77.scope")), false);
+});
+
+test("opening a window with a program that isn't there never ends Gobana", async () => {
+  await new Promise<void>((r) => detached(join(tmp(), "no-such-program"), ["x"], r));
+});
+
+test("Windows: Startup items are saved so a folder name in any script works; older ones are saved again, only our own", { skip: process.platform !== "win32" }, () => {
+  const appdata = tmp(), was = process.env.APPDATA; process.env.APPDATA = appdata;
+  try {
+    const dir = join(appdata, "José 山田", "app"), out = join(appdata, "out.txt");
+    mkdirSync(dir, { recursive: true }); mkdirSync(startupDir(), { recursive: true });
+    const item = (d: string) => `Set sh = CreateObject("WScript.Shell")\r\nCreateObject("Scripting.FileSystemObject").CreateTextFile("${join(d, "ran.txt")}").Close\r\n`;
+    const ours = join(startupDir(), "Gobana.vbs"), other = join(startupDir(), "Gobana Tray.vbs");
+    writeFileSync(ours, item(dir), "utf8"); writeFileSync(other, item("C:\\another\\app"), "utf8");
+    assert.deepEqual(repairStartup(dir), [ours]);
+    assert.deepEqual([...readFileSync(ours).subarray(0, 2)], [0xff, 0xfe]);
+    assert.equal(readFileSync(other, "utf8"), item("C:\\another\\app"), "another copy's item stays as it is");
+    assert.deepEqual(repairStartup(dir), [], "once");
+    spawnSync("cscript", ["//nologo", "//B", ours], { windowsHide: true, timeout: 20000 });
+    assert.ok(existsSync(join(dir, "ran.txt")), "Windows reads the folder name right");
+    assert.ok(!existsSync(out));
+  } finally { process.env.APPDATA = was; }
+});
+
+test("Windows: stopping Gobana means this copy only", { skip: process.platform !== "win32" }, () => {
+  const dir = "C:\\Users\\O'Neil\\Gobana\\app";
+  const rows = [["C:\\x\\node.exe", `"node" "${dir}\\gobana.js" serve`, true], ["C:\\x\\node.exe", `"node" "D:\\second\\gobana.js" serve`, false],
+                [`${dir}\\node.exe`, `"${dir}\\..\\app\\node.exe" "C:\\Users\\O'Neil\\Gobana\\bin\\..\\app\\gobana.js"`, true],
+                ["C:\\x\\node.exe", "node -e gobana.js", false]] as const;
+  const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
+  const ps = `@(${rows.map(([e, c]) => `[pscustomobject]@{ExecutablePath=${q(e)};CommandLine=${q(c)}}`).join(",")}) | ForEach-Object { $x = $_; [bool]($x | Where-Object { ${ownProcesses(false, dir, true)} }) }`;
+  const r = spawnSync("powershell", ["-NoProfile", "-Command", ps], { encoding: "utf8", windowsHide: true });
+  assert.deepEqual(r.stdout.trim().split(/\r?\n/), rows.map((x) => (x[2] ? "True" : "False")), r.stderr);
+});

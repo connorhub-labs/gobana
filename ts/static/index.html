@@ -1195,7 +1195,7 @@ function appCard(a){
   switch(a.status){
     case "checking": line=`<div class="sub">Checking for updates…</div>`; break;
     case "up_to_date": line=`<div class="sub">Up to date</div>`; break;
-    case "available": line=`<div class="sub">Version <b>${esc(v)}</b> is available.</div>`; btn=`<button class="b pri" id="auInst">Download and install</button>`; break;
+    case "available": line=`<div class="sub">Version <b>${esc(v)}</b> is available.</div>`+(a.waiting?`<div class="sub">${esc(tr(a.waiting))}</div>`:""); btn=`<button class="b pri" id="auInst">Download and install</button>`; break;
     case "downloading": line=`<div class="sub">Downloading ${esc(v)}: ${a.progress??0}%</div><div style="height:4px;background:var(--line);border-radius:2px;margin-top:6px"><div style="height:4px;width:${Math.max(0,Math.min(100,a.progress??0))}%;background:var(--accent);border-radius:2px"></div></div>`; break;
     // (what holds back the automatic install never holds back Install now: a game only gets a note — gobana-reports#58)
     case "ready": { const game=["a live game is in progress","a Wi-Fi game is in progress","you just played a move"].includes(a.waiting||"");
@@ -1229,8 +1229,18 @@ async function appUpd(what,body,label,okMsg){
   try{ const r=await (await fetch("/api/app-update/"+what,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})})).json();
     if(!r.ok) throw new Error(r.error||"failed");
     if(S.status?.update) S.status.update.app=r.app;
+    if(r.metered){ $("#toast").style.display="none"; if(S.tab==="profile"&&!S.game) renderProfile(); appMeteredAsk(); return null; }
     toast(typeof okMsg==="function"?okMsg(r.app):tr(okMsg),"ok"); updDot(); if(S.tab==="profile"&&!S.game) renderProfile(); return r.app; }
   catch(x){ toast(trT("{0} failed: {1}",tr(label),tr(x.message)),"bad",7000); if(S.tab==="profile"&&!S.game) renderProfile(); return null; }
+}
+/* on mobile data a new version waits for a yes, like the computer player's download */
+function appMeteredAsk(){
+  const el=sheet("aumetered","On mobile data",`<b>You're on mobile data</b>
+    <div style="margin:8px 0 14px">The new version is a big download. On mobile data that uses your data allowance and can cost money.</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="b" id="am_wait">Wait for Wi-Fi</button><button class="b pri" id="am_go">Download anyway</button></div>`);
+  el.querySelector("#am_wait").onclick=()=>el.remove();
+  el.querySelector("#am_go").onclick=()=>{ el.remove(); appUpd("install",{metered_ok:true},"Starting the update","Update started ✓"); };
+  setTimeout(()=>el.querySelector("#am_go")?.focus(),0);
 }
 function bindAppUpdate(){
   const chk=$("#auChk"), inst=$("#auInst"), allow=$("#auAllow"), auto=$("#auAuto");
@@ -1631,7 +1641,7 @@ function renderGames(){
   let h=gamesTabs()+`<div class="row" style="margin-bottom:2px"><div class="grow sub">${gs.length} active game${gs.length===1?"":"s"}</div><button class="b" id="refresh">Refresh</button></div>`;
   const card=g=>`<div class="card gc${g.my_turn?" mine":""}" data-g="${esc(g.id)}" data-s="${g.server}"><span class="dot ${g.color==="white"?"w":"k"}" style="width:16px;height:16px"></span>
       <div class="grow"><div><b>vs ${esc(g.opponent)}</b> <span class="sub">${esc(rankShow(g.opponent_rank))}</span></div>
-      <div class="sub">${esc(LABEL[g.server])} · ${esc(g.size)}${g.speed?" · "+esc(SPEED_WORD[g.speed]||g.speed):""}${g.moves!=null?` · move ${g.moves}`:""}</div></div>
+      <div class="sub">${esc(LABEL[g.server])} · ${esc(g.size)}${g.speed?" · "+esc(SPEED_WORD[g.speed]||g.speed):""}${g.moves!=null?` · move ${esc(g.moves)}`:""}</div></div>
       ${scoreTurn(g)?`<button class="b pri">Check score</button>`:g.my_turn?`<button class="b pri">Play</button>`:`<span class="sub">${esc(g.phase==="stone removal"?"Scoring":"Waiting")}</span>`}</div>`;
   // adjourned (KGS put the game away when a player left): Resume loads it again
   const adj=gs.filter(g=>g.adjourned);
@@ -4076,7 +4086,7 @@ function sgfKomi(s){
   return Number.isFinite(v)&&Math.abs(v)<=100?Math.round(v*100)/100:null;
 }
 /** An SGF file's text. Many are in the encoding of the place they were made, named in CA[…] or not at all: UTF-8 when it
- *  reads as that, else what CA says, else the usual one for the page's language. (The same as core's sgfText.) */
+ *  reads as that, else what CA says, else the usual one for the page's language. (Every way in uses this: a computer and Android hand over the bytes.) */
 function sgfText(buf){
   const b=new Uint8Array(buf), read=(e,strict)=>{ try{ return new TextDecoder(e,{fatal:!!strict}).decode(b); }catch(x){ return null; } };
   if(b[0]===0xff&&b[1]===0xfe) return read("utf-16le"); if(b[0]===0xfe&&b[1]===0xff) return read("utf-16be");
@@ -4104,20 +4114,22 @@ function sgfToReview(text,fname){
   const setup=p=>[...pts(p.AE).map(q=>[...q,0]),...pts(p.AB).map(q=>[...q,1]),...pts(p.AW).map(q=>[...q,2])], pl=p=>({W:2,B:1})[one(p,"PL").toUpperCase()[0]]||0;
   rv.root.mk=marks(p0); rv.root.cm=one(p0,"C");
   let count=0;
+  // (a review is kept and drawn as moves inside moves: a line much longer than any game would be too deep for that)
+  const LINE_MAX=4000;
   // stones put on or taken off after the start: part of the move before them, or (a variation that begins with them) a
   // step of its own; right at the start they're simply the starting position
-  const build=(parent,tr,from,fork)=>{ let cur=parent;
+  const build=(parent,tr,from,fork,deep)=>{ let cur=parent;
     for(let k=from;k<tr.seq.length;k++){ const p=tr.seq[k], mv=p.B?[1,p.B[0]]:p.W?[2,p.W[0]]:null;
       if(!mv){ const st=setup(p), next=pl(p);
-        if(st.length&&cur===parent&&fork){ const n={m:null,set:true,c:3-(next||rvToPlay(rv,cur)),st,ch:[],mk:marks(p),cm:one(p,"C")}; cur.ch.push(n); cur=n; continue; }
+        if(st.length&&cur===parent&&fork){ const n={m:null,set:true,c:3-(next||rvToPlay(rv,cur)),st,ch:[],mk:marks(p),cm:one(p,"C")}; deep++; cur.ch.push(n); cur=n; continue; }
         if(st.length&&cur===rv.root){ for(const [x,y,v] of st){ for(const k of ["black","white"]) rv.initial[k]=rv.initial[k].filter(q=>q[0]!==x||q[1]!==y); if(v) rv.initial[v===1?"black":"white"].push([x,y]); } }
         else if(st.length) cur.st=(cur.st||[]).concat(st);
         if(next){ if(cur===rv.root) rv.firstColor=next; else cur.pl=next; }
         if(p.C) cur.cm=(cur.cm?cur.cm+"\n":"")+p.C[0]; Object.assign(cur.mk,marks(p)); continue; }
-      if(++count>20000) throw new Error("the file has too many moves");
+      if(++count>20000||++deep>LINE_MAX) throw new Error("the file has too many moves");
       const n={m:pt(mv[1]),c:mv[0],ch:[],mk:marks(p),cm:one(p,"C")}; const st=setup(p); if(st.length) n.st=st; cur.ch.push(n); cur=n; }
-    for(const sub of tr.subs) build(cur,sub,0,tr.subs.length>1); };
-  build(rv.root,t,1);
+    for(const sub of tr.subs) build(cur,sub,0,tr.subs.length>1,deep); };
+  build(rv.root,t,1,false,0);
   // who begins, when the record doesn't say: whoever its first move is by; with only black stones set up, White
   if(!pl(p0)&&rv.firstColor===1){ const m1=rv.root.ch[0]; if(m1?m1.c===2&&!m1.set:rv.initial.black.length&&!rv.initial.white.length) rv.firstColor=2; }
   let n=rv.root; while(n.ch.length){ n.ch[0].main=true; n=n.ch[0]; }         // the file's first line counts as its main line
@@ -5276,13 +5288,13 @@ window.GobanaReceive=r=>{
   addProfileFrom(r.text);
 };
 if(window.__cgShared){ const r=window.__cgShared; window.__cgShared=null; setTimeout(()=>window.GobanaReceive(r),0); }
-/* A .sgf file opened with Gobana (gobana-reports#36): the Android app hands it over ({text, name} or {error}); on a
+/* A .sgf file opened with Gobana (gobana-reports#36): the Android app hands it over ({b64: the file's bytes, name} or {error}); on a
    computer `gobana open file.sgf` opens the window at #open-sgf=<id> and the page fetches it once. Study shows it. */
 function openSgfIn(r){
-  if(!r||(!r.text&&!r.error)) return;
-  if(r.error) return toast(trT("Couldn't open that game record: {0}",r.error),"bad",8000);
+  if(!r||(!r.b64&&!r.text&&!r.error)) return;
+  if(r.error) return toast(trT("Couldn't open that game record: {0}",tr(r.error)),"bad",8000);
   const name=String(r.name||"game.sgf");
-  try{ const v=sgfToReview(String(r.text),name), said=openedSgf(v,name); closeGame(true); RV.mode="reviews"; showTab("review"); rvAdd(v); renderReview(); toast(said,"ok",said.length>60?6000:2600); }
+  try{ const v=sgfToReview(r.b64?sgfText(Uint8Array.from(atob(r.b64),c=>c.charCodeAt(0))):String(r.text),name), said=openedSgf(v,name); closeGame(true); RV.mode="reviews"; showTab("review"); rvAdd(v); renderReview(); toast(said,"ok",said.length>60?6000:2600); }
   catch(e){ toast(trT("Couldn't open that game record: {0}",e.message||e),"bad",8000); }
 }
 window.GobanaOpenSgf=openSgfIn;
