@@ -7,6 +7,7 @@ import type { Adapter, Hub } from "./hub";
 import { steady } from "./clock";
 import { HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
+import { readData } from "./store";
 import { Deferred, errText, isObj, MARKS_CHANGED, pyInt, pyStr, pyTitle, same, SEARCH_LOST, Signal, sleep, withTimeout, type Json } from "./util";
 
 export const KGS_URL = "https://www.gokgs.com/json/access";
@@ -555,9 +556,12 @@ export class KGS implements Adapter {
   private dismissedLoaded = false;
   private async loadDismissed() {
     if (this.dismissedLoaded) return;
-    this.dismissedLoaded = true;
-    try { for (const t of JSON.parse((await this.hub.platform.storage.get(KGS_DISMISSED)) ?? "[]")) this.dismissed.add(String(t)); } catch { /* none */ }
+    const waiting = this.dismissed.size > 0;         // (removed while the file couldn't be read)
+    try { for (const t of (await readData(this.hub.platform.storage, KGS_DISMISSED, this.hub.platform.log, Array.isArray)) ?? []) this.dismissed.add(String(t)); this.dismissedLoaded = true; }
+    catch (e) { this.hub.platform.log.info(`KGS adjourned games: ${errText(e)}`); return; }        // (not now: read at the next look, and not saved over)
+    if (waiting) await this.saveDismissed().catch((e) => this.hub.platform.log.info(`KGS adjourned games: ${errText(e)}`));
   }
+  private async saveDismissed() { await this.hub.platform.storage.set(KGS_DISMISSED, JSON.stringify([...this.dismissed].slice(-200))); }
 
   /** games this session saw end (their archive keys): KGS's archive keeps listing a game as still going ("inPlay") for a
    *  while after it ends, which put finished games back on Home as "Adjourned" after a Refresh (round 43) */
@@ -570,17 +574,18 @@ export class KGS implements Adapter {
   private async loadRemembered() {
     await this.loadDismissed();
     if (!this.rememberedLoaded) {
-      this.rememberedLoaded = true;
       try {
-        for (const e of JSON.parse((await this.hub.platform.storage.get(KGS_REMEMBERED)) ?? "[]"))
-          if (isObj(e) && e.key && Date.now() - Number(e.at || 0) < KGS_REMEMBER_DAYS * 86400000) this.remembered.set(String(e.key), e);
-      } catch { /* none */ }
+        for (const e of (await readData(this.hub.platform.storage, KGS_REMEMBERED, this.hub.platform.log, Array.isArray)) ?? [])
+          if (isObj(e) && e.key && !this.remembered.has(String(e.key)) && Date.now() - Number(e.at || 0) < KGS_REMEMBER_DAYS * 86400000) this.remembered.set(String(e.key), e);
+        this.rememberedLoaded = true;
+      } catch (e) { this.hub.platform.log.info(`KGS adjourned games: ${errText(e)}`); }
     }
     for (const [k, e] of this.remembered) if (!this.adjourned.has(k) && !this.dismissed.has(k)) this.adjourned.set(k, e);
     this.refreshOverview();
   }
   private async saveRemembered() {
-    await this.hub.platform.storage.set(KGS_REMEMBERED, JSON.stringify([...this.remembered.values()].slice(-50))).catch(() => {});
+    if (!this.rememberedLoaded) await this.loadRemembered();
+    if (this.rememberedLoaded) await this.hub.platform.storage.set(KGS_REMEMBERED, JSON.stringify([...this.remembered.values()].slice(-50))).catch(() => {});
   }
   /** The key a game of ours is kept under while adjourned: KGS's archive timestamp, or its channel. */
   adjournKey(cid: number): string {
@@ -1891,7 +1896,7 @@ export class KGS implements Adapter {
         this.dismissed.add(ts);
         this.adjourned.delete(ts);
         await this.forgetAdjourned(ts);
-        await this.hub.platform.storage.set(KGS_DISMISSED, JSON.stringify([...this.dismissed].slice(-200)));
+        if (this.dismissedLoaded) await this.saveDismissed();
         this.refreshOverview();
         return { ok: true };
       }

@@ -4,7 +4,10 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Hub } from "../src/hub";
+import { KGS } from "../src/kgs";
 import { ogsToken } from "../src/ogs";
+import { Store } from "../src/store";
+import { checkUpdate } from "../src/update";
 import { receive, sealOffline } from "../src/copy";
 import { Computer, NETWORKS } from "../src/katago";
 import * as util from "../src/util";
@@ -63,6 +66,91 @@ test("a game against the computer that can't be saved says so, until it is saved
   assert.equal(c.norm(g).status_note, undefined);
   assert.equal(JSON.parse(f.files.get("computer/games.json")!)[0].moves.length, 4, "all of it");
   await c.stop();
+});
+
+test("a game against the computer that couldn't be saved is saved later by itself, a finished one too", async () => {
+  const f = disk();
+  f.platform.engine = { target: "bundled", threads: 1, have: async (n: string[]) => Object.fromEntries(n.map((x) => [x, true])), download: async () => {}, start: async () => { throw new Error("not in this test"); } } as any;
+  const hub = new Hub(f.platform), c = new Computer(hub), page = fakeClient(); hub.adapters.set("computer", c); hub.clients.add(page as never);
+  await c.start(); c.saveAgainMs = 30;
+  const { game_id } = await c.act("new_game", { size: 9, level: "strong", color: "black", komi: 6.5 }), saved = () => JSON.parse(f.files.get("computer/games.json")!)[0].phase;
+  f.no = /^computer\//; f.logs.length = 0;
+  await c.act("resign", { game_id });
+  const last = () => page.got.filter((m) => m.ev === "game").at(-1).game;
+  assert.deepEqual([last().phase, last().status_note, last().status_vars], ["finished", "This game isn't saved: {0}", [FULL]]);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(saved(), "play"); assert.equal(f.logs.filter((l) => /saving computer games/.test(l)).length, 1, "one line, not one for each try");
+  f.no = null; await until(() => saved() === "finished"); await until(() => !last().status_note);
+  await c.stop();
+});
+
+test("data files: one that can't be read just now is never saved over, a damaged one is kept as a copy first", async () => {
+  const f = fakePlatform([]), get = f.platform.storage.get, busy = () => Object.assign(new Error("EBUSY: resource busy or locked, open 'C:\\Users\\madeup\\x'"), { code: "EBUSY", syscall: "open" });
+  let held: RegExp | null = /./; f.platform.storage.get = async (k) => { if (held?.test(k)) throw busy(); return get(k); };
+  const engine = { target: "bundled", threads: 1, have: async (n: string[]) => Object.fromEntries(n.map((x) => [x, true])), download: async () => {}, start: async () => { throw new Error("not in this test"); } };
+  f.platform.engine = engine as any;
+  const old = { id: "c1", n: 9, me: "black", level: "strong", komi: 6.5, handicap: 0, rules: "japanese", moves: [[4, 4]], phase: "play", removed: [], winner: null, outcome: "", started: 1, ended: null };
+  const odd = { ...old, id: "c0", moves: [[4, 4], [4, 4]] };
+  // games against the computer
+  f.files.set("computer/games.json", JSON.stringify([odd, old]));
+  const c = new Computer(new Hub(f.platform)); c.readAgainMs = 30; await c.start();
+  const { game_id } = await c.act("new_game", { size: 9, level: "strong", color: "black", komi: 6.5 });
+  assert.equal(JSON.parse(f.files.get("computer/games.json")!).length, 2, "not written over");
+  assert.deepEqual((await c.act("open", { game_id })).status_vars, ["another program has the file open"]);
+  held = null; await until(() => JSON.parse(f.files.get("computer/games.json")!).length === 3);
+  assert.deepEqual(JSON.parse(f.files.get("computer/games.json")!).map((g: any) => g.id), ["c0", game_id, "c1"]);
+  assert.equal(c.overview.length, 2); await c.stop();
+  f.files.set("computer/games.json", '[{"id":"c1",'); const d = new Computer(new Hub(f.platform)); await d.start();
+  const copy = [...f.files.keys()].find((k) => k.startsWith("computer/games.damaged-")); assert.equal(f.files.get(copy!), '[{"id":"c1",'); await d.stop();
+  // KGS's adjourned games
+  f.files.set("kgs-dismissed-adjourned.json", '["a"]'); f.files.set("kgs-adjourned.json", JSON.stringify([{ key: "k1", at: Date.now(), players: {} }]));
+  held = /^kgs/; const k = new KGS(new Hub(f.platform)) as any; k.connected = true;
+  await k.act("forget_adjourned", { timestamp: "b" }); await k.saveRemembered();
+  assert.equal(f.files.get("kgs-dismissed-adjourned.json"), '["a"]'); assert.ok(f.files.get("kgs-adjourned.json")!.includes("k1"));
+  held = null; await k.loadDismissed(); assert.deepEqual(JSON.parse(f.files.get("kgs-dismissed-adjourned.json")!).sort(), ["a", "b"]);
+  await k.act("forget_adjourned", { timestamp: "c" }); assert.deepEqual(JSON.parse(f.files.get("kgs-dismissed-adjourned.json")!).sort(), ["a", "b", "c"]);
+  await k.saveRemembered(); assert.ok(f.files.get("kgs-adjourned.json")!.includes("k1"));
+});
+
+test("saved logins and names: a file that can't be read just now is as it was", async () => {
+  const f = fakePlatform([]), get = f.platform.storage.get; let held = false;
+  f.platform.storage.get = async (k) => { if (held) throw Object.assign(new Error("EBUSY"), { code: "EBUSY" }); return get(k); };
+  f.files.set("past-names.json", '["one"]'); const s = new Store(f.platform.storage);
+  await s.saveCred("dgs", "two", "pw"); await s.writeOauth({ access_token: "A1" }); held = true;
+  await s.addName("three");
+  assert.deepEqual(JSON.parse(f.files.get("past-names.json")!), ["one", "two"]);
+  assert.deepEqual(await s.pastNames(), ["one", "two", "three"]);
+  assert.deepEqual(await s.readCred("dgs"), ["two", "pw"]); assert.deepEqual(await s.readOauth(), { access_token: "A1" });
+  held = false; await s.addName("four");
+  assert.deepEqual(JSON.parse(f.files.get("past-names.json")!), ["one", "two", "three", "four"]);
+  await s.removeCred("dgs"); await s.removeOauth(); held = true;
+  assert.equal(await s.readCred("dgs"), null); assert.equal(await s.readOauth(), null);
+});
+
+test("an OGS token renewed while its file can't be read is kept, and saved later", async () => {
+  const f = fakePlatform([]), st = f.platform.storage, get = st.get, set = st.set; let held = false, valid = "R1";
+  const busy = () => Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+  st.get = async (k) => { if (held) throw busy(); return get(k); }; st.set = async (k, v) => { if (held) throw busy(); return set(k, v); };
+  f.files.set("logins/ogs.oauth.json", JSON.stringify({ client_id: "x", access_token: "A1", refresh_token: "R1", expires_at: 1 }));
+  const hub = new Hub(f.platform), session = { request: async (_m: string, _u: string, o: any) => {
+    if (o.form.refresh_token !== valid) return { status: 400, text: "{}" };
+    valid = "R2"; held = true; return { status: 200, text: JSON.stringify({ access_token: "A2", refresh_token: "R2", expires_in: 2592000 }) }; } } as any;
+  assert.equal(await ogsToken(hub, session), "A2");
+  held = false; assert.equal(await ogsToken(hub, session), "A2");
+  assert.equal(JSON.parse(f.files.get("logins/ogs.oauth.json")!).refresh_token, "R2");
+});
+
+test("a download that something in between changed, refused or cut off is said in words", async () => {
+  const { netOdd, NET_CERT, NET_CHANGED, NET_CUT } = util;
+  let bad: unknown; try { JSON.parse("<!doctype html>"); } catch (e) { bad = e; }
+  assert.equal(netOdd(bad), NET_CHANGED); assert.equal(netOdd(new Error("HTTP 407 for /x")), NET_CHANGED); assert.equal(netOdd(new TypeError("terminated")), NET_CUT);
+  assert.equal(netOdd(new TypeError("fetch failed", { cause: Object.assign(new Error("certificate is not yet valid"), { code: "CERT_NOT_YET_VALID" }) } as any)), NET_CERT);
+  assert.equal(netOdd(new TypeError("fetch failed", { cause: new Error("") } as any)), NET_CHANGED); assert.equal(netOdd(new TypeError("fetch failed")), null);
+  assert.equal(netOdd(new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo ENOTFOUND x"), { code: "ENOTFOUND" }) } as any)), null);
+  for (const ch of ["stable", "beta"]) {
+    const f = fakePlatform([() => ({ text: "<html>Sign in to the hotel's network</html>" })]); f.files.set("settings.json", JSON.stringify({ update_channel: ch }));
+    const hub = new Hub(f.platform); await checkUpdate(hub); assert.equal(hub.update.error, NET_CHANGED, ch);
+  }
 });
 
 const CREDS = { "logins/kgs.cred": "old\npw1\n", "logins/dgs.cred": "olddgs\npw2\n", "settings.json": JSON.stringify({ update_check: false, server_modes: { fox: "hidden" } }) };

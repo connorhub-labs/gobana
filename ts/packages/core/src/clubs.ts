@@ -91,11 +91,15 @@ export class Clubs {
   async load(): Promise<void> {
     if (this.loaded) return;
     await this.me.load(this.hub);
+    let all = true;
     for (const k of await this.hub.platform.storage.list("clubs/")) {
-      try { const d = JSON.parse((await this.hub.platform.storage.get(k)) || "null"); const ok = await this.check(d); if (ok) this.clubs.set(ok.id, ok); }
+      let text: string | null;
+      try { text = await this.hub.platform.storage.get(k); }
+      catch (e) { all = false; this.hub.platform.log.info(`club ${k}: ${errText(e)}`); continue; }    // (not now: at the next look)
+      try { const ok = await this.check(JSON.parse(text || "null")); if (ok && !this.clubs.has(ok.id)) this.clubs.set(ok.id, ok); }
       catch (e) { this.hub.platform.log.info(`club ${k}: ${errText(e)}`); }
     }
-    this.loaded = true;
+    this.loaded = all;
   }
   private async save(d: ClubDoc): Promise<void> { await this.hub.platform.storage.set(`clubs/${d.id}`, JSON.stringify(d)); }
 

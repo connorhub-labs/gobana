@@ -23,7 +23,9 @@ export async function cleanTemps(home: string, olderMs = 5 * 60_000): Promise<vo
 }
 
 let writes = 0;
-export function fileStorage(home: string): Storage {
+/** `patience`: reading a file another program has open is tried for longer until then (performance.now()): at the start,
+ *  when giving up would mean not starting. */
+export function fileStorage(home: string, patience?: { until: number; say(m: string): void }): Storage {
   const root = resolve(home);
   const pathOf = (key: string) => {
     const p = resolve(root, key);
@@ -35,7 +37,7 @@ export function fileStorage(home: string): Storage {
   return {
     async get(key) {
       const p = pathOf(key);
-      try { return await whileHeld(() => fsp.readFile(p, "utf8")); }
+      try { return await whileHeld(() => fsp.readFile(p, "utf8"), patience && { until: patience.until, say: () => patience.say(`${key} can't be read just now (another program has it open): waiting for it`) }); }
       catch (e: any) { if (e.code === "ENOENT") return null; throw e; }
     },
     async set(key, value) {
@@ -54,7 +56,7 @@ export function fileStorage(home: string): Storage {
     async append(key, text) {
       const p = pathOf(key);
       await fsp.mkdir(dirname(p), { recursive: true, mode: 0o700 });
-      await fsp.appendFile(p, text, { encoding: "utf8", mode: secret(key) ? 0o600 : 0o644 });
+      await whileHeld(() => fsp.appendFile(p, text, { encoding: "utf8", mode: secret(key) ? 0o600 : 0o644 }));
     },
     async stat(key) {
       try { const s = await fsp.stat(pathOf(key)); return { mtime: s.mtimeMs, size: s.size }; }
@@ -81,11 +83,12 @@ const renameOver = (from: string, to: string) => whileHeld(() => fsp.rename(from
 
 /** Windows refuses while another program (or our own next write) has the file open for a moment: tried again for up to
  *  about a second. */
-async function whileHeld<T>(fn: () => Promise<T>): Promise<T> {
+async function whileHeld<T>(fn: () => Promise<T>, longer?: { until: number; say(): void }): Promise<T> {
   for (let i = 0; ; i++) {
     try { return await fn(); }
-    catch (e: any) { if (i >= 10 || !["EPERM", "EACCES", "EBUSY"].includes(e.code)) throw e; }
-    await new Promise((r) => setTimeout(r, 20 * (i + 1)));
+    catch (e: any) { if (!["EPERM", "EACCES", "EBUSY"].includes(e.code) || (i >= 10 && !(longer && performance.now() < longer.until))) throw e; }
+    if (i === 10) longer?.say();
+    await new Promise((r) => setTimeout(r, 20 * (Math.min(i, 14) + 1)));
   }
 }
 
@@ -118,14 +121,15 @@ export function fileLogger(home: string, quiet = false): Logger {
   };
 }
 
-export function nodePlatform(home: string, version: string, log: Logger): Platform {
+/** `startMs`: how long the start waits for a file another program has open */
+export function nodePlatform(home: string, version: string, log: Logger, startMs = 0): Platform {
   return {
     kind: "desktop",
     version,
     deviceName: hostname(),
     uptime,
     log,
-    storage: fileStorage(home),
+    storage: fileStorage(home, startMs ? { until: performance.now() + startMs, say: (m) => log.warn(m) } : undefined),
     http: {
       async request(req): Promise<HttpResponse> {
         const r = await fetch(req.url, { method: req.method, headers: req.headers, body: req.body,

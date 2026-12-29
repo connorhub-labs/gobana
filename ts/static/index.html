@@ -3724,6 +3724,8 @@ function renderActions(){
     if(rmAns) h+=`<button class="b pri" id="a-rmplay">Play</button><button class="b" id="a-rmdec">Decline</button>`;
     else if(g.me && (g.caps||{}).rematch && !g.archived && !(rematchFor(g)&&["sending","sent"].includes(rematchFor(g).state))) h+=`<button class="b" id="a-rematch">Rematch</button>`;
   }
+  // (a game against the computer that isn't saved says so to the end)
+  if(g.phase!=="play"&&g.server==="computer"&&!g.archived&&g.status_note) stt.innerHTML+=`<div class="sub">${esc(trT(g.status_note,...(g.status_vars||[])))}</div>`;
   // (the same buttons: left in place, or a press just as the clock updates would hit nothing)
   if(a._h!==h||!a.firstChild){ a.innerHTML=h; a._h=h; } a.classList.toggle("g2", g.phase==="play" && !!g.me);
   // two equal columns; an odd one out at the end takes the whole row instead of leaving a gap (gobana-reports#55)

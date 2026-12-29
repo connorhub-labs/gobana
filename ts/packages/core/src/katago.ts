@@ -22,6 +22,7 @@ import { steady } from "./clock";
 import type { EngineFile, EngineProcess } from "./platform";
 import { Board, gtpVertex, parseVertex } from "./tygem_ai";
 import { resultCode } from "./sgf";
+import { readData } from "./store";
 import { diskError, errText, Mutex, pyInt, same, withTimeout, type Json } from "./util";
 import { releasesWith } from "./releases";
 import { APP_INFO, BETA_LOOK, RELEASES_LIST } from "./update";
@@ -339,8 +340,16 @@ export class Computer implements Adapter {
     { busy: false, name: "", done: 0, total: 0, error: null, level: null };
   have: Record<string, boolean> = {};
   private saving = Promise.resolve();
-  /** why the games couldn't be saved the last time, until a save works again */
+  /** why the games couldn't be saved the last time, until a save works again; and the games the page was told so about */
   private unsaved: string | null = null;
+  private told = new Set<string>();
+  /** the saved games have been read (until then nothing is written over them), and the ones among them that don't make sense: kept as they are */
+  private loaded = false;
+  private odd: Json[] = [];
+  /** tried again by itself: reading after 5 s, saving after a minute */
+  private again: any = null;
+  readAgainMs = 5000;
+  saveAgainMs = 60_000;
   private lastProgress = 0;
   /** the newest ownership request (older ones still waiting for the engine are dropped) */
   private ownSeq = 0;
@@ -353,18 +362,43 @@ export class Computer implements Adapter {
   }
 
   async start(): Promise<void> {
-    try {
-      const raw = await this.hub.platform.storage.get(KEY);
-      const list: GameData[] = raw ? JSON.parse(raw) : [];
-      for (const d of Array.isArray(list) ? list : []) {
-        try { this.games.set(d.id, new CGame(d)); } catch (e) { this.hub.platform.log.warn(`computer game ${d?.id}: ${errText(e)}`); }
-      }
-    } catch (e) { this.hub.platform.log.warn(`computer games: ${errText(e)}`); }
+    this.stopped = false;
+    try { await this.load(); } catch (e) { this.hub.platform.log.warn(`computer games: ${errText(e)}`); this.tryAgain(); }
     await this.refreshHave();
     await this.refreshOverview();
   }
 
-  async stop(): Promise<void> { await this.runner.lock.run(async () => this.runner.stop()); }
+  /** The saved games, once; an error when they can't be read just now. */
+  private async load(): Promise<void> {
+    if (this.loaded) return;
+    const list = (await readData(this.hub.platform.storage, KEY, this.hub.platform.log, Array.isArray)) ?? [];
+    if (this.loaded) return;                   // (read meanwhile)
+    for (const d of list) {
+      try { if (!this.games.has(d.id)) this.games.set(d.id, new CGame(d)); } catch (e) { this.odd.push(d); this.hub.platform.log.warn(`computer game ${d?.id}: ${errText(e)}`); }
+    }
+    this.loaded = true;
+  }
+
+  /** What couldn't be read or saved, again in a while, until it works. */
+  private tryAgain(): void {
+    if (this.stopped) return;
+    this.again ??= setTimeout(async () => {
+      this.again = null;
+      if (this.unsaved !== null) return void this.save();
+      try { await this.load(); await this.refreshOverview(); } catch { this.tryAgain(); }
+    }, this.loaded ? this.saveAgainMs : this.readAgainMs);
+    this.again.unref?.();
+  }
+  private stopped = false;
+
+  /** Saved again: the games whose page says they aren't. */
+  private async tellSaved(): Promise<void> {
+    const told = [...this.told]; this.told.clear();
+    for (const id of told) { const g = this.games.get(id); if (g) await this.pushGame(g); }
+    await this.refreshOverview();
+  }
+
+  async stop(): Promise<void> { this.stopped = true; clearTimeout(this.again); this.again = null; await this.runner.lock.run(async () => this.runner.stop()); }
   async relogin(): Promise<void> {}
 
   private programFile(): string | null {
@@ -492,7 +526,8 @@ export class Computer implements Adapter {
     const players: Json = { [d.me]: { id: "me", name: "You", rank: "" }, [g.ai]: { id: "katago", name: "KataGo", rank: L.rank } };
     const tm = d.phase === "play" ? g.toMove() : null;
     const why = g.error && /^the computer stopped(?: \((.*)\))?$/s.exec(g.error), reason = why ? why[1] ?? "" : g.error;   // (said once)
-    const note = d.phase !== "play" ? null : g.fetching ? NOTES.fetching : g.error ? (reason ? NOTES.stopped : NOTES.stoppedPlain) : this.unsaved ? NOTES.unsaved : tm === g.ai ? NOTES.thinking : null;
+    if (this.unsaved) this.told.add(d.id);
+    const note = d.phase !== "play" ? (this.unsaved ? NOTES.unsaved : null) : g.fetching ? NOTES.fetching : g.error ? (reason ? NOTES.stopped : NOTES.stoppedPlain) : this.unsaved ? NOTES.unsaved : tm === g.ai ? NOTES.thinking : null;
     return { server: this.name, id: d.id, name: null, width: d.n, height: d.n, black: players.black, white: players.white,
              initial: { black: handicapPoints(d.n, d.handicap), white: [] }, initial_player: d.handicap > 1 ? "white" : "black",
              handicap: d.handicap > 1 ? d.handicap : 0, free_handicap: false, komi: d.komi, rules: d.rules === "chinese" ? "Chinese" : "Japanese",
@@ -530,16 +565,19 @@ export class Computer implements Adapter {
   }
 
   private save(): Promise<void> {
-    // finished games are kept a while (the newest), then left to the game log
-    const all = [...this.games.values()];
-    const done = all.filter((g) => g.d.phase === "finished").sort((a, b) => (b.d.ended ?? 0) - (a.d.ended ?? 0));
-    for (const g of done.slice(KEEP_FINISHED)) this.games.delete(g.id);
-    const text = JSON.stringify([...this.games.values()].map((g) => g.d));
     this.saving = this.saving.then(async () => {
-      try { await this.hub.platform.storage.set(KEY, text); this.unsaved = null; }
-      catch (e) {
-        this.hub.platform.log.warn(`saving computer games: ${errText(e)}`);
+      try {
+        await this.load();
+        // finished games are kept a while (the newest), then left to the game log
+        const all = [...this.games.values()];
+        const done = all.filter((g) => g.d.phase === "finished").sort((a, b) => (b.d.ended ?? 0) - (a.d.ended ?? 0));
+        for (const g of done.slice(KEEP_FINISHED)) this.games.delete(g.id);
+        await this.hub.platform.storage.set(KEY, JSON.stringify([...this.odd, ...[...this.games.values()].map((g) => g.d)]));
+        if (this.unsaved !== null) { this.unsaved = null; void this.tellSaved().catch(() => {}); }
+      } catch (e) {
+        if (this.unsaved === null) this.hub.platform.log.warn(`saving computer games: ${errText(e)} (tried again until it works)`);
         this.unsaved = diskError(e, this.hub.platform.kind === "mobile") ?? errText(e).slice(0, 80);
+        this.tryAgain();
       }
     });
     return this.saving;

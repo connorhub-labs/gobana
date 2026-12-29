@@ -50,7 +50,8 @@ async function startIfNeeded(): Promise<boolean> {
     : spawn(NODE, [ENTRY, "serve"], { detached: true, stdio: "ignore", windowsHide: true, cwd: HOME });
   kid.on("error", (e) => { failed = true; console.error(`Couldn't start Gobana: ${e.message}`); });
   kid.unref();
-  for (let i = 0; i < 60 && !failed; i++) { await new Promise((r) => setTimeout(r, 500)); if (await running()) return true; }
+  // (it may wait 30 s for a file another program has open)
+  for (let i = 0; i < 80 && !failed; i++) { await new Promise((r) => setTimeout(r, 500)); if (await running()) return true; }
   return false;
 }
 
