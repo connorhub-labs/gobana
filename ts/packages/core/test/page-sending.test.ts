@@ -19,6 +19,13 @@ test("the page and the core have the same list of what only reads", () => {
   assert.equal(same(JSON.parse(/const READS=new Set\((\[.*?\])\)/.exec(PAGE)![1])), same(READ_OPS));
 });
 
+test("a game that couldn't open while Gobana was away opens when it's back", () => {
+  const did = (game: object) => { const out: string[] = []; run(["askAgain"], { S: { game }, openGame: (s: string, i: number) => { out.push("open " + s + i); }, reopened: () => { out.push("asked"); } }).askAgain(); return out.join(); };
+  assert.equal(did({ server: "ogs", id: 5, failed: "x", offline: true }), "open ogs5");
+  assert.equal(did({ server: "ogs", id: 5, failed: "x", offline: false }), "");
+  assert.equal(did({ server: "ogs", id: 5 }), "asked");
+});
+
 test("the same thing sent twice (a double tap) goes out once, and again after its answer", async () => {
   const { c, sent } = line();
   const a = c.submit("Sending", "create_seek", { server: "ogs", size: 9 }), b = c.submit("Sending", "create_seek", { server: "ogs", size: 9 });

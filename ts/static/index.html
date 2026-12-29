@@ -754,7 +754,7 @@ function connect(){
 function reopened(g){
   call("open",{server:g.server,game_id:g.id}).then(n=>{ if(n&&n.id!=null&&n.server) onEvent({ev:"game",server:n.server,game:n}); }).catch(()=>{});
 }
-function askAgain(){ const g=S.game; if(g&&!g.archived&&!g.failed) reopened(g); }
+function askAgain(){ const g=S.game; if(g&&g.offline) openGame(g.server,g.id); else if(g&&!g.archived&&!g.failed) reopened(g); }
 /* phones can leave a socket half-dead after sleep or a network change (no close event): check it, and redial if it doesn't answer */
 async function heartbeat(){
   if(!ws || ws.readyState===0) return;
@@ -2845,7 +2845,7 @@ async function openGame(srv,id){
     if(g && S.game===req){S.game=srv==="computer"?compNames(g):g; renderGame(); if(!g.me&&S.bgw) bgDrop();}   // (another game to watch: it takes the kept one's place)
     // some servers send the game a moment later: don't wait on "Loading game…" for ever
     else if(S.game===req) setTimeout(()=>{ if(S.game===req) failed(trT("no answer from {0} — the game may have ended or no longer exist",LABEL[srv]||srv)); },15000); }
-  catch(e){ failed(e.message); }
+  catch(e){ if(S.game===req) req.offline=!ws||ws.readyState!==1; failed(e.message); }   // (offline: opened when Gobana is back, askAgain)
 }
 /* the open question about a game (askGame) goes when its game does */
 const askFits=q=>!!(ready(S.game)&&gameKey(S.game.server,S.game.id)===q.key&&S.game.phase===q.phase&&(q.n==null||(S.game.moves||[]).length===q.n));
@@ -6498,7 +6498,7 @@ fetch("/api/report/status",{cache:"no-store"}).then(r=>r.json()).then(d=>setRepo
 { const o=location.hash.match(/^#ogs-oauth=(\w+)/); if(o){ history.replaceState(null,"",location.pathname);
     setTimeout(()=>{ toast({ok:"Connected to OGS ✓ — signing in…",denied:"OGS sign-in was cancelled",expired:"That OGS sign-in took too long — try again",failed:"OGS didn't accept the sign-in — check the Client ID and Redirect URI"}[o[1]]||"OGS: "+o[1], o[1]==="ok"?"ok":"bad", 8000); showTab("profile"); },400); } }
 { const h=location.hash.match(/^#([a-z]+)\/([\w:.-]+)$/i);
-  if(h){ const go=(n=0)=>{ const on=S.status&&S.status.servers&&Object.prototype.hasOwnProperty.call(S.status.servers,h[1]);
+  if(h){ const go=(n=0)=>{ if(S.game) return; const on=S.status&&S.status.servers&&Object.prototype.hasOwnProperty.call(S.status.servers,h[1]);
       if(on) openGame(h[1],h[2]); else if(n<20) setTimeout(()=>go(n+1),500); };   // wait for status: Tygem only if it's on
     setTimeout(go,700); } }
 </script>
