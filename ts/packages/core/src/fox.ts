@@ -1103,8 +1103,14 @@ export class Fox implements Adapter {
   // ---------- invitations ----------
   ruleText(rule: Map<number, PbVal>): string {
     const size = pn(rule, 1, 19), main = pn(rule, 6), byo = pn(rule, 7), per = pn(rule, 8), hc = pn(rule, 3);
-    return [`${size}×${size}`, `${Math.floor(main / 60)} min` + (byo ? ` + ${per}×${byo}s` : ""),
-            hc > 1 ? `${hc} stones` : "", "friendly"].filter(Boolean).join(", ");
+    // 5: who has Black (all ones, or left out: Fox picks); 4: komi in hundredths, Chinese rules count it in stones
+    const black = opt(rule, 5), picks = black == null || black <= 0 || black >= 2 ** 63;
+    const komi = rule.has(4) ? pn(rule, 4) / 100 * (pn(rule, 9, 1) !== 2 ? 2 : 1) : null;
+    const time = [main ? (main % 60 ? `${main}s` : `${main / 60} min`) : "", byo ? `${per}×${byo}s` : ""].filter(Boolean).join(" + ");
+    // i18n: the invitation's terms, piece by piece
+    const colour = picks ? "colours by nigiri" : black === this.uid ? "you play Black" : "you play White";
+    return [`${size}×${size}`, colour, time,
+            hc > 1 ? `${hc} stones` : "", komi === null ? "" : `komi ${komi}`, "friendly"].filter(Boolean).join(", ");
   }
 
   async onInvite(payload: Uint8Array) {
