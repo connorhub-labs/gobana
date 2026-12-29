@@ -43,6 +43,7 @@ export async function login(hub: Hub, body: Json): Promise<ApiResult> {
   if (!isObj(body)) return bad(400, "bad request");
   const srv = String(body.server ?? "").toLowerCase();
   if (!(LOGIN_SERVERS as readonly string[]).includes(srv)) return bad(400, "unknown server");
+  const was = await hub.store.readCred(srv);
   await hub.store.removeSession(srv);           // a kept sign-in token belongs to the login being replaced
   if (body.remove) {
     await hub.store.removeCred(srv);
@@ -53,7 +54,14 @@ export async function login(hub: Hub, body: Json): Promise<ApiResult> {
     hub.platform.log.info(`login for ${srv} saved`);
     if (await switchToPlay(hub, srv)) return ok({ ok: true, mode: "play" });
   }
-  await hub.adapters.get(srv)?.relogin();
+  const a = hub.adapters.get(srv);
+  await a?.relogin();
+  if (a && was && (body.remove || was[0].toLowerCase() !== String(body.username ?? "").trim().toLowerCase())) {
+    // another account (or none): the last one's invitations and games go from the page too
+    await hub.forgetInvites(srv);
+    await hub.broadcast({ ev: "games", server: srv, games: a.overview });
+    if (a.seeksMsg) await hub.broadcast(a.seeksMsg());
+  }
   return ok({ ok: true });
 }
 

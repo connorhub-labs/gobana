@@ -63,6 +63,9 @@ export async function until(cond: () => boolean, ms = 2000): Promise<void> {
   }
 }
 
+/** Gobana's own request ids carry a time ("bob@m2x1abcd"): without it, to compare with fixed test data. */
+export const plainIds = (x: any): any => JSON.parse(JSON.stringify(x ?? null).replace(/@[0-9a-z]{7,10}(?=")/g, ""));
+
 /** A page connected to the hub, keeping what it was sent. */
 export function fakeClient() {
   const got: any[] = [];

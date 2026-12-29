@@ -123,6 +123,16 @@ export function challengeBody(m: Json) {
   };
 }
 
+/** Accepting a count whose dead stones changed after the page drew them (see Hub.checkSeen; KGS and DGS by their own id). */
+export const MARKS_CHANGED = "The dead stones just changed — check the board and Accept again";
+/** A search for a game that ended because the connection to its server did. */
+// i18n: the page shows this when it happens
+export const SEARCH_LOST = "The connection dropped, so your search for a game ended — start it again if you still want one";
+
+/** Ids of our own for things a server doesn't number (requests to play): never the same twice, also after a restart. */
+let lastStamp = 0;
+export const stamp = (): string => (lastStamp = Math.max(Date.now(), lastStamp + 1)).toString(36);
+
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** Reject if p doesn't settle within ms (like asyncio.wait_for). */
