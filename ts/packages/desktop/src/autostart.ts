@@ -159,18 +159,29 @@ export function managedStop(): boolean {
   return false;
 }
 
-/** Ask the running copy to end itself (through its service manager when it has one); true once nothing answers any more. */
-export async function stopRunning(): Promise<boolean> {
-  let r: any = null;
-  try { r = await (await fetch(PROBE + "/api/stop", { method: "POST", headers: { Origin: PROBE }, signal: AbortSignal.timeout(5000) })).json(); }
-  catch { /* an older copy doesn't know it */ }
-  if (!r?.ok) return !(await running());
-  if (r.managed) managedStop();            // (its login item may be gone already, with the manager still ending it: wait all the same)
-  for (let i = 0; i < 20; i++) {
-    if (!(await running())) return true;
-    await new Promise((s) => setTimeout(s, 250));
+/** Is there a login item whose copy the service manager keeps running? */
+const managedItem = () => process.platform === "darwin" ? [macPlist(), LEGACY.plist()].some((f) => existsSync(f))
+  : process.platform === "linux" && [linuxUnit(), LEGACY.unit()].some((f) => existsSync(f));
+const askToStop = async (): Promise<any> => {
+  try { return await (await fetch(PROBE + "/api/stop", { method: "POST", headers: { Origin: PROBE }, signal: AbortSignal.timeout(5000) })).json(); }
+  catch { return null; /* an older copy doesn't know it */ }
+};
+
+/** Ask the running copy to end itself (through its service manager when it has one); true once nothing answers any more.
+ *  A login item's copy may have been waiting for the port (it looks every 5 s): when it takes over, it's stopped too. */
+export async function stopRunning(o = { ask: askToStop, up: running, item: managedItem, unload: managedStop, waitMs: 7000 }): Promise<boolean> {
+  const pause = () => new Promise((s) => setTimeout(s, 250));
+  for (let again = false; ; again = true) {
+    const r = await o.ask();
+    if (!r?.ok) return !(await o.up());
+    if (r.managed) o.unload();             // (its login item may be gone already, with the manager still ending it: wait all the same)
+    let up = true;
+    for (let i = 0; i < 20 && (up = await o.up()); i++) await pause();
+    if (up) return false;
+    if (r.managed || again || !o.item()) return true;
+    for (const end = Date.now() + o.waitMs; !(up = await o.up()) && Date.now() < end;) await pause();
+    if (!up) return true;
   }
-  return false;
 }
 
 async function windows(action: string, say: (m: string) => void): Promise<number> {

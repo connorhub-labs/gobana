@@ -1,21 +1,23 @@
 /** `gobana serve`: run Gobana's desktop server. */
 import { basename, join } from "node:path";
-import { mkdirSync, chmodSync, statSync, truncateSync } from "node:fs";
+import { mkdirSync, chmodSync, readFileSync, statSync, truncateSync } from "node:fs";
 import type { Server } from "node:http";
-import { createServer } from "node:net";
+import { createServer, type Server as NetServer } from "node:net";
 import { startCore, update as upd, type Hub } from "@gobana/core";
 import { cleanTemps, nodePlatform, fileLogger } from "./platform-node";
 import { nodeEngine } from "./engine-node";
 import { makeServer, startingServer } from "./server";
 import { diagnostics, tail } from "./diag-node";
 import { autostart } from "./autostart";
-import { HOME, PORT, PORT_OK, build, buildLabel, copyId, findStatic, keptId, version, whose } from "./paths";
+import { APP_DIR, HOME, PORT, PORT_OK, build, buildLabel, copyId, findStatic, keptId, version, whose } from "./paths";
 import { MISSING, OTHER } from "./notice";
-import { CHECK, howInstalled, restartMode } from "./updater";
+import { CHECK, finishSwap, halfSwapped, howInstalled, restartMode } from "./updater";
 
 export { findStatic } from "./paths";
 
-function listen(server: Server, port: number, host: string): Promise<void> {
+const HOST = () => process.env.GOBANA_HOST || "127.0.0.1";
+
+function listen(server: NetServer, port: number, host: string): Promise<void> {
   return new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, host, () => { server.off("error", reject); resolve(); });
@@ -49,6 +51,25 @@ export async function claimPort(port: number, host: string, settleMs: number, wa
   }
 }
 
+/** An update that was cut off half way is put right, only while no copy is running (this one holds the port meanwhile): then
+ *  look for the page's own file. Without it nothing could be shown: the log says so too. */
+export async function pageThere(): Promise<boolean> {
+  if (halfSwapped()) {
+    const lock = createServer((c) => c.destroy());
+    if (await listen(lock, PORT, HOST()).then(() => true, () => false)) {
+      try { finishSwap(APP_DIR, 50); } catch (e) { console.error(`Couldn't finish an update that was cut off: ${(e as Error).message}`); }
+      await new Promise((r) => lock.close(r));
+    }
+  }
+  try { findStatic(); return true; } catch { fileLogger(HOME, true).error(MISSING); return false; }
+}
+
+/** The program's files as they were when this process loaded them (BUILD.json; null in a checkout) */
+const buildFile = () => { try { return readFileSync(join(APP_DIR, "BUILD.json"), "utf8"); } catch { return null; } };
+const loaded = buildFile();
+/** Was the program updated on the disk since this process started? */
+export const updatedSince = (was = loaded, now = buildFile()) => was !== null && now !== null && was !== now;
+
 /** What to say (and the exit code) when Gobana can't have the port */
 export interface Taken { say: string; code: number; account?: boolean }
 
@@ -66,11 +87,12 @@ export async function takePort(waitMs = 5000): Promise<Server | Taken> {
       await new Promise((r) => setTimeout(r, waitMs));
       continue;
     }
+    // the copy that had the port updated the program: this process still has the old one, so the service manager starts it again
+    if (restartMode() === "managed" && updatedSince()) return { say: "Gobana was updated meanwhile: starting the new version", code: 0 };
     makeHome(HOME);
-    // the page's own file: without it nothing could be shown (before the port is taken: the log and the window say why)
-    try { findStatic(); } catch { fileLogger(HOME, true).error(MISSING); return { say: MISSING, code: 1 }; }
+    if (!(await pageThere())) return { say: MISSING, code: 1 };         // (before the port is taken: the window says why)
     const server = startingServer({ stop: stopThis, copyId: keptId(copyId(HOME, true)) });
-    try { await listen(server, PORT, process.env.GOBANA_HOST || "127.0.0.1"); return server; }
+    try { await listen(server, PORT, HOST()); return server; }
     catch (e) { if ((e as NodeJS.ErrnoException).code !== "EADDRINUSE" || tries >= 20) throw e; }       // (another start took it just now: look who)
   }
 }
@@ -86,7 +108,7 @@ async function portTaken(): Promise<Taken | null> {
   if (!PORT_OK) return { say: `Gobana can't start: GOBANA_PORT is "${process.env.GOBANA_PORT}", and a port is a number from 1 to 65535. Change it, or leave it out to use 8101.`, code: 1 };
   // started by the service manager, which would only start it again: wait as long as it takes a copy to restart
   const managed = restartMode() === "managed";
-  const who = await claimPort(PORT, process.env.GOBANA_HOST || "127.0.0.1", managed ? 20000 : 1500, managed ? 20000 : process.stdout.isTTY ? 4000 : 8000);
+  const who = await claimPort(PORT, HOST(), managed ? 20000 : 1500, managed ? 20000 : process.stdout.isTTY ? 4000 : 8000);
   if (who === "gobana") return { say: `Gobana is already running: open http://localhost:${PORT}`, code: 0 };
   if (who === "account") return { say: OTHER, code: 1, account: true };
   if (who === "other") return { say: `Gobana can't start: another program is using port ${PORT}. Close that program, or set GOBANA_PORT to another number.`, code: 1 };

@@ -9,6 +9,8 @@ if [ -z "$USER_NAME" ] || [ "$USER_NAME" = "root" ] || [ "$USER_NAME" = "loginwi
     echo "Gobana: nobody is signed in to the desktop; sign in and run the installer again" >&2
     exit 1
 fi
+# what an update that was cut off left behind: these files are whole, and must not be mixed with older ones
+rm -rf "$APP/Contents/Resources/app/.swapping" "$APP/Contents/Resources/app/.old" "$APP/Contents/Resources/app/.new"
 USER_ID="$(id -u "$USER_NAME")"
 USER_HOME="$(dscl . -read "/Users/$USER_NAME" NFSHomeDirectory | awk '{print $2}')"
 LOG="$USER_HOME/Library/Logs/Gobana-install.log"
