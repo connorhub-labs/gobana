@@ -144,6 +144,10 @@ export const LOGIN_HELD = "the saved login can't be read just now: another progr
 export const DL_STALLED = "the download stalled: check the internet connection and try again";
 // i18n: the page shows it when the download's server answers with an error (HTTP 503)
 export const DL_HTTP = "the download's server answered with an error ({0}) — try again later";
+// i18n: the page shows these for a download that arrived but can't be used (the phone app says them in the same words)
+export const DL_DAMAGED = "the download was damaged (its checksum didn't match): try again";
+// i18n
+export const DL_KEEP = "couldn't keep the file";
 // i18n: the page shows it when the computer player's program file is gone again right after its download
 export const PROGRAM_TAKEN = "the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again";
 // i18n: the page shows these when the computer player's program file is missing or can't be run any more

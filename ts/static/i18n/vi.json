@@ -3403,5 +3403,7 @@
 "{0} hasn't answered yet: Gobana keeps trying": "{0} chưa trả lời: Gobana vẫn tiếp tục thử",
 "Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "Khi bạn lưu thông tin đăng nhập: các ván của bạn, và nhận ván mới khi bạn đang bật Hoạt động (xem công tắc ở trên cùng).",
 "Closed a review you hadn't used for a while ({0}) to make room": "Đã đóng một bản phân tích lâu không dùng ({0}) để lấy chỗ",
-"Annulled": "Đã hủy kết quả"
+"Annulled": "Đã hủy kết quả",
+"the download was damaged (its checksum didn't match): try again": "tệp tải về bị hỏng (mã kiểm tra không khớp): hãy thử lại",
+"couldn't keep the file": "không lưu được tệp"
 }

@@ -3403,5 +3403,7 @@
 "{0} hasn't answered yet: Gobana keeps trying": "{0} n'a pas encore répondu : Gobana continue d'essayer",
 "Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "Une fois un identifiant enregistré : tes parties, et de nouvelles tant que tu es actif (voir le bouton en haut).",
 "Closed a review you hadn't used for a while ({0}) to make room": "Une analyse que tu n'utilisais plus depuis un moment ({0}) a été fermée pour faire de la place",
-"Annulled": "Annulée"
+"Annulled": "Annulée",
+"the download was damaged (its checksum didn't match): try again": "le téléchargement était endommagé (la somme de contrôle ne correspondait pas) : réessaie",
+"couldn't keep the file": "impossible d'enregistrer le fichier"
 }

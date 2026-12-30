@@ -3403,5 +3403,7 @@
 "{0} hasn't answered yet: Gobana keeps trying": "{0} ainda não respondeu: o Gobana continua tentando",
 "Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "Quando você salvar um login: suas partidas, e aceitar novas enquanto estiver ativo (veja a chave no topo).",
 "Closed a review you hadn't used for a while ({0}) to make room": "Uma revisão que você não usava há algum tempo ({0}) foi fechada para liberar espaço",
-"Annulled": "Anulada"
+"Annulled": "Anulada",
+"the download was damaged (its checksum didn't match): try again": "o download estava danificado (a soma de verificação não bateu): tente de novo",
+"couldn't keep the file": "não foi possível salvar o arquivo"
 }

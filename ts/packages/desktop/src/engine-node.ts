@@ -12,7 +12,7 @@ import { join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { pipeline } from "node:stream/promises";
 import { gunzipSync } from "node:zlib";
-import { DISK_FULL, DL_STALLED, errText, katago, LINUX_OLD, netFailure, netOdd, PROGRAM_BAD, PROGRAM_GONE, PROGRAM_TAKEN, type Engine, type EngineFile, type EngineProcess } from "@gobana/core";
+import { DISK_FULL, DL_DAMAGED, DL_STALLED, errText, katago, LINUX_OLD, netFailure, netOdd, PROGRAM_BAD, PROGRAM_GONE, PROGRAM_TAKEN, type Engine, type EngineFile, type EngineProcess } from "@gobana/core";
 
 const SAFE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const safeName = (n: string) => { if (!SAFE.test(n) || n.includes("..")) throw new Error(`bad file name ${n}`); return n; };
@@ -122,7 +122,7 @@ export function nodeEngine(home: string): Engine | undefined {
             yield chunk;
           }
         }, createWriteStream(part));
-        if (hash.digest("hex") !== f.sha256.toLowerCase()) throw new Error("the download was damaged (its checksum didn't match): try again");
+        if (hash.digest("hex") !== f.sha256.toLowerCase()) throw new Error(DL_DAMAGED);
         if (f.program) {
           const folder = folderOf(name), tmp = folder + ".new";
           await fsp.rm(tmp, { recursive: true, force: true });

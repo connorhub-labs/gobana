@@ -79,6 +79,8 @@ const now = steadyS;
 /** A failure that passes by itself (no network, the sign-in service busy), not a refused login. */
 const temporary = (err: string) => Boolean(netFailure(err)) || /timed? ?out|\b(429|5\d\d)\b|TooManyRequests|InternalError|ServiceUnavailable/i.test(err);
 
+const LOGIN_CHANGED = "the login changed";      // (never shown)
+
 export class PlayGo implements Adapter {
   readonly name = "playgo";
   readonly label = "PlayGo";
@@ -765,7 +767,7 @@ export class PlayGo implements Adapter {
     // a list that didn't come (the network, PlayGo busy; not PlayGo's own no) is asked for again a little later
     const gen = this.loginGen; let missed = false;
     // (what comes for the last login after another one was saved is nobody's any more)
-    const ask = async (path: string) => { const d = await this.rest("GET", path); if (gen !== this.loginGen) throw new Error("the login changed"); return d; };
+    const ask = async (path: string) => { const d = await this.rest("GET", path); if (gen !== this.loginGen) throw new Error(LOGIN_CHANGED); return d; };
     const noList = (what: string, e: unknown) => {
       const st = (e as { status?: number }).status;
       missed ||= st === undefined || st === 429 || st >= 500;

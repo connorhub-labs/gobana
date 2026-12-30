@@ -3403,5 +3403,7 @@
 "{0} hasn't answered yet: Gobana keeps trying": "{0}에서 아직 응답이 없습니다. Gobana가 계속 시도합니다",
 "Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "로그인을 저장하면 내 대국이 표시되고, 활동 중일 때는 새 대국도 받아요 (상단 스위치 참고).",
 "Closed a review you hadn't used for a while ({0}) to make room": "공간을 확보하려고 한동안 쓰지 않은 복기({0})를 닫았어요",
-"Annulled": "무효 처리됨"
+"Annulled": "무효 처리됨",
+"the download was damaged (its checksum didn't match): try again": "내려받은 파일이 손상되었습니다(체크섬이 일치하지 않음). 다시 시도하세요",
+"couldn't keep the file": "파일을 저장하지 못했습니다"
 }

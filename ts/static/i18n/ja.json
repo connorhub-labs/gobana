@@ -1660,14 +1660,14 @@
 "Sign in to KGS first": "先にKGSにサインインしてください",
 "Sign in to OGS first": "先にOGSにサインインしてください",
 "signed in": "ログイン中",
-"Signed in": "サインイン済み",
+"Signed in": "サインイン中",
 "signed in · watching": "サインイン済み · 観戦中",
 "Signed in to": "サインイン中：",
 "Signed in to {0} as {1} ✓": "{0}に{1}としてサインインしました ✓",
 "signed in with OGS OAuth, but OGS sent no live-game token — playing may not work": "OGS OAuthでログインしましたが、OGSからライブ対局用トークンが届きませんでした — 対局できない可能性があります",
 "Signed in with your login: your games, and taking new ones while you're Active (see the switch at the top).": "あなたのログイン情報でサインインしています。自分の対局が表示され、「アクティブ」の間は新しい対局も受け付けます（上部のスイッチを参照）。",
 "signed out": "サインアウト中",
-"Signed out": "サインアウトしました",
+"Signed out": "未サインイン",
 "signed out · watching as a guest": "サインアウト中 · ゲストとして観戦中",
 "Signed out: you watch as a guest and nobody can challenge you here.": "サインアウト中：ゲストとして観戦します。ここでは誰もあなたに挑戦できません。",
 "Signed out.": "ログアウトしました。",
@@ -3403,5 +3403,7 @@
 "{0} hasn't answered yet: Gobana keeps trying": "{0}からまだ応答がありません。Gobanaは接続を試し続けます",
 "Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "ログインを保存すると、自分の対局が表示され、「アクティブ」の間は新しい対局も受けられます（上のスイッチ）。",
 "Closed a review you hadn't used for a while ({0}) to make room": "空きを作るため、しばらく使っていない検討（{0}）を閉じました",
-"Annulled": "無効"
+"Annulled": "無効",
+"the download was damaged (its checksum didn't match): try again": "ダウンロードしたファイルが壊れていました（チェックサムが一致しません）。もう一度お試しください",
+"couldn't keep the file": "ファイルを保存できませんでした"
 }

@@ -3403,5 +3403,7 @@
 "{0} hasn't answered yet: Gobana keeps trying": "{0} 尚未响应：Gobana 会继续尝试",
 "Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "保存登录信息后：显示你的对局，并在你处于活跃状态时接受新对局（见顶部开关）。",
 "Closed a review you hadn't used for a while ({0}) to make room": "已关闭一段时间未使用的复盘（{0}）以腾出空间",
-"Annulled": "已作废"
+"Annulled": "已作废",
+"the download was damaged (its checksum didn't match): try again": "下载的文件已损坏（校验和不匹配）：请重试",
+"couldn't keep the file": "无法保存文件"
 }

@@ -3403,5 +3403,7 @@
 "{0} hasn't answered yet: Gobana keeps trying": "{0} ยังไม่ตอบ: Gobana จะลองต่อไป",
 "Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "เมื่อบันทึกการเข้าสู่ระบบแล้ว: เกมของคุณ และรับเกมใหม่ขณะที่สถานะเป็นพร้อมเล่น (ดูสวิตช์ด้านบน)",
 "Closed a review you hadn't used for a while ({0}) to make room": "ปิดการรีวิวที่ไม่ได้ใช้มาสักพัก ({0}) เพื่อให้มีที่ว่าง",
-"Annulled": "ผลถูกยกเลิก"
+"Annulled": "ผลถูกยกเลิก",
+"the download was damaged (its checksum didn't match): try again": "ไฟล์ที่ดาวน์โหลดเสียหาย (ค่าตรวจสอบไม่ตรงกัน): ลองอีกครั้ง",
+"couldn't keep the file": "บันทึกไฟล์ไม่สำเร็จ"
 }
