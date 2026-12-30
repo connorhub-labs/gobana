@@ -119,6 +119,16 @@ test("a record another program holds for a moment is read a little later; one th
   } finally { fsp.readFile = real; }
 });
 
+test("a disk that can't flush still keeps what's saved; one that's full doesn't say it did", async () => {
+  const s = nodePlatform(tmp(), "9.9.9-test", { info() {}, warn() {}, error() {} }).storage, fsp = require("node:fs").promises, real = fsp.writeFile;
+  let code = "EINVAL";
+  fsp.writeFile = async (f: any, v: any, o: any) => { if (o?.flush) throw Object.assign(new Error(code), { code, syscall: "fsync" }); return real(f, v, o); };
+  try {
+    await s.set("settings.json", "{1}"); assert.equal(await s.get("settings.json"), "{1}");
+    code = "ENOSPC"; await assert.rejects(s.set("settings.json", "{2}"), /ENOSPC/); assert.equal(await s.get("settings.json"), "{1}");
+  } finally { fsp.writeFile = real; }
+});
+
 test("the update check: settings that can't be read just then end nothing, and it's tried again", async () => {
   const home = tmp(), logs: string[] = [], log = { info: (m: string) => { logs.push(m); }, warn: (m: string) => { logs.push(m); }, error: (m: string) => { logs.push(m); } };
   const hub = new Hub(nodePlatform(home, "9.9.9-test", log)), failed: unknown[] = [], seen = (e: unknown) => { failed.push(e); };
