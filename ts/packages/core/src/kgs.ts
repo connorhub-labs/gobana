@@ -357,8 +357,9 @@ export class KGS implements Adapter {
   elsewhere = false;
   /** a page opening a game: channel -> waiting for its GAME_JOIN (or a refusal) */
   private joinWait = new Map<number, Deferred<Json>>();
-  /** how many opens wait for a game, and games whose open failed: a page still says so, and shows the game if it comes after all */
-  private opens = new Map<number, number>();
+  /** how many opens wait for a game (`was`: another page was showing it before the first), and games whose open failed: a page
+   *  still says so, and shows the game if it comes after all */
+  private opens = new Map<number, { n: number; was: boolean }>();
   private late = new Set<number>();
   /** our unfinished games in the archive that aren't loaded on KGS (adjourned: a player left), timestamp -> entry */
   adjourned = new Map<string, Json>();
@@ -1797,7 +1798,7 @@ export class KGS implements Adapter {
     }
     switch (op) {
       case "open": {
-        const gid = pyInt(gidRaw);
+        const gid = pyInt(gidRaw), was = this.watching.has(gid);
         this.watching.add(gid); this.leftJoining.delete(gid); this.late.delete(gid);
         // just left (Review leaves the game and follows it at once): KGS must hear that before it hears the join
         await this.leaving.get(gid)?.sent;
@@ -1806,16 +1807,16 @@ export class KGS implements Adapter {
         let d = this.joinWait.get(gid);
         if (!d) { d = new Deferred<Json>(); this.joinWait.set(gid, d); }
         const s = this.session; let last = false;
-        this.opens.set(gid, (this.opens.get(gid) ?? 0) + 1);
-        const done = () => { const n = (this.opens.get(gid) ?? 1) - 1; if (n) this.opens.set(gid, n); else this.opens.delete(gid); last = !n; };
+        const o = this.opens.get(gid) ?? { n: 0, was }; o.n++; this.opens.set(gid, o);
+        const done = () => { last = !--o.n; if (last) this.opens.delete(gid); };
         try {
           await this.post({ type: "JOIN_REQUEST", channelId: gid });
           await withTimeout(d.promise, KGS_OPEN_MS, KGS_NO_GAME);
           done();
         } catch (e) {
           done();
-          // (another open of it may still be waiting, and it may still come)
-          if (last && !this.games.has(gid) && this.watching.delete(gid) && this.session === s && errText(e) !== KGS_NOT_THERE) this.late.add(gid);
+          // (another open of it may still be waiting, or a page may show it from before a lost connection; and it may still come)
+          if (last && !o.was && !this.games.has(gid) && this.watching.delete(gid) && this.session === s && errText(e) !== KGS_NOT_THERE) this.late.add(gid);
           throw e;
         } finally {
           if (last && this.joinWait.get(gid) === d) this.joinWait.delete(gid);
@@ -1957,7 +1958,7 @@ export class KGS implements Adapter {
         return { ok: true };
       }
       case "close": {
-        const gid = pyInt(gidRaw);
+        const gid = pyInt(gidRaw), o = this.opens.get(gid); if (o) o.was = false;
         this.watching.delete(gid);
         const g = this.games.get(gid);
         if (g && !this.meRole(g.summary.players)) {

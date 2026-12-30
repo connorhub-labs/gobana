@@ -46,6 +46,14 @@ test("left and opened again: it stays; and one's own game is never left", async 
   const c = end(own.k.act("open", { game_id: own.id })); await nap(1000); await own.k.act("close", { game_id: own.id }); await own.comes(); await c; await nap(50); assert.equal(own.left(), 0); assert.ok(own.k.games.has(own.id));
 });
 
+test("a page shows a game while the connection is lost: another page's open that fails then doesn't end the following", async () => {
+  const { k, id, comes, left } = await kgs(), a = end(k.act("open", { game_id: id })); await nap(100); await comes(); assert.equal(await a, "ok");
+  k.games.clear(); const post = k.post; k.post = async () => { throw new Error("KGS isn't connected yet"); };           // (the line is gone; the first page still shows it)
+  assert.match(await end(k.act("open", { game_id: id })), /isn't connected/); assert.ok(k.watching.has(id), "joined again once KGS is back"); assert.equal(k.late.size, 0);
+  k.post = post; const b = end(k.act("open", { game_id: id })); await nap(100); await k.act("close", { game_id: id }); await nap(13000); await b;
+  assert.equal(k.watching.has(id), false, "left by all"); await comes(); await nap(50); assert.equal(left(), 1);
+});
+
 test("a game KGS says it doesn't have leaves nothing behind", async () => {
   const { k, id } = await kgs(), a = end(k.act("open", { game_id: id })), b = end(k.act("open", { game_id: id })); await nap(10);
   await k.onMessage({ type: "CLOSE", channelId: id }); assert.match(await a, /isn't on KGS any more/); assert.match(await b, /isn't on KGS any more/);
