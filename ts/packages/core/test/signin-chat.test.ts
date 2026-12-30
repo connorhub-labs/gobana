@@ -6,6 +6,7 @@ import { Hub } from "../src/hub";
 import { Tygem } from "../src/tygem";
 import { PlaySession, type PlayOwner } from "../src/tygem_play";
 import { PlayGo } from "../src/playgo";
+import { OGS } from "../src/ogs";
 import { StorageGameLog } from "../src/gamelog";
 import { CHAT_MAX, chatFits } from "../src/util";
 import { fakePlatform } from "./fake";
@@ -70,6 +71,13 @@ test("chat: the field stops at the server's limit and says why", () => {
   inp.value = "x".repeat(100); c.chatFull();
   assert.equal(el.hidden, false); assert.match(el.textContent, /Tygem takes at most 100 characters/);
   inp.value = "x".repeat(99); c.chatFull(); assert.equal(el.hidden, true);
+});
+
+test("OGS: a game annulled after its end is neither won nor lost, and Completed says so", async () => {
+  const o = new OGS(new Hub(fakePlatform([]).platform)) as any; o.user = { id: 7 };
+  const g = (id: number, more: object) => ({ id, players: { black: { id: 7, username: "me" }, white: { id: 3, username: "x" } }, black_lost: true, white_lost: false, outcome: "Resignation", width: 9, height: 9, ...more });
+  o.rest = async () => ({ results: [g(1, { annulled: true }), g(2, { annulled: false }), g(3, {})] });
+  assert.deepEqual((await o.history()).map((r: any) => [r.result, r.outcome]), [["", "Annulled"], ["lost", "W+Resign"], ["lost", "W+Resign"]]);
 });
 
 test("PlayGo: another login empties Home at once, also while PlayGo's lists don't come", async () => {

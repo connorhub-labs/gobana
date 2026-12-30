@@ -122,11 +122,11 @@
 "Which player?": "Welcher Spieler?",
 "{0} didn't agree to the game settings": "{0} hat den Partieeinstellungen nicht zugestimmt",
 "{0} didn't send the game — it may have ended, or try again": "{0} hat die Partie nicht geschickt – vielleicht ist sie vorbei, oder versuch es noch mal",
-"{0} didn't sign in: {1}": "{0}: Anmeldung fehlgeschlagen: {1}",
+"{0} didn't sign in: {1}": "Keine Anmeldung bei {0}: {1}",
 "{0} didn't start the game — room closed": "{0} hat die Partie nicht gestartet — Raum geschlossen",
 "{0} doesn't say who's online": "{0} zeigt nicht an, wer online ist",
 "{0} drawn": "{0} unentschieden",
-"{0} failed: {1}": "{0} fehlgeschlagen: {1}",
+"{0} failed: {1}": "{0} – hat nicht geklappt: {1}",
 "{0} finished games": "{0} beendete Partien",
 "{0} game link or ID": "{0}-Partielink oder ID",
 "{0} game number": "{0}-Partienummer",
@@ -3402,5 +3402,6 @@
 "Code from the other device": "Code vom anderen Gerät",
 "{0} hasn't answered yet: Gobana keeps trying": "{0} hat noch nicht geantwortet: Gobana versucht es weiter",
 "Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "Sobald du einen Login speicherst: deine Partien, und neue annehmen, solange du aktiv bist (siehe Schalter oben).",
-"Closed a review you hadn't used for a while ({0}) to make room": "Ein länger nicht benutztes Review ({0}) wurde geschlossen, um Platz zu schaffen"
+"Closed a review you hadn't used for a while ({0}) to make room": "Ein länger nicht benutztes Review ({0}) wurde geschlossen, um Platz zu schaffen",
+"Annulled": "Annulliert"
 }

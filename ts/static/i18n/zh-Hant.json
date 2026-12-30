@@ -3402,5 +3402,6 @@
 "Code from the other device": "另一台裝置上的代碼",
 "{0} hasn't answered yet: Gobana keeps trying": "{0} 尚未回應：Gobana 會繼續嘗試",
 "Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "儲存登入資料後：顯示你的對局，並在你處於活躍狀態時接受新對局（見頂部開關）。",
-"Closed a review you hadn't used for a while ({0}) to make room": "已關閉一段時間未使用的覆盤（{0}）以騰出空間"
+"Closed a review you hadn't used for a while ({0}) to make room": "已關閉一段時間未使用的覆盤（{0}）以騰出空間",
+"Annulled": "已作廢"
 }
