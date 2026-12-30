@@ -3401,6 +3401,7 @@
 "{0} takes at most {1} characters in one message.": "{0} 每条消息最多 {1} 个字符。",
 "Tygem didn't answer": "Tygem 没有响应",
 "Code from the other device": "另一台设备上的代码",
+"PlayOK hasn't answered yet: Gobana keeps trying": "PlayOK 尚未回应：Gobana 会继续尝试",
 "{0} hasn't answered yet: Gobana keeps trying": "{0} 尚未响应：Gobana 会继续尝试",
 "Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "保存登录信息后：显示你的对局，并在你处于活跃状态时接受新对局（见顶部开关）。",
 "Closed a review you hadn't used for a while ({0}) to make room": "已关闭一段时间未使用的复盘（{0}）以腾出空间",

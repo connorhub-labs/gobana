@@ -3401,6 +3401,7 @@
 "{0} takes at most {1} characters in one message.": "{0}에서는 한 메시지에 최대 {1}자까지 보낼 수 있습니다.",
 "Tygem didn't answer": "Tygem이 응답하지 않았습니다",
 "Code from the other device": "다른 기기의 코드",
+"PlayOK hasn't answered yet: Gobana keeps trying": "PlayOK에서 아직 응답이 없어요. Gobana가 계속 시도해요",
 "{0} hasn't answered yet: Gobana keeps trying": "{0}에서 아직 응답이 없습니다. Gobana가 계속 시도합니다",
 "Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "로그인을 저장하면 내 대국이 표시되고, 활동 중일 때는 새 대국도 받아요 (상단 스위치 참고).",
 "Closed a review you hadn't used for a while ({0}) to make room": "공간을 확보하려고 한동안 쓰지 않은 복기({0})를 닫았어요",

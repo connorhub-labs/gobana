@@ -320,8 +320,9 @@ export class PlayOK implements Adapter {
       const gen = this.loginGen;
       try {
         await this.connect();
-        wait = 5;
         await new Promise<void>((res) => this.ws!.onClose(() => res()));
+        if (this.lastIn) wait = 5;
+        else if (!this.stopped && gen === this.loginGen) this.error = "PlayOK hasn't answered yet: Gobana keeps trying";
       } catch (e) {
         this.error = `couldn't connect: ${errText(e)}`;
         this.hub.platform.log.warn(`PlayOK connection: ${errText(e)}`);
@@ -383,6 +384,8 @@ export class PlayOK implements Adapter {
   private deadAt = 0;
   private pulse: Liveness | null = null;
   private lastIn = 0;
+  /** a connection that never brought anything is given up after this long */
+  firstMs = 60000;
   private dropDead(why: string) {
     this.hub.platform.log.warn(`PlayOK: ${why} — reconnecting`);
     this.deadAt = steady();
@@ -456,9 +459,11 @@ export class PlayOK implements Adapter {
     this.ws = ws; this.account = cred ? cred[0].toLowerCase() : "";
     this.pulse?.stop();
     const pulse = this.pulse = new Liveness({ quietMs: this.deadMs, deadMs: this.deadMs, tickMs: Math.max(5, Math.min(1000, this.deadMs / 4)),
-      when: () => this.playing(), dead: () => { if (this.ws === ws) this.dropDead(`nothing for ${this.deadMs / 1000} s during our game`); } });
-    ws.onClose(() => pulse.stop());
+      when: () => this.playing() || (this.hasLogin && !this.user), dead: () => { if (this.ws === ws) this.dropDead(`nothing for ${this.deadMs / 1000} s ${this.playing() ? "during our game" : "while signing in"}`); } });
+    const first = setTimeout(() => { if (this.ws === ws && !this.lastIn) ws.close(); }, this.firstMs);
+    ws.onClose(() => { pulse.stop(); clearTimeout(first); });
     ws.onMessage((t) => {
+      if (!this.lastIn && this.error !== loginError) { this.error = loginError; void this.hub.broadcast(this.hub.status()); }
       const quiet = pulse.quietFor();
       if (quiet > 45000 && this.playing()) this.hub.platform.log.info(`PlayOK: quiet for ${Math.round(quiet / 1000)} s during our game, then it went on`);
       pulse.seen(); this.lastIn = steady();
@@ -469,7 +474,8 @@ export class PlayOK implements Adapter {
     ws.send(pokFrame([1721], [session, "en", "b", "", UA, `/${Date.now()}/1`, "w", "1200x900 1", `ref:${PAGE}`, "ver:263"]));
     this.ping = setInterval(() => { try { this.ws?.send(pokFrame([])); } catch { /* the close handler reconnects */ } }, 30000);
     this.connected = true;
-    this.error = loginError;
+    // (after a connection that brought nothing, that stays said until this one does)
+    if (!/keeps trying$/.test(this.error ?? "") || this.lastIn) this.error = loginError;
     if (this.my) { ws.send(pokFrame([72, this.my.t])); void this.checkTable(this.my, ws).catch(() => {}); }   // back to our table (PlayOK keeps the seat)
     else {
       for (const t of this.watching.keys()) ws.send(pokFrame([72, t]));     // back to the tables being watched

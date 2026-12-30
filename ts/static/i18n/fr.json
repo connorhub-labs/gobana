@@ -3401,6 +3401,7 @@
 "{0} takes at most {1} characters in one message.": "{0} accepte au plus {1} caractères par message.",
 "Tygem didn't answer": "Tygem n'a pas répondu",
 "Code from the other device": "Code de l'autre appareil",
+"PlayOK hasn't answered yet: Gobana keeps trying": "PlayOK n’a pas encore répondu : Gobana continue d’essayer",
 "{0} hasn't answered yet: Gobana keeps trying": "{0} n'a pas encore répondu : Gobana continue d'essayer",
 "Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "Une fois un identifiant enregistré : tes parties, et de nouvelles tant que tu es actif (voir le bouton en haut).",
 "Closed a review you hadn't used for a while ({0}) to make room": "Une analyse que tu n'utilisais plus depuis un moment ({0}) a été fermée pour faire de la place",

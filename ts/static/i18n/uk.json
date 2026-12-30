@@ -3401,6 +3401,7 @@
 "{0} takes at most {1} characters in one message.": "{0} приймає не більше {1} символів в одному повідомленні.",
 "Tygem didn't answer": "Tygem не відповів",
 "Code from the other device": "Код з іншого пристрою",
+"PlayOK hasn't answered yet: Gobana keeps trying": "PlayOK ще не відповів: Gobana пробує далі",
 "{0} hasn't answered yet: Gobana keeps trying": "{0} ще не відповів: Gobana пробує далі",
 "Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "Коли збережеш вхід: твої партії й нові, поки ти в режимі «Активний» (перемикач угорі).",
 "Closed a review you hadn't used for a while ({0}) to make room": "Розбір, який давно не відкривали ({0}), закрито, щоб звільнити місце",

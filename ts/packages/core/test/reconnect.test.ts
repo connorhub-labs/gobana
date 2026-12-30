@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as api from "../src/api";
 import { cat, fBytes, fInt, utf8 } from "../src/bytes";
+import { steady } from "../src/clock";
 import { DGS } from "../src/dgs";
 import { Fox } from "../src/fox";
 import { ENDED_AWAY, Hub } from "../src/hub";
@@ -24,13 +25,13 @@ const setup = (routes: Route[] = []) => { const f = fakePlatform(routes), hub = 
 
 // ---------- KGS ----------
 test("KGS: after a session that worked the wait to reconnect starts again from 5 s, and stays short during a live game", async () => {
-  for (const [steady, live, want] of [[0, false, [5, 5, 5, 5]], [1e9, false, [5, 10, 20, 40]], [1e9, true, [5, 10, 10, 10]]] as [number, boolean, number[]][]) {
+  for (const [lasted, live, want] of [[0, false, [5, 5, 5, 5]], [1e9, false, [5, 10, 20, 40]], [1e9, true, [5, 10, 10, 10]]] as [number, boolean, number[]][]) {
     let n = 0;
     const { f, hub } = setup([(r) => r.method === "POST" ? { setCookies: ["JSESSIONID=k1; Path=/json"] }
       : n++ % 2 === 0 ? { text: JSON.stringify({ messages: [{ type: "LOGIN_SUCCESS", you: { name: "tester", rank: "5k" }, rooms: [] }] }) } : { status: 502 }]);
     f.files.set("logins/kgs.cred", "tester\npw\n");
     const k = new KGS(hub), waits: number[] = [];
-    k.steadyMs = steady; hub.liveGameOn = () => live;
+    k.steadyMs = lasted; hub.liveGameOn = () => live;
     (k as any).kickedWithin = async (ms: number) => { waits.push(ms / 1000); if (waits.length >= 4) await k.stop(); return false; };
     await k.start(); await until(() => waits.length >= 4, 8000);
     assert.deepEqual(waits, want);
@@ -74,6 +75,50 @@ test("KGS: the same login saved again after a refused one is tried at once", asy
     await until(() => k.connected, 1500);
     assert.equal(logins, 2);
   } finally { await k.stop(); }
+});
+
+// ---------- PlayGo and PlayOK: a connection that stays open and brings nothing ----------
+/** PlayGo with a game of ours on; pong: it answers pings; again: it sends a game asked for a second time */
+async function silentGo(o: { pong: boolean; again: boolean }) {
+  const rec: any = { moves: 2, fail: false, asked: 0 }, moves = (n: number) => Array.from({ length: n }, (_, i) => ({ x: i, y: 1, color: 1 + i % 2 }));
+  const { f, hub, page } = setup([(r) => { if (!/\/games\/g1$/.test(r.url)) return { text: '{"ok":true}' }; rec.asked++; if (rec.fail) throw new Error("fetch failed"); return { text: rec.mute ? "{}" : JSON.stringify({ gameId: "g1", moves: moves(rec.moves) }) }; }]);
+  const connect = f.platform.ws.connect; let seen = 0;
+  f.platform.ws.connect = async (u, h) => { const w: any = await connect(u, h), s: any = f.sockets.at(-1), send = w.send.bind(w); let joined = 0; seen++;
+    w.send = (t: string) => { send(t); const m = JSON.parse(t); if (s.silent) return;
+      if (m.action === "ping" && o.pong) setTimeout(() => s.push({ type: "pong" }), 1);
+      if (m.action === "connectToGame" && (!joined++ || o.again)) setTimeout(() => s.push({ type: "joined", gameId: "g1", size: 9, color: 1, moves: moves(rec.moves), players: {} }), 1); }; return w; };
+  const p = new PlayGo(hub) as any; p.login = async () => { p.user = { id: "a", username: "ann" }; }; p.refreshOverview = async () => {}; p.deadMs = 150; p.askMs = 60; p.askWaitMs = 40; hub.inUse = () => true;
+  p.watching.add("g1"); hub.adapters.set("playgo", p); await p.start(); await until(() => p.games.has("g1"));
+  return { f, p, rec, page, conns: () => seen };
+}
+
+test("PlayGo: a silent line is noticed: by the pings it used to answer, or by what PlayGo's own record says", async () => {
+  { const x = await silentGo({ pong: true, again: false }); try {
+    for (let i = 0; i < 3; i++) { x.p.line.pingAt = steady(); await x.p.send({ action: "ping" }); await sleep(20); }
+    assert.ok(x.p.line.answers >= 2); x.f.sockets[0].silent = true; await until(() => x.conns() === 2, 3000); await until(() => x.p.connected); } finally { await x.p.stop(); } }
+  { const x = await silentGo({ pong: false, again: false }); try {
+    await sleep(500); assert.equal(x.conns(), 1, "a long think, and PlayGo answers neither pings nor a second question"); assert.ok(x.rec.asked >= 2);
+    x.f.sockets[0].silent = true; x.rec.moves = 3; await until(() => x.conns() === 2 && x.p.games.get("g1").moves.length === 3, 3000);
+    await sleep(400); assert.equal(x.conns(), 2, "and quiet again"); } finally { await x.p.stop(); } }
+  { const x = await silentGo({ pong: false, again: true }); try {   // it sends the game again: the line is alive, and nobody has to look at the record
+    await sleep(400); assert.deepEqual([x.conns(), x.rec.asked], [1, 0]); } finally { await x.p.stop(); } }
+  { const x = await silentGo({ pong: false, again: false }); try {  // a record that counts otherwise than the line: one more connection, not one a minute
+    x.rec.moves = 2; x.p.games.get("g1").moves.pop(); const j = x.p.onMessage.bind(x.p); x.p.onMessage = async (d: any) => { await j(d); if (d.type === "joined") x.p.games.get("g1").moves.length = 1; };
+    await sleep(900); assert.equal(x.conns(), 2); } finally { await x.p.stop(); } }
+  { const x = await silentGo({ pong: false, again: false }); try {  // a record that tells nothing: three more connections at most while nothing moves
+    x.rec.mute = true; x.rec.moves = 3; x.p.games.get("g1").moves.pop(); await sleep(1300); assert.ok(x.conns() >= 2 && x.conns() <= 4, String(x.conns())); } finally { await x.p.stop(); } }
+  { const x = await silentGo({ pong: false, again: false }); try {  // neither the line nor the record answers: tried again, less and less often
+    x.rec.fail = true; await sleep(1200); assert.ok(x.conns() >= 2 && x.conns() <= 6, String(x.conns())); } finally { await x.p.stop(); } }
+});
+
+test("PlayOK: a connection that never brings anything is given up, and that's said until one does", async () => {
+  const { f, hub } = setup([(r) => r.url.endsWith("/en/go/") ? { text: "window.ge = 1; window.ap = 2;" } : undefined]), a = new PlayOK(hub) as any, waits: number[] = [];
+  a.firstMs = 30; a.kick.wait = async (ms: number) => { waits.push(ms / 1000); await sleep(1); return false; }; await a.start();
+  try {
+    await until(() => f.sockets.length >= 4); assert.deepEqual(waits.slice(0, 3), [5, 10, 20]); assert.match(a.error, /^PlayOK hasn't answered yet/);
+    a.firstMs = 5000; const n = f.sockets.length; await until(() => f.sockets.length > n && a.connected); await sleep(5); f.sockets.at(-1)!.push({ i: [32], s: [] }); await until(() => a.error === null);
+    f.sockets.at(-1)!.close(); await until(() => waits.at(-1) === 5);
+  } finally { await a.stop(); }
 });
 
 // ---------- OGS ----------
