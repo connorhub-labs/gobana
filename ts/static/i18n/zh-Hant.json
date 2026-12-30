@@ -3399,5 +3399,7 @@
 "the download's server answered with an error ({0}) — try again later": "下載伺服器回應了錯誤（{0}）——請稍後再試",
 "this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "這個 Linux 太舊，無法執行電腦棋手：需要 Ubuntu 22.04、Debian 12 或同樣新的系統",
 "Another Gobana is already running on this computer: in another account, or with another data folder.": "這台電腦上已有另一個 Gobana 在執行：屬於另一個帳戶，或使用另一個資料夾。",
-"Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana 無法啟動：缺少一個程式檔案。請重新安裝 Gobana：你的登入資訊和對局會保持原樣。"
+"Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana 無法啟動：缺少一個程式檔案。請重新安裝 Gobana：你的登入資訊和對局會保持原樣。",
+"{0} takes at most {1} characters in one message.": "{0} 每則訊息最多 {1} 個字元。",
+"Tygem didn't answer": "Tygem 沒有回應"
 }

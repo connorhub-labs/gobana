@@ -3399,5 +3399,7 @@
 "the download's server answered with an error ({0}) — try again later": "máy chủ tải xuống trả về lỗi ({0}) — hãy thử lại sau",
 "this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "Linux này quá cũ đối với người chơi máy: cần Ubuntu 22.04, Debian 12 hoặc hệ thống mới tương đương",
 "Another Gobana is already running on this computer: in another account, or with another data folder.": "Một Gobana khác đang chạy trên máy tính này: trong tài khoản khác hoặc với thư mục dữ liệu khác.",
-"Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana không khởi động được: thiếu một tệp chương trình. Hãy cài lại Gobana: thông tin đăng nhập và ván cờ của bạn vẫn giữ nguyên."
+"Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana không khởi động được: thiếu một tệp chương trình. Hãy cài lại Gobana: thông tin đăng nhập và ván cờ của bạn vẫn giữ nguyên.",
+"{0} takes at most {1} characters in one message.": "{0} nhận tối đa {1} ký tự trong một tin nhắn.",
+"Tygem didn't answer": "Tygem không trả lời"
 }

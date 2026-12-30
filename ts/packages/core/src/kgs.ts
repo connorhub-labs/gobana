@@ -8,7 +8,7 @@ import { steady } from "./clock";
 import { HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
 import { readData } from "./store";
-import { Deferred, errText, isObj, isPage, LOGIN_HELD, MARKS_CHANGED, pyInt, pyStr, pyTitle, same, SEARCH_LOST, Signal, sleep, stripTags, withTimeout, type Json } from "./util";
+import { chatFits, Deferred, errText, isObj, isPage, LOGIN_HELD, MARKS_CHANGED, pyInt, pyStr, pyTitle, same, SEARCH_LOST, Signal, sleep, stripTags, withTimeout, type Json } from "./util";
 
 export const KGS_URL = "https://www.gokgs.com/json/access";
 /** KGS's answers to joining a channel that can't be joined (the JSON protocol's names; any that never come are harmless). */
@@ -1999,7 +1999,7 @@ export class KGS implements Adapter {
       }
       case "chat": {
         const gid = pyInt(gidRaw);
-        const text = String(m.text ?? "").trim().slice(0, 1000);
+        const text = chatFits(this.name, String(m.text ?? "").trim());
         if (!text) throw new Error("Nothing to send");
         const g = this.games.get(gid);
         if (!g) throw new Error("Open the game first");

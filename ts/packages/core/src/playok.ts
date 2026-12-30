@@ -45,7 +45,7 @@ import type { WebSocketConn } from "./platform";
 import { HttpSession } from "./session";
 import { resultCode } from "./sgf";
 import { redact } from "./gamelog";
-import { errText, isObj, Signal, sleep, stamp, type Json } from "./util";
+import { chatFits, errText, isObj, Signal, sleep, stamp, type Json } from "./util";
 
 const PAGE = "https://www.playok.com/en/go/";
 const now = steadyS;
@@ -1288,7 +1288,7 @@ export class PlayOK implements Adapter {
         else throw new Error("Waiting for your opponent");
         return null;
       }
-      case "chat": { const t = this.needTable(m); const text = String(m.text ?? "").slice(0, 500); if (text) this.send([81, t.t], [text]); return null; }
+      case "chat": { const t = this.needTable(m); const text = chatFits(this.name, String(m.text ?? "").trim()); if (text) this.send([81, t.t], [text]); return null; }
       case "rematch": {
         // After a game PlayOK keeps a player seated only if they press start within a few seconds; otherwise it frees
         // the seat. So: take our seat again if it's gone, then press start (and again whenever PlayOK waits for it),

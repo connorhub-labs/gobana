@@ -7,7 +7,7 @@
 import type { Adapter, Hub } from "./hub";
 import type { SocketConn } from "./platform";
 import { steady, steadyS } from "./clock";
-import { Deferred, errText, latin1, Mutex, pyInt, pyRound, pyStr, same, SEARCH_LOST, Signal, sleep, stamp, withTimeout, type Json } from "./util";
+import { chatFits, Deferred, errText, latin1, Mutex, pyInt, pyRound, pyStr, same, SEARCH_LOST, Signal, sleep, stamp, withTimeout, type Json } from "./util";
 
 export const IGS_HOST = "igs.joyjoy.net";
 export const IGS_PORT = 6969;
@@ -1824,7 +1824,7 @@ export class IGS implements Adapter {
       }
       case "chat": {
         const gid = pyInt(m.game_id), g = this.games.get(gid);
-        const text = String(m.text ?? "").replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, 300);
+        const text = chatFits(this.name, String(m.text ?? "").replace(/[\x00-\x1f\x7f]+/g, " ").trim());
         if (!text) throw new Error("Nothing to send");
         if (!g || !this.mine.has(gid)) throw new Error("On IGS you can only talk to your opponent in your own game");
         if (g.phase === "finished") throw new Error("The game is over, so IGS won't pass on the message");

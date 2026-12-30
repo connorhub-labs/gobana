@@ -3399,5 +3399,7 @@
 "the download's server answered with an error ({0}) — try again later": "ダウンロード元のサーバーがエラーを返しました（{0}）。あとでもう一度お試しください",
 "this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "この Linux はコンピュータープレイヤーには古すぎます。Ubuntu 22.04、Debian 12、または同じくらい新しいシステムが必要です",
 "Another Gobana is already running on this computer: in another account, or with another data folder.": "このコンピューターでは別の Gobana がすでに動いています。別のアカウントか、別のデータフォルダーのものです。",
-"Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana を起動できません。プログラムのファイルが 1 つ見つかりません。Gobana をもう一度インストールしてください。ログイン情報と対局はそのまま残ります。"
+"Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana を起動できません。プログラムのファイルが 1 つ見つかりません。Gobana をもう一度インストールしてください。ログイン情報と対局はそのまま残ります。",
+"{0} takes at most {1} characters in one message.": "{0}で一度に送れるのは{1}文字までです。",
+"Tygem didn't answer": "Tygemから応答がありません"
 }

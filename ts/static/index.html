@@ -309,7 +309,7 @@ body.ingame #idlebar{display:none}
       <div class="gt-row gt-c" id="gtC"><span class="gl" id="glinksC"></span><button class="b" id="snd" title="Game sounds on/off" aria-label="Game sounds on/off">🔊</button></div>
     </div>
     <div id="gchat" hidden><div id="gchatlog" aria-live="polite" data-noi18n></div>
-      <form id="gchatform" autocomplete="off"><input id="gchatin" maxlength="1000" placeholder="Message your opponent" aria-label="Chat message"><button class="b" id="gchatsend">Send</button></form></div>
+      <form id="gchatform" autocomplete="off"><input id="gchatin" maxlength="1000" placeholder="Message your opponent" aria-label="Chat message"><button class="b" id="gchatsend">Send</button></form><div class="sub" id="gchatfull" role="status" hidden></div></div>
   </section>
 </main>
 <div id="toast" role="status"></div>
@@ -6784,7 +6784,15 @@ function renderChat(){
   if(atEnd) log.scrollTop=log.scrollHeight;
   $("#gchatin").placeholder=(g.caps||{}).chat_with_move?"Message (sent with your next move)":g.me?"Message your opponent":"Message the players and watchers";
   $("#gchatform").hidden=!!(g.server==="dgs"&&!((g.caps||{}).chat_with_move));
+  chatFull();
 }
+// the longest message each server takes in a game (the core refuses longer ones: util.ts CHAT_MAX)
+const CHAT_MAX={ogs:500,playok:500,igs:300,tygem:100};
+const chatMax=k=>CHAT_MAX[k]||1000;
+function chatFull(){ const g=S.game, inp=$("#gchatin"), el=$("#gchatfull"); if(!g||!inp||!el) return;
+  const n=chatMax(g.server); if(inp.maxLength!==n) inp.maxLength=n;
+  const full=inp.value.length>=n; if(full) el.textContent=trT("{0} takes at most {1} characters in one message.",LABEL[g.server]||g.server,n); el.hidden=!full; }
+$("#gchatin").addEventListener("input",chatFull);
 $("#gchatform").onsubmit=async e=>{ e.preventDefault();
   const g=S.game, inp=$("#gchatin"), text=inp.value.trim(); if(!g||!text) return;
   const line={user:(S.status?.servers?.[g.server]?.user?.username)||"me",text,mine:true,pending:true,t:Date.now()};

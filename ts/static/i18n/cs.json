@@ -3399,5 +3399,7 @@
 "the download's server answered with an error ({0}) — try again later": "server se soubory odpověděl chybou ({0}) — zkus to později",
 "this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "tento Linux je pro počítačového soupeře příliš starý: potřebuje Ubuntu 22.04, Debian 12 nebo stejně nový systém",
 "Another Gobana is already running on this computer: in another account, or with another data folder.": "Na tomto počítači už běží jiná Gobana: v jiném účtu nebo s jinou složkou dat.",
-"Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana se nemůže spustit: chybí jeden z jejích programových souborů. Nainstaluj Gobana znovu: přihlášení i partie zůstanou, jak jsou."
+"Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana se nemůže spustit: chybí jeden z jejích programových souborů. Nainstaluj Gobana znovu: přihlášení i partie zůstanou, jak jsou.",
+"{0} takes at most {1} characters in one message.": "{0} přijme v jedné zprávě nejvýše {1} znaků.",
+"Tygem didn't answer": "Tygem neodpověděl"
 }

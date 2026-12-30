@@ -5,7 +5,7 @@ import { Liveness } from "./live";
 import type { WebSocketConn } from "./platform";
 import { checkHeaders, HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
-import { AskAgain, challengeBody, decList, enc, errText, isObj, isPage, LOGIN_HELD, playerIdArg, pyInt, rankStr, same, SEARCH_LOST, sleep, tcStr, withTimeout, type Json } from "./util";
+import { AskAgain, challengeBody, chatFits, decList, enc, errText, isObj, isPage, LOGIN_HELD, playerIdArg, pyInt, rankStr, same, SEARCH_LOST, sleep, tcStr, withTimeout, type Json } from "./util";
 
 export const OGS_OAUTH = "https://online-go.com/oauth2/";
 
@@ -1640,7 +1640,7 @@ export class OGS implements Adapter {
       }
       case "chat": {
         const gid = pyInt(gidRaw);
-        const text = String(m.text ?? "").trim().slice(0, 500);
+        const text = chatFits(this.name, String(m.text ?? "").trim());
         if (!text) throw new Error("Nothing to send");
         if (!this.games.has(gid)) throw new Error("Open the game first");
         await this.send("game/chat", { game_id: gid, body: text, type: "main", move_number: (this.games.get(gid)?.moves || []).length });

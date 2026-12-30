@@ -9,7 +9,7 @@ import type { Hub } from "./hub";
 import { cat, hex, utf8 } from "./bytes";
 import { addCrc, be, loginBody, PacketSplitter, parseMatch, pongValue, RESULTS, textSc, tygemRank, tygemTerms, tygemText, u16, u32, u32le } from "./tygem";
 import { Board } from "./tygem_ai";
-import { steadyS } from "./clock";
+import { steady, steadyS } from "./clock";
 import { Deferred, errText, Mutex, sleep, stamp, withTimeout, type Json } from "./util";
 
 export const PLAY_URL = "ws://ga-ph1bmfwk-intl.tencentcloudga024.cn:12420";   // Global (tygem.ts SERVERS[3]; was 101.33.79.65)
@@ -1523,11 +1523,15 @@ export class PlaySession {
     this.ws.sendBinary(addCrc(cat(be([4 + body.length, 2], [19, 1], [cmd, 1]), body), this.key));
   }
 
+  /** how long Tygem may take to answer the sign-in (and as long again for our own details) */
+  signInMs = 10_000;
+  private answered = false;
   async run() {
     this.running = true;
     const gen = this.gen;
     const cred = await this.o.readCred();
     this.signedAs = cred?.[0] ?? null;
+    let limit: ReturnType<typeof setInterval> | null = null;
     try {
       if (!cred) throw new Error("Save your Tygem login first (Me → Servers)");
       const ws = await withTimeout(this.o.hub.platform.ws.connect(this.o.playUrl?.() ?? PLAY_URL, { Origin: "http://localhost" }), 10000, "Tygem didn't answer");
@@ -1545,7 +1549,17 @@ export class PlaySession {
           });
         }
       });
+      this.answered = false;
+      const asked = steady();
       await this.send(P.LOGIN_REQ, loginBody(cred[0], cred[1]));
+      // a sign-in that's never answered (the network went again just then) ends here, so the next try can begin
+      limit = setInterval(() => {
+        const waited = steady() - asked;
+        if (this.ws !== ws || this.me) { if (limit) clearInterval(limit); return; }
+        if (waited < (this.answered ? 2 : 1) * this.signInMs) return;
+        this.error = "Tygem didn't sign you in";
+        ws.close();
+      }, Math.max(5, Math.min(1000, this.signInMs / 4)));
       this.idleTimer = setInterval(() => {
         const busy = [...this.games.values()].some((g) => ["play", "stone removal", "ending"].includes(g.phase));
         // taking games on Tygem: stay signed in, so the Tygem app sees us online and can challenge us
@@ -1559,6 +1573,7 @@ export class PlaySession {
       if (!this.ws) await this.o.refreshServers?.().catch(() => false);   // (never connected: the server may have moved)
     } finally {
       if (this.idleTimer) clearInterval(this.idleTimer);
+      if (limit) clearInterval(limit);
       this.ws = null; this.me = null; this.running = false;
       this.ready?.reject(new Error(this.error || "Tygem closed the connection"));
       for (const l of this.links.values()) l.close();     // the game servers' connections belong to this sign-in
@@ -1772,6 +1787,7 @@ export class PlaySession {
     if (![P.PING, P.WHO_EVENT, P.WHO_RSP, P.USER_WHO_RSP, 18, 19].includes(cmd))   // (18/19: the lobby's game list)
       this.o.hub.gamelog.writeActions({ server: this.o.name, op: "tygem_in", cmd, hex: hex(d.slice(4, 240)) });
     if (cmd === P.LOGIN_RSP) {
+      this.answered = true;
       if (d[4] !== 1) {
         this.error = d[5] === 255 ? "you're signed in to Tygem somewhere else (the Tygem app?) — Tygem allows one sign-in"
                                   : `Tygem refused the login (reason ${d[5]})`;
