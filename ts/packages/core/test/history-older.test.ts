@@ -16,6 +16,13 @@ test("Completed: the newest 300 logged games first, then all of them, with the s
   await hub.mergedHistory({ all: true }); assert.equal(asked, 2, "a refresh asks again");
 });
 
+test("Completed: Show older that fails says so when it was asked for, not when the page read them by itself", async () => {
+  const S: any = { hist: { games: [], more: true }, gtab: "active" };
+  const c = run(["histRest", "histDraw"], { S, call: async () => { throw new Error("made-up reason"); } }), tick = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+  c.histRest(); await tick(); assert.deepEqual(plain(c.toasts), []);
+  S.histAsk = true; c.histRest(); await tick(); assert.deepEqual(plain(c.toasts), ["Couldn't load finished games: made-up reason"]); assert.equal(S.histAsk, false);
+});
+
 test("Completed on the page: how many are shown and how many there are; Show older", async () => {
   const list = (n: number) => Array.from({ length: n }, (_, i) => ({ server: "ogs", id: i, opponent: "o" + i })), els: any = {}, asked: any[] = [], S: any = { gtab: "done", tab: "games" };
   let el: any = { querySelectorAll: () => [] }, all: any;

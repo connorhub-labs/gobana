@@ -126,6 +126,12 @@ test("a game the server doesn't have any more stops on the page, without a winne
   d.reopened(g); await new Promise((r) => setImmediate(r)); assert.equal(seen.length, 0);
 });
 
+test("names in right-to-left letters stay apart from the rank after them; long names break; Study boards have a height", () => {
+  assert.match(PAGE, /\nb,\.sub,\.pill,\.cl\{unicode-bidi:isolate\}/); assert.equal(PAGE.split("<bdi>").length - 1, 6);
+  assert.match(PAGE, /\.rbanner,\.rvtab button[^{]*\{overflow-wrap:anywhere\}/);
+  assert.match(PAGE, /#rvboard svg\{max-height:max\(400px,calc\(100vh - \d+px\)\)\}/); assert.match(PAGE, /#rvboard svg\{max-height:max\(280px,calc\(100vh - 16px\)\)\}/);
+});
+
 test("Accept says which dead stones the board shows", () => {
   assert.match(PAGE, /"accept_score",\{seen:g\.removed\|\|\[\]/);
 });

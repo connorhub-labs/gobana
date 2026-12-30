@@ -87,16 +87,19 @@ test("the keyboard's cursor reads out the point and its stone, and the toast is 
 });
 
 test("a double tap on a button that turns into its opposite does the first thing only; a tap a second later counts", async () => {
-  let now = 50000, state = false; const did: string[] = [], els: any = { "#am_go": {} }, S: any = { status: { servers: { ogs: {} } } };
-  const c = run(["TAPS", "tooSoon", "wireAutomatch"], { S, mono: () => now, $: (s: string) => els[s] ?? null, amSizeOk: async () => true, amVals: () => ({}), LABEL: { ogs: "OGS" }, submit: async (_l: string, op: string) => { did.push(op); } });
+  let now = 50000, fail = false; const did: string[] = [], els: any = { "#am_go": {} }, S: any = { status: { servers: { ogs: {} } } };
+  const c = run(["TAPS", "tooSoon", "tapFailed", "wireAutomatch"], { S, mono: () => now, $: (s: string) => els[s] ?? null, amSizeOk: async () => true, amVals: () => ({}), LABEL: { ogs: "OGS" }, submit: async (_l: string, op: string) => { did.push(op); if (fail) throw new Error("not connected"); } });
   const set = (on: boolean) => { S.status.servers.ogs.automatch = on; c.wireAutomatch("ogs"); }, tap = async (after: number) => { now += after; await els["#am_go"].onclick(); };
   set(false); await tap(0); set(true); await tap(250); assert.deepEqual(did, ["automatch_start"]);
   set(true); await tap(100); assert.equal(did.length, 1, "drawn again with the same meaning"); await tap(700); assert.deepEqual(did, ["automatch_start", "automatch_stop"]);
-  set(false); await tap(120); assert.equal(did.length, 2); await tap(500); assert.equal(did.at(-1), "automatch_start");
+  set(false); await tap(120); assert.equal(did.length, 2); await tap(600); assert.equal(did.at(-1), "automatch_start");
   now += 5000; set(true); await tap(10); assert.equal(did.at(-1), "automatch_stop", "a change that no tap made: the button counts at once");
+  // three taps, each soon after the one before it, are one; one that failed at once doesn't count
+  now += 5000; did.length = 0; set(false); await tap(0); set(true); await tap(320); await tap(320); assert.deepEqual(did, ["automatch_start"]); await tap(1000); assert.equal(did.at(-1), "automatch_stop");
+  now += 5000; did.length = 0; set(false); fail = true; await tap(0); fail = false; await tap(200); assert.deepEqual(did, ["automatch_start", "automatch_start"]);
   // the Wi-Fi lobby's two
   const btn: any = {}, sent: string[] = [], q = { queued: false, mine: false };
-  const l = run(["TAPS", "tooSoon", "bindLocal"], { clubSheet() {}, mono: () => now, submit: async (_l: string, op: string) => { sent.push(op); }, $: (s: string) => (s === "#v-local" ? { querySelector: (x: string) => btn[x] ?? null, querySelectorAll: () => [] } : btn[s] ?? (/match|seek/.test(s) ? null : { value: "9" })) });
+  const l = run(["TAPS", "tooSoon", "tapFailed", "bindLocal"], { clubSheet() {}, mono: () => now, submit: async (_l: string, op: string) => { sent.push(op); }, $: (s: string) => (s === "#v-local" ? { querySelector: (x: string) => btn[x] ?? null, querySelectorAll: () => [] } : btn[s] ?? (/match|seek/.test(s) ? null : { value: "9" })) });
   const draw = () => { for (const k of Object.keys(btn)) delete btn[k]; btn[q.queued ? "#lunmatch" : "#lmatch"] = {}; btn[q.mine ? "#lunseek" : "#lseek"] = {}; l.bindLocal(); };
   draw(); btn["#lseek"].onclick(); q.mine = true; draw(); now += 250; btn["#lunseek"].onclick(); btn["#lmatch"].onclick(); q.queued = true; draw(); now += 250; btn["#lunmatch"].onclick();
   assert.deepEqual(sent, ["lan_seek", "lan_match"]); now += 600; btn["#lunseek"].onclick(); btn["#lunmatch"].onclick(); assert.deepEqual(sent.slice(2), ["lan_unseek", "lan_unmatch"]);
