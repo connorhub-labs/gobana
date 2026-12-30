@@ -3157,7 +3157,7 @@ function drawBgw(){
   const nm=p=>`<b>${esc(p&&p.name||"?")}</b>${p&&p.rank?` <span class="sub">${esc(rankShow(p.rank))}</span>`:""}`;
   el.innerHTML=`<div class="card" id="wbgc" style="border-color:var(--accent)"><div class="row"><div class="grow"><b>${esc(tr("Still open"))}</b> <span class="sub">${esc(tr("You're still watching this game"))}</span></div><span class="pill">${esc(LABEL[g.server]||g.server)}</span></div>
     <div class="row" style="margin-top:6px"><div class="grow"><span class="dot k"></span>${nm(g.black)}</div><div class="sub">${esc(g.width)}×${esc(g.height)}</div></div>
-    <div class="row"><div class="grow"><span class="dot w"></span>${nm(g.white)}</div><div class="sub">${g.phase==="finished"?esc(tr("Finished")):esc(trT("move {0}",(g.moves||[]).length))}</div></div>
+    <div class="row"><div class="grow"><span class="dot w"></span>${nm(g.white)}</div><div class="sub">${g.gone?esc(tr(g.gone)):g.phase==="finished"?esc(tr("Finished")):esc(trT("move {0}",(g.moves||[]).length))}</div></div>
     <div class="actions" style="margin-top:8px"><button class="b pri" id="wbgo">Back to the game</button><button class="b" id="wbgx">Close</button></div></div>`;
   $("#wbgo").onclick=()=>openGame(g.server,g.id);
   $("#wbgx").onclick=()=>bgClose();
@@ -3407,7 +3407,7 @@ async function showGameNotes(g){
 function ginfoHTML(g){
   const board=[`${esc(g.width)}×${esc(g.height)}`, g.rules?esc(RULES_WORD[String(g.rules).toLowerCase()]||g.rules):"",
     g.handicap>1?esc(trT("handicap {0}",g.handicap)):"", g.komi!=null?esc(g.komi<0?trT("komi {0} to Black",-g.komi):trT("komi {0}",g.komi)):""].filter(Boolean).join(" · ");
-  const who=g.archived?"Game record":g.phase==="finished"?"Finished":g.me?"Your game":"Watching";
+  const who=g.archived?"Game record":g.phase==="finished"&&!g.gone?"Finished":g.me?"Your game":"Watching";
   return `<div class="gi-top"><span class="gi-srv">${esc(LABEL[g.server]||g.server)}</span><span class="gi-who">${who}</span>${g.name?`<span class="gi-name" data-noi18n>${esc(String(g.name).slice(0,60))}</span>`:""}</div>
     <div class="gi-row"><span class="gi-k">Board</span><span>${board}</span></div>
     ${g.time?`<div class="gi-row"><span class="gi-k">Time</span><span>${esc(tTime(g.time))}</span></div>`:""}
@@ -3470,7 +3470,7 @@ function renderGame(){
   const removed=new Set(live&&(g.phase==="stone removal"||g.phase==="finished")?(g.removed||[]).map(([x,y])=>x+","+y):[]);
   // a finished game shows its final territory too, from the server's dead stones or Gobana's estimate (#62); not
   // under the estimate's squares, and not while stepping back through the moves
-  const fin=live&&g.phase==="finished"&&!est?finalTerritory(g,st):null;
+  const fin=live&&g.phase==="finished"&&!g.gone&&!est?finalTerritory(g,st):null;
   for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const v=st.b[y][x]; if(!v) continue;
     const dead=removed.has(x+","+y), faded=dead||!!(fin&&fin.dead.has(x+","+y));
     s+=`<circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.47}" fill="url(#${v===1?"gk":"gw"})" ${v===2?'stroke="#999" stroke-width=".5"':""} opacity="${faded?0.45:1}"/>`;
@@ -3959,7 +3959,7 @@ async function saveText(name, text, how){
 const canShare=()=>!!window.GobanaShareFile||!!(navigator.canShare&&matchMedia("(pointer:coarse)").matches);
 const sgfName=(server,id,b,w)=>{ const safe=x=>String(x||"").replace(/[^A-Za-z0-9_-]+/g,"").slice(0,20)||"player"; return `${server||"review"}-${id||Date.now().toString(36)}-${safe(b)}-vs-${safe(w)}.sgf`; };
 /* fair play: no review, game record or AI for your own game while it's still going */
-const myActive=g=>!!(g&&g.me&&!g.archived&&g.phase!=="finished");
+const myActive=g=>!!(g&&g.me&&!g.archived&&(g.phase!=="finished"||g.gone));     // (gone: it may only be adjourned, and go on)
 function saveSgf(g,how){ if(!ready(g)||myActive(g)) return; saveText(sgfName(g.server,g.id,g.black?.name,g.white?.name), gameSgf(g), how||"save"); }
 
 /* ---------- score estimate without AI (gobana-reports#60) ----------
