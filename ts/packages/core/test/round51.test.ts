@@ -89,6 +89,12 @@ test("from an alert to its game: the one on screen is left at its server, and th
   q.calls.length = 0; q.ctx.GobanaOpenGame("ogs/1"); assert.deepEqual(q.calls, [["open", "ogs", 1]]);
 });
 
+// ---------- large text ----------
+test("nothing on Home or Play is wider than a small screen with large text: the tab bar would be below it", () => {
+  assert.match(PAGE, /^#fs,#fsp\{min-width:0;max-width:100%\}/m, "Play's two filters"); assert.match(PAGE, /^nav#tabs\{overflow:hidden\}/m);
+  assert.match(PAGE, /^\.quick button\{[^}]*overflow-wrap:anywhere/m, "Home's three buttons"); assert.match(src("gamesTabs"), /flex-wrap:wrap/, "Active and Completed");
+});
+
 // ---------- small ones ----------
 test("back from a finished game: Completed is where it was; a tab opened anew starts at the top", () => {
   const go = (archived: boolean, silent: boolean) => { const at: number[] = [], el = { style: {} };

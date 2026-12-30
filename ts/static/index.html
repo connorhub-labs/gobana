@@ -56,6 +56,7 @@ a.b{color:var(--accent)}   /* links that sit with the buttons (Open profile on O
 button.b.pri{background:var(--accent);border-color:var(--accent);color:#0c1a17;font-weight:600}
 button.b.danger{background:#4a2626;border-color:#6b3434}
 button.b:disabled{opacity:.45}
+#fs,#fsp{min-width:0;max-width:100%}   /* (a list as wide as its longest word would widen the page: the tab bar is then below the screen) */
 select,input{background:#262c35;color:var(--text);border:1px solid #3a4452;border-radius:8px;padding:7px 8px;font:inherit}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--dim)}
@@ -177,6 +178,7 @@ nav#tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-temp
 nav#tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:500;padding:6px 0;border:0;min-height:52px;color:var(--dim);min-width:0;white-space:nowrap}
 nav#tabs button.on{color:#7fd0bd;font-weight:600;border:0}
 nav#tabs svg{width:22px;height:22px;pointer-events:none}
+nav#tabs{overflow:hidden}   /* (very large text: a word that sticks out must not widen the page, or the bar itself ends up below the screen) */
 main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 
 .card{border-radius:16px}
@@ -201,7 +203,7 @@ input:placeholder-shown{text-overflow:ellipsis}
 .gc.mine{background:#1f3a33;border-color:#2f6b5d}
 .gc .sub{margin-top:2px}
 .quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 4px}
-.quick button{background:var(--panel);border:1px solid var(--line);border-radius:14px;color:var(--text);font:inherit;font-weight:600;font-size:14px;padding:14px 10px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-height:84px;text-align:left}
+.quick button{background:var(--panel);border:1px solid var(--line);border-radius:14px;color:var(--text);font:inherit;font-weight:600;font-size:14px;padding:14px 10px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-height:84px;text-align:left;overflow-wrap:anywhere}
 .quick svg{width:22px;height:22px;stroke:var(--accent);fill:none;stroke-width:2;stroke-linecap:round}
 .sw{width:48px;height:28px;border-radius:99px;border:0;background:#3a4452;position:relative;padding:0;flex:none}
 .sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#f4f4f0;transition:left .15s}
@@ -1752,7 +1754,7 @@ async function loadProfiles(loud){
 }
 
 function gamesTabs(){
-  return `<div class="row" style="gap:8px;margin-bottom:10px"><button class="b ${S.gtab!=="done"?"pri":""}" data-gt="active">Active</button><button class="b ${S.gtab==="done"?"pri":""}" data-gt="done">Completed</button></div>`;
+  return `<div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="b ${S.gtab!=="done"?"pri":""}" data-gt="active">Active</button><button class="b ${S.gtab==="done"?"pri":""}" data-gt="done">Completed</button></div>`;
 }
 function bindGamesTabs(el){ el.querySelectorAll("[data-gt]").forEach(b=>b.onclick=()=>{ S.gtab=b.dataset.gt; if(S.gtab==="done") S.histStale=true; renderGames(); }); }
 function fmtWhen(s){ if(!s) return ""; const d=new Date(s.replace(" ","T")); if(isNaN(d)) return s;
