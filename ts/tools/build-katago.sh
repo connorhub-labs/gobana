@@ -38,6 +38,14 @@ source_tree() {
 # libzip is only for writing training data: forced off, so the program never depends on a libzip on the build machine
 COMMON=(-DUSE_BACKEND=EIGEN -DNO_GIT_REVISION=1 -DCMAKE_BUILD_TYPE=Release -DLIBZIP_LIBRARY=OFF)
 
+# "readelf -lW" on stdin: does every part of the program that's loaded start on a 16 KB page? (Android phones with 16 KB
+# pages don't start one that has only 4 KB steps)
+pages_16k() {
+  local a n=0
+  while read -r a; do n=$((n + 1)); [ $((a)) -ge 16384 ] || return 1; done < <(awk '$1 == "LOAD" { print $NF }')
+  [ "$n" -gt 0 ]
+}
+
 pack() {
   (cd "$WORK/stage" && tar -czf "$OUT/$NAME" .)
   echo "built $OUT/$NAME ($(wc -c < "$OUT/$NAME") bytes)"
@@ -85,10 +93,13 @@ case "$TARGET" in
     check "$WORK/eigen.tar.gz" "$EIGEN_TGZ_SHA256"
     tar -xzf "$WORK/eigen.tar.gz" -C "$WORK"
     cmake -S "$WORK/src/cpp" -B "$WORK/b" "${COMMON[@]}" -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-      -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static -DCMAKE_CXX_FLAGS="-include sys/endian.h" -DEIGEN3_INCLUDE_DIRS="$WORK/eigen-3.4.0"
+      -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static -DCMAKE_CXX_FLAGS="-include sys/endian.h" -DEIGEN3_INCLUDE_DIRS="$WORK/eigen-3.4.0" \
+      -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384"
     cmake --build "$WORK/b" -j "$(nproc)" --target katago
     "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip "$WORK/b/katago"
     file "$WORK/b/katago" | tee /dev/stderr | grep -q "ARM aarch64" || { echo "not an arm64 program" >&2; exit 1; }
+    "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-readelf -lW "$WORK/b/katago" > "$WORK/segments.txt"
+    pages_16k < "$WORK/segments.txt" || { echo "libkatago.so isn't laid out for 16 KB pages:" >&2; cat "$WORK/segments.txt" >&2; exit 1; }
     # an executable named as a library: the APK installs it into the app's native library folder (docs/katago.md)
     cp "$WORK/b/katago" "$OUT/libkatago.so"
     cp "$WORK/stage/LICENSE" "$OUT/KataGo-LICENSE.txt"
