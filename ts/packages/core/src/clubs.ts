@@ -113,6 +113,8 @@ export class Clubs {
     this.loaded = all;
   }
   private async save(d: ClubDoc): Promise<void> { await this.hub.platform.storage.set(`clubs/${d.id}`, JSON.stringify(d)); }
+  /** Save this device's own change; one that couldn't be saved (a full disk) is taken back, so it isn't shown and can be made again. */
+  private async saveOr(d: ClubDoc, back: () => void): Promise<void> { try { await this.save(d); } catch (e) { back(); throw e; } }
 
   // ---------- making and changing a club ----------
   async create(o: Json): Promise<ClubDoc> {
@@ -142,8 +144,9 @@ export class Clubs {
     const orgs = Array.isArray(o.organizers) ? [this.me.pid, ...o.organizers] : cur.organizers;
     const info = this.readInfo(merged, orgs, cur.v + 1);
     if (!info.name) throw new Error("Give the club a name");
-    d.info = { body: info, by: this.me.pid, sig: await this.me.sign({ club: id, ...info }) };
-    await this.save(d);
+    const was = d.info, neu = { body: info, by: this.me.pid, sig: await this.me.sign({ club: id, ...info }) };
+    d.info = neu;
+    await this.saveOr(d, () => { if (d.info === neu) d.info = was; });
     return d;
   }
   async post(id: string, o: Json): Promise<ClubDoc> {
@@ -155,8 +158,10 @@ export class Clubs {
                              when: clean(o.when, 40) || undefined, where: clean(o.where, 80) || undefined, at: this.after(d.posts[pid]?.body.at), gone: o.gone ? true : undefined };
     if (!body.text && !body.gone) throw new Error("Write something first");
     d.keys[this.me.pid] = this.me.pub;
-    d.posts[pid] = { body: JSON.parse(JSON.stringify(body)), by: this.me.pid, sig: await this.me.sign(JSON.parse(JSON.stringify(body))) };
-    await this.trim(d); await this.save(d);
+    const neu = { body: JSON.parse(JSON.stringify(body)), by: this.me.pid, sig: await this.me.sign(JSON.parse(JSON.stringify(body))) }, was = d.posts[pid];
+    d.posts[pid] = neu;
+    await this.trim(d);
+    await this.saveOr(d, () => { if (d.posts[pid] === neu) { if (was) d.posts[pid] = was; else delete d.posts[pid]; } });
     return d;
   }
   /** The time for a change to something signed: now, or just after the time it had (a clock that ran ahead then, here or on
@@ -175,8 +180,9 @@ export class Clubs {
     const mine = d.members[this.me.pid]?.body;
     if (name && (!mine || mine.name !== name || canon(mine.ids) !== canon(ids) || canon(mine.ranks || {}) !== canon(ranks))) {
       d.keys[this.me.pid] = this.me.pub;
-      d.members[this.me.pid] = await this.memberEntry(d.id, name, ids, ranks);
-      await this.save(d);
+      const neu = await this.memberEntry(d.id, name, ids, ranks), was = d.members[this.me.pid];
+      d.members[this.me.pid] = neu;
+      await this.saveOr(d, () => { if (d.members[this.me.pid] === neu) { if (was) d.members[this.me.pid] = was; else delete d.members[this.me.pid]; } });
     }
     return d;
   }

@@ -31,6 +31,19 @@ test("what was announced while a clock ran ahead can be changed and taken away, 
   assert.ok(!Object.values(mem.clubs.get(id)!.posts).some((p) => p.body.text === "for ever"));
 });
 
+test("a post, a new name and a new entry on a full disk aren't there either, and can be made again: once each", async () => {
+  const { c, f } = await device(), d = await c.create({ name: "Made-up club" }), set = f.platform.storage.set.bind(f.platform.storage);
+  const p = Object.keys((await c.post(d.id, { text: "First" })).posts)[0]; await c.join(d, "Ann", {});
+  const full = async (fn: () => Promise<unknown>) => { f.platform.storage.set = async () => { throw new Error("ENOSPC"); }; try { await assert.rejects(fn(), /ENOSPC/); } finally { f.platform.storage.set = set; } };
+  const shown = () => { const v = c.view(c.clubs.get(d.id)!); return [v.name, v.posts.map((x: any) => x.text).sort(), v.members.map((x: any) => x.name)]; };
+  await full(() => c.post(d.id, { text: "Meeting on Friday" })); await full(() => c.post(d.id, { post: p, text: "Changed" }));
+  await full(() => c.update(d.id, { name: "New name" })); await full(() => c.join(d, "Anna", {}));
+  assert.deepEqual(shown(), ["Made-up club", ["First"], ["Ann"]]);
+  await c.post(d.id, { text: "Meeting on Friday" }); await c.update(d.id, { name: "New name" }); await c.join(d, "Anna", {});
+  assert.deepEqual(shown(), ["New name", ["First", "Meeting on Friday"], ["Anna"]]);
+  const again = new Clubs(new Hub(f.platform)); await again.load(); assert.deepEqual(plain(again.clubs.get(d.id)), plain(c.clubs.get(d.id)), "the same after a restart");
+});
+
 test("a club founded on a full disk isn't there, and can be founded again", async () => {
   const { c, f } = await device(), set = f.platform.storage.set;
   f.platform.storage.set = async () => { throw Object.assign(new Error("no space"), { code: "ENOSPC" }); };
