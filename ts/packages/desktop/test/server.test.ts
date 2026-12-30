@@ -44,10 +44,18 @@ test("addresses: private ranges, host names", () => {
     assert.equal(privateIp(ip), false, ip);
   assert.equal(hostName("[::1]:8101"), "::1");
   assert.equal(hostName("Example.COM.:80"), "example.com");
-  for (const h of ["localhost:8101", "127.0.0.1", "[::1]:8101", "mypi.tail0000.ts.net", "pi.local", "gobana.localhost"])
+  for (const h of ["localhost:8101", "127.0.0.1", "[::1]:8101", "mypi.tail0000.ts.net", "gobana.localhost"])
     assert.equal(hostAllowed(h, {}), true, h);
   for (const h of ["evil.com", "localhost.evil.com", "", "go.example.com"]) assert.equal(hostAllowed(h, {}), false, h);
   assert.equal(hostAllowed("go.example.com", { GOBANA_HOSTS: "go.example.com" }), true);
+});
+
+test("addresses: this computer's name, as it is now, with and without .local", () => {
+  for (const name of ["Example-PC", "example-pc.local", "Example-PC.home.example"]) {
+    for (const h of ["example-pc", "EXAMPLE-PC:8101", "example-pc.local", "Example-PC.local.:8101", name]) assert.equal(hostAllowed(h, {}, name), true, name + " " + h);
+    for (const h of ["other.local", "local", ".local", "x.example-pc.local", "example-pc.local.example.com", "example-pc.example"]) assert.equal(hostAllowed(h, {}, name), false, name + " " + h);
+  }
+  assert.equal(hostAllowed(".local", {}, ""), false); assert.equal(hostAllowed("pi.local", { GOBANA_HOSTS: "Pi.local" }, "x"), true);
 });
 
 test("the page loads; unknown host names and public clients are refused", async () => {

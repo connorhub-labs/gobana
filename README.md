@@ -246,8 +246,8 @@ also open an issue here.
   copy. A computer's expires after 5 minutes and is served only to your home network. The phone app's is a code (text or
   QR code) that expires after 15 minutes and goes where you send it; it can't be read without the passphrase on your screen.
 - It only accepts its own page: other websites open in your browser can't talk to it. It also only answers to names a
-  website can't take over (localhost, IP addresses, `.local` names, this computer's name), which
-  stops "DNS rebinding" tricks.
+  website can't take over (localhost, IP addresses, Tailscale names, this computer's own name, also with `.local`), which
+  stops "DNS rebinding" tricks. Open it through another name? Add that name to `GOBANA_HOSTS`.
 - **Using your own domain** through a reverse proxy on your home network? Add the name to
   `GOBANA_HOSTS` (comma-separated, for example `GOBANA_HOSTS=go.example.com`). Your proxy must pass the real client
   address in `X-Forwarded-For` (Caddy and nginx do by default).
