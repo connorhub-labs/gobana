@@ -103,6 +103,13 @@ test("a question about a game goes away with its game", () => {
   assert.ok(!/askConfirm\(\s*[`"](Force a count|Ask your opponent to count)/.test(PAGE));
 });
 
+test("a question isn't answered by the key that opened it, still held down", () => {
+  let key: (e: any) => void = () => {}; const el = { querySelectorAll: () => [], addEventListener: (_: string, f: any) => { key = f; } };
+  const c = run(["askConfirm"], { askBox: () => Promise.resolve(null), $: () => el, esc: String }); void c.askConfirm("Resign this game?");
+  const stopped = (k: string, repeat: boolean) => { let s = false; key({ key: k, repeat, preventDefault: () => { s = true; } }); return s; };
+  assert.deepEqual([stopped("Enter", true), stopped(" ", true), stopped("Enter", false), stopped(" ", false), stopped("Tab", true)], [true, true, false, false, false]);
+});
+
 test("the game asked for again after a drop is shown, whatever way the server answers", async () => {
   const seen: any[] = [], g = game({ server: "kgs", moves: [[1, 1], [2, 2]] });
   const c = run(["reopened", "askAgain"], { call: async () => g, onEvent: (m: any) => seen.push(m) });

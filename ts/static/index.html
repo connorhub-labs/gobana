@@ -6622,6 +6622,7 @@ function askConfirm(text,yes="Yes",no="Cancel"){
   const p=askBox("askdlg","Confirm",`<div style="margin:2px 0 14px;white-space:pre-line">${esc(text)}</div>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="b" data-a="0">${esc(no)}</button><button class="b pri" data-a="1">${esc(yes)}</button></div>`,'[data-a="1"]');
   const el=$("#askdlg"); el.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>el._fin(b.dataset.a==="1"));
+  el.addEventListener("keydown",e=>{ if(e.repeat&&(e.key==="Enter"||e.key===" ")) e.preventDefault(); });   // (the key that opened it, still held down, is no answer)
   return p.then(v=>v===true); }
 /** A question about the game on screen (resign, pass, …): it belongs to that game, so it goes away (as a no) when another
  *  game comes up, this one ends or goes to scoring, or (move: true) a move is played meanwhile. */
