@@ -73,3 +73,9 @@ test("a server switched to Watch or Off: a sign-in still tried for says nothing 
   for (const id of ["fs", "fsp", "wsize", "wbots"]) assert.match(PAGE, new RegExp(`<select id="${id}" aria-label="`), id);
   assert.equal(PAGE.match(/setAttribute\("role","dialog"\);/g)!.length, PAGE.match(/setAttribute\("aria-modal","true"\);/g)!.length);
 });
+
+test("a sound device that fails doesn't stop a move; a result with only a dot in it", () => {
+  const c = run(["SND", "sndCtx", "resultSgf"], { AudioContext: class { constructor() { throw new Error("no device"); } } });
+  assert.equal(c.sndCtx(), null);
+  assert.equal(c.resultSgf("white", "Server Decision."), "W+"); assert.equal(c.resultSgf("white", "3.5 points"), "W+3.5");
+});

@@ -70,9 +70,11 @@ command -v update-mime-database >/dev/null 2>&1 && update-mime-database "$MIME" 
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APPS" >/dev/null 2>&1 || true
 # a Python copy (uv tool) uses the same service name: `autostart on` below rewrites it to run this one
 if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+    # (a copy started by hand would keep the port, and the old program would go on running)
+    "$BIN/gobana" stop >/dev/null 2>&1 || true
     "$BIN/gobana" autostart on
 else
     echo "No systemd user session here: start Gobana with: $BIN/gobana"
 fi
-case ":$PATH:" in *":$BIN:"*) ;; *) echo "Add $BIN to your PATH to use the gobana command in a terminal." ;; esac
+case ":$PATH:" in *":$BIN:"*) ;; *) echo "In a terminal, type $BIN/gobana (on most systems just gobana, once you've logged out and in again)." ;; esac
 echo "Gobana $("$DEST/app/node" "$DEST/app/gobana.js" --version 2>/dev/null || true) is installed. Open http://localhost:${GOBANA_PORT:-8101} (or Gobana in your app menu)."

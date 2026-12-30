@@ -1302,6 +1302,9 @@ export class Fox implements Adapter {
       }
       await sleep(1500);
     }
+    // a game of ours with nothing to show (Fox's record servers are out of reach): asked for again until it's there
+    const again = setTimeout(() => { if (this.connected && this.mine.has(gid) && this.games.get(gid)?.uids.size === 0) void this.fetchSetup(gid, quiet); }, 10000);
+    (again as any).unref?.();
   }
 
   /** After a restart: the turn goes on from when our own log had the last move (Fox's record has no times). Another

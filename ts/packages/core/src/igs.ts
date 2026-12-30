@@ -1863,7 +1863,7 @@ export class IGS implements Adapter {
         if (!text) throw new Error("Nothing to send");
         if (!g || !this.mine.has(gid)) throw new Error("On IGS you can only talk to your opponent in your own game");
         if (g.phase === "finished") throw new Error("The game is over, so IGS won't pass on the message");
-        const safe = this.asciiOnly(text);
+        const safe = chatFits(this.name, this.asciiOnly(text));      // (letters written out can make it longer)
         // 'say' has no game number: it goes to the opponent of the game we're playing
         fail(await this.cmd(`say ${safe}`, 12000, gid));
         await this.addChat(gid, this.user?.username ?? "me", safe);   // IGS doesn't echo our own line

@@ -71,3 +71,12 @@ test("Completed: one row of the server's list stands for one game", () => {
   // a list without times: a row each
   assert.equal(shown([{ id: "x", opponent: "rival7" }], [a, b]).length, 1);
 });
+
+test("Fox: a game of ours whose record can't be read yet is asked for again until it's there", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const fox = new Fox(new Hub(fakePlatform([]).platform)) as any; let asked = 0;
+  fox.connected = true; fox.mine.set("g1", [1, 1]); fox.games.set("g1", fox.newState("g1")); fox.lookupBsvr = async () => { asked++; throw new Error("no answer"); };
+  const pass = async (s: number) => { for (let i = 0; i < s * 2; i++) { for (let k = 0; k < 20; k++) await Promise.resolve(); t.mock.timers.tick(500); } };
+  const first = fox.fetchSetup("g1"); await pass(8); await first; assert.equal(asked, 4);
+  await pass(17); assert.equal(asked, 8); fox.mine.delete("g1"); await pass(40); assert.equal(asked, 8, "not ours any more");
+});

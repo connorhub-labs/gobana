@@ -48,6 +48,8 @@ UV="$HOME/.local/bin/uv"; [ -x "$UV" ] || UV="$(command -v uv 2>/dev/null || tru
 for t in connorgo gobana; do
     if [ -n "$UV" ] && "$UV" tool list 2>/dev/null | grep -q "^$t "; then "$UV" tool uninstall "$t" || true; fi
 done
+# a copy started by hand would keep the port, and the old program would go on running
+"$CG" stop || true
 "$CG" autostart on
 for i in $(seq 1 90); do
     if curl -fsS -m 5 -o /dev/null http://127.0.0.1:8101/api/settings; then

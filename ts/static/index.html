@@ -573,7 +573,7 @@ function fitLabels(again){
   window.addEventListener("resize",()=>soon(true)); if(document.fonts) document.fonts.ready.then(()=>soon(true)); }
 /* ---------- sounds (made with Web Audio, no files): stone, pass, game start, game end ---------- */
 const SND={on:(()=>{try{return localStorage.getItem("cg_snd")!=="0"}catch(e){return true}})(),ctx:null,last:0};
-function sndCtx(){ if(!SND.ctx){ const C=window.AudioContext||window.webkitAudioContext; if(!C) return null; SND.ctx=new C(); }
+function sndCtx(){ if(!SND.ctx){ const C=window.AudioContext||window.webkitAudioContext; if(!C) return null; try{ SND.ctx=new C(); }catch(e){ return null; } }      // (no sound device: the move goes on)
   if(SND.ctx.state==="suspended") SND.ctx.resume().catch(()=>{}); return SND.ctx; }
 ["pointerdown","keydown","touchstart"].forEach(ev=>document.addEventListener(ev,()=>{ if(SND.on) sndCtx(); },{passive:true}));  // phones need a tap before sound
 function tone(c,t,freq,dur,vol,type="sine",to){ const o=c.createOscillator(), g=c.createGain(); o.type=type; o.frequency.setValueAtTime(freq,t);
@@ -3877,7 +3877,7 @@ function endedNow(g){ (S.endedNow=S.endedNow||new Set()).add(gameKey(g.server,g.
 /* ---------- the game record (SGF), for any server ---------- */
 /** A result as SGF writes it: "B+R", "W+3.5", "W+" (won, some other way), "0" (a draw), "Void" (no result); "" when it isn't known */
 function resultSgf(winner,outcome){
-  const o=String(outcome||"").trim().toLowerCase(), c=/^([bw])\+(.*)$/.exec(o), w=c?c[1].toUpperCase():winner==="black"?"B":winner==="white"?"W":"", how=c?c[2]:o, n=how.match(/[\d.]+/);
+  const o=String(outcome||"").trim().toLowerCase(), c=/^([bw])\+(.*)$/.exec(o), w=c?c[1].toUpperCase():winner==="black"?"B":winner==="white"?"W":"", how=c?c[2]:o, n=how.match(/\d[\d.]*/);
   if(!w) return /^(draw|jigo)$/.test(o)?"0":o==="no result"?"V"+"oid":"";
   return w+"+"+(/resign|^r$/.test(how)?"R":/time|^t$/.test(how)?"T":/forfeit|^f$/.test(how)?"F":n?n[0]:"");
 }
@@ -6923,7 +6923,7 @@ $("#gchatform").onsubmit=async e=>{ e.preventDefault();
     line.failed=true; renderChat(); toast("Message not sent: "+x.message,"bad",7000);
     // back in the box of the game it was written in (another game may be on screen by now)
     const key=gameKey(g.server,g.id);
-    if(S.game&&gameKey(S.game.server,S.game.id)===key) inp.value=inp.value||text; else { S.drafts=S.drafts||{}; S.drafts[key]=S.drafts[key]||text; } }
+    if(S.game&&gameKey(S.game.server,S.game.id)===key) { inp.value=inp.value||text; chatFull(); } else { S.drafts=S.drafts||{}; S.drafts[key]=S.drafts[key]||text; } }
 };
 const passMove=()=>playMove(-1,-1);
 /** Seconds as a clock shows them, in the page's language: "7d 0h", "2h 5m", "4:05". */
