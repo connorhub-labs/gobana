@@ -3393,5 +3393,10 @@
 "), up": "), +",
 "), down": "), −",
 "{0} is damaged or cut short. What could be read is open, up to move {1}.": "{0} bị hỏng hoặc bị cắt cụt. Đã mở phần đọc được, đến nước {1}.",
-"its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "bàn cờ là {0}×{1}, còn Gobana hiển thị bàn cờ từ 2×2 đến 25×25"
+"its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "bàn cờ là {0}×{1}, còn Gobana hiển thị bàn cờ từ 2×2 đến 25×25",
+"the computer player's program isn't on this computer: download it again": "chương trình của người chơi máy không có trên máy tính này: hãy tải lại",
+"the computer player's program is damaged: download it again": "chương trình của người chơi máy bị hỏng: hãy tải lại",
+"the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again": "chương trình của người chơi máy lại biến mất ngay sau khi tải: có thể phần mềm diệt virus đã xóa nó. Hãy cho phép KataGo trong phần mềm đó rồi thử lại",
+"the download's server answered with an error ({0}) — try again later": "máy chủ tải xuống trả về lỗi ({0}) — hãy thử lại sau",
+"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "Linux này quá cũ đối với người chơi máy: cần Ubuntu 22.04, Debian 12 hoặc hệ thống mới tương đương"
 }

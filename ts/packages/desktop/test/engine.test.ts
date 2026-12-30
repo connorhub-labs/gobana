@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { nodeEngine, untar } from "../src/engine-node";
@@ -73,4 +73,41 @@ test("an archive with a path out of its folder is refused", () => {
   assert.throws(() => untar(tar(...block("pax", "15 path=../out\n", 120), ...block("out", "x"))), /unsafe path/);
   assert.throws(() => untar(tar(...block("a", "x".repeat(3000))).subarray(0, 1024)), /damaged/);
   assert.throws(() => untar(tar(...block("/etc/katago", "x"))), /unsafe path/);
+});
+
+/** An engine folder with a program in it, as a download leaves it */
+function withProgram(body: string | Uint8Array = "program") {
+  const home = mkdtempSync(join(tmpdir(), "cgke-")), e = nodeEngine(home)!, name = `katago-1.0-${e.target}.tar.gz`, dir = join(home, "katago", name.replace(".tar.gz", ""), "sub");
+  const exe = join(dir, process.platform === "win32" ? "katago.exe" : "katago");
+  mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, "..", ".ok"), "sum"); writeFileSync(exe, body, { mode: 0o755 }); writeFileSync(join(home, "katago", "net.bin.gz"), "net");
+  return { e, name, exe, have: async () => (await e.have([name]))[name], start: () => e.start({ program: name, model: "net.bin.gz", config: "x = 1" } as any) };
+}
+
+test("a program file that was taken away, emptied or damaged counts as missing, so it's downloaded again", async () => {
+  const x = withProgram();
+  assert.equal(await x.have(), true);
+  // it can't be run: the reason is said, and from then on it's missing
+  if (process.platform === "win32") {
+    const why = await x.start().then((p) => new Promise<string>((r) => p.onExit(r)), (e) => String(e.message));
+    assert.match(why, /damaged: download it again/); assert.equal(await x.have(), false);
+  }
+  const y = withProgram(""); assert.equal(await y.have(), false, "empty");
+  const z = withProgram(); rmSync(z.exe); assert.equal(await z.have(), false, "gone");
+  await assert.rejects(z.start(), /isn't on this computer/);
+  assert.deepEqual(await z.e.have(["net.bin.gz"]), { "net.bin.gz": true });
+});
+
+test("a refused certificate is said as that, a lost connection as a stalled download", async () => {
+  const e = nodeEngine(mkdtempSync(join(tmpdir(), "cgke-")))!, real = globalThis.fetch;
+  const fails = async (cause: object) => { globalThis.fetch = (async () => { throw new TypeError("fetch failed", { cause } as any); }) as typeof fetch;
+    try { await e.download({ name: "n.gz", url: "https://x/n", sha256: "0" }, () => {}); return ""; } catch (x) { return (x as Error).message; } finally { globalThis.fetch = real; } };
+  assert.match(await fails({ code: "CERT_NOT_YET_VALID", message: "certificate is not yet valid" }), /date and time/);
+  assert.match(await fails({ code: "ENOTFOUND", message: "getaddrinfo ENOTFOUND x" }), /stalled/);
+  assert.match(await fails({ code: "ECONNRESET", message: "read ECONNRESET" }), /stalled/);
+});
+
+test("on a Linux that is too old, the computer player says so", { skip: process.platform === "win32" }, async () => {
+  const x = withProgram("#!/bin/sh\necho \"katago: /lib/libc.so.6: version \\`GLIBC_2.34' not found (required by katago)\" >&2\nexit 1\n");
+  const p = await x.start();
+  assert.match(await new Promise<string>((r) => p.onExit(r)), /this Linux is too old/);
 });

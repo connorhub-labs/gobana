@@ -3393,5 +3393,10 @@
 "), up": "), +",
 "), down": "), −",
 "{0} is damaged or cut short. What could be read is open, up to move {1}.": "{0}は壊れているか途中で切れています。読めた{1}手目までを開きました。",
-"its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "碁盤が {0}×{1} です。Gobana で表示できるのは 2×2 から 25×25 までです"
+"its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "碁盤が {0}×{1} です。Gobana で表示できるのは 2×2 から 25×25 までです",
+"the computer player's program isn't on this computer: download it again": "コンピュータープレイヤーのプログラムがこのパソコンにありません。もう一度ダウンロードしてください",
+"the computer player's program is damaged: download it again": "コンピュータープレイヤーのプログラムが壊れています。もう一度ダウンロードしてください",
+"the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again": "コンピュータープレイヤーのプログラムがダウンロード直後にまた消えました。ウイルス対策ソフトが削除しているのかもしれません。そこで KataGo を許可してから、もう一度お試しください",
+"the download's server answered with an error ({0}) — try again later": "ダウンロード元のサーバーがエラーを返しました（{0}）。あとでもう一度お試しください",
+"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "この Linux はコンピュータープレイヤーには古すぎます。Ubuntu 22.04、Debian 12、または同じくらい新しいシステムが必要です"
 }

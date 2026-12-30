@@ -3393,5 +3393,10 @@
 "), up": "), +",
 "), down": "), −",
 "{0} is damaged or cut short. What could be read is open, up to move {1}.": "{0} 파일이 손상되었거나 중간에 끊겼어요. 읽을 수 있는 {1}수까지 열었어요.",
-"its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "바둑판이 {0}×{1}인데, Gobana는 2×2부터 25×25까지 보여줄 수 있어요"
+"its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "바둑판이 {0}×{1}인데, Gobana는 2×2부터 25×25까지 보여줄 수 있어요",
+"the computer player's program isn't on this computer: download it again": "컴퓨터 플레이어 프로그램이 이 컴퓨터에 없어요. 다시 다운로드하세요",
+"the computer player's program is damaged: download it again": "컴퓨터 플레이어 프로그램이 손상됐어요. 다시 다운로드하세요",
+"the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again": "컴퓨터 플레이어 프로그램이 다운로드 직후 다시 사라졌어요. 백신 프로그램이 삭제하는 것일 수 있어요. 백신에서 KataGo를 허용한 뒤 다시 시도하세요",
+"the download's server answered with an error ({0}) — try again later": "다운로드 서버가 오류로 응답했어요({0}). 나중에 다시 시도하세요",
+"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "이 Linux는 컴퓨터 플레이어를 실행하기에 너무 오래됐어요. Ubuntu 22.04, Debian 12 또는 그만큼 새로운 시스템이 필요해요"
 }

@@ -4,15 +4,15 @@
  * checked against their SHA-256, and kept, so it plays offline after that. GOBANA_KATAGO=<path to a katago program>
  * uses that program instead of a downloaded one (development, or a build of your own).
  */
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createWriteStream, existsSync, promises as fsp } from "node:fs";
+import { createWriteStream, existsSync, promises as fsp, statSync } from "node:fs";
 import { cpus, setPriority } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { pipeline } from "node:stream/promises";
 import { gunzipSync } from "node:zlib";
-import { DISK_FULL, DL_STALLED, errText, katago, netFailure, type Engine, type EngineFile, type EngineProcess } from "@gobana/core";
+import { DISK_FULL, DL_STALLED, errText, katago, LINUX_OLD, netFailure, netOdd, PROGRAM_BAD, PROGRAM_GONE, PROGRAM_TAKEN, type Engine, type EngineFile, type EngineProcess } from "@gobana/core";
 
 const SAFE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const safeName = (n: string) => { if (!SAFE.test(n) || n.includes("..")) throw new Error(`bad file name ${n}`); return n; };
@@ -72,6 +72,14 @@ export function nodeEngine(home: string): Engine | undefined {
   const folderOf = (name: string) => join(dir, safeName(name).replace(/\.tar\.gz$/, ""));
   const exeName = process.platform === "win32" ? "katago.exe" : "katago";
 
+  const size = (p: string) => { try { return statSync(p).size; } catch { return 0; } };
+  /** The program is there: its folder was unpacked whole, and nothing took the program out of it since or emptied it
+   *  (a virus scanner does that: then it's downloaded again) */
+  async function whole(name: string): Promise<boolean> {
+    const folder = folderOf(name), exe = existsSync(join(folder, ".ok")) ? await findExe(folder) : null;
+    return Boolean(exe && size(exe));
+  }
+
   async function findExe(folder: string): Promise<string | null> {
     const ents = await fsp.readdir(folder, { withFileTypes: true }).catch(() => []);
     for (const e of ents) if (e.isFile() && e.name === exeName) return join(folder, e.name);
@@ -86,7 +94,7 @@ export function nodeEngine(home: string): Engine | undefined {
     async have(names) {
       const out: Record<string, boolean> = {};
       for (const n of names) {
-        try { out[n] = n.endsWith(".tar.gz") ? existsSync(join(folderOf(n), ".ok")) : existsSync(join(dir, safeName(n))); }
+        try { out[n] = n.endsWith(".tar.gz") ? await whole(n) : size(join(dir, safeName(n))) > 0; }
         catch { out[n] = false; }
       }
       return out;
@@ -118,8 +126,12 @@ export function nodeEngine(home: string): Engine | undefined {
         if (f.program) {
           const folder = folderOf(name), tmp = folder + ".new";
           await fsp.rm(tmp, { recursive: true, force: true });
-          await unpack(await fsp.readFile(part), tmp);
-          if (!(await findExe(tmp))) throw new Error(`the download has no ${exeName}`);
+          const tgz = await fsp.readFile(part);
+          const has = untar(gunzipSync(tgz)).some(([p]) => p.split("/").pop() === exeName);
+          if (!has) throw new Error(`the download has no ${exeName}`);
+          // (UNKNOWN: what Windows' refusal to write or open a file with a virus in it comes as)
+          try { await unpack(tgz, tmp); } catch (e) { throw (e as NodeJS.ErrnoException)?.code === "UNKNOWN" ? new Error(PROGRAM_TAKEN) : e; }
+          if (!(await findExe(tmp))) throw new Error(PROGRAM_TAKEN);
           await fsp.writeFile(join(tmp, ".ok"), f.sha256);
           await fsp.rm(folder, { recursive: true, force: true });
           await fsp.rename(tmp, folder);
@@ -131,8 +143,9 @@ export function nodeEngine(home: string): Engine | undefined {
         await fsp.rm(part, { force: true }).catch(() => {});
         if (ctl.signal.aborted) throw new Error(DL_STALLED);
         if ((e as NodeJS.ErrnoException)?.code === "ENOSPC") throw new Error(DISK_FULL);
-        // (fetch's own words for a lost connection: "terminated", "fetch failed")
-        if (/^(terminated|fetch failed|other side closed)$/.test((e as Error)?.message) || netFailure(errText(e)))
+        const odd = netOdd(e);                             // (a refused certificate comes as "fetch failed" too)
+        if (odd) throw new Error(odd);
+        if (netFailure(errText(e)))
           throw new Error(DL_STALLED);
         throw e;
       } finally { clearTimeout(stall); }
@@ -140,21 +153,31 @@ export function nodeEngine(home: string): Engine | undefined {
 
     async start(o) {
       const exe = own ? resolve(own) : o.program ? await findExe(folderOf(o.program)) : null;
-      if (!exe || !existsSync(exe)) throw new Error("the computer player's program isn't on this computer: download it again");
+      if (!exe || !existsSync(exe)) throw new Error(PROGRAM_GONE);
       await fsp.mkdir(dir, { recursive: true });
       const cfg = join(dir, `gobana-${createHash("sha256").update(o.config).digest("hex").slice(0, 12)}.cfg`);
       await fsp.writeFile(cfg, o.config);
       const args = ["gtp", "-model", join(dir, safeName(o.model)), "-config", cfg];
       if (o.humanModel) args.push("-human-model", join(dir, safeName(o.humanModel)));
-      const p = spawn(exe, args, { cwd: dir, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+      // the file is no program any more (damaged, or blocked by a scanner): it counts as missing, so it can be downloaded
+      // again. (Node throws some of these refusals and hands on the others.)
+      const refused = async (e: NodeJS.ErrnoException): Promise<string> => {
+        if (own || !o.program || !["ENOEXEC", "UNKNOWN", "EFTYPE"].includes(String(e.code))) return String(e.message || e);
+        await fsp.rm(join(folderOf(o.program), ".ok"), { force: true }).catch(() => {});
+        return PROGRAM_BAD;
+      };
+      let p: ChildProcessWithoutNullStreams;
+      try { p = spawn(exe, args, { cwd: dir, stdio: ["pipe", "pipe", "pipe"], windowsHide: true }); }
+      catch (e) { throw new Error(await refused(e as NodeJS.ErrnoException)); }
       try { if (p.pid) setPriority(p.pid, 10); } catch { /* keep the normal priority */ }   // the page stays smooth while it thinks
       let err = "";
       p.stderr.on("data", (d: Buffer) => { err = (err + d.toString()).slice(-2000); });
       const exitFns: ((why: string) => void)[] = [];
       let exited: string | null = null;
       const fire = (why: string) => { if (exited !== null) return; exited = why; for (const f of exitFns) f(why); };
-      p.once("error", (e) => fire(String(e.message || e)));
+      p.once("error", (e) => void refused(e).then(fire));
       p.once("exit", (code, sig) => {
+        if (/version .GLIBC\w*_[\d.]+. not found/.test(err)) return fire(LINUX_OLD);
         const last = err.trim().split(/\r?\n/).filter((l) => /error|exception|fail|could not/i.test(l)).pop();
         fire(sig ? `stopped by ${sig}` : `exit code ${code}${last ? `: ${last.slice(0, 200)}` : ""}`);
       });

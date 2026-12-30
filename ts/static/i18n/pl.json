@@ -3393,5 +3393,10 @@
 "), up": "), +",
 "), down": "), −",
 "{0} is damaged or cut short. What could be read is open, up to move {1}.": "Plik {0} jest uszkodzony lub niepełny. Otwarto to, co dało się odczytać, do ruchu {1}.",
-"its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "plansza ma {0}×{1}, a Gobana pokazuje plansze od 2×2 do 25×25"
+"its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "plansza ma {0}×{1}, a Gobana pokazuje plansze od 2×2 do 25×25",
+"the computer player's program isn't on this computer: download it again": "programu gracza komputerowego nie ma na tym komputerze: pobierz go ponownie",
+"the computer player's program is damaged: download it again": "program gracza komputerowego jest uszkodzony: pobierz go ponownie",
+"the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again": "program gracza komputerowego zniknął zaraz po pobraniu: być może usuwa go antywirus. Zezwól w nim na KataGo i spróbuj ponownie",
+"the download's server answered with an error ({0}) — try again later": "serwer z plikami odpowiedział błędem ({0}) — spróbuj później",
+"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "ten Linux jest za stary dla gracza komputerowego: potrzebuje Ubuntu 22.04, Debiana 12 lub równie nowego systemu"
 }

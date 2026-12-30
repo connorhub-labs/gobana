@@ -3393,5 +3393,10 @@
 "), up": "), +",
 "), down": "), −",
 "{0} is damaged or cut short. What could be read is open, up to move {1}.": "Файл {0} пошкоджений або неповний. Відкрито те, що вдалося прочитати, до ходу {1}.",
-"its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "дошка в ньому {0}×{1}, а Gobana показує дошки від 2×2 до 25×25"
+"its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "дошка в ньому {0}×{1}, а Gobana показує дошки від 2×2 до 25×25",
+"the computer player's program isn't on this computer: download it again": "програми комп’ютерного гравця немає на цьому комп’ютері: завантаж її ще раз",
+"the computer player's program is damaged: download it again": "програма комп’ютерного гравця пошкоджена: завантаж її ще раз",
+"the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again": "програма комп’ютерного гравця знову зникла одразу після завантаження: можливо, її видаляє антивірус. Дозволь у ньому KataGo і спробуй ще раз",
+"the download's server answered with an error ({0}) — try again later": "сервер завантаження відповів помилкою ({0}) — спробуй пізніше",
+"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "цей Linux застарий для комп’ютерного гравця: потрібна Ubuntu 22.04, Debian 12 або така ж нова система"
 }
