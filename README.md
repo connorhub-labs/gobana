@@ -55,7 +55,8 @@ Debian 10 or another system at least as new (glibc 2.28), but not Alpine.
 3. Click through the setup. No administrator password is needed.
 
 Gobana opens in its own window, starts by itself when you log in, and has a Go stone icon in the tray. Open it later
-from the Start menu. To remove it: Settings → Apps → Gobana → Uninstall.
+from the Start menu. To remove it: Settings → Apps → Gobana → Uninstall. Your logins, settings and game logs
+stay in the folder `.gobana` in your user folder (`C:\Users\<you>\.gobana`): delete it too if you give the computer away.
 
 ### Mac
 

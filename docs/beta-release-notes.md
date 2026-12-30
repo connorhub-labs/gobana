@@ -1,8 +1,8 @@
 <!--
 Template for a beta's release notes (ts/tools/publish-beta.sh <run id> <n> <this file, filled in>).
 This is beta 3's text. Copy it, fill in the parts in [brackets], delete this comment; for the next beta change the number
-and What's new (one line per change a tester will notice). Keep it short and plain. Updating from an earlier beta: 1, 2, 4
-and 5 go once nobody can still be on beta 2.
+and What's new (one line per change a tester will notice). Keep it short and plain. Updating from an earlier beta: 1, 2, 4,
+5 and 6 go once nobody can still be on beta 2.
 The app shows only the lines starting with "- " (or "* ") before it installs, so use those for What's new only:
 the rest stays numbered or plain lines. Left a platform out with --without? Delete its install steps.
 -->
@@ -26,6 +26,7 @@ when they do.
 - Problem reports leave out more names, including ones you used before
 - Several accounts on one computer: Gobana says so when another account's copy is running, and never opens it
 - A wrong password is said at once
+- Completed shows your older games too, OGS and KGS show Canadian and simple time, and Study shows the whole board
 - Clearer messages, in all 15 languages
 
 ## Install
@@ -66,6 +67,8 @@ Then add your logins under **Me → Servers** (tap a server, then **Save a login
    download it below. From this version on, Stable gets the new betas too.
 5. **Linux without systemd, installed over beta 2 while it's running:** beta 2 keeps running, and it's the one that
    opens. Restart the computer once, then start Gobana. From this version on the installer stops the running copy itself.
+6. **Mac, or Linux with systemd, with start at login turned off and beta 2 open while you install:** the installer says
+   Gobana is running, but that's still beta 2. Restart the computer once. (Start at login is on again afterwards.)
 
 ## Report a bug
 
