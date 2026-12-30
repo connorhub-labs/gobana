@@ -545,12 +545,12 @@ export class KGS implements Adapter {
   private overAsked = 0;
   private overReads = 0;
   /** KGS's own list of our games (the archive) has come, and has no game between these two still going. It's read for this
-   *  after signing in, and again 5, 15 and 30 minutes later while it still has the game: it runs behind. */
+   *  after signing in, and again 5, 15 and 30 minutes and 1, 2 and 4 hours later while it still has the game: it runs behind. */
   async gameOver(game: Json): Promise<boolean> {
     const two = (p: Json) => [p?.black?.name, p?.white?.name].map((n) => String(n ?? "").toLowerCase()).join("|");
     const known = () => this.archiveOf === this.signedInAt, over = () => known() && ![...this.adjourned.values()].some((a) => two(a.players) === two(game));
     if (this.overAsked !== this.signedInAt) { this.overAsked = this.signedInAt; this.overReads = known() ? 1 : 0; }
-    if (!over() && steady() - this.signedInAt >= ([0, 5, 15, 30][this.overReads] ?? Infinity) * 60000) { this.overReads++; await this.history().catch(() => {}); }
+    if (!over() && steady() - this.signedInAt >= ([0, 5, 15, 30, 60, 120, 240][this.overReads] ?? Infinity) * 60000) { this.overReads++; await this.history().catch(() => {}); }
     return this.connected && over();
   }
 

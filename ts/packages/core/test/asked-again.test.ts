@@ -68,7 +68,8 @@ test("KGS: a game that's over is off Home once KGS's archive says so, which can 
   assert.equal(await at(0), false); assert.equal(await at(1), false); assert.equal(await at(4), false); assert.equal(reads, 1);
   assert.equal(await at(5), false); assert.equal(await at(6), false); assert.equal(reads, 2);
   going = false; assert.equal(await at(15), true); assert.equal(reads, 3);
-  going = true; k.adjourned = new Map([["t", { players: game }]]); await at(30); await at(31); await at(300); assert.equal(reads, 4, "then not any more");
+  going = true; k.adjourned = new Map([["t", { players: game }]]); await at(30); await at(31); assert.equal(reads, 4);
+  for (const m of [60, 61, 120, 240, 241]) await at(m); assert.equal(reads, 7); await at(600); await at(900); assert.equal(reads, 7, "then not any more");
 });
 
 test("PlayGo: a list that doesn't come is asked for again; PlayGo's own no isn't", async () => {
