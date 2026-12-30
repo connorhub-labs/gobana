@@ -154,7 +154,7 @@ export function nodeEngine(home: string): Engine | undefined {
           try { await h.sync(); } catch { /* a disk that has no such thing */ } finally { await h.close(); }
           await fsp.rm(join(dir, name + ".size"), { force: true });
           await place(part, join(dir, name));
-          await fsp.writeFile(join(dir, name + ".size"), String(done));
+          await fsp.writeFile(join(dir, name + ".size"), String(done)).catch(() => fsp.rm(join(dir, name + ".size"), { force: true }).catch(() => {}));   // (without it the network still counts)
         }
       } catch (e) {
         await fsp.rm(part, { force: true }).catch(() => {});
