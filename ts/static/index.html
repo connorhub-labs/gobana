@@ -1042,7 +1042,7 @@ function onEvent(m){
       else { const k=gameKey(m.server,m.game_id), p=S.pending.get(k); if(p&&p.x===m.x&&p.y===m.y) moveForget(k); } break;   // (your move in a game you've left meanwhile)
     case "clock": if(isCur(m,m.game_id)){ S.game.clock=m.clock; S.clockT=mono(); renderPlayers(); renderActions(); } break;
     case "phase": rvOnPhase(m); if(m.phase==="finished"){ markHistStale(); turnClear(m.server,m.game_id); } if(isCur(m,m.game_id)){ if(m.phase==="finished"&&S.game.phase!=="finished"){ play("end"); endedNow(S.game); } S.game.phase=m.phase; S.game.accepted=false; renderGame(); askAgain(); } break;   // (counting ended or began: an accept was for the last one)
-    case "gone": if(isCur(m,m.game_id)) gameGone(m); break;
+    case "gone": rvOnGone(m); if(isCur(m,m.game_id)) gameGone(m); break;
     case "removed": if(isCur(m,m.game_id)){
         // a changed set of dead stones undoes an accept (IGS, OGS and KGS want it again)
         if(typeof m.accepted==="boolean") S.game.accepted=m.accepted;
@@ -4441,6 +4441,11 @@ function rvOnPhase(m){
     if(m.phase) rv.src.phase=m.phase;
     if(m.phase==="finished"){ rv.src.live=false; if(m.outcome) rv.src.outcome=m.outcome; if(m.winner) rv.src.winner=m.winner; }
     hit=true; }
+  if(hit){ rvSave(); rvNews(); }
+}
+/** The server doesn't have the game any more: a review of it follows nothing. (Its next "game", if it comes back, is followed again.) */
+function rvOnGone(m){
+  let hit=false; for(const rv of RV.list) if(rv.src&&rv.src.live&&rv.src.server===m.server&&String(rv.src.id)===String(m.game_id)){ rv.src.live=false; hit=true; }
   if(hit){ rvSave(); rvNews(); }
 }
 /* SGF in: variations, setup stones, marks and comments. A damaged file is read as far as it can be: signs that mean nothing

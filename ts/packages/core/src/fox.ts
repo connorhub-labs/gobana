@@ -1560,8 +1560,8 @@ export class Fox implements Adapter {
       if (this.mine.has(gid) || this.ended.has(gid)) return null;
       this.watching.delete(gid);
       const b = this.bsvr.get(gid);
+      this.games.delete(gid);            // (before the await: opened again meanwhile, it's a new board)
       if (b) { try { await this.send(101, b[0], fBytes(1, idKey(gid)), b[1]); } catch { /* gone */ } }
-      this.games.delete(gid);
       return null;
     }
     if (op === "games") return this.myOverview();

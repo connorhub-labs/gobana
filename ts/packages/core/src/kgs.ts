@@ -277,6 +277,8 @@ export class KGS implements Adapter {
   watching = new Set<number>();
   actives = new Map<number, Json>();       // channelId -> game channel (global ACTIVES list)
   rejoining = new Set<number>();           // our games we asked to join again after signing in
+  /** games we've just left, until KGS's own UNJOIN for that comes: `sent` ends once the request is through */
+  private leaving = new Map<number, { sent: Promise<void> }>();
   challenges = new Map<number, Json>();    // channelId -> challenge channel (global CHALLENGES list)
   fanGames = new Map<number, Json>();      // channelId -> game channel (global FANS list: games of players we follow)
   /** our KGS friend lists: lower-case name -> the lists they're on (buddy, censored, fan) */
@@ -838,7 +840,7 @@ export class KGS implements Adapter {
       this.loginChanged = false;
       try {
         this.session = new HttpSession(this.hub.platform.http);
-        this.games.clear(); this.actives.clear(); this.challenges.clear(); this.rejoining.clear(); this.fanGames.clear();
+        this.games.clear(); this.actives.clear(); this.challenges.clear(); this.rejoining.clear(); this.leaving.clear(); this.fanGames.clear();
         this.roomId = null; this.myChallenge = null; this.answers.clear(); this.automatch = null; this.invitee = null;
         this.roomChallenges.clear(); this.roomGames.clear(); this.convos.clear();     // room membership and challenges end with a session
         this.mailbox = [];                // KGS sends the mailbox again after signing in
@@ -929,12 +931,7 @@ export class KGS implements Adapter {
     if (this.rejoining.has(ch)) return;
     this.rejoining.add(ch);
     const s = this.session;
-    const asked = () => {
-      const t = setTimeout(() => { if (this.session === s && !this.games.has(ch)) this.rejoining.delete(ch); }, this.rejoinWaitMs);
-      (t as { unref?: () => void }).unref?.();
-      return true;
-    };
-    const ask = () => this.post({ type: "JOIN_REQUEST", channelId: ch }).then(asked, (e) => {
+    const ask = () => this.post({ type: "JOIN_REQUEST", channelId: ch }).then(() => { this.joinExpires(ch, s); return true; }, (e) => {
       this.hub.platform.log.warn(`KGS joining game ${ch} again: ${errText(e)}`); return false; });
     if (await ask()) return;
     void (async () => {
@@ -944,6 +941,12 @@ export class KGS implements Adapter {
       }
       this.rejoining.delete(ch);
     })();
+  }
+
+  /** A join request went out: without an answer it may be sent again after rejoinWaitMs. */
+  private joinExpires(ch: number, s: HttpSession | null): void {
+    const t = setTimeout(() => { if (this.session === s && !this.games.has(ch)) this.rejoining.delete(ch); }, this.rejoinWaitMs);
+    (t as { unref?: () => void }).unref?.();
   }
 
   private kickedWithin(ms: number): Promise<boolean> {
@@ -959,13 +962,17 @@ export class KGS implements Adapter {
     const ws = this.waiters.get(ty);
     if (ws) { this.waiters.delete(ty); for (const f of ws) f.resolve(m); }
     for (const e of this.expects) if (!e.d.done && e.match(m)) e.d.resolve(m);
-    if (cid !== null && this.joinWait.has(cid) && KGS_JOIN_REFUSED.has(ty)) {
+    // KGS's answer to our own leaving, not a refusal: the game may be opened again already
+    const left = ty === "UNJOIN" && this.leaving.delete(cid);
+    if (ty === "GAME_JOIN") this.leaving.delete(cid);           // in it again: an UNJOIN from now on is news
+    const refused = !left && cid !== null && KGS_JOIN_REFUSED.has(ty);
+    if (refused && this.joinWait.has(cid)) {
       // asked to open a game KGS doesn't have (any more): tell the page instead of leaving it loading
       this.joinWait.get(cid)!.reject(new Error(KGS_NOT_THERE));
       this.joinWait.delete(cid);
       this.watching.delete(cid);
     }
-    if (cid !== null && this.rejoining.has(cid) && !this.games.has(cid) && KGS_JOIN_REFUSED.has(ty)) {
+    if (refused && this.rejoining.has(cid) && !this.games.has(cid)) {
       // a game that was open before the connection dropped isn't there any more: the page hears it (never who won: KGS
       // didn't say). KGS naming it again (GAME_NOTIFY, the active list) joins it again
       this.hub.platform.log.info(`KGS game ${cid} isn't there any more (${ty})`);
@@ -1779,6 +1786,8 @@ export class KGS implements Adapter {
       case "open": {
         const gid = pyInt(gidRaw);
         this.watching.add(gid);
+        // just left (Review leaves the game and follows it at once): KGS must hear that before it hears the join
+        await this.leaving.get(gid)?.sent;
         if (this.games.has(gid)) return this.norm(gid);
         // wait for the game itself, so a game that's gone gives a clear answer instead of "Loading game…" for ever
         let d = this.joinWait.get(gid);
@@ -1837,7 +1846,7 @@ export class KGS implements Adapter {
               try {
                 await this.post({ type: "JOIN_REQUEST", channelId: live });
                 await withTimeout(d.promise, this.resumeWaitMs, KGS_CANT_RESUME);
-              } finally { if (this.joinWait.get(live) === d) this.joinWait.delete(live); }
+              } finally { if (this.joinWait.get(live) === d) this.joinWait.delete(live); if (!this.games.has(live)) this.rejoining.delete(live); }
             }
             return opened(live);
           }
@@ -1848,7 +1857,7 @@ export class KGS implements Adapter {
             try {
               await this.post({ type: "JOIN_REQUEST", channelId: ch });
               await withTimeout(d.promise, this.resumeWaitMs, KGS_CANT_RESUME);
-            } finally { if (this.joinWait.get(ch) === d) this.joinWait.delete(ch); }
+            } finally { if (this.joinWait.get(ch) === d) this.joinWait.delete(ch); if (!this.games.has(ch)) this.rejoining.delete(ch); }
             return opened(ch);
           }
           // From the archive: our archive is joined first, and stays joined while the load is asked for (round 43: a
@@ -1901,7 +1910,7 @@ export class KGS implements Adapter {
               try {
                 await this.post({ type: "JOIN_REQUEST", channelId: alt });
                 await withTimeout(d.promise, this.resumeWaitMs, KGS_CANT_RESUME);
-              } finally { if (this.joinWait.get(alt) === d) this.joinWait.delete(alt); }
+              } finally { if (this.joinWait.get(alt) === d) this.joinWait.delete(alt); if (!this.games.has(alt)) this.rejoining.delete(alt); }
               return opened(alt);
             }
           } finally {
@@ -1912,7 +1921,8 @@ export class KGS implements Adapter {
         const gid = pyInt(gidRaw);
         this.watching.add(gid);
         this.rejoining.add(gid);
-        await this.post({ type: "JOIN_REQUEST", channelId: gid });
+        try { await this.post({ type: "JOIN_REQUEST", channelId: gid }); } catch (e) { this.rejoining.delete(gid); throw e; }
+        this.joinExpires(gid, this.session);
         return null;
       }
       case "forget_adjourned": {
@@ -1932,8 +1942,19 @@ export class KGS implements Adapter {
         this.watching.delete(gid);
         const g = this.games.get(gid);
         if (g && !this.meRole(g.summary.players)) {
-          await this.post({ type: "UNJOIN_REQUEST", channelId: gid });
+          // gone from here first: opened again meanwhile, it has to be joined again
           this.games.delete(gid);
+          const s = this.session, out = this.post({ type: "UNJOIN_REQUEST", channelId: gid }), mark = { sent: out.catch(() => {}) };
+          const forget = () => { if (this.leaving.get(gid) === mark) this.leaving.delete(gid); };
+          this.leaving.set(gid, mark);
+          try { await out; } catch (e) {
+            if (this.session === s && this.leaving.get(gid) === mark && !this.games.has(gid)) this.games.set(gid, g);   // (still in it)
+            forget();
+            throw e;
+          }
+          // (an answer that never comes doesn't hide a later refusal)
+          const t = setTimeout(forget, this.rejoinWaitMs);
+          (t as { unref?: () => void }).unref?.();
         }
         return null;
       }
