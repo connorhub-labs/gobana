@@ -1027,7 +1027,7 @@ function onEvent(m){
         const keepView=S.view, was=S.game, same=ready(was)&&m.game.phase===was.phase&&(m.game.moves||[]).length===(was.moves||[]).length; if(S.game.phase&&S.game.phase!=="finished"&&m.game.phase==="finished") endedNow(m.game);
         marksCame(gameKey(m.server,m.game.id),m.game.removed);
         chatKeep(was,m.game);
-        S.game=m.server==="computer"?compNames(m.game):m.game; S.clockT=0; if(!same) S.sel=null; S.view=keepView; renderGame();   // (nothing played since: a stone placed but not confirmed stays)
+        S.game=m.server==="computer"?compNames(m.game):m.game; S.clockT=0; if(!same) S.sel=null; S.view=was.phase==="finished"&&m.game.phase!=="finished"?null:keepView; renderGame();   // (nothing played since: a stone placed but not confirmed stays)
         if(!m.game.me&&S.bgw) bgDrop();   // (another game to watch, sent after opening it: it takes the kept one's place)
       } else if(m.game && m.game.me && m.game.phase!=="finished" && m.game.rematch_of!=null && S.game && !S.game.archived && S.game.server===m.server && S.game.id==m.game.rematch_of){
         // the rematch of the game on screen started (its own id): go to it, or its board takes no moves
@@ -1882,9 +1882,9 @@ function formHTML(prefix,k){
     </details>`:"";
   return `<div class="grid2">
     <label class="f">Board<select id="${prefix}size">${SIZES.map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select></label>
-    <label class="f">Time<select id="${prefix}time">${TIMES.map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select></label>
+    <label class="f">Time<select id="${prefix}time">${TIMES.filter(([v])=>k!=="kgs"||v!=="correspondence").map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select></label>
     <label class="f">Your colour<select id="${prefix}color"><option value="automatic">Automatic</option><option value="black">Black</option><option value="white">White</option></select></label>
-    <label class="f">Ranked<select id="${prefix}ranked"><option value="0">No</option><option value="1">Yes</option></select></label></div>${more}`;
+    ${k==="igs"?"":`<label class="f">Ranked<select id="${prefix}ranked"><option value="0">No</option><option value="1">Yes</option></select></label>`}</div>${more}`;      // (an IGS request can't say which)
 }
 /* Number fields (data-dec; data-int: whole numbers). A comma is a decimal sign too, in every language, and full-width
    digits and signs are ordinary ones: text fields, as a number field gives nothing back for those in some browsers.
@@ -1895,8 +1895,10 @@ const decIn=e=>{ let v=decimal(e&&e.value); if(Number.isNaN(v)) return v; if(e.d
 const numOf=(id,d)=>{ const v=decIn($("#"+id)); return Number.isNaN(v)?d:v; };
 document.addEventListener("change",e=>{ const i=e.target; if(!i.matches?.("input[data-dec]")||!i.value.trim()) return;
   const v=decIn(i); i.value=Number.isNaN(v)?i.defaultValue:String(v); },true);
+/** Fox's automatch times go with the board (fox.ts, FIELDS) */
+const foxTimes=n=>(n===9?[["live","1 min + 3×20s"]]:n===13?[["live","15 min + 3×30s"],["blitz","1 min + 3×20s"]]:[["live","5 min + 3×30s"],["correspondence","20 min + 3×60s"],["blitz","1 min + 3×20s"]]).map(([v,l])=>`<option value="${v}">${l}</option>`).join("");
 function formVals(prefix){
-  const v={size:+$("#"+prefix+"size").value, time:$("#"+prefix+"time").value, color:$("#"+prefix+"color").value, ranked:$("#"+prefix+"ranked").value==="1"};
+  const v={size:+$("#"+prefix+"size").value, time:$("#"+prefix+"time").value, color:$("#"+prefix+"color").value}, rk=$("#"+prefix+"ranked"); if(rk) v.ranked=rk.value==="1";
   const val=id=>{ const e=$("#"+prefix+id); return e?e.value.trim():""; }, chk=id=>{ const e=$("#"+prefix+id); return !!(e&&e.checked); };
   if($("#"+prefix+"handicap")) v.handicap=+val("handicap");
   const km=decIn($("#"+prefix+"komi")), mn=decIn($("#"+prefix+"main"));
@@ -2015,7 +2017,7 @@ function renderPlay(){
       <div class="actions"><button class="b pri" id="post">Post game</button></div></div>${playCaps(k)?.automatch?automatchHTML(k):""}`;
   else if(k==="fox") top=`<div class="card"><b>Automatch on Fox</b><div class="sub" style="margin-bottom:8px">Fox pairs you with someone near your rank (Chinese rules). The match is accepted automatically. Keep this page open while it searches — and don't have the Fox app open at the same time, or Fox will sign one of them out.</div>
       <div class="grid2"><label class="f">Board<select id="s_size">${SIZES.map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select></label>
-      <label class="f">Time<select id="s_time"><option value="live">19×19: 5 min + 3×30s · 13×13: 15 min</option><option value="correspondence">19×19: 20 min + 3×60s</option><option value="blitz">1 min + 3×20s</option></select></label></div>
+      <label class="f">Time<select id="s_time">${foxTimes(SIZES[0])}</select></label></div>
       <div class="actions"><button class="b pri" id="post">Find opponent</button></div></div>
       <div id="invites"></div><div class="card"><b>Invite a player</b><div class="sub" style="margin-bottom:8px">A friendly (unranked) game, Chinese rules. They get the invitation in Fox and have about 30 seconds to accept.</div>
       <div class="grid2"><label class="f">Their Fox name<input id="fi_opp" autocomplete="off" autocapitalize="off"></label>
@@ -2071,6 +2073,7 @@ function renderPlay(){
       ${PULL.has(k)&&k!=="igs"?`<button class="b" id="sref">Refresh</button>`:""}</div>
       <div id="seeklist"></div>`;
   if($("#fs")) $("#fs").value=playFilter.size;
+  if(k==="fox"&&$("#s_time")) $("#s_size").onchange=e=>{ const t=$("#s_time"), was=t.value; t.innerHTML=foxTimes(+e.target.value); if([...t.options].some(o=>o.value===was)) t.value=was; };
   if($("#post")) $("#post").onclick=()=>(k==="playgo"||k==="fox")
       ? submit("Starting search","create_seek",{size:+$("#s_size").value,time:$("#s_time").value},`Searching ✓ — the game opens on Home when ${LABEL[k]} finds someone`).catch(()=>{})
       : (()=>{ const v=formVals("s_");
@@ -6820,11 +6823,11 @@ function showCopy(label,text){
   const el=$("#askdlg"); el.querySelector("#askin").select(); el.querySelector("[data-a]").onclick=()=>el._fin(true);
   return p; }
 function challengeDialog(k,name,pid){
-  const corr=k==="littlegolem"||k==="dgs", times=k==="ogs"||k==="kgs"?[["live","Live (about 10 min each)"],["blitz","Blitz"],["correspondence","Correspondence"]]:k==="igs"||k==="tygem"?[["live","Live (10 min)"],["live_fast","Faster (5 min)"],["blitz","Blitz (1 min)"]]:[];
+  const corr=k==="littlegolem"||k==="dgs", times=k==="ogs"||k==="kgs"?[["live","Live (about 10 min each)"],["blitz","Blitz"],...(k==="ogs"?[["correspondence","Correspondence"]]:[])]:k==="igs"||k==="tygem"?[["live","Live (10 min)"],["live_fast","Faster (5 min)"],["blitz","Blitz (1 min)"]]:[];
   const el=sheet("chdlg","Challenge",`<b>Challenge ${esc(name)} ${k==="wifi"?"on this Wi-Fi":"on "+esc(LABEL[k]||k)}</b>
-    <div class="sub" style="margin:4px 0 8px">${k==="wifi"?"They get it in Gobana straight away.":corr?"A turn-based game: days per move.":`A friendly (unrated) game. They get it in ${esc(LABEL[k]||k)} and choose whether to accept.`}</div>
+    <div class="sub" style="margin:4px 0 8px">${k==="wifi"?"They get it in Gobana straight away.":corr?"A turn-based game: days per move.":k==="igs"?`They get it in ${esc(LABEL[k]||k)} and choose whether to accept.`:`A friendly (unrated) game. They get it in ${esc(LABEL[k]||k)} and choose whether to accept.`}</div>
     ${k==="dgs"?dgsFormHTML("chd_",false):`<div class="grid2"><label class="f">Board<select id="chsize">${[19,13,9].map(n=>`<option value="${n}">${n}×${n}</option>`).join("")}</select></label>
-      <label class="f">You play<select id="chcolor">${k==="littlegolem"?"":`<option value="automatic">Either</option>`}<option value="black">Black</option><option value="white">White</option></select></label>
+      ${k==="playok"?"":`<label class="f">You play<select id="chcolor">${k==="littlegolem"?"":`<option value="automatic">Either</option>`}<option value="black">Black</option><option value="white">White</option></select></label>`}
       ${times.length?`<label class="f">Time<select id="chtime">${times.map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select></label>`:""}
       ${k==="kgs"?`<label class="f">Handicap<select id="chhc">${[0,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}">${n?`${n} stones`:"None"}</option>`).join("")}</select></label>
       <label class="f">Komi<input id="chkomi" inputmode="decimal" data-dec data-min="-100" data-max="100" autocomplete="off" value="6.5"></label>`:""}</div>`}
@@ -6840,7 +6843,7 @@ function challengeDialog(k,name,pid){
   el.querySelector("#chgo").onclick=()=>{
     if(k==="dgs"){ const v=dgsFormVals("chd_"); if(!v) return; el.remove();
       submit(`Inviting ${name}`,"create_seek",{server:k,...v,opponent:name},`Invitation sent ✓ — the game appears on Home once ${name} accepts`).catch(back); return; }
-    const size=+$("#chsize").value, color=$("#chcolor").value, time=$("#chtime")?.value||"live";
+    const size=+$("#chsize").value, color=$("#chcolor")?.value, time=$("#chtime")?.value||"live";
     let op="create_seek", args={opponent:name,size}, ok=`Challenge sent ✓ The game opens in Home if ${name} accepts`;
     if(k==="wifi"){ op="lan_challenge"; args={to:pid,size,color:color==="automatic"?"auto":color}; ok=`Challenge sent to ${name} ✓`; }
     else if(k==="ogs"||k==="kgs") Object.assign(args,{time,color,ranked:false,private:true},

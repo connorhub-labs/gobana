@@ -246,8 +246,6 @@
 "10 min + 3×30s": "10분 + 3×30초",
 "13×13 rating": "13×13 레이팅",
 "19×19 rating": "19×19 레이팅",
-"19×19: 20 min + 3×60s": "19×19: 20분 + 3×60초",
-"19×19: 5 min + 3×30s · 13×13: 15 min": "19×19: 5분 + 3×30초 · 13×13: 15분",
 "2. Paste its Client ID and tap Connect. OGS asks you to allow Gobana, then sends you back here.": "2. 해당 Client ID를 붙여넣고 연결을 누르세요. OGS에서 Gobana 허용 여부를 물은 뒤 여기로 돌려보내 줘요.",
 "20 min + 3×30s": "20분 + 3×30초",
 "3×10s byo-yomi only": "초읽기만 3×10초",
@@ -3395,6 +3393,8 @@
 "Play PlayGo's AI": "PlayGo의 AI와 대국",
 "), up": "), +",
 "), down": "), −",
+"15 min + 3×30s": "15분 + 3×30초",
+"20 min + 3×60s": "20분 + 3×60초",
 "{0} is damaged or cut short. What could be read is open, up to move {1}.": "{0} 파일이 손상되었거나 중간에 끊겼어요. 읽을 수 있는 {1}수까지 열었어요.",
 "its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "바둑판이 {0}×{1}인데, Gobana는 2×2부터 25×25까지 보여줄 수 있어요",
 "the computer player's program isn't on this computer: download it again": "컴퓨터 플레이어 프로그램이 이 컴퓨터에 없어요. 다시 다운로드하세요",
@@ -3431,5 +3431,6 @@
 "That game isn't on {0} any more — it may have ended": "그 대국은 더 이상 {0}에 없습니다. 끝났을 수 있습니다",
 "The club couldn't be saved on this device: {0}": "이 기기에 클럽을 저장하지 못했어요: {0}",
 "The club couldn't be saved on this device:": "이 기기에 클럽을 저장하지 못했어요:",
-"Other software in Gobana: licences": "Gobana에 포함된 다른 소프트웨어: 라이선스"
+"Other software in Gobana: licences": "Gobana에 포함된 다른 소프트웨어: 라이선스",
+"They get it in {0} and choose whether to accept.": "상대는 {0}에서 초대를 받고 수락할지 정해요."
 }

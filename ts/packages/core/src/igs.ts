@@ -1678,7 +1678,7 @@ export class IGS implements Adapter {
 
   seeksMsg(): Json {
     const out: Json[] = [...this.requests].map(([opp, r]) => ({
-      id: r.id, user: opp, rank: "", size: r.desc || r.cmd, width: null, ranked: true, handicap: 0, rules: "",
+      id: r.id, user: opp, rank: "", size: r.desc || r.cmd, width: null, ranked: null, handicap: 0, rules: "",
       speed: "live", time: r.cmd, mine: false, request: true, name: "wants to play you" }));
     if (this.looking)
       out.push({ id: "looking", user: (this.user || {}).username ?? "you", rank: "", size: "looking", width: null, ranked: false,
