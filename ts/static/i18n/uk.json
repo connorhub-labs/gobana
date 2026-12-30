@@ -3357,7 +3357,6 @@
 "PlayGo isn't answering properly (": "PlayGo відповідає некоректно (",
 "Gobana is starting…": "Gobana запускається…",
 "Gobana stopped before it was ready. Open it again.": "Gobana зупинилася раніше, ніж була готова. Відкрий її знову.",
-"Another account on this computer is using Gobana.": "Gobana зараз відкрита в іншому обліковому записі на цьому комп'ютері.",
 "That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "Тому твоя не запустилася. Щоб користуватися своєю, зупини ту або вийди з того облікового запису, а потім знову відкрий Gobana.",
 "To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Щоб користуватися обома одночасно, задай своєму обліковому запису інший порт: наприклад, встанови GOBANA_PORT на 8111. Як це зробити, написано в README.",
 "Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobana не може записувати у свою папку даних: інша програма відкрила там файл або твій обліковий запис не має права її змінювати",
@@ -3398,5 +3397,7 @@
 "the computer player's program is damaged: download it again": "програма комп’ютерного гравця пошкоджена: завантаж її ще раз",
 "the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again": "програма комп’ютерного гравця знову зникла одразу після завантаження: можливо, її видаляє антивірус. Дозволь у ньому KataGo і спробуй ще раз",
 "the download's server answered with an error ({0}) — try again later": "сервер завантаження відповів помилкою ({0}) — спробуй пізніше",
-"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "цей Linux застарий для комп’ютерного гравця: потрібна Ubuntu 22.04, Debian 12 або така ж нова система"
+"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "цей Linux застарий для комп’ютерного гравця: потрібна Ubuntu 22.04, Debian 12 або така ж нова система",
+"Another Gobana is already running on this computer: in another account, or with another data folder.": "На цьому комп'ютері вже запущена інша Gobana: в іншому обліковому записі або з іншою папкою даних.",
+"Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana не може запуститися: бракує одного з файлів програми. Встанови Gobana ще раз: логіни й партії залишаться як є."
 }

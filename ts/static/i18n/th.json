@@ -3357,7 +3357,6 @@
 "PlayGo isn't answering properly (": "PlayGo ตอบกลับไม่ถูกต้อง (",
 "Gobana is starting…": "Gobana กำลังเริ่มทำงาน…",
 "Gobana stopped before it was ready. Open it again.": "Gobana หยุดทำงานก่อนที่จะพร้อม เปิดใหม่อีกครั้ง",
-"Another account on this computer is using Gobana.": "บัญชีอื่นในคอมพิวเตอร์เครื่องนี้กำลังใช้ Gobana อยู่",
 "That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "Gobana ของคุณจึงไม่เริ่มทำงาน หากต้องการใช้ของคุณ ให้หยุดอีกตัวหนึ่งหรือออกจากระบบบัญชีนั้น แล้วเปิด Gobana อีกครั้ง",
 "To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "หากต้องการใช้ทั้งสองพร้อมกัน ให้กำหนดพอร์ตอื่นให้บัญชีของคุณ เช่น ตั้ง GOBANA_PORT เป็น 8111 วิธีทำอยู่ใน README",
 "Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobana เขียนลงโฟลเดอร์ข้อมูลไม่ได้: โปรแกรมอื่นเปิดไฟล์ในนั้นอยู่ หรือบัญชีของคุณไม่มีสิทธิ์แก้ไข",
@@ -3398,5 +3397,7 @@
 "the computer player's program is damaged: download it again": "โปรแกรมของผู้เล่นคอมพิวเตอร์เสียหาย โปรดดาวน์โหลดอีกครั้ง",
 "the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again": "โปรแกรมของผู้เล่นคอมพิวเตอร์หายไปอีกทันทีหลังดาวน์โหลด โปรแกรมป้องกันไวรัสอาจลบออก อนุญาต KataGo ในโปรแกรมนั้นแล้วลองอีกครั้ง",
 "the download's server answered with an error ({0}) — try again later": "เซิร์ฟเวอร์ดาวน์โหลดตอบกลับด้วยข้อผิดพลาด ({0}) ลองใหม่ภายหลัง",
-"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "Linux นี้เก่าเกินไปสำหรับผู้เล่นคอมพิวเตอร์ ต้องใช้ Ubuntu 22.04, Debian 12 หรือระบบที่ใหม่พอกัน"
+"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "Linux นี้เก่าเกินไปสำหรับผู้เล่นคอมพิวเตอร์ ต้องใช้ Ubuntu 22.04, Debian 12 หรือระบบที่ใหม่พอกัน",
+"Another Gobana is already running on this computer: in another account, or with another data folder.": "มี Gobana อื่นทำงานอยู่แล้วในคอมพิวเตอร์เครื่องนี้ ในบัญชีอื่นหรือใช้โฟลเดอร์ข้อมูลอื่น",
+"Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana เริ่มไม่ได้ เพราะไฟล์โปรแกรมหายไปหนึ่งไฟล์ โปรดติดตั้ง Gobana อีกครั้ง ข้อมูลเข้าสู่ระบบและเกมของคุณจะยังอยู่เหมือนเดิม"
 }

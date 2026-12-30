@@ -3357,7 +3357,6 @@
 "PlayGo isn't answering properly (": "O PlayGo não está respondendo direito (",
 "Gobana is starting…": "O Gobana está iniciando…",
 "Gobana stopped before it was ready. Open it again.": "O Gobana parou antes de ficar pronto. Abra-o de novo.",
-"Another account on this computer is using Gobana.": "Outra conta neste computador está usando o Gobana.",
 "That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "Por isso o seu não iniciou. Para usar o seu, pare o outro ou encerre a sessão dessa conta e abra o Gobana de novo.",
 "To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Para usar os dois ao mesmo tempo, dê outra porta à sua conta: defina GOBANA_PORT como 8111, por exemplo. O README explica como.",
 "Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "O Gobana não consegue gravar na pasta de dados: outro programa está com um arquivo aberto lá, ou sua conta não tem permissão para alterá-la",
@@ -3398,5 +3397,7 @@
 "the computer player's program is damaged: download it again": "o programa do jogador computador está danificado: baixe-o de novo",
 "the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again": "o programa do jogador computador sumiu logo depois do download: talvez um antivírus o esteja removendo. Permita o KataGo nele e tente de novo",
 "the download's server answered with an error ({0}) — try again later": "o servidor do download respondeu com um erro ({0}) — tente mais tarde",
-"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "este Linux é antigo demais para o jogador computador: ele precisa do Ubuntu 22.04, do Debian 12 ou de um sistema tão novo quanto esses"
+"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "este Linux é antigo demais para o jogador computador: ele precisa do Ubuntu 22.04, do Debian 12 ou de um sistema tão novo quanto esses",
+"Another Gobana is already running on this computer: in another account, or with another data folder.": "Já há outro Gobana em execução neste computador: em outra conta ou com outra pasta de dados.",
+"Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "O Gobana não consegue iniciar: falta um dos arquivos do programa. Instale o Gobana de novo: seus logins e partidas ficam como estão."
 }

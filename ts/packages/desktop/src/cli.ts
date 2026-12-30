@@ -20,7 +20,7 @@ import { stashSgf } from "./opensgf";
 import { finishSwap } from "./updater";
 import { diagnostics } from "./diag-node";
 import { ENTRY, HOME, NODE, PORT, PROBE, URL_, build, buildLabel, migrateHome, running, version, whose } from "./paths";
-import { OTHER, showOther } from "./notice";
+import { MISSING, OTHER, showMissing, showOther } from "./notice";
 import { report } from "@gobana/core";
 import { main, makeHome, takePort } from "./main";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -194,6 +194,7 @@ export async function cli(args: string[]): Promise<number | null> {
     }
     const who = await startIfNeeded();
     if (who === "other") return other();
+    if (!who && await showMissing()) { console.log(MISSING); return 1; }
     if (!who) { console.log("Gobana didn't start; see `gobana doctor`"); return 1; }
     openApp(URL_ + "/" + hash); return 0;
   }
@@ -231,7 +232,7 @@ export async function cli(args: string[]): Promise<number | null> {
   }
   if ("say" in got) {
     (got.code ? console.error : console.log)(got.say);
-    if (args.includes("--open")) { if (got.account) await showOther(); else if (!got.code) openApp(URL_); }
+    if (args.includes("--open")) { if (got.account) await showOther(); else if (!got.code) openApp(URL_); else await showMissing(); }
     return got.code;
   }
   try { finishSwap(); } catch (e) { console.error(`Couldn't finish an update that was cut off: ${(e as Error).message}`); }

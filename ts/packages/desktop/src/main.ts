@@ -9,8 +9,8 @@ import { nodeEngine } from "./engine-node";
 import { makeServer, startingServer } from "./server";
 import { diagnostics, tail } from "./diag-node";
 import { autostart } from "./autostart";
-import { HOME, PORT, PORT_OK, build, buildLabel, copyId, findStatic, version, whose } from "./paths";
-import { OTHER } from "./notice";
+import { HOME, PORT, PORT_OK, build, buildLabel, copyId, findStatic, keptId, version, whose } from "./paths";
+import { MISSING, OTHER } from "./notice";
 import { CHECK, howInstalled, restartMode } from "./updater";
 
 export { findStatic } from "./paths";
@@ -54,12 +54,22 @@ export interface Taken { say: string; code: number; account?: boolean }
 
 /** Before anything else: take the port, or say why not. It's the lock that keeps a second copy from starting (and signing in)
  *  beside this one, and the computer frees it however this copy ends. */
-export async function takePort(): Promise<Server | Taken> {
+export async function takePort(waitMs = 5000): Promise<Server | Taken> {
+  let said = "";
   for (let tries = 0; ; tries++) {
     const taken = await portTaken();
-    if (taken) return taken;
+    if (taken) {
+      // the service manager would start it again every few seconds, for as long as the port is taken: wait here instead
+      // (another account's copy, for one), and go on once it's free
+      if (!PORT_OK || restartMode() !== "managed") return taken;
+      if (taken.say !== said) console.log(said = taken.say);
+      await new Promise((r) => setTimeout(r, waitMs));
+      continue;
+    }
     makeHome(HOME);
-    const server = startingServer({ stop: stopThis, copyId: copyId(HOME, true) });
+    // the page's own file: without it nothing could be shown (before the port is taken: the log and the window say why)
+    try { findStatic(); } catch { fileLogger(HOME, true).error(MISSING); return { say: MISSING, code: 1 }; }
+    const server = startingServer({ stop: stopThis, copyId: keptId(copyId(HOME, true)) });
     try { await listen(server, PORT, process.env.GOBANA_HOST || "127.0.0.1"); return server; }
     catch (e) { if ((e as NodeJS.ErrnoException).code !== "EADDRINUSE" || tries >= 20) throw e; }       // (another start took it just now: look who)
   }
@@ -148,7 +158,7 @@ export async function main(server: Server) {
   // the update channel shows on the Updates card before the first check (Beta for a beta or test build)
   try { const ch = await upd.desktopChannel(hub); Object.assign(hub.update, { channel: ch.channel, channel_chosen: ch.chosen }); }
   catch (e) { log.warn(`update channel: ${(e as Error).message}`); }
-  makeServer({ hub, staticDir: findStatic(), port: PORT, copyId: copyId(HOME, true), stop: stopThis }, server);
+  makeServer({ hub, staticDir: findStatic(), port: PORT, copyId: keptId(copyId(HOME, true)), stop: stopThis }, server);
   // from here on it runs: something that fails unnoticed is logged, and never ends a game (a start that fails still says so)
   process.on("unhandledRejection", (e) => log.error("something failed", e));
   log.info(`Gobana ${buildLabel()} (desktop, Node ${process.version}) on http://localhost:${PORT}`);

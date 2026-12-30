@@ -3357,7 +3357,6 @@
 "PlayGo isn't answering properly (": "PlayGo neodpovídá správně (",
 "Gobana is starting…": "Gobana se spouští…",
 "Gobana stopped before it was ready. Open it again.": "Gobana skončila dřív, než byla připravená. Otevři ji znovu.",
-"Another account on this computer is using Gobana.": "Aplikaci Gobana používá jiný účet na tomto počítači.",
 "That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "Proto se tvoje nespustila. Chceš-li používat svou, zastav tu druhou nebo ten účet odhlas a pak aplikaci Gobana otevři znovu.",
 "To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Chceš-li používat obě najednou, dej svému účtu jiný port: nastav GOBANA_PORT třeba na 8111. Jak na to, je v README.",
 "Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobana nemůže zapisovat do své složky s daty: jiný program tam má otevřený soubor, nebo ji tvůj účet nesmí měnit",
@@ -3398,5 +3397,7 @@
 "the computer player's program is damaged: download it again": "program počítačového soupeře je poškozený: stáhni ho znovu",
 "the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again": "program počítačového soupeře hned po stažení zase zmizel: možná ho odstraňuje antivirus. Povol v něm KataGo a zkus to znovu",
 "the download's server answered with an error ({0}) — try again later": "server se soubory odpověděl chybou ({0}) — zkus to později",
-"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "tento Linux je pro počítačového soupeře příliš starý: potřebuje Ubuntu 22.04, Debian 12 nebo stejně nový systém"
+"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "tento Linux je pro počítačového soupeře příliš starý: potřebuje Ubuntu 22.04, Debian 12 nebo stejně nový systém",
+"Another Gobana is already running on this computer: in another account, or with another data folder.": "Na tomto počítači už běží jiná Gobana: v jiném účtu nebo s jinou složkou dat.",
+"Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana se nemůže spustit: chybí jeden z jejích programových souborů. Nainstaluj Gobana znovu: přihlášení i partie zůstanou, jak jsou."
 }

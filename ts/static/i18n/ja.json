@@ -3357,7 +3357,6 @@
 "PlayGo isn't answering properly (": "PlayGoが正しく応答していません（",
 "Gobana is starting…": "Gobanaを起動しています…",
 "Gobana stopped before it was ready. Open it again.": "準備ができる前にGobanaが終了しました。もう一度開いてください。",
-"Another account on this computer is using Gobana.": "このコンピューターの別のアカウントがGobanaを使っています。",
 "That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "そのため、あなたのGobanaは起動しませんでした。使うには、もう一方のGobanaを止めるか、そのアカウントをサインアウトしてから、もう一度Gobanaを開いてください。",
 "To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "両方を同時に使うには、自分のアカウントに別のポートを割り当ててください。たとえばGOBANA_PORTを8111にします。方法はREADMEにあります。",
 "Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobanaのデータフォルダーに書き込めません。別のプログラムがそこのファイルを開いているか、アカウントに変更する権限がありません",
@@ -3398,5 +3397,7 @@
 "the computer player's program is damaged: download it again": "コンピュータープレイヤーのプログラムが壊れています。もう一度ダウンロードしてください",
 "the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again": "コンピュータープレイヤーのプログラムがダウンロード直後にまた消えました。ウイルス対策ソフトが削除しているのかもしれません。そこで KataGo を許可してから、もう一度お試しください",
 "the download's server answered with an error ({0}) — try again later": "ダウンロード元のサーバーがエラーを返しました（{0}）。あとでもう一度お試しください",
-"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "この Linux はコンピュータープレイヤーには古すぎます。Ubuntu 22.04、Debian 12、または同じくらい新しいシステムが必要です"
+"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "この Linux はコンピュータープレイヤーには古すぎます。Ubuntu 22.04、Debian 12、または同じくらい新しいシステムが必要です",
+"Another Gobana is already running on this computer: in another account, or with another data folder.": "このコンピューターでは別の Gobana がすでに動いています。別のアカウントか、別のデータフォルダーのものです。",
+"Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana を起動できません。プログラムのファイルが 1 つ見つかりません。Gobana をもう一度インストールしてください。ログイン情報と対局はそのまま残ります。"
 }

@@ -3357,7 +3357,6 @@
 "PlayGo isn't answering properly (": "PlayGo 回應異常（",
 "Gobana is starting…": "Gobana 正在啟動…",
 "Gobana stopped before it was ready. Open it again.": "Gobana 還沒準備好就停止了。請重新開啟。",
-"Another account on this computer is using Gobana.": "這台電腦上的另一個帳戶正在使用 Gobana。",
 "That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "所以你的 Gobana 沒有啟動。要使用你自己的，請停止另一個或登出那個帳戶，然後重新開啟 Gobana。",
 "To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "要同時使用兩個，請為你的帳戶設定另一個連接埠：例如把 GOBANA_PORT 設為 8111。方法見 README。",
 "Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobana 無法寫入資料資料夾：其他程式正開啟著裡面的檔案，或者你的帳戶沒有修改權限",
@@ -3398,5 +3397,7 @@
 "the computer player's program is damaged: download it again": "電腦棋手的程式已損壞：請重新下載",
 "the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again": "電腦棋手的程式在下載後立刻又不見了：可能被防毒軟體刪除了。請在防毒軟體中允許 KataGo，然後再試一次",
 "the download's server answered with an error ({0}) — try again later": "下載伺服器回應了錯誤（{0}）——請稍後再試",
-"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "這個 Linux 太舊，無法執行電腦棋手：需要 Ubuntu 22.04、Debian 12 或同樣新的系統"
+"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "這個 Linux 太舊，無法執行電腦棋手：需要 Ubuntu 22.04、Debian 12 或同樣新的系統",
+"Another Gobana is already running on this computer: in another account, or with another data folder.": "這台電腦上已有另一個 Gobana 在執行：屬於另一個帳戶，或使用另一個資料夾。",
+"Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana 無法啟動：缺少一個程式檔案。請重新安裝 Gobana：你的登入資訊和對局會保持原樣。"
 }

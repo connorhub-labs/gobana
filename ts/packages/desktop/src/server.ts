@@ -19,7 +19,7 @@ const MIME: Record<string, string> = {
 
 export interface ServerOptions { hub: Hub; staticDir: string; port: number; env?: NodeJS.ProcessEnv; home?: string;
   /** This data folder's random id (paths.ts), said to programs on this computer */
-  copyId?: string | null;
+  copyId?: () => string | null;
   /** `gobana stop`: end this copy, unless a service manager keeps it running (then it only says so). */
   stop?: () => { managed: boolean } }
 
@@ -68,14 +68,20 @@ function fromThisComputer(req: IncomingMessage): boolean {
   return ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress || "") && !openedRemotely(req) && !forwardedIps(req).length;
 }
 
+/** Whose copy this is, only to a program on this computer */
+function sayId(req: IncomingMessage, res: ServerResponse, copyId?: () => string | null) {
+  const id = copyId && fromThisComputer(req) ? copyId() : null;
+  if (id) res.setHeader(COPY_HEADER, id);
+}
+
 /** The port is taken before anything signs in or waits for a file, so a second start sees this one. Until Gobana is ready it
  *  says so here, behind the same guard; makeServer then takes over. */
-export function startingServer(o: { stop: () => { managed: boolean }; copyId?: string | null; env?: NodeJS.ProcessEnv }): Server {
+export function startingServer(o: { stop: () => { managed: boolean }; copyId?: () => string | null; env?: NodeJS.ProcessEnv }): Server {
   const env = o.env ?? process.env;
   const server = createServer((req, res) => {
     const refused = guard(req, env), path = requestUrl(req)?.pathname;
     if (refused) return send(res, 403, refused, "text/html; charset=utf-8");
-    if (o.copyId && fromThisComputer(req)) res.setHeader(COPY_HEADER, o.copyId);
+    if (path === "/api/settings") sayId(req, res, o.copyId);
     if (path === "/api/stop" && req.method === "POST" && sameOrigin(req, env) && fromThisComputer(req)) return json(res, 200, { ok: true, ...o.stop() }, true);
     if (path === "/api/settings") return json(res, 503, { ok: false, starting: true, error: "Gobana is starting…" }, true);
     if (path === "/") return send(res, 503, startingPage(), MIME[".html"], { "Cache-Control": "no-store" });
@@ -117,7 +123,7 @@ export function makeServer(o: ServerOptions, server = createServer()): Server {
       const b = await body();
       return b === undefined ? json(res, 400, { ok: false, error: "bad request" }) : reply(await api.login(hub, b));
     }
-    if (path === "/api/settings" && o.copyId && fromThisComputer(req)) res.setHeader(COPY_HEADER, o.copyId);
+    if (path === "/api/settings") sayId(req, res, o.copyId);
     if (path === "/api/settings") return reply(await api.settings(hub, method, post ? await body() : undefined));
     if (path === "/api/ogs-oauth" && method === "GET") return reply(await api.ogsOauth(hub, publicBase(req)));
     if (path === "/api/ogs-oauth/start" && post) return reply(await api.ogsOauthStart(await body(), publicBase(req)));

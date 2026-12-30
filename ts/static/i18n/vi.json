@@ -3357,7 +3357,6 @@
 "PlayGo isn't answering properly (": "PlayGo không phản hồi đúng cách (",
 "Gobana is starting…": "Gobana đang khởi động…",
 "Gobana stopped before it was ready. Open it again.": "Gobana đã dừng trước khi sẵn sàng. Hãy mở lại.",
-"Another account on this computer is using Gobana.": "Một tài khoản khác trên máy tính này đang dùng Gobana.",
 "That's why yours didn't start. To use yours, stop the other one or log that account out, then open Gobana again.": "Vì vậy Gobana của bạn chưa khởi động. Để dùng bản của bạn, hãy dừng bản kia hoặc đăng xuất tài khoản đó, rồi mở lại Gobana.",
 "To use both at the same time, give your account another port: set GOBANA_PORT to 8111, for example. The README says how.": "Để dùng cả hai cùng lúc, hãy đặt cổng khác cho tài khoản của bạn: ví dụ đặt GOBANA_PORT thành 8111. README có hướng dẫn.",
 "Gobana can't write to its data folder: another program has a file there open, or your account isn't allowed to change it": "Gobana không ghi được vào thư mục dữ liệu: một chương trình khác đang mở tệp ở đó, hoặc tài khoản của bạn không có quyền thay đổi",
@@ -3398,5 +3397,7 @@
 "the computer player's program is damaged: download it again": "chương trình của người chơi máy bị hỏng: hãy tải lại",
 "the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again": "chương trình của người chơi máy lại biến mất ngay sau khi tải: có thể phần mềm diệt virus đã xóa nó. Hãy cho phép KataGo trong phần mềm đó rồi thử lại",
 "the download's server answered with an error ({0}) — try again later": "máy chủ tải xuống trả về lỗi ({0}) — hãy thử lại sau",
-"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "Linux này quá cũ đối với người chơi máy: cần Ubuntu 22.04, Debian 12 hoặc hệ thống mới tương đương"
+"this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those": "Linux này quá cũ đối với người chơi máy: cần Ubuntu 22.04, Debian 12 hoặc hệ thống mới tương đương",
+"Another Gobana is already running on this computer: in another account, or with another data folder.": "Một Gobana khác đang chạy trên máy tính này: trong tài khoản khác hoặc với thư mục dữ liệu khác.",
+"Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana không khởi động được: thiếu một tệp chương trình. Hãy cài lại Gobana: thông tin đăng nhập và ván cờ của bạn vẫn giữ nguyên."
 }
