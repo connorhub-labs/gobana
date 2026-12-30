@@ -130,6 +130,7 @@ export class PlayGo implements Adapter {
     this.loginGen++;
     this.user = null; this.idToken = null; this.tokens = null;
     this.overview = [];
+    void this.hub.broadcast({ ev: "games", server: this.name, games: [] });       // (the lists may not come for a while)
     this.received.clear(); this.sentCh.clear();       // (signed in again, those still open are asked for and shown)
     this.ws?.close();
     this.kick.set();
