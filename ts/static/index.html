@@ -4683,7 +4683,8 @@ function rvTreeSvg(rv){
   walk(rv.root,[],0,0);
   const d=18, cur=rv.path.join(".");
   // (nothing for a screen reader: the buttons beside it do the same, with names)
-  let s=`<svg id="rtree" aria-hidden="true" width="${(maxX+2)*d}" height="${(rows+1)*d+8}" style="display:block">`;
+  // (the size in its own style: the page's rule for drawings would squeeze it to the box, and there'd be nothing to scroll)
+  let s=`<svg id="rtree" aria-hidden="true" style="display:block;width:${(maxX+2)*d}px;height:${(rows+1)*d+8}px">`;
   s+=`<circle cx="${d/2}" cy="${d/2+4}" r="5" fill="#556" data-p=""${cur===""?' stroke="var(--accent)" stroke-width="3"':""}/>`;
   for(const [x1,y1,x2,y2] of lines) s+=`<line x1="${x1*d+d/2}" y1="${y1*d+d/2+4}" x2="${x2*d+d/2}" y2="${y2*d+d/2+4}" stroke="#4a525d" stroke-width="1.5"/>`;
   for(const [x,y,c,p,main,note] of dots) s+=`<circle cx="${x*d+d/2}" cy="${y*d+d/2+4}" r="6" fill="${c===1?"#111":"#eee"}" stroke="${p===cur?"var(--accent)":main?"#777":"#9a7"}" stroke-width="${p===cur?3:1}" data-p="${p}"/>${note?`<circle cx="${x*d+d/2+5}" cy="${y*d+d/2-1}" r="2.5" fill="var(--warn)"/>`:""}`;
@@ -7010,6 +7011,7 @@ function renderReviewInner(head){
     $("#rvback").onclick=()=>{ rvUnsub(); const {server,id}=rv.src; openGame(server,id); };
     return;
   }
+  const tree=$("#rvtree"), at=tree&&RV.treeOf===rv?[tree.scrollLeft,tree.scrollTop]:[0,0]; RV.treeOf=rv;
   const pos=rvPos(rv), node=pos.node||rv.root, toPlay=rvToPlay(rv,node);
   // Gobana's estimate at once; KataGo's instead once it has answered for this position (#60). Its answer redraws the
   // review unless a note is being written (the next redraw shows it then)
@@ -7031,11 +7033,14 @@ function renderReviewInner(head){
     <div class="seg" role="radiogroup" aria-label="Tool" style="grid-template-columns:repeat(8,minmax(0,1fr));margin-top:10px">${RV_TOOLS.map(([k,l])=>`<button data-rvt="${k}" role="radio" aria-checked="${RV.tool===k}" class="${RV.tool===k?"on":""}" style="padding:8px 0">${l}</button>`).join("")}</div>
     <div class="actions"><button class="b" id="rvpass">Pass</button><button class="b${RV.est?" pri":""}" id="rvest">${RV.est?"Hide estimate":"Estimate score"}</button><button class="b danger" id="rvdel">Delete this move</button></div>
     <label class="f" style="margin-top:8px">Note on this move<textarea id="rvcm" rows="2" style="width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit">${esc(node.cm||"")}</textarea></label>
-    <div class="sub" style="margin-top:10px">Moves and variations (tap to jump)</div><div id="rvtree" style="overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px">${rvTreeSvg(rv)}</div>
+    <div class="sub" style="margin-top:10px">Moves and variations (tap to jump)</div><div id="rvtree" style="overflow:auto;max-height:40vh;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px">${rvTreeSvg(rv)}</div>
     <div class="actions"><button class="b pri" id="rvai">Analyze with AI</button><button class="b" id="rvsave">Save SGF</button>${canShare()?`<button class="b" id="rvshare">Share</button>`:""}<button class="b" id="rvopen">Open SGF</button><button class="b" id="rvpic">Picture</button></div><input type="file" id="rvfile" accept=".sgf,application/x-go-sgf,text/plain" hidden>`;
   rvBind(rv,pos);
   $("#rvpic").onclick=()=>saveBoardPicture($("#rsvg"),`${(rv.title||`${rv.black.name} ${rv.white.name}`).slice(0,60).replace(/[^A-Za-z0-9]+/g,"-")}-move${pos.n}.png`,"save");
-  const cur=$("#rtree [stroke-width='3']"), box=$("#rvtree"); if(cur&&box){ const cx=+cur.getAttribute("cx"); if(cx<box.scrollLeft+20||cx>box.scrollLeft+box.clientWidth-20) box.scrollLeft=Math.max(0,cx-box.clientWidth/2); }
+  const cur=$("#rtree [stroke-width='3']"), box=$("#rvtree"); if(cur&&box){ [box.scrollLeft,box.scrollTop]=at;           // (where it was, and the move on screen stays in view)
+    const cx=+cur.getAttribute("cx")+6, cy=+cur.getAttribute("cy")+6;
+    if(cx<box.scrollLeft+20||cx>box.scrollLeft+box.clientWidth-20) box.scrollLeft=cx-box.clientWidth/2;
+    if(cy<box.scrollTop+14||cy>box.scrollTop+box.clientHeight-14) box.scrollTop=cy-box.clientHeight/2; }
 }
 function rvGo(rv,path){ while(!rvNode(rv,path)) path=path.slice(0,-1);         // (a move another window deleted meanwhile)
   rv.path=path; rvSave(); renderReview(); }
