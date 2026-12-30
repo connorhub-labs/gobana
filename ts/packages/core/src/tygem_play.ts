@@ -59,15 +59,17 @@ class WorkerLink {
   ready: Deferred<void> | null = null;
   private pending: [number, Uint8Array][] = [];
   private slow = 0;
+  private closed = false;
   constructor(private s: PlaySession, public idx: number, public url: string) {}
 
   async start() {
     if (this.ready) return this.ready.promise;
     this.ready = new Deferred<void>();
-    this.key = 0;
+    this.key = 0; this.closed = false;
     const ready = this.ready;
     try {
       const ws = await openWithin(this.s.platformWs(this.url), signInLimit(10000, this.slow), "Tygem's game server didn't answer", () => this.slow++);
+      if (this.closed) { ws.close(); throw new Error("Not connected to Tygem's game server"); }     // (signed out while it was opening)
       this.ws = ws;
       const split = new PacketSplitter();
       let queue: Promise<void> = Promise.resolve();
@@ -120,7 +122,7 @@ class WorkerLink {
     await this.s.onPacket(cmd, d, this.idx);
   }
 
-  close() { this.ws?.close(); }
+  close() { this.closed = true; this.ws?.close(); }
 }
 const POS_GAMEJOIN = 2;
 const POS_FOR_SIZE: Record<number, number> = { 19: 1, 13: 12, 9: 10 };
@@ -1413,7 +1415,7 @@ export class PlaySession {
   silent(room: number) {
     this.log(`Tygem room ${room}: nothing heard any more — connecting again`);
     const idx = this.linkOf(room);
-    if (idx) this.links.get(idx)?.close(); else this.ws?.close();
+    if (idx) this.links.get(idx)?.ws?.close(); else this.ws?.close();
   }
   loginKey = new Uint8Array(4);
   loginId = "";
