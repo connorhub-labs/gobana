@@ -347,10 +347,12 @@ export class PlayGo implements Adapter {
         for (const gid of [...this.watching]) await this.connectGame(gid);
         if (this.user) void this.refreshOverview(0, true).catch(() => {});
         const pinger = setInterval(() => {
+          // the last ping had no answer (once answers are known, a line that's only silent may be dead: that's no reason)
+          if (line.pingAt && (line.answers < 2 || line.last > line.pingAt)) line.answers = 0;
           line.pingAt = steady();
           this.send({ action: "ping" }).catch(() => {});
           if (this.user && now() > this.tokenExp - 300) void this.refreshToken().catch(() => {});
-        }, 30000);
+        }, this.pingMs);
         const watch = setInterval(() => void this.watchLine(line, ws).catch(() => {}), Math.max(5, Math.min(5000, this.askMs / 4)));
         try { await closed; } finally { clearInterval(pinger); clearInterval(watch); }
         await queue;
@@ -373,6 +375,7 @@ export class PlayGo implements Adapter {
   // ---------- a connection that stays open but brings nothing ----------
   /** This connection: when something last came; whether PlayGo answers our pings on it (not known: some servers don't). */
   private line = { since: 0, last: 0, pingAt: 0, answer: "", answers: 0, checkedAt: 0 };
+  pingMs = 30000;
   /** a connection that has answered pings is dead after this long without anything */
   deadMs = 75000;
   /** one that hasn't is checked after this long, and this often, while a game of ours is on */
@@ -385,10 +388,10 @@ export class PlayGo implements Adapter {
   /** connecting again that brought nothing: the next time later */
   private vain = 0;
 
-  /** The same kind of message, about no game, right after two pings in a row: that's PlayGo's answer to them. */
+  /** The same kind of message, about no game and no news, right after two pings in a row: that's PlayGo's answer to them. */
   private heard(l: PlayGo["line"], d: Json) {
     if (d.type === "move") this.vain = 0;
-    if (!l.pingAt || d.gameId || steady() - l.pingAt > 5000) return;
+    if (!l.pingAt || d.gameId || /^(turn|move|joined|matched|game|challenge|emote)/i.test(String(d.type ?? "")) || steady() - l.pingAt > 5000) return;
     const kind = String(d.type ?? Object.keys(d).join());
     l.answers = kind === l.answer ? l.answers + 1 : 1;
     l.answer = kind; l.pingAt = 0;
