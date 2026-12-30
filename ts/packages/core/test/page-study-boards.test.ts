@@ -59,6 +59,24 @@ test("Study's board from the keyboard: the cursor stays in the part shown, and w
   assert.equal(PAGE.match(/\.card\[data-w\],\.card\[data-pzc\]/g)!.length, 2);
 });
 
+test("a dialog has the keyboard: no board behind it takes a key; when the last one closes, it goes back to where it was", () => {
+  assert.match(PAGE, /const dlg=topDialog\(\); if\(dlg&&!dlg\.contains\(el\)\) return;/, "one with its own board keeps working");
+  assert.match(PAGE, /if\(e\.target!==el\|\|e\.altKey\|\|e\.ctrlKey\|\|e\.metaKey\|\|topDialog\(\)\|\|!ready\(g\)/, "the live game's board");
+  const body = {}, got: string[] = [], doc: any = { body, activeElement: body, getElementById: (id: string) => by[id] ?? null }, by: any = {};
+  const el = (id: string, o: any = {}) => (by[id] = { id, isConnected: true, getClientRects: () => (o.hidden ? [] : [1]), matches: () => !!o.text, style: {}, contains: (x: any) => x === by[id], focus() { got.push(id); doc.activeElement = by[id]; }, ...o });
+  let top: any = null, touch = false; const board = el("rsvg");
+  const c = run(["typesIn", "kbWas", "kbReturn", "kbCard"], { document: doc, topDialog: () => top, rbEl: () => board, RB: {}, S: {}, matchMedia: () => ({ matches: touch }), kbBack: () => got.push("board") });
+  const card = () => { top = el("card"); c.kbCard(); }, close = () => { top = null; doc.activeElement = body; c.kbCard(); };
+  c.kbWas = el("add"); card(); close(); assert.deepEqual(got.splice(0), ["card", "add"]);
+  // drawn again meanwhile: the new one; a Study board: the new drawing; nowhere to be seen: a game's board, or nothing
+  c.kbWas = { id: "add", isConnected: false }; card(); close(); assert.deepEqual(got.splice(0), ["card", "add"]);
+  c.kbWas = { id: "rsvg", isConnected: false }; card(); close(); assert.deepEqual(got.splice(0), ["card", "rsvg"]);
+  c.kbWas = el("gone", { hidden: true }); card(); close(); assert.deepEqual(got.splice(0), ["card"]); el("boardwrap"); c.S.game = {}; card(); close(); assert.deepEqual(got.splice(0), ["card", "board"]);
+  // somebody typing isn't interrupted; on a phone no keyboard comes up by itself
+  const inp = el("say", { text: true }); c.kbWas = inp; doc.activeElement = inp; top = el("card"); c.kbCard(); assert.deepEqual(got, []); doc.activeElement = top; close(); assert.deepEqual(got.splice(0), ["say"]);
+  touch = true; doc.activeElement = body; card(); close(); assert.deepEqual(got.splice(0), ["card"]);
+});
+
 test("another language: what was half written comes back once, and no login is kept", () => {
   const store = new Map<string, string>(), sessionStorage = { setItem: (k: string, v: string) => store.set(k, v), getItem: (k: string) => store.get(k) ?? null, removeItem: (k: string) => store.delete(k) };
   const page = (rwhat?: string) => run(["setLang", "draftsBack", "PMD"], { S: { drafts: undefined }, sessionStorage, localStorage: { setItem() {} }, location: { reload() {} }, chatDraftSave() {}, $: (s: string) => (s === "#rwhat" && rwhat != null ? { value: rwhat } : null) });

@@ -3606,6 +3606,25 @@ document.addEventListener("keydown",e=>{
   if(e.key==="ArrowLeft"){goMove(cur-1);e.preventDefault()} else if(e.key==="ArrowRight"){goMove(cur+1);e.preventDefault()}
   else if(e.key==="Home"){goMove(0)} else if(e.key==="End"){goMove(n)}
 });
+/* Such a card takes the keyboard when it opens: the card itself, not its first button (an Enter meant for the board must not say
+   yes to anything), and not from somebody who is typing. When the last one closes, the keyboard goes back to where it was. */
+const typesIn=e=>!!e&&e!==document.body&&e.matches("textarea,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])");
+let kbWas=null;                               // the last place outside a card that had it
+function kbReturn(){
+  let el=kbWas; if(!el) return;
+  if(!el.isConnected) el=el.id==="rsvg"?rbEl():el.id?document.getElementById(el.id):null;            // (drawn again meanwhile)
+  if(!el||el.disabled||!el.getClientRects().length) el=S.game?document.getElementById("boardwrap"):null;
+  if(!el||typesIn(el)&&matchMedia("(pointer:coarse)").matches) return;                               // (a phone's keyboard would come up)
+  if(el.id==="boardwrap") return kbBack();
+  RB.again=el.id==="rsvg"&&!RB.ptr; el.focus({preventScroll:true}); RB.again=false;
+}
+function kbCard(){
+  const d=topDialog(), a=document.activeElement;
+  if(!d){ if(!a||a===document.body) kbReturn(); }
+  else if(!d.contains(a)&&!typesIn(a)){ d.tabIndex=-1; d.style.outline="none"; d.focus({preventScroll:true}); }
+}
+document.addEventListener("focusin",e=>{ if(e.target.closest&&!e.target.closest("body > [role=dialog]")) kbWas=e.target; });
+new MutationObserver(l=>{ if(l.some(m=>[...m.addedNodes,...m.removedNodes].some(n=>n.getAttribute&&n.getAttribute("role")==="dialog"))) kbCard(); }).observe(document.body,{childList:true});
 /* OGS rengo (gobana-reports#44): the teams take turns, and within a team the players do; the clock names exactly who
    moves (rengo_turn). Your colour to move isn't enough: a team mate may be the one to play. */
 const rengoMine=g=>!g.rengo||!!(g.clock&&g.clock.rengo_turn);
@@ -4615,7 +4634,7 @@ function rbFocus(el,again){
 /** A board is about to be drawn: once it's on the page it has the keyboard, if the one before it had */
 function rbKeep(){
   if(!RB.had) return;
-  setTimeout(()=>{ const el=rbEl(), a=document.activeElement; if(!RB.had||!el||a&&a!==document.body&&a!==el) return; RB.again=true; if(a===el) rbFocus(el,true); else el.focus({preventScroll:true}); RB.again=false; },0);
+  setTimeout(()=>{ const el=rbEl(), a=document.activeElement, dlg=topDialog(); if(!RB.had||!el||a&&a!==document.body&&a!==el||dlg&&!dlg.contains(el)) return; RB.again=true; if(a===el) rbFocus(el,true); else el.focus({preventScroll:true}); RB.again=false; },0);
 }
 document.addEventListener("focusin",e=>{ if(e.target.id!=="rsvg"){ RB.had=RB.on=false; return; } if(!RB.ptr) rbFocus(e.target,RB.again||RB.had&&RB.el===e.target); });
 document.addEventListener("focusout",e=>{ if(e.target.id==="rsvg"){ RB.on=false; rbDraw(e.target); } });
@@ -4623,6 +4642,7 @@ document.addEventListener("pointerdown",e=>{ RB.ptr=true; RB.had=false; if(RB.on
 document.addEventListener("keydown",e=>{
   if(e.key==="Tab") RB.ptr=false;
   const el=e.target; if(!el||el.id!=="rsvg"||e.altKey||e.ctrlKey||e.metaKey||!rbAt(el)) return;
+  const dlg=topDialog(); if(dlg&&!dlg.contains(el)) return;                 // (the keys are the card's; one card has its own board)
   const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key], enter=e.key==="Enter"||e.key===" ";
   if(!enter&&!(d&&RB.on)) return;
   e.preventDefault(); e.stopPropagation(); if(enter&&e.repeat) return;
@@ -6559,7 +6579,7 @@ function askText(label,value=""){
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="b" data-a="0">Cancel</button><button class="b pri" data-a="1">Save</button></div>`,"#askin");
   const el=$("#askdlg"), inp=el.querySelector("#askin");
   el.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>el._fin(b.dataset.a==="1"?inp.value:null));
-  inp.addEventListener("keydown",e=>{ if(isEnter(e)) el._fin(inp.value); });
+  inp.addEventListener("keydown",e=>{ if(isEnter(e)){ e.preventDefault(); el._fin(inp.value); } });
   return p; }
 /* for "copy this" when the clipboard isn't allowed: the text, selected, to copy by hand */
 function showCopy(label,text){
