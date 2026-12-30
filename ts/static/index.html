@@ -703,8 +703,9 @@ function bindAltLogins(){
       <div class="actions"><button class="b pri" id="oa_go">Connect with OGS</button></div>`;
     $("#oa_go").onclick=async(e)=>{ const b=e.target; b.disabled=true; b.textContent="Sending…"; toast("Opening OGS…","wait",0);
       try{ const r=await (await api("/api/ogs-oauth/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({client_id:$("#oa_cid").value})})).json();
-        if(!r.ok) throw new Error(r.error); location.href=r.url; }
-      catch(x){ toast("Couldn't start: "+x.message,"bad",7000); b.disabled=false; b.textContent="Connect with OGS"; } };
+        if(!r.ok) throw new Error(r.error); location.href=r.url;
+        const n=toastN; setTimeout(()=>{ oaReady(); if(n===toastN) toastOff(); },4000); }      // (the phone app stays here while the browser has OGS)
+      catch(x){ toast("Couldn't start: "+x.message,"bad",7000); oaReady(); } };
     if($("#oa_rm")) $("#oa_rm").onclick=async()=>{ toast("Disconnecting…","wait",0);
       try{ const r=await api("/api/ogs-oauth/remove",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}); const d=await r.json().catch(()=>({}));
         if(!r.ok||d.ok===false) throw new Error(d.error||("HTTP "+r.status)); toast("Disconnected ✓","ok"); loadSaved(); }catch(x){ toast("Failed: "+x.message,"bad"); } };
@@ -716,6 +717,14 @@ function bindAltLogins(){
   const pg=$("#pg_save");
   if(pg) pg.onclick=async()=>{ const t=$("#pg_tok").value.trim(); if(t.length<100){ toast("That doesn't look like a refresh token — copy the whole value","bad",6000); return; }
     $("#u_playgo").value="refresh-token"; $("#p_playgo").value=t; saveLogin("playgo",false,pg); };
+}
+const oaReady=()=>{ const b=$("#oa_go"); if(b){ b.disabled=false; b.textContent="Connect with OGS"; } };
+/** OGS's answer to Connect with OGS (#ogs-oauth=…): the page is loaded with it, or the phone app puts it here */
+function oaAnswer(){
+  const o=location.hash.match(/^#ogs-oauth=(\w+)/); if(!o) return;
+  history.replaceState(null,"",location.pathname); oaReady();
+  toast({ok:"Connected to OGS ✓ — signing in…",denied:"OGS sign-in was cancelled",expired:"That OGS sign-in took too long — try again",failed:"OGS didn't accept the sign-in — check the Client ID and Redirect URI"}[o[1]]||"OGS: "+o[1], o[1]==="ok"?"ok":"bad", 8000);
+  if(S.tab==="profile"&&!S.game) meDraw(); else if(!S.game) showTab("profile");
 }
 async function saveLogin(k,remove,btn){
   const body={server:k};
@@ -7311,8 +7320,7 @@ setInterval(()=>{ if(S.game && !S.game.loading && S.game.phase==="play") renderP
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden && S.tab==="games" && !S.game) for(const [k] of LOGINS) if(srvState(k)[0]==="ok"&&(modeOf(k)==="play"||S.games.get(k)?.length)) call("games",{server:k}).catch(()=>{}); });
 i18nStart(); connect(); showTab("games");
 fetch("/api/report/status",{cache:"no-store"}).then(r=>r.json()).then(d=>setReportMode(d&&d.testing===true)).catch(()=>{});   // the testing switch
-{ const o=location.hash.match(/^#ogs-oauth=(\w+)/); if(o){ history.replaceState(null,"",location.pathname);
-    setTimeout(()=>{ toast({ok:"Connected to OGS ✓ — signing in…",denied:"OGS sign-in was cancelled",expired:"That OGS sign-in took too long — try again",failed:"OGS didn't accept the sign-in — check the Client ID and Redirect URI"}[o[1]]||"OGS: "+o[1], o[1]==="ok"?"ok":"bad", 8000); showTab("profile"); },400); } }
+setTimeout(oaAnswer,400); window.addEventListener("hashchange",oaAnswer);
 openLink(true); window.addEventListener("hashchange",()=>openLink());
 </script>
 <script>
