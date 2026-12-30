@@ -114,7 +114,7 @@ public class KataGoPlugin extends Plugin {
             JSONArray names = call.getArray("names");
             for (int i = 0; i < names.length(); i++) {
                 String n = names.getString(i);
-                try { r.put(n, new File(dir(), safe(n)).isFile()); } catch (IOException e) { r.put(n, false); }
+                try { r.put(n, new File(dir(), safe(n)).length() > 0); } catch (IOException e) { r.put(n, false); }
             }
             call.resolve(r);
         } catch (Exception e) {
@@ -137,7 +137,7 @@ public class KataGoPlugin extends Plugin {
                 try (Response r = http.newCall(new Request.Builder().url(url).header("User-Agent", "Gobana").build()).execute()) {
                     if (!r.isSuccessful() || r.body() == null) throw new IOException("HTTP " + r.code() + " from " + r.request().url().host());
                     long total = r.body().contentLength(), got = 0, last = 0;
-                    try (InputStream in = r.body().byteStream(); OutputStream out = new FileOutputStream(part)) {
+                    try (InputStream in = r.body().byteStream(); FileOutputStream out = new FileOutputStream(part)) {
                         byte[] buf = new byte[65536];
                         int n;
                         while ((n = in.read(buf)) > 0) {
@@ -154,6 +154,8 @@ public class KataGoPlugin extends Plugin {
                                 notifyListeners("progress", p);
                             }
                         }
+                        // on the disk before it gets its name: a phone that dies right after can't keep a damaged file
+                        try { out.getFD().sync(); } catch (IOException e) { /* a disk that has no such thing */ }
                     }
                 }
                 if (!hex(md.digest()).equals(want)) throw new IOException("the download was damaged (its checksum didn't match): try again");

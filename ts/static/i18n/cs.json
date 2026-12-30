@@ -3391,6 +3391,7 @@
 "{0} is damaged or cut short. What could be read is open, up to move {1}.": "Soubor {0} je poškozený nebo neúplný. Otevřelo se, co šlo přečíst, do tahu {1}.",
 "its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "deska má {0}×{1} a Gobana zobrazuje desky od 2×2 do 25×25",
 "the computer player's program isn't on this computer: download it again": "program počítačového soupeře v tomto počítači není: stáhni ho znovu",
+"the computer player's network file is damaged: download it again": "soubor sítě počítačového soupeře je poškozený: stáhni ho znovu",
 "the computer player's program is damaged: download it again": "program počítačového soupeře je poškozený: stáhni ho znovu",
 "the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again": "program počítačového soupeře hned po stažení zase zmizel: možná ho odstraňuje antivirus. Povol v něm KataGo a zkus to znovu",
 "the download's server answered with an error ({0}) — try again later": "server se soubory odpověděl chybou ({0}) — zkus to později",

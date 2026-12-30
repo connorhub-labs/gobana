@@ -154,6 +154,8 @@ export const PROGRAM_TAKEN = "the computer player's program was gone again right
 export const PROGRAM_GONE = "the computer player's program isn't on this computer: download it again";
 // i18n
 export const PROGRAM_BAD = "the computer player's program is damaged: download it again";
+// i18n: the same for the network it plays with
+export const NETWORK_BAD = "the computer player's network file is damaged: download it again";
 // i18n: the page shows it when the computer player can't start on an old Linux
 export const LINUX_OLD = "this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those";
 // i18n: the same on a phone

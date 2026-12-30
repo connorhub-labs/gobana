@@ -2603,6 +2603,7 @@
 "The computer is thinking…",
 "the computer isn't running",
 "The computer player is ready",
+"the computer player's network file is damaged: download it again",
 "the computer player's program is damaged: download it again",
 "the computer player's program isn't on this computer: download it again",
 "the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again",

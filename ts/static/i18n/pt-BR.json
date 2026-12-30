@@ -3391,6 +3391,7 @@
 "{0} is damaged or cut short. What could be read is open, up to move {1}.": "{0} está danificado ou incompleto. O que deu para ler foi aberto, até o lance {1}.",
 "its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "o tabuleiro é {0}×{1}, e o Gobana mostra tabuleiros de 2×2 a 25×25",
 "the computer player's program isn't on this computer: download it again": "o programa do jogador computador não está neste computador: baixe-o de novo",
+"the computer player's network file is damaged: download it again": "o arquivo de rede do jogador computador está danificado: baixe-o de novo",
 "the computer player's program is damaged: download it again": "o programa do jogador computador está danificado: baixe-o de novo",
 "the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again": "o programa do jogador computador sumiu logo depois do download: talvez um antivírus o esteja removendo. Permita o KataGo nele e tente de novo",
 "the download's server answered with an error ({0}) — try again later": "o servidor do download respondeu com um erro ({0}) — tente mais tarde",

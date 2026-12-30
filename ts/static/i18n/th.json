@@ -3391,6 +3391,7 @@
 "{0} is damaged or cut short. What could be read is open, up to move {1}.": "{0} เสียหายหรือไม่ครบ เปิดเท่าที่อ่านได้ ถึงตาที่ {1}",
 "its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "กระดานมีขนาด {0}×{1} แต่ Gobana แสดงกระดานได้ตั้งแต่ 2×2 ถึง 25×25",
 "the computer player's program isn't on this computer: download it again": "ไม่มีโปรแกรมของผู้เล่นคอมพิวเตอร์ในคอมพิวเตอร์นี้ โปรดดาวน์โหลดอีกครั้ง",
+"the computer player's network file is damaged: download it again": "ไฟล์เครือข่ายของผู้เล่นคอมพิวเตอร์เสียหาย โปรดดาวน์โหลดอีกครั้ง",
 "the computer player's program is damaged: download it again": "โปรแกรมของผู้เล่นคอมพิวเตอร์เสียหาย โปรดดาวน์โหลดอีกครั้ง",
 "the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again": "โปรแกรมของผู้เล่นคอมพิวเตอร์หายไปอีกทันทีหลังดาวน์โหลด โปรแกรมป้องกันไวรัสอาจลบออก อนุญาต KataGo ในโปรแกรมนั้นแล้วลองอีกครั้ง",
 "the download's server answered with an error ({0}) — try again later": "เซิร์ฟเวอร์ดาวน์โหลดตอบกลับด้วยข้อผิดพลาด ({0}) ลองใหม่ภายหลัง",

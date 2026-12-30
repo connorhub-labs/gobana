@@ -3391,6 +3391,7 @@
 "{0} is damaged or cut short. What could be read is open, up to move {1}.": "{0} 已損壞或不完整。已開啟能讀取的部分，到第 {1} 手。",
 "its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "棋盤為 {0}×{1}，而 Gobana 支援顯示 2×2 到 25×25 的棋盤",
 "the computer player's program isn't on this computer: download it again": "這台電腦上沒有電腦棋手的程式：請重新下載",
+"the computer player's network file is damaged: download it again": "電腦棋手的網路檔案已損壞：請重新下載",
 "the computer player's program is damaged: download it again": "電腦棋手的程式已損壞：請重新下載",
 "the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again": "電腦棋手的程式在下載後立刻又不見了：可能被防毒軟體刪除了。請在防毒軟體中允許 KataGo，然後再試一次",
 "the download's server answered with an error ({0}) — try again later": "下載伺服器回應了錯誤（{0}）——請稍後再試",

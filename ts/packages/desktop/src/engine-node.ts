@@ -73,6 +73,19 @@ export function nodeEngine(home: string): Engine | undefined {
   const exeName = process.platform === "win32" ? "katago.exe" : "katago";
 
   const size = (p: string) => { try { return statSync(p).size; } catch { return 0; } };
+  /** A network is there, as long as it was when it was downloaded (<name>.size; an earlier version kept no such file) */
+  async function wholeNet(name: string): Promise<boolean> {
+    const f = join(dir, safeName(name)), n = size(f), was = n ? parseInt(await fsp.readFile(f + ".size", "utf8").catch(() => ""), 10) : 0;
+    return n > 0 && (!(was > 0) || was === n);
+  }
+  /** Put a download in its place; a virus scanner reading the new files is waited for. */
+  async function place(from: string, to: string): Promise<void> {
+    for (const end = performance.now() + 10_000; ;) {
+      try { await fsp.rm(to, { recursive: true, force: true }); return await fsp.rename(from, to); }
+      catch (e) { if (!["EPERM", "EACCES", "EBUSY", "ENOTEMPTY"].includes((e as NodeJS.ErrnoException).code ?? "") || performance.now() > end) throw e; }
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  }
   /** The program is there: its folder was unpacked whole, and nothing took the program out of it since or emptied it
    *  (a virus scanner does that: then it's downloaded again) */
   async function whole(name: string): Promise<boolean> {
@@ -94,7 +107,7 @@ export function nodeEngine(home: string): Engine | undefined {
     async have(names) {
       const out: Record<string, boolean> = {};
       for (const n of names) {
-        try { out[n] = n.endsWith(".tar.gz") ? await whole(n) : size(join(dir, safeName(n))) > 0; }
+        try { out[n] = n.endsWith(".tar.gz") ? await whole(n) : await wholeNet(n); }
         catch { out[n] = false; }
       }
       return out;
@@ -133,11 +146,15 @@ export function nodeEngine(home: string): Engine | undefined {
           try { await unpack(tgz, tmp); } catch (e) { throw (e as NodeJS.ErrnoException)?.code === "UNKNOWN" ? new Error(PROGRAM_TAKEN) : e; }
           if (!(await findExe(tmp))) throw new Error(PROGRAM_TAKEN);
           await fsp.writeFile(join(tmp, ".ok"), f.sha256);
-          await fsp.rm(folder, { recursive: true, force: true });
-          await fsp.rename(tmp, folder);
+          await place(tmp, folder);
           await fsp.rm(part, { force: true });
         } else {
-          await fsp.rename(part, join(dir, name));
+          // on the disk before it gets its name: a power cut right after can't leave a damaged file there
+          const h = await fsp.open(part, "r+");
+          try { await h.sync(); } catch { /* a disk that has no such thing */ } finally { await h.close(); }
+          await fsp.rm(join(dir, name + ".size"), { force: true });
+          await place(part, join(dir, name));
+          await fsp.writeFile(join(dir, name + ".size"), String(done));
         }
       } catch (e) {
         await fsp.rm(part, { force: true }).catch(() => {});
@@ -178,7 +195,7 @@ export function nodeEngine(home: string): Engine | undefined {
       p.once("error", (e) => void refused(e).then(fire));
       p.once("exit", (code, sig) => {
         if (/version .GLIBC\w*_[\d.]+. not found/.test(err)) return fire(LINUX_OLD);
-        const last = err.trim().split(/\r?\n/).filter((l) => /error|exception|fail|could not/i.test(l)).pop();
+        const last = err.trim().split(/\r?\n/).filter((l) => /error|exception|fail|could not/i.test(l)).pop()?.replaceAll(dir + sep, "");
         fire(sig ? `stopped by ${sig}` : `exit code ${code}${last ? `: ${last.slice(0, 200)}` : ""}`);
       });
       p.stdin.on("error", () => { /* it went away: exit says why */ });
