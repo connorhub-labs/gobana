@@ -342,6 +342,8 @@ function pageErr(e){
   PAGE_ERRS.push(line); if(PAGE_ERRS.length>20) PAGE_ERRS.shift();
 }
 window.addEventListener("error",pageErr); window.addEventListener("unhandledrejection",pageErr);
+/** A request to Gobana itself. When it doesn't answer, the browser's own words for that ("Failed to fetch") help nobody. */
+const api=(u,o)=>fetch(u,o).catch(e=>{ throw e instanceof TypeError?new Error("not connected to Gobana"):e; });
 /* ---------- languages: the page is written in English and translated as it appears on screen ----------
    Each language is /static/i18n/<lang>.json: {English piece: translation}, a piece being the text of one text node
    with {0}, {1}… where the code puts a value in ("{0} games on {1}"). ts/tools/i18n-extract.js lists every piece
@@ -661,7 +663,7 @@ function openLogins(k){
   setTimeout(()=>{ const c=k?document.querySelector(`[data-card="${k}"]`):$("#mesrv"); if(c) c.scrollIntoView({block:"start",behavior:"smooth"}); },60);
 }
 async function loadSaved(){
-  try{ const r=await fetch("/api/logins",{cache:"no-store"}); S.saved=await r.json(); S.savedErr=null; }
+  try{ const r=await api("/api/logins",{cache:"no-store"}); S.saved=await r.json(); S.savedErr=null; }
   catch(e){ S.savedErr="Couldn't read the saved logins"; }
   if(S.tab==="profile"&&!S.game) meDraw();
   refreshActiveCard();
@@ -691,11 +693,11 @@ function bindAltLogins(){
       <label class="f" style="margin-top:6px">Client ID<input id="oa_cid" autocomplete="off" spellcheck="false" value="${esc(d.client_id||"")}"></label>
       <div class="actions"><button class="b pri" id="oa_go">Connect with OGS</button></div>`;
     $("#oa_go").onclick=async(e)=>{ const b=e.target; b.disabled=true; b.textContent="Sending…"; toast("Opening OGS…","wait",0);
-      try{ const r=await (await fetch("/api/ogs-oauth/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({client_id:$("#oa_cid").value})})).json();
+      try{ const r=await (await api("/api/ogs-oauth/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({client_id:$("#oa_cid").value})})).json();
         if(!r.ok) throw new Error(r.error); location.href=r.url; }
       catch(x){ toast("Couldn't start: "+x.message,"bad",7000); b.disabled=false; b.textContent="Connect with OGS"; } };
     if($("#oa_rm")) $("#oa_rm").onclick=async()=>{ toast("Disconnecting…","wait",0);
-      try{ const r=await fetch("/api/ogs-oauth/remove",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}); const d=await r.json().catch(()=>({}));
+      try{ const r=await api("/api/ogs-oauth/remove",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}); const d=await r.json().catch(()=>({}));
         if(!r.ok||d.ok===false) throw new Error(d.error||("HTTP "+r.status)); toast("Disconnected ✓","ok"); loadSaved(); }catch(x){ toast("Failed: "+x.message,"bad"); } };
   };
   // (as last read at once, so a redraw of Me keeps what's being typed there)
@@ -714,7 +716,7 @@ async function saveLogin(k,remove,btn){
   const lbl=btn.textContent; btn.disabled=true; btn.textContent="Sending…";
   toast(remove?`Removing ${LABEL[k]} login…`:`Saving ${LABEL[k]} login…`,"wait",0);
   try{
-    const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const r=await api("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     const d=await r.json().catch(()=>({}));
     if(!r.ok||!d.ok) throw new Error(d.error||("HTTP "+r.status));
     formDone("p_"+k); if(k==="playgo") formDone("pg_tok");
@@ -1349,7 +1351,7 @@ function appCard(a){
 /* every submission: Sending… -> Done / Failed */
 async function appUpd(what,body,label,okMsg){
   toast(tr(label)+"…","wait",0);
-  try{ const r=await (await fetch("/api/app-update/"+what,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})})).json();
+  try{ const r=await (await api("/api/app-update/"+what,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})})).json();
     if(!r.ok) throw new Error(r.error||"failed");
     if(S.status?.update) S.status.update.app=r.app;
     if(r.metered){ toastOff(); if(S.tab==="profile"&&!S.game) meDraw(); appMeteredAsk(); return null; }
@@ -1399,18 +1401,18 @@ function bindUpdate(){
   bindAppUpdate();
   const chk=$("#uChk"), run=$("#uRun"), auto=$("#uAuto");
   if(chk) chk.onclick=async()=>{ chk.disabled=true; chk.textContent="Checking…"; S.updChecking=true; toast("Checking for updates…","wait",0);
-    try{ const r=await (await fetch("/api/update/check",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
+    try{ const r=await (await api("/api/update/check",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
       if(!r.ok) throw new Error(r.error||"failed");
       S.updChecking=false; S.status.update=r; toast(r.available?`Version ${r.latest} is available ✓`:"You're up to date ✓","ok"); updDot(); meDraw(); }
     catch(x){ S.updChecking=false; toast("Couldn't check: "+x.message,"bad",7000); const b=$("#uChk")||chk; b.disabled=false; b.textContent="Check now"; } };
   if(auto) auto.onclick=async()=>{ const on=S.updChecks===false; auto.disabled=true; toast(on?"Turning on update checks…":"Turning off update checks…","wait",0);
-    try{ const r=await (await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({update_check:on})})).json();
+    try{ const r=await (await api("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({update_check:on})})).json();
       if(!r.ok) throw new Error(r.error||"failed"); S.updChecks=on; auto.classList.toggle("on",on); auto.setAttribute("aria-checked",on); toast(on?"Update checks on ✓":"Update checks off ✓","ok"); }
     catch(x){ toast("Failed: "+x.message,"bad",7000); } auto.disabled=false; };
   // a computer's channel: Switching… → Channel switched ✓ (then checked at once) / failed
   document.querySelectorAll("[data-uch]").forEach(b=>b.onclick=async()=>{ const c=b.dataset.uch; if(b.classList.contains("on")) return;
     const label=APP_CHANNEL_NAME[c]||APP_CHANNEL_NAME.stable; document.querySelectorAll("[data-uch]").forEach(x=>x.disabled=true); toast(tr(label)+"…","wait",0);
-    try{ const r=await (await fetch("/api/update/channel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({channel:c})})).json();
+    try{ const r=await (await api("/api/update/channel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({channel:c})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
       S.status.update=r; toast(r.error?trT("Channel switched ✓ but couldn't check: {0}",tr(r.error)):tr("Channel switched ✓"),"ok"); updDot(); meDraw(); }
     catch(x){ toast(trT("{0} failed: {1}",tr(label),tr(x.message)),"bad",7000); document.querySelectorAll("[data-uch]").forEach(x=>x.disabled=false); } });
@@ -1420,12 +1422,12 @@ function bindUpdate(){
     if(!await askConfirm(`Update Gobana to ${want}? It restarts, so any game you're playing disconnects for about 30 seconds.`,"Update now")) return;
     if(S.updating) return;
     run.disabled=true; run.textContent="Updating…"; S.updating=true; toast("Updating — Gobana will restart…","wait",0);
-    try{ const r=await (await fetch("/api/update/run",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
+    try{ const r=await (await api("/api/update/run",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
       if(!r.ok) throw new Error(r.error||"failed"); }
     catch(x){ S.updating=false; toast("Update didn't start: "+x.message,"bad",9000); again(); return; }
     const t0=mono(); let wentDown=false;
     const poll=async()=>{
-      let v=null; try{ v=updLabel(await (await fetch("/api/update",{cache:"no-store"})).json()); }catch(e){ wentDown=true; }
+      let v=null; try{ v=updLabel(await (await api("/api/update",{cache:"no-store"})).json()); }catch(e){ wentDown=true; }
       if(v===want){ toast(`Updated to ${want} ✓`,"ok",4000); setTimeout(()=>location.reload(),1200); return; }
       if(mono()-t0>180000){ S.updating=false;
         toast(wentDown&&v?"Gobana restarted but the update didn't install. Me → Report a problem includes the update log.":"The update didn't finish. Try again, or send a report from Me → Report a problem.","bad",0);
@@ -1513,14 +1515,14 @@ function bindReport(){
   const pv=$("#rpreview"), sd=$("#rsend"); if(!pv) return;
   $("#rwhat").oninput=reportShow; reportShow();
   pv.onclick=async()=>{ if(RPT.busy) return; const asked=$("#rwhat").value; Object.assign(RPT,{rep:null,busy:"preview",res:""}); reportShow(); toast("Building the report…","wait",0);
-    try{ const r=await (await fetch("/api/report/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({what:asked})})).json();
+    try{ const r=await (await api("/api/report/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({what:asked})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
       if($("#rwhat")&&$("#rwhat").value!==asked) toast("The description changed — tap Preview again","wait",4000);
       else { RPT.rep=r; RPT.what=asked; toast("Check the report, then tap Send ✓","ok"); } }
     catch(x){ toast("Couldn't build the report: "+x.message,"bad",7000); }
     RPT.busy=""; reportShow(); };
   sd.onclick=async()=>{ const rep=RPT.rep, asked=RPT.what; if(!rep||RPT.busy||$("#rwhat").value!==asked) return; RPT.busy="send"; reportShow(); toast("Sending the report…","wait",0);
-    try{ const r=await (await fetch("/api/report/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:rep.title,body:rep.body})})).json();
+    try{ const r=await (await api("/api/report/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:rep.title,body:rep.body})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
       toast("Report sent ✓ Thank you","ok",5000); RPT.rep=null; if($("#rwhat")?.value===asked) $("#rwhat").value="";
       RPT.res="<span>Sent.</span> "+(r.url?`<span>Reference:</span> <a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(r.url.split("/").pop())}</a> <span>(only the developers can open it)</span>`:""); }
@@ -1600,7 +1602,7 @@ function activeCard(){
 }
 async function setTaking(body,msg){
   toast(msg+"…","wait",0);
-  try{ const r=await (await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})).json();
+  try{ const r=await (await api("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})).json();
     if(!r.ok) throw new Error(r.error||"failed");
     if(S.status){ S.status.active=r.active; S.status.accept=r.accept; }
     toast(msg+" ✓","ok",3000); }
@@ -1620,7 +1622,7 @@ function bindServers(){
     const btns=document.querySelectorAll(`[data-smode="${k}"]`); btns.forEach(x=>x.disabled=true);
     const on=c.mode==="hidden"&&md==="watch";                      // (nobody was signed in: it's only turned on)
     S.srvBusy=true; toast(`${l}: ${md==="hidden"?"Hiding…":on?"Turning on…":md==="watch"?"Signing out…":"Signing in…"}`,"wait",0);
-    try{ const r=await (await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({server_modes:{[k]:md}})})).json();
+    try{ const r=await (await api("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({server_modes:{[k]:md}})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
       c.mode=md; delete S.signTry[k];                               // (a sign-in still tried for has nothing more to say)
       toast(md==="hidden"?((r.restart_needed||[]).includes(k)?`${l} is hidden ✓ Restart Gobana to disconnect it`:`${l} is hidden and disconnected ✓`):on?`${l}: turned on ✓`:md==="watch"?`${l}: signed out ✓`:`${l}: signing in ✓`,"ok",5000); }
@@ -1657,7 +1659,7 @@ function bindCopy(){
     catch(e){ try{ box.select(); return document.execCommand("copy"); }catch(x){ return false; } } };
   // the phone app: an offline code (no computer needed) — the code as text or QR, the passphrase only on screen
   const startOffline=async()=>{
-    const r=await (await fetch("/api/copy/offline",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
+    const r=await (await api("/api/copy/offline",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
     if(!r.ok) throw new Error(r.error||"failed");
     const what=copiedList(r), pass=String(r.passphrase).match(/.{1,4}/g).join(" ");
     $("#cpout").innerHTML=`<div class="qr">${r.svg?`<div style="width:180px;height:180px;flex:none;background:#fff;border-radius:8px;overflow:hidden">${r.svg.replace("<svg",'<svg width="180" height="180"')}</div>`:""}
@@ -1675,7 +1677,7 @@ function bindCopy(){
     countdown(r.expires_in);
   };
   const startOnline=async()=>{
-    const r=await (await fetch("/api/copy/start",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
+    const r=await (await api("/api/copy/start",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
     if(!r.ok) throw new Error(r.error||"failed");
     const what=copiedList(r);
     $("#cpout").innerHTML=`<div class="qr"><div style="width:180px;height:180px;flex:none;background:#fff;border-radius:8px;overflow:hidden">${r.svg.replace("<svg",'<svg width="180" height="180"')}</div>
@@ -1693,7 +1695,7 @@ function bindCopy(){
     const off=isOfflineCode(code), pass=off?($("#cppass").value||"").trim():"";
     if(off&&!pass){ showPass(); $("#cppass").focus(); toast("Type the passphrase shown with the code","bad",6000); btnSay(rv,"Passphrase needed","Receive"); return; }
     rv.disabled=true; rv.textContent="Receiving…"; toast("Receiving your logins…","wait",0); $("#cpres").textContent="";
-    try{ const r=await (await fetch("/api/copy/receive",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(off?{code,passphrase:pass}:{code})})).json();
+    try{ const r=await (await api("/api/copy/receive",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(off?{code,passphrase:pass}:{code})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
       $("#cpcode").value=""; if($("#cppass")) $("#cppass").value=""; showPass(); loadSaved();
       toast(`Copied ✓ ${r.servers.length} login${r.servers.length===1?"":"s"}`,"ok",5000);
@@ -3311,7 +3313,7 @@ function reportDialog(ctx,st){
   const req=extra=>JSON.stringify({what:what.value,page:ctx.page,info:ctx.info,servers:ctx.servers,game_id:ctx.game_id,page_errors:PAGE_ERRS.slice(),...extra});
   let seq=0, timer=null;
   const showAll=async()=>{ if(!all.open) return; const n=++seq; pre.textContent=tr("Loading…");
-    try{ const r=await (await fetch("/api/report/page",{method:"POST",headers:{"Content-Type":"application/json"},body:req({})})).json();
+    try{ const r=await (await api("/api/report/page",{method:"POST",headers:{"Content-Type":"application/json"},body:req({})})).json();
       if(n!==seq) return; if(!r.ok) throw new Error(r.error||"failed");
       pre.textContent=reportText(r,shotOn()); }
     catch(x){ if(n===seq) pre.textContent=tr("Couldn't build the report")+": "+x.message; } };
@@ -3324,7 +3326,7 @@ function reportDialog(ctx,st){
     send.disabled=true; send.textContent=tr("Sending…"); what.readOnly=true; say("wait",esc(tr("Sending…"))); toast(tr("Sending the bug report…"),"wait",0);
     if(!st.done){ say("wait",esc(tr("Sending… (finishing the screenshot first)"))); await st.ready; }
     try{
-      const r=await (await fetch("/api/report/page",{method:"POST",headers:{"Content-Type":"application/json"},body:req({send:true,screenshot:shotOn()?st.shot:null})})).json();
+      const r=await (await api("/api/report/page",{method:"POST",headers:{"Content-Type":"application/json"},body:req({send:true,screenshot:shotOn()?st.shot:null})})).json();
       if(!r.ok) throw new Error(r.error||tr("the report service refused it"));
       const num=r.id!=null?"#"+r.id:""; S.repDraft="";
       say("ok",esc(num?trT("Sent ✓ Bug report {0}. Thank you!",num):tr("Sent ✓ Thank you!"))+(r.note?`<div class="sub">${esc(tr("Note"))}: ${esc(tr(r.note))}</div>`:""));
@@ -5810,7 +5812,7 @@ async function openSgfFromHash(){
   const m=/^#open-sgf=([0-9a-f]{24})$/.exec(location.hash||""); if(!m) return;
   history.replaceState(null,"",location.pathname+location.search);
   toast(tr("Opening the game record…"),"wait",0);
-  try{ const r=await fetch("/api/open-sgf",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:m[1]})}).then(x=>x.json());
+  try{ const r=await api("/api/open-sgf",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:m[1]})}).then(x=>x.json());
     if(!r?.ok) throw new Error(r?.error||"not found"); openSgfIn(r); }
   catch(e){ toast(trT("Couldn't open that game record: {0}",e.message||e),"bad",8000); }
 }

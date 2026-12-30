@@ -25,6 +25,7 @@ export function run(names: string[], extra: Record<string, unknown> = {}, more =
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } },
     tr: (s: string) => s, trT: (k: string, ...v: unknown[]) => k.replace(/\{(\d+)\}/g, (_, i) => String(v[+i] ?? "")),
     clearTimeout() {}, setTimeout: (f: () => void) => { f(); return 1; }, mono: () => ctx.Date.now(), redrawHome() {}, chipOff() {}, chipShow() {}, ...extra };
+  ctx.api ??= ctx.fetch;
   ctx.toast = (m: string) => { ctx.toasts.push(m); };
   ctx.window = ctx; vm.createContext(ctx); vm.runInContext(src(...names) + "\n" + more, ctx); ctx.store = store;
   return ctx;
