@@ -23,7 +23,7 @@ function translator(l: string) {
   const code = between("const I18N={", "\nfunction langPick") + between("const I18N_EDGE", "const I18N_ATTRS") +
     between("function i18nBuild", "async function i18nStart") + between("function trT(", "\nwindow.GobanaTr");
   const ctx: any = {}; vm.createContext(ctx);
-  vm.runInContext(code + ";this.tr=tr;this.trT=trT;this.I18N=I18N;this.i18nBuild=i18nBuild;", ctx);
+  vm.runInContext(code + ";this.tr=tr;this.trT=trT;this.trPiece=trPiece;this.I18N=I18N;this.i18nBuild=i18nBuild;", ctx);
   ctx.I18N.lang = l; ctx.i18nBuild(lang(l));
   return ctx;
 }
@@ -57,6 +57,37 @@ test("a line put together from a name or a label and one of our texts is transla
     assert.equal(x.tr("OGS: not signed in."), `OGS: ${d["not signed in"]}.`);
     assert.ok(x.tr("Saved login isn't working: KGS login failed: wrong password").startsWith(d["Saved login isn't working:"].trim()));
   }
+});
+
+test("every text with values in it, filled in, comes out as its own translation, in every language", () => {
+  const values = [["rival7", "kestrel9", "7", "42"], ["7", "42", "3", "19"], ["OGS", "rival7", "KGS", "9"], ["Fox", "IGS", "5", "2"]], wrong: string[] = [];
+  const holes = (s: string) => [...new Set(s.match(/\{\d\}/g) || [])].sort().join(), bare = (s: string) => s.replace(/\{\d\}/g, "").length;
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), low = (s: string) => s[0].toLowerCase() + s.slice(1);
+  for (const l of LANGS) {
+    const x = translator(l), d: Record<string, string> = lang(l), withValues = Object.keys(d).filter((k) => /\{\d\}/.test(k)), fill = (s: string, v: string[]) => s.replace(/\{(\d)\}/g, (_, i) => x.trPiece(v[i % 4]));
+    for (const k of withValues) {
+      if (/\}\{/.test(k)) continue;                                     // (two values side by side: nothing says where one ends)
+      // a translation may leave out an English plural's ending ("game{1}"), nothing else
+      if (holes(k) !== holes(d[k]) && holes(k.replace(/([a-z])\{\d\}/g, "$1")) !== holes(d[k])) { wrong.push(`${l}: ${k} → ${d[k]}`); continue; }
+      for (const v of values) {
+        const said = k.replace(/\{(\d)\}/g, (_, i) => v[i % 4]), out = x.tr(said), want = fill(d[k], v);
+        if (low(out) === low(want) || holes(k) !== holes(d[k])) continue;
+        // a text that says more of it word by word ("Opening OGS…" itself) may take it
+        const other = Object.keys(d).some((o) => o !== k && bare(o) > bare(k) && new RegExp("^" + o.split(/\{\d\}/).map(esc).join(".*?") + "$", "i").test(said));
+        if (!other) wrong.push(`${l}: ${said} → ${out} (${want})`);
+      }
+    }
+  }
+  assert.deepEqual(wrong.slice(0, 20), []);
+});
+
+test("everyday lines put together from several texts have no English left in them", () => {
+  const lines = ["Solved ✓ · 3 day streak", "3 solved · 2 day streak", "done today ✓", "7 wins · 42 losses", "Rating · 12 rated games · now 1399 (8k), up 99 since 1/26", "You're hosting · 2 here · address", "9×9 on this Wi-Fi · either colour",
+    "Your game: Ann (B) vs Bob (W) · connected", "Wi-Fi game · connected", "3 members · organizer", "3 members · you founded it", "KGS: Hiding…", "KGS: Turning on…", "KGS: Signing out…", "Watching on KGS", "Play PlayGo's AI", "KGS: in use on another device", "From x1.sgf · result B+R"];
+  const names = /^(in|kgs|igs|ogs|playgo|ann|bob|sgf|from x1|wi|fi|ai|ki|ia|vs|x1|komi|rating)$/i;
+  for (const l of LANGS) { const x = translator(l), d = lang(l), english = new Set(lines.flatMap((s) => s.match(/[A-Za-z]{2,}/g)!.map((w) => w.toLowerCase())));
+    for (const s of lines) { const out = x.tr(s), left = (out.match(/[A-Za-zÀ-ž]{2,}/g) || []).filter((w: string) => english.has(w.toLowerCase()) && !names.test(w)); assert.notEqual(out, s, l); assert.deepEqual(left, [], `${l}: ${s} → ${out}`); }
+    assert.ok(d.organizer && d.connected); }
 });
 
 test("no pattern takes a text that says the opposite, in any language", () => {
