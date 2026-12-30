@@ -4591,30 +4591,6 @@ setInterval(()=>{
   const key=`${g.server}/${g.id}/${(g.moves||[]).length}/${n}`; if(key===lastSpoken) return; lastSpoken=key; speak(n);
 },250);
 
-/* ---------- a picture of the board (PNG): for chats and forums ---------- */
-async function boardPng(svg){
-  const cs=getComputedStyle(document.documentElement), v=k=>cs.getPropertyValue(k).trim();
-  let src=new XMLSerializer().serializeToString(svg).replace(/var\(--(wood2?|accent|warn|bad|text|panel|line)\)/g,(m,k)=>v("--"+k)||"#dcb36b");
-  if(!/xmlns=/.test(src)) src=src.replace("<svg","<svg xmlns=\"http://www.w3.org/2000/svg\"");
-  if(LOOK.stones==="flat") src=src.replace(/url\(#r?gk\)/g,"#151515").replace(/url\(#r?gw\)/g,"#f4f4f0");
-  const vb=svg.viewBox.baseVal, scale=Math.min(3,1600/Math.max(vb.width,1)), w=Math.round(vb.width*scale), h=Math.round(vb.height*scale);
-  src=src.replace("<svg",`<svg width="${w}" height="${h}"`);
-  const img=new Image(), url=URL.createObjectURL(new Blob([src],{type:"image/svg+xml"}));
-  await new Promise((ok,bad)=>{ img.onload=ok; img.onerror=()=>bad(new Error("couldn't draw the board")); img.src=url; });
-  const cv=document.createElement("canvas"); cv.width=w; cv.height=h; cv.getContext("2d").drawImage(img,0,0,w,h); URL.revokeObjectURL(url);
-  return cv.toDataURL("image/png").split(",")[1];
-}
-/** A file name that ends in ext (".png", ".sgf") whatever it was given (gobana-reports#37) */
-function withExt(name,ext){ let n=String(name||"").replace(/[\\/:*?"<>|]+/g,"-").trim(); if(!n||n.toLowerCase()===ext) n="gobana"; return n.toLowerCase().endsWith(ext)?n:n.replace(/\.+$/,"")+ext; }
-async function saveBoardPicture(svg,name,how){
-  if(!svg) return;
-  name=withExt(name,".png");
-  toast("Drawing the picture…","wait",0);
-  let b64;
-  try{ b64=await boardPng(svg); if(!b64) throw new Error(tr("the picture came out empty")); }
-  catch(e){ toast("Couldn't make the picture: "+(e.message||e),"bad",6000); return; }
-  await saveBinary(name,b64,"image/png",how||"save");
-}
 /* The boards of Study and of games on this device, the same way: Tab, arrows, Enter. Such a board is drawn anew after each
    step, so a new drawing takes the keyboard over from the one it replaces. */
 const RB={on:false,had:false,ptr:false,x:0,y:0,last:"",n:0,seen:new Map()};
@@ -4656,6 +4632,30 @@ document.addEventListener("keydown",e=>{
   const p=el.createSVGPoint(); p.x=30+RB.x*30; p.y=30+RB.y*30; const s=p.matrixTransform(el.getScreenCTM());
   el.querySelector("#rhit").dispatchEvent(new MouseEvent("click",{bubbles:true,clientX:s.x,clientY:s.y}));
 },true);
+/* ---------- a picture of the board (PNG): for chats and forums ---------- */
+async function boardPng(svg){
+  const cs=getComputedStyle(document.documentElement), v=k=>cs.getPropertyValue(k).trim();
+  let src=new XMLSerializer().serializeToString(svg).replace(/var\(--(wood2?|accent|warn|bad|text|panel|line)\)/g,(m,k)=>v("--"+k)||"#dcb36b");
+  if(!/xmlns=/.test(src)) src=src.replace("<svg","<svg xmlns=\"http://www.w3.org/2000/svg\"");
+  if(LOOK.stones==="flat") src=src.replace(/url\(#r?gk\)/g,"#151515").replace(/url\(#r?gw\)/g,"#f4f4f0");
+  const vb=svg.viewBox.baseVal, scale=Math.min(3,1600/Math.max(vb.width,1)), w=Math.round(vb.width*scale), h=Math.round(vb.height*scale);
+  src=src.replace("<svg",`<svg width="${w}" height="${h}"`);
+  const img=new Image(), url=URL.createObjectURL(new Blob([src],{type:"image/svg+xml"}));
+  await new Promise((ok,bad)=>{ img.onload=ok; img.onerror=()=>bad(new Error("couldn't draw the board")); img.src=url; });
+  const cv=document.createElement("canvas"); cv.width=w; cv.height=h; cv.getContext("2d").drawImage(img,0,0,w,h); URL.revokeObjectURL(url);
+  return cv.toDataURL("image/png").split(",")[1];
+}
+/** A file name that ends in ext (".png", ".sgf") whatever it was given (gobana-reports#37) */
+function withExt(name,ext){ let n=String(name||"").replace(/[\\/:*?"<>|]+/g,"-").trim(); if(!n||n.toLowerCase()===ext) n="gobana"; return n.toLowerCase().endsWith(ext)?n:n.replace(/\.+$/,"")+ext; }
+async function saveBoardPicture(svg,name,how){
+  if(!svg) return;
+  name=withExt(name,".png");
+  toast("Drawing the picture…","wait",0);
+  let b64;
+  try{ b64=await boardPng(svg); if(!b64) throw new Error(tr("the picture came out empty")); }
+  catch(e){ toast("Couldn't make the picture: "+(e.message||e),"bad",6000); return; }
+  await saveBinary(name,b64,"image/png",how||"save");
+}
 /* the app on Android: saved in the background to Pictures/Gobana (a picture; then opened in the image viewer) or
    Download/Gobana, with no file picker (that left the app and could leave an empty file: gobana-reports#35) */
 async function saveMedia(name,mime,ext,data,open){
