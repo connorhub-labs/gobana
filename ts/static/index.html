@@ -3824,9 +3824,10 @@ const tapKey=b=>b.dataset.ck||JSON.stringify(b.dataset);
 function tapSeen(){
   if(SPOTS.busy) return; SPOTS.busy=true; requestAnimationFrame(()=>{ SPOTS.busy=false; });
   const t=mono(); SPOTS.was=SPOTS.was.filter(w=>t-w.t<500);
-  SPOTS.was.push({t,b:[...document.querySelectorAll(TAP_BTN)].map(b=>{ const r=b.getBoundingClientRect(); return [tapKey(b),r.left,r.top,r.right,r.bottom]; })});
+  SPOTS.was.push({t,at:window.scrollY,b:[...document.querySelectorAll(TAP_BTN)].map(b=>{ const r=b.getBoundingClientRect(); return [tapKey(b),r.left,r.top,r.right,r.bottom]; })});
 }
-function tapMoved(b,x,y){ const t=mono(), k=tapKey(b); return SPOTS.was.some(w=>t-w.t<500&&spotAt(w.b,x,y)!==k); }
+// (scrolled meanwhile: the button is where it was in the page)
+function tapMoved(b,x,y){ const t=mono(), k=tapKey(b); return SPOTS.was.some(w=>t-w.t<500&&spotAt(w.b,x,y)!==k&&spotAt(w.b,x,y+window.scrollY-w.at)!==k); }
 /** true: a button of the list is held down, and the list is drawn once it's let go */
 function tapHeld(){ if(!SPOTS.held||mono()-SPOTS.held>2000) return false; SPOTS.late=true; return true; }
 function tapUp(){ SPOTS.held=0; if(SPOTS.late){ SPOTS.late=false; setTimeout(()=>{ if(S.tab==="play"&&!S.game) renderSeeks(); },60); } }      // (after the click)

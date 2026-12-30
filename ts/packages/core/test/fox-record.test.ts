@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cat, fBytes, fInt } from "../src/bytes";
+import { steady } from "../src/clock";
 import { Fox } from "../src/fox";
 import { Hub } from "../src/hub";
 import { fakeClient, fakePlatform, until } from "./fake";
@@ -48,6 +49,12 @@ test("own game: Fox is a step further so soon after a reading: read again as soo
   now = 5; const beat = () => f.onMessage(200, SVR, fBytes(3, fInt(1, 5)));
   await beat(); await beat(); assert.equal(x.reads, 1, "not again within 30 s"); assert.equal(f.syn.get(GID), 5, "the step our own next move carries");
   f.resynced.set(GID, -1e9); await beat(); await until(() => xs(f).length === 5); await beat(); await beat(); assert.equal(x.reads, 2, "once");
+});
+
+test("own game: Fox's step a moment before its move is no reason to read again; a move that never came is", async () => {
+  const x = setup(4, { mine: true, read: () => 4 }), f = x.f; f.games.set(GID, f.newState(GID)); await f.resync(GID, 0); const beat = (s: number) => f.onMessage(200, SVR, fBytes(3, fInt(1, s)));
+  await beat(5); await live(f, 5, true); f.resynced.set(GID, -1e9); await beat(5); assert.equal(x.reads, 1); assert.equal(f.behind.size, 0);
+  f.resynced.set(GID, steady()); await beat(7); await live(f, 7, true); assert.equal(f.behind.has(GID), true, "move 6 is missing"); assert.equal(x.reads, 1);
 });
 
 test("a move in one piece with the record comes after the record's, in a watched game and in your own", async () => {

@@ -566,6 +566,7 @@ export class Fox implements Adapter {
         if (msgId === 203 && d.has(5)) this.syn.set(gid, pn(pd(d.get(5)), 1, this.syn.get(gid) ?? 0));
         if (msgId === 206 && d.has(2)) this.syn.set(gid, pn(pd(d.get(2)), 1, this.syn.get(gid) ?? 0));
         if (msgId === 213 && d.has(4)) this.syn.set(gid, pn(pd(d.get(4)), 1, this.syn.get(gid) ?? 0));   // the undo counts as a step too
+        if ([203, 206, 213].includes(msgId) && this.behind.get(gid) === this.syn.get(gid)) this.behind.delete(gid);     // (there it is)
         await this.applyOp(gid, new Map<number, PbVal>([[2, msgId], [3, payload]]), true);
         if (GAME_END.has(msgId)) this.endMine(gid);
         await this.pushOverview();
@@ -580,7 +581,7 @@ export class Fox implements Adapter {
         const step = pn(pd(d.get(3)), 1, this.syn.get(gid) ?? 0);
         // the game is further on than what we've seen: a move didn't reach us. Read the record again.
         // (one so soon after the last is only put off: the step is kept all the same, as our own moves carry it)
-        if (step > (this.syn.get(gid) ?? 0)) this.behind.add(gid);
+        const had = this.syn.get(gid) ?? 0; if (step > had) this.behind.set(gid, step === had + 1 ? step : 0);
         if (this.behind.has(gid) && this.games.get(gid)?.phase === "play") void this.resync(gid, 30000).catch(() => {});
         this.syn.set(gid, step);
       }
@@ -897,8 +898,9 @@ export class Fox implements Adapter {
     throw new Error("Fox didn't take the move — try again");
   }
 
-  /** games Fox says are further on than our board, until their record is read again */
-  private behind = new Set<string>();
+  /** games Fox says are further on than our board, until their record is read again; the step, when only the next one is
+   *  missing (it may just be on its way) */
+  private behind = new Map<string, number>();
   /** The records being read. What comes live meanwhile (a move, pass, takeback, the end) may be newer than the record on its way:
    *  that one is read once more then, instead of being taken off the board again. */
   private reads: { gid: string; moved: boolean }[] = [];
@@ -1307,7 +1309,7 @@ export class Fox implements Adapter {
           if (r.moved) {
             if (attempt < 3) { if (attempt) await sleep(1500); continue; }
             // (a move with every read: the board stays as it came live, and is looked at again later)
-            if (g.uids.size) { this.behind.add(gid); return; }
+            if (g.uids.size) { this.behind.set(gid, 0); return; }
           }
           const before = JSON.stringify([g.moves, g.initial, g.phase]), pos = JSON.stringify(g.moves);
           const clock = { ...g.clock }, lastMove = g.last_move, known = g.uids.size > 0;

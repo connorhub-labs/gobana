@@ -29,6 +29,7 @@ test("a list that moved under the finger: only the button that was there for hal
   const a = btn("a", 0), b = btn("b", 50); row = [a, b]; at = 5000; c.tapSeen(); const b2 = btn("b", 0); row = [b2];          // a went, b moves up
   at = 5100; assert.equal(c.tapMoved(b2, 50, 20), true); at = 5501; assert.equal(c.tapMoved(b2, 50, 20), false);
   at = 9000; row = [a, b]; c.tapSeen(); at = 9010; assert.equal(c.tapMoved(a, 50, 20), false, "drawn anew in the same place"); assert.equal(c.tapMoved(btn("new", 90), 50, 110), true, "nothing was there");
+  at = 9600; c.scrollY = 300; row = [btn("a", 300), btn("b", 350)]; c.tapSeen(); c.scrollY = 500; at = 9700; assert.equal(c.tapMoved(row[1], 50, 170), false, "scrolled by the person"); assert.equal(c.tapMoved(btn("c", 150), 50, 170), true); c.scrollY = 0;
   assert.equal(c.tapHeld(), false); c.SPOTS.held = 9000; at = 9500; assert.equal(c.tapHeld(), true, "a held button: the list waits"); at = 11100; assert.equal(c.tapHeld(), false, "but not for ever");
 });
 
