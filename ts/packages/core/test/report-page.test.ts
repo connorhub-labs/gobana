@@ -156,9 +156,9 @@ function fn(name: string): string {
 }
 
 test("the switch: one Bug button, in the top bar, while on; the game page has no second Bug button and no Log button (gobana-reports#34)", () => {
-  assert.match(PAGE, /<button class="b" id="hrep" hidden [^>]*aria-label="Report a bug in Gobana"[^>]*><span aria-hidden="true">🐞<\/span> Bug<\/button>/);
+  assert.match(PAGE, /<button class="b" id="hrep" hidden [^>]*aria-label="Report a bug in Gobana"[^>]*><span aria-hidden="true">🐞<\/span> <span>Bug<\/span><\/button>/);
   assert.ok(/<header>[\s\S]*id="hrep"[\s\S]*<\/header>/.test(PAGE), "Report is in the top bar");
-  assert.equal((PAGE.match(/<span aria-hidden="true">🐞<\/span> Bug<\/button>/g) || []).length, 1, "one Bug button");
+  assert.equal((PAGE.match(/<span aria-hidden="true">🐞<\/span> <span>Bug<\/span><\/button>/g) || []).length, 1, "one Bug button");
   const game = PAGE.slice(PAGE.indexOf('<section id="game">'), PAGE.indexOf("</section>", PAGE.indexOf('<section id="game">')));
   assert.ok(!/id="(grep|glog)"/.test(game) && !/>Log<\/button>/.test(game), "no Bug or Log button of its own on the game page");
   assert.match(PAGE, /fetch\("\/api\/report\/status"[^\n]*setReportMode\(d&&d\.testing===true\)/);
