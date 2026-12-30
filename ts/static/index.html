@@ -4797,7 +4797,7 @@ function renderLocalGame(el,chips,rv){
       ${L.over?"":`<div style="margin-top:6px;font-weight:600">${turn}</div>`}</div>
     ${L.over?resultBanner(localResult(rv))+(est?`<div class="sub" style="margin:-4px 2px 8px">Counted here: tap stones to mark them dead or alive.</div>`:""):""}
     <div id="rvboard">${rvBoardSvg(rv,pos,est)}</div>
-    ${L.over&&L.club&&!L.reported?`<div class="card" style="padding:10px 12px;border-color:var(--accent)"><b>Who won?</b><div class="sub">For the club ladder: it counts once your opponent's app says the same.</div>
+    ${L.over&&L.club&&L.gone&&!L.reported?`<div class="sub" style="margin:6px 2px">This result can't be counted any more</div>`:L.over&&L.club&&!L.reported?`<div class="card" style="padding:10px 12px;border-color:var(--accent)"><b>Who won?</b><div class="sub">For the club ladder: it counts once your opponent's app says the same.</div>
       <div class="actions"><button class="b${est&&est.lead>0?" pri":""}" data-lpres="black">Black won</button><button class="b${est&&est.lead<0?" pri":""}" data-lpres="white">White won</button></div></div>`:L.over&&L.reported?`<div class="sub" style="margin:6px 2px">Reported to the club: ${L.reported==="black"?"Black":"White"} won.</div>`:""}
     <div class="actions">${L.over?`<button class="b pri" id="lpagain">Play again</button><button class="b" id="lpreview">Review this game</button>`:
       `<button class="b" id="lppass">Pass</button>${L.kind!=="net"?`<button class="b" id="lpundo">Undo</button>`:""}<button class="b danger" id="lpres">Resign</button>`}
@@ -5980,10 +5980,11 @@ const netLinked=rv=>!!(rv.local?.gid&&ws&&ws.readyState===1&&(LANS.st?.games||[]
 function netSend(rv,o){ if(!rv.local?.gid) return; call("lan_game_send",{gid:rv.local.gid,msg:o}).catch(e=>toast("Couldn't reach your opponent: "+e.message,"bad",5000)); }
 /** A club game is over: both players say who won; it counts on the club ladder once both apps agree. */
 function reportClubResult(rv,winner){
-  const L=rv.local; if(!L?.club||!L.gid||L.reported) return;
+  const L=rv.local; if(!L?.club||!L.gid||L.reported||L.gone) return;
   L.reported=winner; rvSave();
   call("lan_result",{gid:L.gid,winner,sgf:reviewSgf(rv)}).then(r=>{ if(!r?.differs) toast(r&&r.recorded?"On the club ladder ✓":"Result sent: it counts once your opponent's app agrees","ok",5000); })
-    .catch(e=>{ const at=netRv(L.gid); if(at){ at.local.reported=null; rvSave(); netShown(); } toast("Couldn't report the result: "+e.message,"bad",6000); });
+    .catch(e=>{ const at=netRv(L.gid), gone=e.message==="That game isn't here any more";      // (Gobana started again, or the two were apart too long)
+      if(at){ at.local.reported=null; if(gone) at.local.gone=true; rvSave(); netShown(); } toast(gone?"This result can't be counted any more":"Couldn't report the result: "+e.message,"bad",6000); });
 }
 
 /* ---------- the organizer's Google Sheet: an Apps Script web app they deploy (no Gobana server) ---------- */

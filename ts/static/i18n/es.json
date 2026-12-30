@@ -3417,5 +3417,6 @@
 "Close selected": "Cerrar los seleccionados",
 "Close reviews": "Cerrar análisis",
 "Reviews closed": "Análisis cerrados",
-"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "¿Cerrar los análisis seleccionados? Al menos uno tiene notas o variantes tuyas, o es una partida jugada en este dispositivo. Esos no se pueden volver a abrir (guárdalos antes como SGF para conservarlos)."
+"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "¿Cerrar los análisis seleccionados? Al menos uno tiene notas o variantes tuyas, o es una partida jugada en este dispositivo. Esos no se pueden volver a abrir (guárdalos antes como SGF para conservarlos).",
+"This result can't be counted any more": "Este resultado ya no se puede contar"
 }

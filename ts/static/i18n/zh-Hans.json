@@ -3417,5 +3417,6 @@
 "Close selected": "关闭所选",
 "Close reviews": "关闭复盘",
 "Reviews closed": "复盘已关闭",
-"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "关闭所选复盘？其中至少有一个包含你自己的笔记或变化图，或是在本设备上下的棋局。这些无法再次打开（想保留请先存为 SGF）。"
+"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "关闭所选复盘？其中至少有一个包含你自己的笔记或变化图，或是在本设备上下的棋局。这些无法再次打开（想保留请先存为 SGF）。",
+"This result can't be counted any more": "这个结果已无法计入"
 }

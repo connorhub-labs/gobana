@@ -3417,5 +3417,6 @@
 "Close selected": "선택한 항목 닫기",
 "Close reviews": "복기 닫기",
 "Reviews closed": "복기를 닫았어요",
-"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "선택한 복기를 닫을까요? 직접 쓴 메모나 변화도가 있거나 이 기기에서 둔 대국이 포함되어 있어요. 이런 복기는 다시 열 수 없어요 (남겨 두려면 먼저 SGF로 저장하세요)."
+"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "선택한 복기를 닫을까요? 직접 쓴 메모나 변화도가 있거나 이 기기에서 둔 대국이 포함되어 있어요. 이런 복기는 다시 열 수 없어요 (남겨 두려면 먼저 SGF로 저장하세요).",
+"This result can't be counted any more": "이 결과는 더 이상 반영할 수 없어요"
 }

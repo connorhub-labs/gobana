@@ -3417,5 +3417,6 @@
 "Close selected": "Закрыть выбранные",
 "Close reviews": "Закрыть разборы",
 "Reviews closed": "Разборы закрыты",
-"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "Закрыть выбранные разборы? Хотя бы в одном есть твои заметки или варианты, или это партия, сыгранная на этом устройстве. Такие нельзя будет открыть снова (чтобы сохранить их, сначала сохрани их как SGF)."
+"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "Закрыть выбранные разборы? Хотя бы в одном есть твои заметки или варианты, или это партия, сыгранная на этом устройстве. Такие нельзя будет открыть снова (чтобы сохранить их, сначала сохрани их как SGF).",
+"This result can't be counted any more": "Этот результат уже нельзя засчитать"
 }

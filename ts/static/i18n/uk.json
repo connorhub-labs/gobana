@@ -3417,5 +3417,6 @@
 "Close selected": "Закрити вибрані",
 "Close reviews": "Закрити розбори",
 "Reviews closed": "Розбори закрито",
-"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "Закрити вибрані розбори? Принаймні в одному є твої нотатки чи варіанти, або це партія, зіграна на цьому пристрої. Такі не можна буде відкрити знову (щоб зберегти їх, спершу збережи їх як SGF)."
+"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "Закрити вибрані розбори? Принаймні в одному є твої нотатки чи варіанти, або це партія, зіграна на цьому пристрої. Такі не можна буде відкрити знову (щоб зберегти їх, спершу збережи їх як SGF).",
+"This result can't be counted any more": "Цей результат уже не можна зарахувати"
 }

@@ -3417,5 +3417,6 @@
 "Close selected": "ปิดที่เลือก",
 "Close reviews": "ปิดการทบทวน",
 "Reviews closed": "ปิดการทบทวนแล้ว",
-"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "ปิดการทบทวนที่เลือกไหม มีอย่างน้อยหนึ่งรายการที่มีบันทึกหรือรูปแปรของคุณ หรือเป็นเกมที่เล่นบนอุปกรณ์นี้ รายการเหล่านั้นจะเปิดอีกไม่ได้ (บันทึกเป็น SGF ก่อนหากต้องการเก็บไว้)"
+"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "ปิดการทบทวนที่เลือกไหม มีอย่างน้อยหนึ่งรายการที่มีบันทึกหรือรูปแปรของคุณ หรือเป็นเกมที่เล่นบนอุปกรณ์นี้ รายการเหล่านั้นจะเปิดอีกไม่ได้ (บันทึกเป็น SGF ก่อนหากต้องการเก็บไว้)",
+"This result can't be counted any more": "นับผลนี้ไม่ได้แล้ว"
 }

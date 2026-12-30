@@ -951,7 +951,8 @@ export class LanLobby {
   async result(gid: unknown, winner: unknown, sgf: unknown): Promise<Json> {
     if (this.counted.has(String(gid))) return { club: true, recorded: true };
     const g = this.games.get(String(gid));
-    if (!g) throw new Error("That game isn't here any more");
+    // (given up, and their answer never came: ours can't reach them any more)
+    if (!g || (g.ended && !this.results.get(g.info.gid)?.theirs)) throw new Error("That game isn't here any more");
     if (!g.info.club) return { club: false };
     if (winner !== "black" && winner !== "white") throw new Error("Who won?");
     const i = g.info;
