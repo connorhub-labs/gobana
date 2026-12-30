@@ -17,7 +17,7 @@ const rng = (s: number) => () => { s = (Math.imul(s ^ (s >>> 15), 2246822519) + 
 /** a made-up IGS (a new sign-in ends the older one) and the devices that use the one login */
 function world(pages: Page[], game: boolean, seed = 1) {
   interface Conn { dev: number; closed: boolean; close(): void }
-  const r = rng(seed * 7919 + 13), w = { logins: 0, at: [] as number[], cur: null as Conn | null, conns: new Set<Conn>(), pages: [...pages], timers: [] as unknown[] };
+  const r = rng(seed * 7919 + 13), w = { logins: 0, asked: 0, tells: true, at: [] as number[], cur: null as Conn | null, conns: new Set<Conn>(), pages: [...pages], timers: [] as unknown[] };
   const hdr = "15 Game 16 I: zed (0 600 -1) vs tester (0 600 -1)", lag = () => 60 + r() * 500;
   const devs = pages.map((_, i) => {
     const f = fakePlatform([]), hub = new Hub(f.platform), page = fakeClient(), d = { hub, page, net: true, thrown: 0, a: null as unknown as IGS };
@@ -30,7 +30,9 @@ function world(pages: Page[], game: boolean, seed = 1) {
       w.conns.add(c); raw("Login: ");
       return { close: c.close, onData(g) { data = g; }, onClose(g) { cl.push(g); }, write(b) {
         for (const l of latin1.decode(b).split("\r\n").filter(Boolean)) {
-          if (stage === 0) { stage = 1; raw("1 1\r\n"); }
+          if (stage === 0 && l === "guest") { stage = 3; w.asked++; raw("#> "); }
+          else if (stage === 3) raw(w.tells ? `Player:      tester\r\n${w.cur ? "Idle Time:  (On server) 0s" : "Last Access(GMT):   (Not on)    Tue Nov 30 10:01:02 2026"}\r\n#> ` : "Guests can't do that.\r\n#> ");
+          else if (stage === 0) { stage = 1; raw("1 1\r\n"); }
           else if (stage === 1) { stage = 2; w.logins++; w.at.push(vnow()); const old = w.cur; w.cur = c; if (old) { devs[old.dev].thrown++; setTimeout(old.close, 60); } raw("1 5\r\n"); }
           else if (game && /^games/.test(l)) raw("7 [ 16]        zed [ 2d*] vs.      tester [ 2d*] (  1 19  0  6.5 10  I) (  1)\r\n1 5\r\n");
           else if (game && /^moves/.test(l)) raw(`${hdr}\r\n15   0(B): D4\r\n1 5\r\n`); else raw("1 5\r\n");
@@ -61,6 +63,25 @@ test("one device: it comes back by itself after a steady hour, uneven drops, eve
     // a line that cuts evenly looks like another device: aside, and back by itself once the line holds
     { const x = world([page], game), a = x.devs[0].a; await a.start(); await vsleep(3 * MIN); for (let i = 0; i < 40 && !a.elsewhere; i++) { x.cut(); for (let k = 0; k < 600 && !a.connected && !a.elsewhere; k++) await vsleep(100); if (a.connected) await vsleep(20_000); }
       assert.equal(x.say(), "aside", name); assert.equal(a.status().retrying, true); await vsleep(5 * MIN); assert.equal(x.say(), "in", `${name}: after even drops`); await x.end(); }
+  }
+});
+
+test("one device whose line is cut evenly for a quarter of an hour, also in every try to come back: back by itself within 16 minutes", async () => {
+  for (const life of [3000, 10_000, 30_000]) for (const page of ["closed", "visible", "used"] as Page[]) for (const tells of [true, false]) {
+    const x = world([page], true), a = x.devs[0].a, name = `cut after ${life / 1000} s, page ${page}`; let cuts = true, was = false; x.w.tells = tells;
+    await a.start(); await vsleep(3 * MIN); x.cut();
+    const t = setInterval(() => { if (cuts && a.connected && !was) setTimeout(() => { if (cuts) x.cut(); }, life); was = a.connected; }, 100);
+    await vsleep(30 * MIN); cuts = false; clearInterval(t); assert.equal(x.say() === "in" || a.elsewhere, true, name);
+    const n = x.w.logins; await vsleep((tells ? 16 : 65) * MIN); assert.equal(x.say(), "in", name); assert.ok(x.w.logins - n <= 1, name); assert.equal(await x.hour(), 0, name); await x.end();
+  }
+});
+
+test("two devices, the one in use is never thrown off by the other one looking; when it signs out, the other one with the game takes over", async () => {
+  for (const pc of ["closed", "visible"] as Page[]) {
+    const x = world([pc, "used"], true, 3), [a, b] = x.devs; await a.a.start(); await vsleep(5 * MIN); await b.a.start(); await vsleep(20 * MIN);
+    const n = x.w.logins; b.thrown = 0; await vsleep(180 * MIN); assert.equal(x.say(), "aside/in", pc); assert.deepEqual([b.thrown, x.w.logins - n], [0, 0], pc);
+    assert.ok(x.w.asked >= 8 && x.w.asked <= 14, `${pc}: asked ${x.w.asked} times`);
+    await b.a.stop(); await vsleep(17 * MIN); assert.match(x.say(), /^in/, pc); await x.end();
   }
 });
 
