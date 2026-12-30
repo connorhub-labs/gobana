@@ -755,15 +755,20 @@ export class Hub {
         out.push(...games);
       } catch (e) { errors[name] = errText(e); }
     }));
+    const seen = new Set<string>();
     for (const g of await this.gamelog.history()) {
       const srv = g.server;
+      // (a second log of the same game: a data folder that two computers share, or a copy a syncing program made)
+      const key = UNIQUE_IDS.has(srv) ? `${srv}|${g.id}` : `${srv}|${g.id}|${g.started_t ?? g.log}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
       if (!fromServer.has(srv)) { g.source = "log"; out.push(g); continue; }
       // the server's own list is only its most recent games: keep logged games older than all of them
       const rows = serverRows[srv] || [];
       const ids = new Set(rows.map((r) => String(r.id)));
       // (server rows are mostly in UTC and logged ones in this device's time: compare instants, not the strings)
       const times = rows.map((r) => rowMs(r.ended, Boolean(r.utc))).filter((t): t is number => t !== null);
-      const oldest = times.length ? Math.min(...times) : null, ended = rowMs(g.ended, false);
+      const oldest = times.length ? Math.min(...times) : null, ended = typeof g.t === "number" ? g.t * 1000 : rowMs(g.ended, false);   // (its text is in the time zone of that day)
       if (UNIQUE_IDS.has(srv)) {
         // ids are never reused: the server lists this game itself if it has its id, whatever the names say (the
         // opponent may have renamed their account since: gobana-reports#75); if it doesn't, it hasn't filed it yet
@@ -781,6 +786,7 @@ export class Hub {
     for (const g of out) {                 // server lists are in UTC; show everything in this device's local time
       const utc = g.utc; delete g.utc;
       if (utc && g.ended) { const t = localTime(g.ended); if (t) g.ended = t; }
+      else if (g.source === "log" && typeof g.t === "number") g.ended = localTime(new Date(g.t * 1000).toISOString()) ?? g.ended;
     }
     out.sort((a, b) => (a.ended || "") < (b.ended || "") ? 1 : (a.ended || "") > (b.ended || "") ? -1 : 0);
     return { games: out, errors, from_server: [...fromServer].sort() };

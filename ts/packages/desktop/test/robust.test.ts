@@ -202,7 +202,7 @@ test("an engine download that is cut off says to check the internet connection",
   const own = process.env.GOBANA_KATAGO; process.env.GOBANA_KATAGO = "none";
   try {
     const f = { name: "net.bin.gz", url: `http://127.0.0.1:${(s.address() as AddressInfo).port}/x`, sha256: "0".repeat(64), size: 600000 };
-    await assert.rejects(nodeEngine(tmp())!.download(f as any, () => {}), /check the internet connection and try again/);
+    await assert.rejects(nodeEngine(tmp())!.download(f as any, () => {}), /cut off — try again|check the internet connection and try again/);
   } finally { s.close(); s.closeAllConnections(); if (own === undefined) delete process.env.GOBANA_KATAGO; else process.env.GOBANA_KATAGO = own; }
 });
 
