@@ -2611,6 +2611,8 @@
 "the channel is stable or beta",
 "the channel is stable, beta or testing",
 "The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code",
+"The club couldn't be saved on this device:",
+"The club couldn't be saved on this device: {0}",
 "The computer is still thinking",
 "The computer is thinking…",
 "the computer isn't running",

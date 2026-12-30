@@ -3424,5 +3424,7 @@
 "The newest {0} of {1} finished games": "Posledních {0} z {1} dohraných partií",
 "Show older": "Zobrazit starší",
 "This browser is too old for Gobana. Update it, or open this page in another browser.": "Tento prohlížeč je pro Gobana příliš starý. Aktualizujte ho, nebo otevřete tuto stránku v jiném prohlížeči.",
-"That game isn't on {0} any more — it may have ended": "Tato partie už na {0} není — možná skončila"
+"That game isn't on {0} any more — it may have ended": "Tato partie už na {0} není — možná skončila",
+"The club couldn't be saved on this device: {0}": "Klub se na tomto zařízení nepodařilo uložit: {0}",
+"The club couldn't be saved on this device:": "Klub se na tomto zařízení nepodařilo uložit:"
 }

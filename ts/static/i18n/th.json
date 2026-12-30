@@ -3424,5 +3424,7 @@
 "The newest {0} of {1} finished games": "เกมที่จบล่าสุด {0} จาก {1} เกม",
 "Show older": "แสดงเกมเก่ากว่า",
 "This browser is too old for Gobana. Update it, or open this page in another browser.": "เบราว์เซอร์นี้เก่าเกินไปสำหรับ Gobana โปรดอัปเดต หรือเปิดหน้านี้ในเบราว์เซอร์อื่น",
-"That game isn't on {0} any more — it may have ended": "เกมนั้นไม่อยู่บน {0} แล้ว — อาจจบไปแล้ว"
+"That game isn't on {0} any more — it may have ended": "เกมนั้นไม่อยู่บน {0} แล้ว — อาจจบไปแล้ว",
+"The club couldn't be saved on this device: {0}": "บันทึกชมรมลงในอุปกรณ์นี้ไม่ได้: {0}",
+"The club couldn't be saved on this device:": "บันทึกชมรมลงในอุปกรณ์นี้ไม่ได้:"
 }

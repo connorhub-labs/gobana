@@ -20,7 +20,7 @@
  */
 import type { Hub } from "./hub";
 import type { LanListener, LanUdp, SocketConn } from "./platform";
-import { errText, type Json } from "./util";
+import { diskError, errText, type Json } from "./util";
 import { steady } from "./clock";
 import { Board } from "./tygem_ai";
 import { Clubs, canon, cleanRanks, type ClubDoc, type ResultBody } from "./clubs";
@@ -548,6 +548,7 @@ export class LanLobby {
     }
     if (!lanPeerOk(ip) || !(port > 0 && port < 65536)) throw new Error("That isn't an address on your home network");
     if (this.lobby) this.leave();
+    this.clubs.left.clear();
     this.joinedAt = Date.now();
     await this.connectHost(ip, port, id, undefined);
     return this.snapshot();
@@ -594,11 +595,15 @@ export class LanLobby {
           }
         }
         const { name: asName, ids: asIds, ranks: asRanks } = this.me;
+        this.clubCopy = m.club;
         if (m.club && this.lobby.club) void this.clubs.join(m.club, asName, asIds, asRanks).then((d) => {
           // send the host our copy (with our roster entry and anything they haven't seen); they pass on what's new
           if (d && d.id === this.lobby?.club?.id) { l.send({ t: "club", doc: d }); this.emit({ ev: "club", club: this.clubs.view(d) }); this.push(); }
           // (the name or usernames changed while we were joining: the entry just signed has the old ones)
           if (d && (this.me.name !== asName || this.me.ids !== asIds || this.me.ranks !== asRanks)) return this.shareMyEntry();
+        }).catch((e) => {        // (a full disk, for one; tried again when a game of the club is counted)
+          this.hub.platform.log.warn(`club: ${errText(e)}`);
+          this.emit({ ev: "lan_notice", text: `The club couldn't be saved on this device: ${diskError(e, this.hub.platform.kind === "mobile") ?? errText(e)}` });
         });
         l.onMsg = (x) => this.fromHost(x);
         l.onClose = () => { if (this.hostLine === l) this.hostGone(); };
@@ -934,12 +939,16 @@ export class LanLobby {
     if (!want || (doc as ClubDoc)?.id !== want) return;
     const before = canon(this.clubs.clubs.get(want) ?? null);
     const d = await this.clubs.merge(doc);
+    // (left here: the others still get it through this device; each checks it for itself)
+    if (!d && this.role === "host" && this.clubs.left.has(want)) for (const [pid, l] of this.members) if (pid !== from) l.send({ t: "club", doc });
     if (!d) return;
     if (canon(d) === before) return;
     this.emit({ ev: "club", club: this.clubs.view(d) });
     if (this.role === "host") for (const [pid, l] of this.members) if (pid !== from) l.send({ t: "club", doc: d });
     this.push();
   }
+  /** The club as the lobby gave it when we joined: for another try when it couldn't be saved then */
+  private clubCopy: unknown = null;
   /** Our roster entry changed (name, usernames): sign it into the club and send it on. */
   private async shareMyEntry(): Promise<void> {
     const id = this.lobby?.club?.id; if (!id || !this.me.name) return;
@@ -983,8 +992,15 @@ export class LanLobby {
     const sigB = iAmBlack ? a.sig : b.sig, sigW = iAmBlack ? b.sig : a.sig;
     s.done = true;
     let ok = false;
+    const id = a.body.club;
     // (the other side may have counted it first, and the club brought it here)
-    try { ok = await this.clubs.addResult(a.body.club, a.body, sigB, sigW, a.sgf ?? b.sgf) || !!this.clubs.clubs.get(a.body.club)?.results[gid]; } finally { if (!ok) s.done = false; }
+    try {
+      if (!this.clubs.clubs.has(id) && !this.clubs.left.has(id) && (this.clubCopy as ClubDoc)?.id === id) {
+        await this.clubs.join(this.clubCopy, this.me.name, this.me.ids, this.me.ranks);
+        await this.shareMyEntry();                    // (the others need our key to check the result)
+      }
+      ok = await this.clubs.addResult(id, a.body, sigB, sigW, a.sgf ?? b.sgf) || !!this.clubs.clubs.get(id)?.results[gid];
+    } finally { if (!ok) s.done = false; }
     if (!ok) return "waiting";
     this.counted.add(gid);
     const d = this.clubs.clubs.get(a.body.club)!;

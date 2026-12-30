@@ -3424,5 +3424,7 @@
 "The newest {0} of {1} finished games": "Les {0} plus récentes sur {1} parties terminées",
 "Show older": "Afficher les plus anciennes",
 "This browser is too old for Gobana. Update it, or open this page in another browser.": "Ce navigateur est trop ancien pour Gobana. Mettez-le à jour ou ouvrez cette page dans un autre navigateur.",
-"That game isn't on {0} any more — it may have ended": "Cette partie n'est plus sur {0} — elle est peut-être terminée"
+"That game isn't on {0} any more — it may have ended": "Cette partie n'est plus sur {0} — elle est peut-être terminée",
+"The club couldn't be saved on this device: {0}": "Impossible d'enregistrer le club sur cet appareil : {0}",
+"The club couldn't be saved on this device:": "Impossible d'enregistrer le club sur cet appareil :"
 }
