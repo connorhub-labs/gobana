@@ -25,6 +25,7 @@ there and only ever sent to their own Go server. Gobana also contacts GitHub for
 every few hours: a few plain file downloads, no account, nothing about you) and for the computer player's program;
 katagotraining.org for the computer player's networks, only when you first play it; the report service, only when you
 send a report; and a club's own Google Sheet, only in a club whose organizer set one up: your club games' results go there.
+The phone app's Testing channel, off unless you choose it, looks for test versions on go.connorhub.com.
 
 ## Features
 

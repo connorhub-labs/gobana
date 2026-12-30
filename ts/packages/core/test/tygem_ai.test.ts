@@ -122,3 +122,10 @@ test("a whole game against a fake Tygem AI server: login, moves both ways, AI pa
   assert.equal(reported![20], 0);                    // result code 0: black won by points
   assert.deepEqual(page.got.filter((m) => m.ev === "games").pop().games, []);   // finished games leave Home
 });
+
+test("a login removed while Tygem's AI server is still opening isn't used", async () => {
+  let cred: [string, string] | null = ["ann", "pw"], sent = 0, closed = 0;
+  const ws = { onBinary() {}, onMessage() {}, onClose() {}, send() {}, sendBinary() { sent++; }, close() { closed++; } };
+  const owner = { name: "tygem", readCred: async () => cred, hub: { platform: { ws: { connect: async () => { cred = null; return ws; } } } } } as unknown as AIOwner;
+  await assert.rejects(new AIGame(owner, "ai1", 9, 10, "black", "10m").connect(), /Save your Tygem login first/); assert.deepEqual([sent, closed], [0, 1]);
+});

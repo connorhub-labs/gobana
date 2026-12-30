@@ -188,6 +188,8 @@ export class AIGame {
     const t0 = steady(), ws = await openWithin(this.o.hub.platform.ws.connect(AI_URL, { Origin: "http://localhost" }, OPENING), signInLimit(10000, AIGame.slow), "Tygem's AI server didn't answer", () => AIGame.slow++);
     if (!ws.onBinary || !ws.sendBinary) throw new Error("this device can't send binary WebSocket messages");
     if (steady() - t0 < 10000) AIGame.slow = 0;
+    // (the login was removed or changed while the connection was opening: nothing is sent with the old one)
+    if (String(await this.o.readCred()) !== String(cred)) { ws.close(); throw new Error("Save your Tygem login first (Me → Servers)"); }
     this.ws = ws;
     this.loginWait = new Deferred<[number, number]>();
     const split = new PacketSplitter();
