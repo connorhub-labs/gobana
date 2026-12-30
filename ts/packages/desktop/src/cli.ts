@@ -16,7 +16,7 @@ import { homedir } from "node:os";
 import { createInterface } from "node:readline/promises";
 import { autostart, repairStartup, stopRunning, windowsStopAll, winVbs } from "./autostart";
 import { openApp } from "./appwindow";
-import { stashSgf } from "./opensgf";
+import { stashError, stashSgf } from "./opensgf";
 import { diagnostics } from "./diag-node";
 import { ENTRY, HOME, NODE, PORT, PROBE, URL_, build, buildLabel, migrateHome, running, version, whose } from "./paths";
 import { MISSING, OTHER, showMissing, showOther } from "./notice";
@@ -190,7 +190,10 @@ export async function cli(args: string[]): Promise<number | null> {
     let hash = "";
     if (args[1]) {
       try { hash = "#open-sgf=" + stashSgf(HOME, args[1]); }
-      catch (e) { console.log(`Couldn't open ${args[1]}: ${(e as Error).message}`); }
+      catch (e) {
+        const why = (e as Error).message; console.log(`Couldn't open ${args[1]}: ${why}`);
+        try { hash = "#open-sgf=" + stashError(HOME, args[1], why); } catch { /* Gobana opens without it */ }
+      }
     }
     const who = await startIfNeeded();
     if (who === "other") return other();
