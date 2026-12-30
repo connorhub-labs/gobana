@@ -84,6 +84,9 @@ export function ipv6(s: string): "loopback" | "other" | null {
 const HELD = "<[A-Za-z][A-Za-z ]{0,29}>";
 const held = (v: string) => new RegExp(`^${HELD}$`).test(v);
 
+/** An email address (the relay, worker/report.js, has the same line). A version (ws@8.18.0) or a picture (icon@2x.png) isn't one. */
+export const EMAIL = /(?<![\p{L}\p{N}\p{M}_.+%!#'&\/~-])[\p{L}\p{N}\p{M}_.+%!#'&\/~-]+@(?:[\p{L}\p{N}\p{M}_-]+\.)+(?!(?:png|jpe?g|gif|svg|webp|js|ts|css|json)(?![\p{L}\p{N}]))(?:xn--[a-z0-9-]+|[\p{L}\p{M}]{2,})/giu;
+
 /** Strip what a bug report must not contain: saved logins and tokens, passwords, home folder paths, emails, account
  *  names, IP addresses, and @mentions (which would ping people on GitHub). */
 export function redact(text: string, ctx: RedactContext): string {
@@ -110,7 +113,7 @@ export function redact(text: string, ctx: RedactContext): string {
   // any account's own folder, not only this one's (a program can sit in another account's): C:\Users\name, /Users/name, /home/name
   text = text.replace(/((?:\b[A-Za-z]:[\\/]+[Uu]sers|(?<![\p{L}\p{N}_.])\/(?:Users|home))[\\/]+)(?!<user>)([^\\/:*?"<>|\r\n]{1,64}(?=[\\/])|[^\\/:*?"<>|\s]{1,64})/gu, "$1<user>");
   const w = `[\\p{L}\\p{N}_]`;
-  text = text.replace(new RegExp(`[\\p{L}\\p{N}_.+-]{1,64}@[\\p{L}\\p{N}_-]{1,63}(?:\\.[\\p{L}\\p{N}_-]{1,63}){1,8}`, "gu"), "<email>");
+  text = text.replace(EMAIL, "<email>");
   text = text.replace(new RegExp(`${B}(password|passwd|pwd|pass|secret|token|api[_-]?key)\\s*[:=]\\s*\\S+`, "giu"), "$1=<secret>");
   text = text.replace(new RegExp(`${B}(eyJ[\\p{L}\\p{N}_-]+\\.[\\p{L}\\p{N}_-]+\\.[\\p{L}\\p{N}_-]+|[A-Za-z0-9_\\-]{40,})${B}`, "gu"), "<token>");
   text = text.replace(/\(user [^)\n]{0,200}\)/gu, "(user <name>)");

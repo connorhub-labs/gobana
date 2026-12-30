@@ -236,10 +236,10 @@ export function netFailure(err: string): "offline" | "unreachable" | null {
 }
 
 /** The longest chat message each server takes in a game, in characters (the page's CHAT_MAX is the same list). */
-export const CHAT_MAX: Record<string, number> = { ogs: 500, playok: 500, igs: 300, tygem: 100 };
+export const CHAT_MAX: Record<string, number> = { ogs: 500, playok: 500, igs: 300, tygem: 100, fox: 200 };
 // i18n: the page shows it after "Message not sent:"
 const CHAT_LONG = "{0} takes at most {1} characters in one message.";
-const CHAT_LABEL: Record<string, string> = { ogs: "OGS", playok: "PlayOK", igs: "IGS", tygem: "Tygem", kgs: "KGS", littlegolem: "Little Golem" };
+const CHAT_LABEL: Record<string, string> = { ogs: "OGS", playok: "PlayOK", igs: "IGS", tygem: "Tygem", kgs: "KGS", littlegolem: "Little Golem", fox: "Fox" };
 /** The text as it may be sent, or a refusal in words: never cut short without saying so. */
 export function chatFits(server: string, text: string): string {
   const max = CHAT_MAX[server] ?? 1000;

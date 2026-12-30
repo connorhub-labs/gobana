@@ -439,6 +439,33 @@ export class StorageGameLog implements GameLog {
     return out.sort((a, b) => (b.t ?? 0) - (a.t ?? 0));
   }
 
+  /** A game as its log had it before `before` (seconds; what this run has written since doesn't count): its board, since when
+   *  that position has stood, and the clocks as last told. null when there's no such log, or the game in it is over. */
+  async lastTurn(server: Json, gid: Json, before: number): Promise<{ game: Json; moves: number[][]; since: number; clock: Json; t: number } | null> {
+    await this.flush();
+    const tail = `-${safeName(server)}-${safeName(gid)}.jsonl`;
+    const name = [...this.names].filter((n) => n.endsWith(tail) && !n.startsWith("actions-")).sort(byName).pop();
+    const text = name ? await this.storage.get(DIR + name) : null;
+    if (!text) return null;
+    let game: Json = null, clock: Json = null, moves: number[][] = [], since = 0, last = 0;
+    for (const line of text.split("\n")) {
+      let r: Json;
+      try { r = JSON.parse(line); } catch { continue; }
+      if (!isObj(r) || r.kind !== "event" || typeof r.t !== "number" || r.t >= before) continue;
+      if (r.ev === "game" && isObj(r.game) && String(r.game.id) === String(gid)) {
+        const m = (r.game.moves || []).map((x: number[]) => [x[0], x[1]]);
+        if (!game || JSON.stringify(m) !== JSON.stringify(moves)) { moves = m; since = r.t; }
+        game = r.game; clock = r.game.clock ?? clock;
+      } else if (!game) continue;
+      else if (r.ev === "move") { moves = [...moves, [r.x ?? -1, r.y ?? -1]]; since = r.t; }
+      else if (r.ev === "clock") clock = r.clock ?? clock;
+      else if (r.ev === "phase" && typeof r.phase === "string") game = { ...game, phase: r.phase };
+      else continue;
+      last = r.t;
+    }
+    return game && game.phase !== "finished" ? { game, moves, since, clock, t: last } : null;
+  }
+
   /** Finish a game in its own log file (`log`, from unfinished()), with the board given. `at`: the time it's dated
    *  (its last news, so Completed shows when it ended rather than when Gobana found out). */
   closeLogged(log: string, game: Json, at: { t: number | null; iso: string | null }) {

@@ -6902,7 +6902,7 @@ function renderChat(){
   chatFull();
 }
 // the longest message each server takes in a game (the core refuses longer ones: util.ts CHAT_MAX)
-const CHAT_MAX={ogs:500,playok:500,igs:300,tygem:100};
+const CHAT_MAX={ogs:500,playok:500,igs:300,tygem:100,fox:200};
 const chatMax=k=>CHAT_MAX[k]||1000;
 function chatFull(){ const g=S.game, inp=$("#gchatin"), el=$("#gchatfull"); if(!g||!inp||!el) return;
   const n=chatMax(g.server); if(inp.maxLength!==n) inp.maxLength=n;

@@ -636,6 +636,20 @@ export class HumanGame {
   }
 
   startReplay() { this.replaying = true; this.record = []; }
+
+  /** Built anew after a restart: both clocks as our log last had them (Tygem tells them only when the other player says go
+   *  on). Only for this same game, and never with less than Tygem would give: what a clock had when it was last told, in
+   *  byo-yomi a whole period. */
+  clocksFrom(was: { game: Json; clock: Json; t: number } | null) {
+    if (!was?.clock || !this.halted || was.game.me !== this.me || was.game[this.opp_color]?.name !== this.opp.nick || was.game.width !== this.n) return;
+    if (this.m.fischer && Date.now() / 1000 - was.t > 600) return;      // (an old log: time may have been added since)
+    for (const [col, c] of Object.entries(this.clocks)) {
+      const w = was.clock[col];
+      if (!w || !c.limited || c.start || c.final || !(w.main >= 0) || (w.period_time ?? 0) !== (c.fischer ? 0 : c.per)) continue;
+      if (w.byo) { c.main = 0; c.periods = Math.min(c.cnt, (w.periods ?? 0) + 1); }
+      else c.main = c.fischer ? w.main : Math.min(c.main, w.main);
+    }
+  }
   noteRecord(seq: number, kind: string, col: number, x = -1, y = -1) {
     if (this.replaying && !this.record.some((r) => r.seq === seq)) this.record.push({ seq, kind, col, x, y });
   }
@@ -2553,6 +2567,7 @@ export class PlaySession {
     const g = new HumanGame(this, room, m, myColor, opp, this.hostRooms.has(room) || (rebuilt && iAmSender));
     if (rebuilt) { g.startReplay(); g.halted = true; g.dropped = true; }
     this.games.set(room, g);
+    if (rebuilt) g.clocksFrom(await this.o.hub.gamelog.lastTurn?.(this.o.name, g.id, Date.now() / 1000).catch(() => null) ?? null);
     this.startedAt.set(room, now());
     this.leftRooms.delete(room);
     await this.o.hub.broadcast(this.o.seeksMsg());
