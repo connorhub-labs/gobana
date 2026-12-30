@@ -39,6 +39,12 @@ test("the relay: a report GitHub refused doesn't count, one that may have arrive
   for (const o of [{ title: { toString: 1 } }, { body: [1] }, { version: {} }]) assert.equal((await ok.send(report(o))).status, 400);
 });
 
+test("the relay: a very long word", async () => {
+  const r = relay(), took: number[] = [];
+  for (let i = 0; i < 3; i++) { const t = performance.now(); assert.equal((await r.send(report({ body: "## Gobana diagnostics\n" + "a".repeat(29000) + " ann@example.org" }))).status, 200); took.push(performance.now() - t); }
+  assert.ok(Math.min(...took) < 200, String(took)); assert.doesNotMatch(r.filed[0].body, /ann@/);
+});
+
 test("a report: values as they look inside JSON and web addresses", () => {
   const s = 'p "q\\r&s é', ctx = { secrets: [s] };
   for (const t of [s, JSON.stringify({ a: s }), JSON.stringify(JSON.stringify({ a: s })), "?a=" + encodeURIComponent(s), "a=" + encodeURIComponent(s).replace(/%20/g, "+")])
