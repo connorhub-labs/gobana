@@ -137,7 +137,7 @@ test("a finished game's territory with no dead stones from the server: Gobana's 
 });
 
 test("the game page draws them after the game (not over the estimate's squares, not when looking back)", () => {
-  assert.ok(PAGE.includes('const fin=live&&g.phase==="finished"&&!est?finalTerritory(g,st):null;'));
+  assert.ok(PAGE.includes('const fin=live&&g.phase==="finished"&&!g.gone&&!est?finalTerritory(g,st):null;'));
   assert.ok(PAGE.includes('const t=live&&g.phase==="stone removal"?territoryMap(st.b,W,H,removed):fin;'));
   assert.ok(PAGE.includes('opacity="${faded?0.45:1}"'), "stones counted dead are faded");
 });
