@@ -250,6 +250,13 @@ body.ingame #idlebar{display:none}
 }
 @supports (height:100dvh){ @media (orientation:landscape) and (max-height:560px){
   body.ingame #game{grid-template-columns:min(calc(100dvh - 16px),58vw) minmax(0,1fr)} } }
+/* the boards of Study and of games on this device: in a wide window no higher than fits between the header and the menu, with
+   the buttons under it. On a phone turned sideways those two scroll away with the page, so the board can have the whole height */
+@media (orientation:landscape) and (min-width:500px){ #rvboard svg{max-height:max(400px,calc(100vh - 210px))} }
+@media (orientation:landscape) and (min-width:500px) and (max-height:560px){
+  #rvboard svg{max-height:max(280px,calc(100vh - 16px))}
+  body:not(.ingame):has(main>section:not([hidden]) #rvboard) :is(header,nav#tabs){position:static}
+}
 </style>
 </head>
 <body>
