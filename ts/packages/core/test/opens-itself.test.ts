@@ -12,7 +12,7 @@ const live = { server: "ogs", id: 5, me: "black", phase: "play", moves: [] };
 function page(game: object | null, more: string[] = []) {
   const did: string[] = [], chips: { text: string; open: () => void }[] = [];
   const c = run([...OWN, ...more], { did, S: { game, tab: "games", games: new Map([["ogs", [{ id: 7, phase: "play" }]]]) }, LANS: { st: null }, SND: { on: false },
-    openGame: (s: string, i: unknown) => { did.push(`open ${s} ${i}`); }, closeGame: () => { c.S.game = null; did.push("close"); }, showTab: (t: string) => { c.S.tab = t; c.S.game = null; did.push("tab " + t); }, play() {}, redrawComputerCard() {},
+    openGame: (s: string, i: unknown) => { did.push(`open ${s} ${i}`); }, closeGame: () => { c.S.game = null; did.push("close"); }, showTab: (t: string) => { c.S.tab = t; c.S.game = null; did.push("tab " + t); }, play() {}, redrawComputerCard() {}, turnClear() {},
     goChip: (_k: string, text: string, open: () => void) => { chips.push({ text, open }); },
     submit: async (_l: string, op: string) => { did.push(op); return { game_id: 9 }; }, renderReview() {} });
   return { c, did, chips };

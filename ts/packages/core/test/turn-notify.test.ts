@@ -16,7 +16,7 @@ function load(opts: { hidden?: boolean; notify?: boolean; native?: boolean; refu
   assert.ok(a > 0 && b > a, "the notifications block is in the page");
   const notes: any[] = [], toasts: string[] = [], opened: any[] = [], asked: boolean[] = [], store: Record<string, string> = {};
   const chip: any = { hidden: true, dataset: {} };
-  const ctx: any = { mono: () => Date.now(), chipOff() {}, chipShow() {},
+  const ctx: any = { mono: () => Date.now(), chipOff() {}, chipShow() {}, LANS: { st: null }, RV: { mode: "reviews" }, closeGame() {},
     S: { games: new Map(), gamesLoaded: new Set(), game: null as any, status: { servers: { kgs: {}, ogs: {} } } },
     LOOK: { notify: opts.notify },
     LABEL: { kgs: "KGS", ogs: "OGS" },

@@ -54,7 +54,7 @@ test("each correspondence server's check: its own list, with this sign-in's head
 function loadPage(notify?: boolean) {
   const a = PAGE.indexOf('/* ---------- "your move" notifications'), b = PAGE.indexOf("function notifyRow(){");
   const sent: any[] = [];
-  const ctx: any = {
+  const ctx: any = { mono: () => Date.now(), LANS: { st: null }, RV: { mode: "reviews" }, closeGame() {},
     S: { games: new Map(), gamesLoaded: new Set(), game: null, status: { servers: {} } }, LOOK: { notify }, LABEL: { ogs: "OGS" },
     document: { hidden: true }, $: () => null, esc: String, tr: (s: string) => s, toast() {}, openGame() {},
     trT: (k: string, ...v: unknown[]) => k.replace(/\{(\d+)\}/g, (_, i) => String(v[+i] ?? "")),

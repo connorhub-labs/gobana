@@ -332,8 +332,8 @@ test("publish-beta: a pull request's merge commit → the branch head when the f
 test("publish-beta --add-to, cut off half way and started again: what's missing is added and the checksums are renewed; another build is refused", opts, () => {
   const tag = "v1.0.0-beta.1", phone = `${"c".repeat(64)}  Gobana.apk\n${"d".repeat(64)}  Gobana.apk.json\n`, KATAGO = TARGETS.map((t) => `katago-${KV}-${t}.tar.gz`), all = ALL_FILES;
   /** the release has these files, as this run (or, with `other`, another one) made them, and SHA256SUMS lists `listed` of them */
-  const again = (has: string[], listed: (f: string) => boolean, o: { other?: boolean; draft?: boolean; ksums?: string } = {}) => {
-    const s = setup({ files: { [`release-${tag}.json`]: JSON.stringify({ tagName: tag, isDraft: !!o.draft, assets: has.map((name) => ({ name })) }), [`ref-${tag}.json`]: JSON.stringify({ object: { type: "commit", sha: HEAD } }) } });
+  const again = (has: string[], listed: (f: string) => boolean, o: { other?: boolean; draft?: boolean; ksums?: string; half?: string } = {}) => {
+    const s = setup({ files: { [`release-${tag}.json`]: JSON.stringify({ tagName: tag, isDraft: !!o.draft, assets: [...has.map((name) => ({ name, state: "uploaded" })), ...(o.half ? [{ name: o.half, state: "starter", size: 0 }] : [])] }), [`ref-${tag}.json`]: JSON.stringify({ object: { type: "commit", sha: HEAD } }) } });
     const dir = join(s.stub, "releases", tag); let sums = phone;
     for (const a of readdirSync(join(s.stub, "artifacts", "9001"), { recursive: true }) as string[]) { const n = basename(a), from = join(s.stub, "artifacts", "9001", a);
       if (!has.includes(n) || /next|SHA256SUMS|Gobana\.apk/.test(a) || !statSync(from).isFile()) continue;
@@ -352,6 +352,9 @@ test("publish-beta --add-to, cut off half way and started again: what's missing 
   assert.equal(r.code, 0, r.out); assert.deepEqual(sent(r), ["SHA256SUMS", "katago-SHA256SUMS", ...KATAGO.filter((f) => /windows|macos/.test(f))].sort()); whole(r); assert.deepEqual(names(r.sums["katago-SHA256SUMS"]), [...KATAGO].sort());
   // every file, only the checksum files are the old ones
   r = again(all.filter((f) => f !== "katago-SHA256SUMS"), (f) => f.endsWith(".exe")); assert.equal(r.code, 0, r.out); assert.deepEqual(sent(r), ["SHA256SUMS", "katago-SHA256SUMS"]); whole(r);
+  // one file that broke off on its way is there with nothing in it: it's sent again
+  for (const half of ["Gobana.pkg", "get-gobana.sh", "gobana-app.json", KATAGO[0], "katago-SHA256SUMS"]) { has = all.filter((f) => f !== half); r = again(has, () => true, { half, ksums: "" });
+    assert.equal(r.code, 0, r.out); assert.ok(sent(r).includes(half), half); assert.ok(r.out.includes(half + "\n") && /not whole/.test(r.out)); whole(r); }
   // the same platform from another build, or a draft
   r = again([...base, "Gobana-Setup.exe", "gobana-app.json", "gobana-app.tar.gz"], () => false, { other: true }); assert.notEqual(r.code, 0); assert.match(r.out, /has gobana-app\.json from another build[^]*mix two builds/); assert.ok(!r.uploaded);
   r = again(base, () => false, { draft: true }); assert.notEqual(r.code, 0); assert.match(r.out, /a draft of v1\.0\.0-beta\.1/); assert.ok(!r.log.includes("gh release delete"));

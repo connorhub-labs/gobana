@@ -51,7 +51,7 @@ function page(pms: any[] = []) {
   };
   const calls: any[] = [];
   let answer: ((v: any) => void) | null = null, refuse: ((e: any) => void) | null = null;
-  const ctx: any = {
+  const ctx: any = { newCard() {},
     document, localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, String(v)); } },
     I18N: { lang: "en" }, S: { tab: "players" }, LABEL: { igs: "IGS" },
     esc: (s: unknown) => String(s), tr: (s: string) => s,

@@ -973,6 +973,7 @@ export class LanLobby {
     if (!s.mine) {
       s.mine = { body, sig, sgf: typeof sgf === "string" && sgf.length <= 30000 ? sgf : undefined };
       g.line?.send({ t: "res", n: s.round, ...s.mine });
+      const now = this.records.get(i.gid); if (now) this.emit(this.stateMsg(now));      // (before it's counted: the game may be gone then)
     }
     const how = await this.tryResult(i.gid), r = this.records.get(i.gid);
     if (r) this.emit(this.stateMsg(r));                                  // (every window shows the same answer)

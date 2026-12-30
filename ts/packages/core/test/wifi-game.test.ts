@@ -17,7 +17,7 @@ function windowOf(d: Dev, store: Map<string, string>) {
   const c = run(FNS, {
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } },
     setTimeout: (f: () => void, ms: number) => { if (ms < 1000) f(); return 1; },
-    S: { tab: "review" }, SND: { on: false }, LANS: { st: null }, ws: { readyState: 1 }, WebSocket: { OPEN: 1 }, play() {}, rkSoon() {}, updatePerson() {}, showTab() {}, renderReview() {},
+    S: { tab: "review" }, SND: { on: false }, LANS: { st: null }, ws: { readyState: 1 }, WebSocket: { OPEN: 1 }, play() {}, rkSoon() {}, updatePerson() {}, showTab() {}, renderReview() {}, turnClear() {}, turnWatch() {},
     localResultText: () => "over", reportClubResult() {},
     call: (op: string, args: object) => { const p = d.call(op, args); sends.push(p.catch(() => {})); return p; } },
     `{ const v=rvStored(); if(v){ RV.list=v.list; RV.cur=v.cur; rvKnown=new Map(RV.list.map(r=>[r.id,rvJson(r)])); } }`);
@@ -154,8 +154,18 @@ test("Club game: two different answers about who won: both are asked again, both
     await Promise.all([g.tap(g.A, "white"), g.tap(g.B, "black")]); await until(() => g.said(g.a) === null && g.said(g.b) === null && (g.la as any).results.get(g.gid).round === 3 && (g.lb as any).results.get(g.gid).round === 3);
     assert.deepEqual(g.results(), [[], []]);
     await Promise.all([g.tap(g.A, "white"), g.tap(g.A, "white"), g.tap(g.B, "white")]); await until(() => g.results().every((r) => r.length === 1));
-    assert.deepEqual(g.results(), [["white"], ["white"]]); assert.deepEqual([g.said(g.a), g.said(g.b)], ["white", "white"]);
+    assert.deepEqual(g.results(), [["white"], ["white"]]); await until(() => g.said(g.a) === "white" && g.said(g.b) === "white");
     assert.equal((await g.tap(g.B, "black") as any).recorded, true); assert.deepEqual(g.results(), [["white"], ["white"]]);
+  } finally { await g.stop(); }
+});
+
+test("Club game: every window has the answer before it's counted, and nothing changes in it afterwards", async () => {
+  const g = await clubGame(28);
+  try {
+    const seen: any[] = [], emit = (g.la as any).emit; (g.la as any).emit = function (m: any) { if (m.ev === "lan_game_state") seen.push([m.said, g.results()[0].length]); return emit.call(this, m); };
+    await g.tap(g.B, "white"); await until(() => !!(g.la as any).results.get(g.gid)?.theirs); await g.tap(g.A, "white");
+    await until(() => g.results().every((r) => r.length === 1) && g.said(g.a) === "white" && g.said(g.b) === "white");
+    assert.deepEqual(seen[0], ["white", 0]); assert.deepEqual([...new Set(seen.map((x) => x[0]).filter((x) => x !== undefined))], ["white"]);
   } finally { await g.stop(); }
 });
 

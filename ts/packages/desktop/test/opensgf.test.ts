@@ -28,6 +28,8 @@ test("stash and take: once, by a well-formed id; not a game record or too big: r
   assert.equal(readdirSync(join(home, "open")).length, 0);
   const txt = join(home, "notes.sgf"); writeFileSync(txt, "hello");
   assert.throws(() => stashSgf(home, txt), /isn't an SGF/);
+  const none = join(home, "none.sgf"); writeFileSync(none, "");      // (empty: the page says so)
+  assert.deepEqual(takeSgf(home, stashSgf(home, none)), { name: "none.sgf", b64: "" });
   const big = join(home, "big.sgf"); writeFileSync(big, "(;" + "C[x]".repeat(600000) + ")");
   assert.throws(() => stashSgf(home, big), /too big/);
 });

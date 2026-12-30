@@ -37,7 +37,7 @@ test("the alerts' row says whether they can come, and turning it on asks the bro
 
 test("a tap within half a second of the buttons changing isn't taken by another button than the one that was there", () => {
   let at = 0, row: any[] = []; const btn = (id: string, x: number, k?: string) => ({ id, dataset: k ? { k } : {}, getBoundingClientRect: () => ({ left: x, top: 0, right: x + 100, bottom: 40 }) });
-  const c = run(["ROW", "rowKey", "rowSeen", "rowOther"], { mono: () => at, document: { querySelectorAll: () => row } }), show = (...b: any[]) => { row = b; c.rowSeen(); };
+  const c = run(["ROW", "rowKey", "rowSeen", "spotAt", "rowOther"], { mono: () => at, document: { querySelectorAll: () => row } }), show = (...b: any[]) => { row = b; c.rowSeen(); };
   const undo = btn("a-undo", 0), time0 = btn("a-time", 100), time = btn("a-time", 0), draw = btn("a-draw", 100);
   show(undo, time0); at = 1000; assert.equal(c.rowOther(time0, 150, 20), false, "two different buttons, quickly");
   show(time, draw); at = 1300; assert.equal(c.rowOther(time, 50, 20), true); assert.equal(c.rowOther(draw, 150, 20), true);

@@ -247,11 +247,14 @@ if [ -n "$ADD_TO" ]; then
   [ "${TAG#v}" != "$TAG" ] && [ "${TAG#v$BASE-beta.}" != "$TAG" ] || die "$TAG isn't a beta of $BASE (pyproject.toml at ${HEAD_SHA:0:12} says $BASE)"
   RELJSON="$(gh release view "$TAG" --repo "$REPO" --json tagName,isDraft,isPrerelease,assets 2>/dev/null)" || die "release $TAG doesn't exist"
   [ "$(echo "$RELJSON" | jget 'j.isDraft===true')" != true ] || draft_left
-  EXISTING="$(echo "$RELJSON" | jget '(j.assets||[]).map(a=>a.name).join(" ")')"
+  # (an upload that broke off can leave a file GitHub calls "starter", with nothing in it: that one isn't there yet)
+  EXISTING="$(echo "$RELJSON" | jget '(j.assets||[]).filter(a=>!a.state||a.state==="uploaded").map(a=>a.name).join(" ")')"
+  HALF="$(echo "$RELJSON" | jget '(j.assets||[]).filter(a=>a.state&&a.state!=="uploaded").map(a=>a.name).join(" ")')"
   TAG_SHA="$(tag_commit "$TAG")" || die "can't read the commit tag $TAG points to"
   [ "$TAG_SHA" = "$HEAD_SHA" ] || die "$TAG points to ${TAG_SHA:0:12}, but these files were built from ${HEAD_SHA:0:12}: only files built from exactly the release's commit can be added"
   say "release $TAG exists, at ${TAG_SHA:0:12}: the commit these files were built from"
   say "it has: ${EXISTING:-(nothing)}"
+  [ -z "$HALF" ] || say "not whole, from an upload that broke off (sent again with their platform): $HALF"
 else
   TAG="v$BASE-beta.$BETA"
   if RELJSON="$(gh release view "$TAG" --repo "$REPO" --json isDraft 2>/dev/null)"; then
