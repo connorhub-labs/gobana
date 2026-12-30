@@ -633,7 +633,7 @@ jobs:
           cat >> notes.md <<'EOF'
 
           **Download:** Windows `Gobana-Setup.exe` · Mac `Gobana.pkg` · Linux: `curl -fsSL https://github.com/connorhub-labs/gobana/releases/latest/download/get-gobana.sh | sh` · Android `Gobana.apk` (when listed below).
-          The computer installers aren't signed yet, so your computer asks once whether to trust them; the README's Download section shows the steps.
+          The computer installers aren't signed yet, so your computer asks once whether to trust them; the README's Install section shows the steps.
           EOF
           ls -la dist
           gh release create "v$V" dist/* --target "${{ github.sha }}" --title "Gobana $V" --notes-file notes.md

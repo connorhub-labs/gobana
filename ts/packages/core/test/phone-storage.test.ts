@@ -49,6 +49,19 @@ test("records on a phone: a save that was cut off just before its last step is s
   await s.set("a.json", "2"); assert.equal(await s.get("a.json"), "2");
 });
 
+test("records on a phone: every kind of record is found again after a save that was cut off there, and listed", async () => {
+  const { s, files } = phone(), id = "0123456789ab";
+  const whole: [string, string, string][] = [["clubs/" + id, '{"id":"x"}', '{"id":'], ["lan/key", '{"pub":"p","priv":{}}', '{"pub":"p"'], ["fox-device.txt", "0f8fad5b-d9cb-469f-a165-70867728950e", "0f8fad5b"],
+    ["gamelogs/1.jsonl", '{"a":1}\n{"b":2}\n', '{"a":1}\n{"b'], ["leftovers-1", "1", ""], ["logins/a.cred", "x\ny\n", "x\ny"], ["past-names.json", '["a"]', '["a']];
+  for (const [k, all, half] of whole) {
+    files.set(`gobana/${k}.tmp`, half); assert.equal(await s.get(k), null, k);
+    files.set(`gobana/${k}.tmp`, all); assert.equal(await s.get(k), all, k);
+    assert.ok((await s.list(k.includes("/") ? k.split("/")[0] + "/" : k)).includes(k), k);
+  }
+  await s.append("gamelogs/1.jsonl", '{"c":3}\n'); assert.equal(await s.get("gamelogs/1.jsonl"), '{"a":1}\n{"b":2}\n{"c":3}\n');
+  await s.set("clubs/" + id, '{"id":"y"}'); assert.deepEqual(await s.list("clubs/"), ["clubs/" + id], "once, and the new one");
+});
+
 test("records on a phone: what older versions left is cleared once", async () => {
   const { s, files, clearLeftovers } = phone();
   files.set("gobana/logins/a.cred.tmp", "x\ny\n"); files.set("gobana/logins/b.cred", "kept\nz\n"); files.set("gobana/logins/b.cred.tmp", "p\nq\n");

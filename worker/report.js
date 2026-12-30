@@ -28,7 +28,7 @@ function json(obj, status = 200) {
 
 function redact(t) {
   return t
-    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "<email>")
+    .replace(/[\w.+-]{1,64}@[\w-]+\.[\w.-]+/g, "<email>")
     .replace(/\b(eyJ[\w-]+\.[\w-]+\.[\w-]+|[A-Za-z0-9_\-]{40,})\b/g, "<token>")
     // any drive, single or doubled backslashes, names with spaces
     .replace(/(?:\b[a-z]:[\\/]+Users|(?<![\w.])\/(?:Users|home))[\\/]+(?:[^\\/:*?"<>|\r\n]{1,64}(?=[\\/])|[^\\/:*?"<>|\s]{1,64})/gi, "~")

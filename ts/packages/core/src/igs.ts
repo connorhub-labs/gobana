@@ -7,7 +7,7 @@
 import type { Adapter, Hub } from "./hub";
 import type { SocketConn } from "./platform";
 import { steady, steadyS } from "./clock";
-import { Deferred, errText, latin1, Mutex, pyInt, pyRound, pyStr, same, SEARCH_LOST, Signal, sleep, stamp, withTimeout, type Json } from "./util";
+import { chatFits, Deferred, errText, latin1, Mutex, pyInt, pyRound, pyStr, same, SEARCH_LOST, Signal, sleep, stamp, withTimeout, type Json } from "./util";
 
 export const IGS_HOST = "igs.joyjoy.net";
 export const IGS_PORT = 6969;
@@ -394,11 +394,11 @@ export class IGS implements Adapter {
       st.seek_configs = this.seekConfigs.map((c) => ({ ...c }));
     }
     if (this.elsewhere) st.elsewhere = true;
-    if (this.elsewhere && this.needed()) st.retrying = true;
+    if (this.retrying()) st.retrying = true;
     return st;
   }
 
-  async takeBack() { this.elsewhere = false; this.slowTry = false; this.drops = []; this.lasted = []; this.takenAt = steady(); await this.relogin(); }
+  async takeBack() { this.elsewhere = false; this.slowTry = false; this.tries = 0; this.drops = []; this.lasted = []; this.takenAt = steady(); await this.relogin(); }
   /** when the person took the connection back here ("Use it here") */
   private takenAt = 0;
 
@@ -408,8 +408,14 @@ export class IGS implements Adapter {
   private gaveUp = false;
   /** back from stepping aside by a slow try: one short connection says it's still so */
   private slowTry = false;
-  /** stepped aside with a game of ours in play or the page on screen, it still tries this often (under IGS's 5 minutes) */
+  /** stepped aside with a game of ours in play or the page on screen, it tries again by itself after this long (under IGS's
+   *  5 minutes), and once more after twice as long */
   slowTryMs = 240_000;
+  /** how many of those two are used up (both, once the other device ended one) */
+  private tries = 0;
+  /** when this connection's login was answered (0: not yet) */
+  private loginAt = 0;
+  private retrying(): boolean { return this.elsewhere && this.tries < 2 && this.needed(); }
   /** a game of ours is in play, or the page is (or was just) on screen */
   private needed(): boolean { return this.liveGame() || this.hub.inUse(); }
 
@@ -422,22 +428,24 @@ export class IGS implements Adapter {
    *    shows: each connection lasts just as long as the other device waits before it signs in again, so several in a
    *    row last equally long. The one that sees it first steps aside; the account, and the
    *    game with it, is then in use on the other. The device nobody looks at sees it first (5 in a row), then one with
-   *    its page on screen (7), last the one where the person just chose "Use it here" (9). Very short
-   *    ones can be alike by chance: three more of those; under 2 s it's IGS or the network closing them.
+   *    its page on screen (7), then one somebody taps or types on (9), last the one where the person just chose "Use it
+   *    here" (11). Very short ones can be alike by chance: three more of those; under 2 s it's IGS or the network closing them.
    *  - A line that cuts evenly, or IGS closing every sign-in, looks the same. So a device with a game in play or its
-   *    page on screen doesn't step aside for good: it tries again every few minutes, and says so. */
+   *    page on screen tries again by itself, twice at most, and says so. A try the other device ends was the last one:
+   *    that device is in use, and would be thrown off every time. Somebody coming to this device starts it afresh. */
   private displaced(): boolean {
     const t = steady(), len = t - this.signedInAt;
     if (this.signedInAt && len > QUICK_MS) this.slowTry = false;
+    // (counted from the login: the other device is back before our first commands are through. Not before 2 s, though)
+    if (this.slowTry && !this.gaveUp && this.loginAt) { if (t - this.loginAt >= 1500) this.tries = 2; return true; }
     if (this.guest || !this.signedInAt || len > 120_000) { this.lasted = []; return false; }
-    if (this.needed() && this.slowTry && !this.gaveUp) return true;
     if (this.needed() && len < 2000) return false;
     this.drops = this.drops.filter((d) => t - d < 600_000);
     this.drops.push(t);
     if (this.gaveUp || len > QUICK_MS) this.lasted = []; else this.lasted.push(len);
-    const seen = this.hub.inUse(), taken = Boolean(this.takenAt) && t - this.takenAt < 600_000;
+    const seen = this.hub.inUse(), used = this.hub.touched(), taken = Boolean(this.takenAt) && t - this.takenAt < 600_000;
     if (!seen && !taken && !this.liveGame()) return this.drops.length >= 2;
-    const need = (taken ? 9 : seen ? 7 : 5) + (len < 15_000 ? 3 : 0), last = this.lasted.slice(-need), most = Math.max(...last);
+    const need = (taken ? 11 : used ? 9 : seen ? 7 : 5) + (len < 15_000 ? 3 : 0), last = this.lasted.slice(-need), most = Math.max(...last);
     return last.length === need && most - Math.min(...last) <= Math.max(1000, most / 10);
   }
 
@@ -542,7 +550,7 @@ export class IGS implements Adapter {
       let keep: ReturnType<typeof setInterval> | null = null;
       let refused: [string, string] | null = null;
       try {
-        this.raw = ""; this.pending = ""; this.lineMode = false; this.closedWhy = null; this.loginChanged = false; this.gaveUp = false; this.gamesKnown = false;
+        this.raw = ""; this.pending = ""; this.lineMode = false; this.closedWhy = null; this.loginChanged = false; this.gaveUp = false; this.gamesKnown = false; this.loginAt = 0;
         const conn = await this.hub.platform.sockets.connect(IGS_HOST, IGS_PORT, { timeoutMs: 20000 });
         if (this.stopped) { conn.close(); break; }           // hidden while it was connecting
         this.conn = conn;
@@ -553,6 +561,7 @@ export class IGS implements Adapter {
         }));
         conn.onData((d) => this.onData(d));
         await this.login();
+        this.loginAt = steady();
         this.lineMode = true;
         const rest = this.raw; this.raw = "";
         if (rest) this.feedLines(rest);
@@ -586,6 +595,9 @@ export class IGS implements Adapter {
         let beat = 0;
         keep = setInterval(() => this.beatTick(++beat), this.beatMs);
         await closed;
+        // (IGS doesn't say why: the other device it was given to says "in use on another device", this one says this)
+        if (!this.guest && !this.gaveUp && !this.loginChanged && !this.stopped)
+          this.error = "IGS ended the connection (the network, or this login on another device) — signing in again";
       } catch (e) {
         this.hub.platform.log.warn(`IGS connection: ${errText(e)}`);
         // keep "wrong password" rather than a generic connection error
@@ -613,14 +625,16 @@ export class IGS implements Adapter {
       if (searching && !this.stopped) await this.hub.broadcast({ ev: "notice", server: this.name, text: SEARCH_LOST });
       if (this.displaced()) {
         // wait until this device is used again (take_back) or the login is saved; a timer only while it's needed here
+        if (!this.slowTry) this.tries = 0;
         this.elsewhere = true; this.drops = []; this.lasted = []; this.signedInAt = 0; this.slowTry = false;
         this.error = "In use on another device (IGS allows one sign-in at a time)";
-        let since = steady(), needed = this.needed();
+        let since = steady(), from = since, trying = this.retrying();
         await this.hub.broadcast(this.hub.status());
         this.kick.clear();
         while (!this.stopped && !(await this.kick.wait(Math.min(5000, this.slowTryMs)))) {
-          if (this.needed() !== needed) { needed = !needed; since = steady(); await this.hub.broadcast(this.hub.status()); }
-          if (needed && steady() - since >= this.slowTryMs) { this.slowTry = true; break; }
+          if (this.tries && this.hub.touchedFrom > from) { this.tries = 0; from = steady(); }      // (somebody came to this device)
+          if (this.retrying() !== trying) { trying = !trying; since = steady(); await this.hub.broadcast(this.hub.status()); }
+          if (trying && steady() - since >= this.slowTryMs * (this.tries + 1)) { this.tries++; this.slowTry = true; break; }
         }
         this.elsewhere = false;
         continue;
@@ -1711,6 +1725,10 @@ export class IGS implements Adapter {
 
   // ---------- actions ----------
   async act(op: string, m: Json): Promise<Json> {
+    if (this.elsewhere && ["move", "pass", "resign", "mark_dead", "accept_score", "create_seek", "accept_seek", "automatch_start"].includes(op)) {
+      await this.takeBack();                             // (somebody plays here: that's this device in use)
+      throw new Error("IGS was in use on another device: signing in here now — try again in a moment");
+    }
     if (!this.connected) throw new Error(this.error || "IGS is not connected");
     if (["move", "pass", "resign", "mark_dead", "accept_score", "accept_seek", "create_seek", "automatch_start"].includes(op) && this.guest)
       throw new Error("IGS guests can only watch — save an IGS login to play");
@@ -1806,7 +1824,7 @@ export class IGS implements Adapter {
       }
       case "chat": {
         const gid = pyInt(m.game_id), g = this.games.get(gid);
-        const text = String(m.text ?? "").replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, 300);
+        const text = chatFits(this.name, String(m.text ?? "").replace(/[\x00-\x1f\x7f]+/g, " ").trim());
         if (!text) throw new Error("Nothing to send");
         if (!g || !this.mine.has(gid)) throw new Error("On IGS you can only talk to your opponent in your own game");
         if (g.phase === "finished") throw new Error("The game is over, so IGS won't pass on the message");

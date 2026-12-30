@@ -1,11 +1,13 @@
 /** OGS (online-go.com): REST + its WebSocket. */
 import type { Adapter, BackgroundCheck, Hub } from "./hub";
 import { steady } from "./clock";
+// i18n: a game's result in Completed
+export const ANNULLED = "Annulled";
 import { Liveness } from "./live";
 import type { WebSocketConn } from "./platform";
 import { checkHeaders, HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
-import { AskAgain, challengeBody, decList, enc, errText, isObj, isPage, LOGIN_HELD, playerIdArg, pyInt, rankStr, same, SEARCH_LOST, sleep, tcStr, withTimeout, type Json } from "./util";
+import { AskAgain, challengeBody, chatFits, decList, enc, errText, isObj, isPage, LOGIN_HELD, playerIdArg, pyInt, rankStr, same, SEARCH_LOST, sleep, tcStr, withTimeout, type Json } from "./util";
 
 export const OGS_OAUTH = "https://online-go.com/oauth2/";
 
@@ -602,14 +604,15 @@ export class OGS implements Adapter {
       const opp = pl[me === "black" ? "white" : "black"] || {};
       const lost = me === "black" ? g.black_lost : g.white_lost;
       const otherLost = me === "black" ? g.white_lost : g.black_lost;
-      const res = lost && !otherLost ? "lost" : otherLost && !lost ? "won" : "";
+      // (annulled, by a moderator for example, also long after the end: it counts for neither)
+      const res = g.annulled === true ? "" : lost && !otherLost ? "lost" : otherLost && !lost ? "won" : "";
       const tcp = parseJson(g.time_control_parameters || "{}");
       const tc = isObj(tcp) ? tcp : {};
       out.push({ server: this.name, id: g.id, ended: String(g.ended || "").slice(0, 19).replace("T", " "),
                  t: null, color: me, opponent: opp.username, opponent_rank: rankStr(opp.ranking),
                  result: res, size: `${g.width}x${g.height}`,
                  // "W+Resign", "B+12.5" (a cancelled game has no winner and keeps OGS's word)
-                 outcome: resultCode(/cancel/i.test(String(g.outcome ?? "")) ? null : res === "won" ? me : res === "lost" ? (me === "black" ? "white" : "black") : null,
+                 outcome: g.annulled === true ? ANNULLED : resultCode(/cancel/i.test(String(g.outcome ?? "")) ? null : res === "won" ? me : res === "lost" ? (me === "black" ? "white" : "black") : null,
                                      g.outcome || ""),
                  moves: null, ranked: g.ranked, speed: tc.speed || "", name: g.name, utc: true });
     }
@@ -1238,7 +1241,7 @@ export class OGS implements Adapter {
         const black = Number((pl.black || {}).id) === id;
         const opp = pl[black ? "white" : "black"] || {};
         const lost = black ? g.black_lost : g.white_lost, otherLost = black ? g.white_lost : g.black_lost;
-        const result = lost && !otherLost ? "lost" : otherLost && !lost ? "won" : lost && otherLost ? "draw" : "";
+        const result = g.annulled === true ? "" : lost && !otherLost ? "lost" : otherLost && !lost ? "won" : lost && otherLost ? "draw" : "";
         const r: Json = { opponent: String(opp.username ?? ""), color: black ? "B" : "W", result,
                           ended: String(g.ended || "").slice(0, 19).replace("T", " "), utc: true, game_id: g.id };
         if (opp.ranking !== undefined && opp.ranking !== null) r.opponent_rank = rankStr(opp.ranking);
@@ -1640,7 +1643,7 @@ export class OGS implements Adapter {
       }
       case "chat": {
         const gid = pyInt(gidRaw);
-        const text = String(m.text ?? "").trim().slice(0, 500);
+        const text = chatFits(this.name, String(m.text ?? "").trim());
         if (!text) throw new Error("Nothing to send");
         if (!this.games.has(gid)) throw new Error("Open the game first");
         await this.send("game/chat", { game_id: gid, body: text, type: "main", move_number: (this.games.get(gid)?.moves || []).length });

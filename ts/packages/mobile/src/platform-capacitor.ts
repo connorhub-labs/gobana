@@ -40,6 +40,15 @@ function tcpConn(id: string): SocketConn {
   };
 }
 
+/** Is this the whole text of a record, not one cut off while it was being written? What Gobana saves is JSON (an object or a
+ *  list), a login (two lines), a log (a JSON object on each line), an id, or a mark ("1", "done"). */
+export function wholeRecord(key: string, text: string): boolean {
+  const json = (t: string) => { try { const v = JSON.parse(t); return typeof v === "object" && v !== null; } catch { return false; } };
+  if (key.endsWith(".cred")) return /^[^\n]+\n[^\n]+\n$/.test(text);
+  if (key.endsWith(".jsonl")) return text.endsWith("\n") && text.trimEnd().split("\n").every(json);
+  return json(text) || /^(1|done\n|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.test(text);
+}
+
 /** Records under the app's private data folder ("gobana/<key>"): not visible to other apps or in backups' clear text. */
 export function appStorage(): Storage {
   const dir = Directory.Data;
@@ -50,6 +59,10 @@ export function appStorage(): Storage {
   const parent = (k: string) => p(k).split("/").slice(0, -1).join("/");
   const ensure = async (k: string) => { try { await Filesystem.mkdir({ path: parent(k), directory: dir, recursive: true }); } catch { /* exists */ } };
   const there = async (k: string) => { try { await Filesystem.stat({ path: p(k), directory: dir }); return true; } catch { return false; } };
+  /** A save that the app's end cut off just before its last step (the old record is gone, the new one not in its place): its text, when it's whole */
+  const cutOff = async (k: string): Promise<string | null> => {
+    try { const t = String((await Filesystem.readFile({ path: p(k) + ".tmp", directory: dir, encoding: Encoding.UTF8 })).data); return wholeRecord(k, t) ? t : null; } catch { return null; }
+  };
   // one thing at a time per record: two saves share the .tmp name, and while one is put in place the record isn't there
   const turns = new Map<string, Promise<unknown>>();
   const inTurn = <T>(k: string, fn: () => Promise<T>): Promise<T> => {
@@ -62,11 +75,7 @@ export function appStorage(): Storage {
       const read = async () => String((await Filesystem.readFile({ path: p(k), directory: dir, encoding: Encoding.UTF8 })).data);
       try { return await read(); } catch { /* no such record, or it couldn't be read */ }
       if (await there(k)) return read();             // it's there: once more, then the error (never "nothing saved yet")
-      // the app was ended while a save was being put in its place: the new one, when it's whole
-      let t: string;
-      try { t = String((await Filesystem.readFile({ path: p(k) + ".tmp", directory: dir, encoding: Encoding.UTF8 })).data); } catch { return null; }
-      if (k.endsWith(".json")) { try { JSON.parse(t); return t; } catch { return null; } }
-      return k.endsWith(".cred") && /^[^\n]+\n[^\n]+\n$/.test(t) ? t : null;
+      return cutOff(k);
     }),
     set: (k, v) => inTurn(k, async () => {
       await ensure(k);
@@ -84,9 +93,14 @@ export function appStorage(): Storage {
       const walk = async (rel: string) => {
         let r;
         try { r = await Filesystem.readdir({ path: rel ? `gobana/${rel}` : "gobana", directory: dir }); } catch { return; }
+        const names = new Set(r.files.map((f) => f.name));
         for (const f of r.files) {
           const k = rel ? `${rel}/${f.name}` : f.name;
-          if (f.type === "directory") await walk(k); else if (k.startsWith(prefix)) out.push(k);
+          if (f.type === "directory") { await walk(k); continue; }
+          if (k.startsWith(prefix)) out.push(k);
+          // (a record that's only there as a save that was cut off is one too: get finds it)
+          const own = k.endsWith(".tmp") ? k.slice(0, -4) : "";
+          if (own && own.startsWith(prefix) && !names.has(f.name.slice(0, -4))) out.push(own);
         }
       };
       await walk(prefix.includes("/") ? prefix.slice(0, prefix.lastIndexOf("/")) : "");
@@ -95,7 +109,7 @@ export function appStorage(): Storage {
     append: (k, v) => inTurn(k, async () => {
       await ensure(k);
       try { await Filesystem.appendFile({ path: p(k), directory: dir, data: v, encoding: Encoding.UTF8 }); }
-      catch (e) { if (await there(k)) throw e; await Filesystem.writeFile({ path: p(k), directory: dir, data: v, encoding: Encoding.UTF8 }); }
+      catch (e) { if (await there(k)) throw e; await Filesystem.writeFile({ path: p(k), directory: dir, data: ((await cutOff(k)) ?? "") + v, encoding: Encoding.UTF8 }); }
     }),
     async stat(k) {
       try { const s = await Filesystem.stat({ path: p(k), directory: dir }); return { mtime: Number(s.mtime), size: Number(s.size) }; }

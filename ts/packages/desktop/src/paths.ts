@@ -2,7 +2,7 @@
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, cpSync, writeFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, cpSync, writeFileSync, statSync } from "node:fs";
 
 /** Settings made under the old name (CONNORGO_PORT, CONNORGO_HOSTS, ... in an older login item) still apply. */
 export function legacyEnv(env: NodeJS.ProcessEnv = process.env): void {
@@ -85,10 +85,13 @@ export function buildLabel(): string {
   return b.code ? `${b.name} (build ${b.code})` : b.name;
 }
 
-export function findStatic(): string {
-  const cands = [process.env.GOBANA_STATIC, join(APP_DIR, "static"), resolve(__dirname, "..", "static"),
+/** Where the page can be */
+export function staticDirs(): string[] {
+  return [process.env.GOBANA_STATIC, join(APP_DIR, "static"), resolve(__dirname, "..", "static"),
                  resolve(__dirname, "..", "..", "..", "..", "static")].filter(Boolean) as string[];
-  const hit = cands.find((d) => existsSync(join(d, "index.html")));
+}
+export function findStatic(): string {
+  const hit = staticDirs().find((d) => existsSync(join(d, "index.html")));
   if (!hit) throw new Error("can't find the page (index.html); set GOBANA_STATIC");
   return hit;
 }
@@ -117,6 +120,20 @@ export function copyId(home = HOME, make = false): string | null {
     try { writeFileSync(f, randomBytes(16).toString("hex") + "\n", { flag: "wx", mode: 0o600 }); }
     catch (e) { if ((e as NodeJS.ErrnoException).code !== "EEXIST") return null; }       // (a full disk: this copy doesn't say whose it is)
   }
+}
+
+/** The id of the running copy: written again when the file is gone or holds another one (the folder was cleared out, or a
+ *  backup put back), so its own commands still know it. */
+export function keptId(id: string | null, home = HOME): () => string | null {
+  return () => {
+    const f = join(home, "copy-id");
+    try {
+      let had: string | null = null;
+      try { had = readFileSync(f, "utf8").trim(); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") return id; }
+      if (id && had !== id) { mkdirSync(home, { recursive: true, mode: 0o700 }); writeFileSync(f, id + "\n", { mode: 0o600 }); }
+    } catch { /* not now */ }
+    return id;
+  };
 }
 
 /** Whose Gobana answers on the port, ready or still starting? (Not just any web server: some answer 200 to every address.)

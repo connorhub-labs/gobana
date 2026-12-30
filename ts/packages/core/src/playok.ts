@@ -45,7 +45,7 @@ import type { WebSocketConn } from "./platform";
 import { HttpSession } from "./session";
 import { resultCode } from "./sgf";
 import { redact } from "./gamelog";
-import { errText, isObj, Signal, sleep, stamp, type Json } from "./util";
+import { chatFits, errText, isObj, Signal, sleep, stamp, type Json } from "./util";
 
 const PAGE = "https://www.playok.com/en/go/";
 const now = steadyS;
@@ -471,8 +471,75 @@ export class PlayOK implements Adapter {
     this.connected = true;
     this.error = loginError;
     if (this.my) { ws.send(pokFrame([72, this.my.t])); void this.checkTable(this.my, ws).catch(() => {}); }   // back to our table (PlayOK keeps the seat)
-    else for (const t of this.watching.keys()) ws.send(pokFrame([72, t]));  // back to the tables being watched
+    else {
+      for (const t of this.watching.keys()) ws.send(pokFrame([72, t]));     // back to the tables being watched
+      if (this.hasLogin) void this.findOurGame(ws).catch((e) => this.hub.platform.log.warn(`PlayOK: ${errText(e)}`));
+    }
     await this.hub.broadcast(this.hub.status());
+  }
+
+  /** Gobana was closed (or restarted) during our game, so it doesn't know our table any more. PlayOK's list names us at it;
+   *  a private table isn't listed, but our own log of the unfinished game has its number. We ask for that table as after
+   *  a drop, and it's ours again only when PlayOK's own flags say that we're seated there and the game is on. */
+  private back: { t: number; got: { i: number[]; line: string }[]; seated: boolean; flagsAt: number; joined: boolean } | null = null;
+  private looking: Promise<void> | null = null;
+  /** how long a table may take to say whether our game is on there, and how long the list may take */
+  backWaitMs = 8000;
+  private async findOurGame(ws: WebSocketConn) {
+    const here = () => !this.stopped && this.ws === ws && !this.my && !this.wantTable && !this.openingLog;
+    for (const t0 = steady(); !(this.user && this.listed); await sleep(50)) if (!here() || steady() - t0 > this.backWaitMs) break;
+    if (!here() || !this.user) return;
+    const me = this.user.username.toLowerCase(), nowS = Date.now() / 1000;
+    const logged = ((await this.hub.gamelog.unfinished?.(this.name).catch(() => [])) ?? []).filter((u) => u.t !== null && nowS - u.t < 3 * 3600);
+    const listed = [...this.tables].filter(([, tb]) => tb.black && tb.white && [tb.black, tb.white].some((n) => n.toLowerCase() === me)).map(([t]) => t);
+    const ours = logged.filter((u) => [u.game.black?.name, u.game.white?.name].some((n) => String(n ?? "").toLowerCase() === me));
+    for (const t of new Set([...listed, ...ours.slice(0, 3).map((u) => pokTable(u.id))])) {
+      if (!here()) return;
+      if (!Number.isInteger(t)) continue;
+      this.looking = this.askTable(t, ws, ours.filter((u) => pokTable(u.id) === t));
+      try { await this.looking; } finally { this.looking = null; this.back = null; }
+    }
+  }
+
+  private async askTable(t: number, ws: WebSocketConn, logged: { id: string; game: Json }[]) {
+    const b = this.back = { t, got: [], seated: false, flagsAt: 0, joined: false } as NonNullable<PlayOK["back"]>;
+    const has = (k: number) => b.got.some((x) => x.i[0] === k);
+    this.ws!.send(pokFrame([72, t]));
+    for (const t0 = steady(); this.ws === ws && !this.stopped && !this.my; await sleep(50)) {
+      const wait = steady() - t0;
+      if (b.seated ? (has(90) && has(91)) || steady() - b.flagsAt > 1500 : wait > (b.flagsAt ? Math.min(3000, this.backWaitMs) : this.backWaitMs)) break;
+    }
+    if (this.ws !== ws || this.stopped || this.my) return;
+    if (!b.seated) {                                       // a finished game, somebody else's, or no such table
+      if (b.joined && !this.watching.has(t)) ws.send(pokFrame([73, t]));
+      return;
+    }
+    const tb = this.tables.get(t), join = b.got.find((x) => x.i[0] === 73);
+    const names = JSON.parse(join?.line ?? "{}").s ?? [];
+    const m: MyTable = { t, desc: tb?.desc || names[0] || "", names: [tb?.black || names[1] || "", tb?.white || names[2] || ""], opts: {}, operator: "",
+      va: 0, z: 0, seat: -1, vals: [], state: null, stateAt: now(), request: null, re: null, komi: null, chat: [], startWanted: false, invited: null, started: false };
+    this.my = m;
+    this.watching.delete(t);
+    // the same game goes on under its own id; another one begun at this table since (a rematch) gets a new one
+    for (const x of b.got) if (x.i[0] === 89) this.onLine(x.line);
+    const st = b.got.filter((x) => x.i[0] === 90).map((x) => parse90(x.i, this.size())).pop() ?? null;
+    const seat = b.got.filter((x) => x.i[0] === 88).pop()!.i[4], color = ((st?.swapped ? 1 - seat : seat) === 0) ? "black" : "white";
+    let vals: number[] = [];
+    for (const x of b.got) if (x.i[0] === 91) vals = x.i.slice(2); else if (x.i[0] === 92) vals = vals.concat(x.i.slice(2));
+    const moves = decodeMoves(vals, this.size()).moves;
+    const same = logged.find(({ game: g }) => {
+      const was: number[][] = g.moves ?? [], n = Math.min(was.length, moves.length);
+      const opp = (color === "black" ? g.white : g.black)?.name;
+      return g.me === color && (!m.names.some(Boolean) || m.names.includes(opp)) && was.length - moves.length <= 2      // (a take-back meanwhile)
+        && was.slice(0, n).every((p, k) => p[0] === moves[k][0] && p[1] === moves[k][1]);
+    });
+    if (same) {
+      m.gameId = same.id; m.playedAs = color; m.gameOn = m.started = m.hadGame = true;
+      if (!m.names.some(Boolean)) m.names = st?.swapped ? [same.game.white?.name ?? "", same.game.black?.name ?? ""] : [same.game.black?.name ?? "", same.game.white?.name ?? ""];
+      if (Array.isArray(same.game.chat)) m.chat = [...same.game.chat];
+    }
+    this.hub.platform.log.info(`PlayOK: our game at table ${t} is still on: back to it`);
+    for (const x of b.got) if (x.i[0] !== 89) this.onLine(x.line);
   }
 
   onLine(line: string) {
@@ -481,6 +548,12 @@ export class PlayOK implements Adapter {
     try { d = JSON.parse(line); } catch { return; }
     if (!isObj(d) || !Array.isArray(d.i) || !d.i.length) return;
     const i: number[] = d.i, s: string[] = Array.isArray(d.s) ? d.s : [];
+    const back = this.back;
+    if (back && !this.my && i[1] === back.t && i.length > 1 && [73, 81, 88, 89, 90, 91, 92, 93, 95].includes(i[0])) {
+      back.got.push({ i, line });                          // (kept until it's clear whether that's our game)
+      if (i[0] === 73) back.joined = true;
+      if (i[0] === 88 && i.length >= 5) { back.joined = true; back.flagsAt = steady(); back.seated = Boolean((i[3] & 1) && (i[2] & 4) && i[4] >= 0); }
+    }
     if (this.my && i[1] === this.my.t && i.length > 1 && ![1, 18, 23, 32, 33, 71, 72].includes(i[0])) this.tableSeen = true;
     const ours = this.ourFrame(i);
     if (ours !== undefined) this.logFrame(ours, "in", s.length ? { i, s } : { i });
@@ -1105,6 +1178,7 @@ export class PlayOK implements Adapter {
     if (!this.user) throw new Error("Save a PlayOK login first (Me → Servers)");
     switch (op) {
       case "create_seek": {
+        await this.looking;                                // (our game from before a restart may still be on)
         if (this.my && (this.my.z & 1) && this.my.seat >= 0) throw new Error("You're already playing at a PlayOK table");
         if (this.my) await this.leaveTable();
         const size = [9, 13, 19].includes(Number(m.size)) ? Number(m.size) : 19;
@@ -1155,6 +1229,7 @@ export class PlayOK implements Adapter {
       case "accept_seek": {
         const t = inviteTable(m.challenge_id);
         if (!Number.isInteger(t)) throw new Error("no such table");
+        await this.looking;
         if (this.my && this.my.t !== t) {
           if ((this.my.z & 1) && this.my.seat >= 0) throw new Error("You're already playing at a PlayOK table");
           await this.leaveTable();
@@ -1213,7 +1288,7 @@ export class PlayOK implements Adapter {
         else throw new Error("Waiting for your opponent");
         return null;
       }
-      case "chat": { const t = this.needTable(m); const text = String(m.text ?? "").slice(0, 500); if (text) this.send([81, t.t], [text]); return null; }
+      case "chat": { const t = this.needTable(m); const text = chatFits(this.name, String(m.text ?? "").trim()); if (text) this.send([81, t.t], [text]); return null; }
       case "rematch": {
         // After a game PlayOK keeps a player seated only if they press start within a few seconds; otherwise it frees
         // the seat. So: take our seat again if it's gone, then press start (and again whenever PlayOK waits for it),

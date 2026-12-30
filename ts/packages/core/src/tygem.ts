@@ -11,7 +11,7 @@ import type { WebSocketConn } from "./platform";
 import { cat, hex, utf8 } from "./bytes";
 import { resultCode } from "./sgf";
 import { AIGame, gradeRank, LEVELS, type AIOwner } from "./tygem_ai";
-import { Deferred, errText, latin1, pyInt, same, Signal, sleep, withTimeout, type Json } from "./util";
+import { chatFits, Deferred, errText, latin1, pyInt, same, Signal, sleep, withTimeout, type Json } from "./util";
 
 /* Tygem's room servers, by the web client's server number (SERVER[n] in http://web.tygem.com/app/config.js):
  * 7 Championship (live; watching), 3 Global (sign-in, playing, profile), 1 Premium. Tygem reaches them through Tencent
@@ -432,15 +432,18 @@ export class Tygem implements Adapter {
   }
 
   // ---------- connection ----------
+  /** how long Tygem may take to answer the sign-in */
+  signInMs = 10_000;
   async run() {
     let backoff = 5;
     while (!this.stopped) {
       this.kick.clear();
-      let refresher: ReturnType<typeof setInterval> | null = null, upAt = 0;
+      let refresher: ReturnType<typeof setInterval> | null = null, limit: ReturnType<typeof setTimeout> | null = null, upAt = 0;
       try {
         const ws = await this.hub.platform.ws.connect(this.url, { ...ORIGIN });
         if (!ws.onBinary || !ws.sendBinary) throw new Error("this device can't send binary WebSocket messages");
         this.ws = ws; this.key = 0; upAt = steady();
+        let silent = false;
         const split = new PacketSplitter();
         let queue: Promise<void> = Promise.resolve();
         const closed = new Promise<string>((resolve) => ws.onClose(resolve));
@@ -452,10 +455,13 @@ export class Tygem implements Adapter {
             });
           }
         });
+        // (connected, but never answered: given up like a refused connection, and tried again)
+        limit = setTimeout(() => { if (this.ws === ws && !this.connected) { silent = true; ws.close(); } }, this.signInMs);
         await this.send(PK.LOGIN_REQ, loginBody("+", ""));   // guest: see status()
         refresher = setInterval(() => { if (this.connected) this.freshList().catch(() => {}); }, 60000);
         await closed;
         await queue;
+        if (silent) throw new Error("Tygem didn't answer");
       } catch (e) {
         this.hub.platform.log.warn(`Tygem connection (${this.url}): ${errText(e)}`);
         this.error = `connection: ${errText(e)}`.slice(0, 200);
@@ -463,6 +469,7 @@ export class Tygem implements Adapter {
         if (await refreshServers(this.hub)) backoff = 1;
       } finally {
         if (refresher) clearInterval(refresher);
+        if (limit) clearTimeout(limit);
       }
       this.connected = false; this.ws = null;
       for (const g of this.games.values()) g.loaded = false;   // the new connection hasn't joined these rooms
@@ -788,7 +795,7 @@ export class Tygem implements Adapter {
     else if (op === "count_accept" || op === "count_decline") await g.answerCount(op === "count_accept");
     else if (op === "count_cancel") await g.cancelCount();
     else if (op === "chat") {
-      const text = String(m.text ?? "").trim().slice(0, 100);
+      const text = chatFits(this.name, String(m.text ?? "").trim());
       if (!text) throw new Error("Nothing to send");
       await g.sendChat(text);
     } else throw new Error(`${op} isn't available on Tygem`);

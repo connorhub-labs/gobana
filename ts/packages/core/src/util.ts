@@ -142,6 +142,20 @@ export const CANT_WRITE = "Gobana can't write to its data folder: another progra
 export const LOGIN_HELD = "the saved login can't be read just now: another program may have the file open";
 // i18n: the page shows it when a download of the computer player fails for want of internet
 export const DL_STALLED = "the download stalled: check the internet connection and try again";
+// i18n: the page shows it when the download's server answers with an error (HTTP 503)
+export const DL_HTTP = "the download's server answered with an error ({0}) — try again later";
+// i18n: the page shows these for a download that arrived but can't be used (the phone app says them in the same words)
+export const DL_DAMAGED = "the download was damaged (its checksum didn't match): try again";
+// i18n
+export const DL_KEEP = "couldn't keep the file";
+// i18n: the page shows it when the computer player's program file is gone again right after its download
+export const PROGRAM_TAKEN = "the computer player's program was gone again right after the download: a virus scanner may be removing it. Allow KataGo there, then try again";
+// i18n: the page shows these when the computer player's program file is missing or can't be run any more
+export const PROGRAM_GONE = "the computer player's program isn't on this computer: download it again";
+// i18n
+export const PROGRAM_BAD = "the computer player's program is damaged: download it again";
+// i18n: the page shows it when the computer player can't start on an old Linux
+export const LINUX_OLD = "this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those";
 // i18n: the same on a phone
 const PHONE_FULL = "there isn't enough free space on the phone";
 // i18n: the page shows it when another program has one of Gobana's files open
@@ -173,8 +187,8 @@ export function netOdd(e: unknown): string | null {
   if ([NET_CHANGED, NET_CERT, NET_CUT].includes(own)) return own;
   // (Node's fetch gives no reason at all for a proxy that wants a login: 407)
   if (e instanceof SyntaxError || /HTTP (407|511)\b|proxy auth/i.test(s) || (own === "fetch failed" && c && !c.code && !c.message)) return NET_CHANGED;
-  if (/CERT_|certificate|SELF_SIGNED|CertPath/i.test(s)) return NET_CERT;
-  return /^terminated$|other side closed|unexpected end of stream/i.test(own) ? NET_CUT : null;
+  if (/CERT_|certificate|SELF_SIGNED|CertPath|chain validation failed/i.test(s)) return NET_CERT;
+  return /^terminated$|other side closed|unexpected end of stream|stream was reset|socket (is )?closed|^connection closed|\\n not found: limit=/i.test(own) ? NET_CUT : null;
 }
 
 /** Ids of our own for things a server doesn't number (requests to play): never the same twice, also after a restart. */
@@ -217,6 +231,18 @@ const NET_UNREACHABLE = /ECONNREFUSED|Connection refused|ECONNRESET|Connection r
 /** Is this error a network failure? "offline" (no internet), "unreachable" (the server didn't answer), or null. */
 export function netFailure(err: string): "offline" | "unreachable" | null {
   return NET_OFFLINE.test(err) ? "offline" : NET_UNREACHABLE.test(err) ? "unreachable" : null;
+}
+
+/** The longest chat message each server takes in a game, in characters (the page's CHAT_MAX is the same list). */
+export const CHAT_MAX: Record<string, number> = { ogs: 500, playok: 500, igs: 300, tygem: 100 };
+// i18n: the page shows it after "Message not sent:"
+const CHAT_LONG = "{0} takes at most {1} characters in one message.";
+const CHAT_LABEL: Record<string, string> = { ogs: "OGS", playok: "PlayOK", igs: "IGS", tygem: "Tygem", kgs: "KGS", littlegolem: "Little Golem" };
+/** The text as it may be sent, or a refusal in words: never cut short without saying so. */
+export function chatFits(server: string, text: string): string {
+  const max = CHAT_MAX[server] ?? 1000;
+  if (text.length > max) throw new Error(CHAT_LONG.replace("{0}", CHAT_LABEL[server] ?? server).replace("{1}", String(max)));
+  return text;
 }
 
 /** The connection broke after something was sent: the server may have had it. */

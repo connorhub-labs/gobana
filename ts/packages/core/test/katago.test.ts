@@ -9,7 +9,7 @@ import { Hub } from "../src/hub";
 import type { Engine, EngineFile, EngineProcess } from "../src/platform";
 import { CGame, Computer, KATAGO_VERSION, LEVELS, NETWORKS, countBoard, engineConfig, engineTarget, gtpAnswer, handicapPoints,
          levelOf, needs, parseRawNn, parseVertices, programUrls, sumFor, NO_ENGINE_RELEASE } from "../src/katago";
-import { DL_STALLED, NET_CUT } from "../src/util";
+import { CANT_WRITE, DL_STALLED, NET_CERT, NET_CUT, PROGRAM_TAKEN } from "../src/util";
 import { fakeClient, fakePlatform, until } from "./fake";
 
 const fx = JSON.parse(readFileSync(join(__dirname, "..", "..", "test", "fixtures", "katago.json"), "utf8"));
@@ -334,17 +334,31 @@ test("a failed download says why", async () => {
   await c.act("download", { level: "strong" });
   await until(() => page.got.some((m) => m.ev === "computer" && m.failed));
   const m = page.got.find((x) => x.ev === "computer" && x.failed);
-  assert.equal(m.dl.error, "HTTP 503");
+  assert.equal(m.dl.error, "the download's server answered with an error (HTTP 503) — try again later");
   assert.equal(m.dl.busy, false);
 });
 
 test("a failed download on a phone is said in plain words", async () => {
   for (const [why, said] of [["write failed: ENOSPC (No space left on device)", "there isn't enough free space on the phone"],
-    ['Unable to resolve host "example.invalid": No address associated with hostname', DL_STALLED], ["Read timed out", DL_STALLED], ["timeout", DL_STALLED], ["unexpected end of stream", NET_CUT]]) {
+    ['Unable to resolve host "example.invalid": No address associated with hostname', DL_STALLED], ["Read timed out", DL_STALLED], ["timeout", DL_STALLED], ["unexpected end of stream", NET_CUT],
+    ["stream was reset: INTERNAL_ERROR", NET_CUT], ["stream was reset: CANCEL", NET_CUT], ["Socket closed", NET_CUT], ["Socket is closed", NET_CUT], ["connection closed", NET_CUT], ["\\n not found: limit=0 content=…", NET_CUT], ["Connection closed by peer", NET_CUT], ["Chain validation failed", NET_CERT],
+    ["/data/user/0/app/files/n.part: open failed: EACCES (Permission denied)", CANT_WRITE], ["/data/user/0/app/files/n.part: open failed: ENOSPC (No space left on device)", "there isn't enough free space on the phone"]]) {
     const e = fakeEngine(); e.engine.download = async () => { throw new Error(why); };
     const { c, page, hub } = await setup(e); hub.platform.kind = "mobile"; await c.act("download", { level: "strong" });
     await until(() => page.got.some((m) => m.ev === "computer" && m.failed)); assert.equal(page.got.find((x) => x.ev === "computer" && x.failed).dl.error, said);
   }
+});
+
+test("the program is gone again right after its download: said once in plain words, without another download by itself", async () => {
+  const e = fakeEngine({ files: { [NETWORKS.main.name]: true } }); let asked = 0;
+  (e.engine as { target: string }).target = "linux-x64";
+  e.engine.download = async () => { asked++; };                         // (it came, but it isn't there)
+  const { c, page } = await setup(e);
+  c.programDownload = async () => ({ name: "katago.tar.gz", url: "https://x/k", sha256: "0", program: true });
+  await c.act("download", { level: "strong" });
+  await until(() => page.got.some((m) => m.ev === "computer" && m.failed));
+  assert.equal(page.got.find((x) => x.ev === "computer" && x.failed).dl.error, PROGRAM_TAKEN);
+  await new Promise((r) => setTimeout(r, 50)); assert.equal(asked, 1);
 });
 
 test("bad settings are refused, and a resigning computer loses", async () => {

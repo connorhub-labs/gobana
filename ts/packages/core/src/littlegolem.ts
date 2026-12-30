@@ -43,7 +43,7 @@ import { steady } from "./clock";
 import type { Adapter, BackgroundCheck, Hub } from "./hub";
 import { checkHeaders, HttpSession, parseJson } from "./session";
 import { resultCode } from "./sgf";
-import { errText, isObj, playerIdArg, pyInt, sleep, stripTags, unescapeHtml, type Json } from "./util";
+import { chatFits, errText, isObj, playerIdArg, pyInt, sleep, stripTags, unescapeHtml, type Json } from "./util";
 
 export const LG_API = "https://api.littlegolem.net";
 export const LG_WEB = "https://www.littlegolem.net";
@@ -841,7 +841,7 @@ export class LittleGolem implements Adapter {
       }
       case "resign": await this.send(Number(m.game_id), "resign"); return null;
       case "chat": {
-        const text = String(m.text ?? "").trim().slice(0, 1000);
+        const text = chatFits(this.name, String(m.text ?? "").trim());
         if (text) {
           await this.call("POST", "/games/message", { gameid: Number(m.game_id), message: text });
           await this.loadChat(Number(m.game_id));             // our line comes back like the page expects

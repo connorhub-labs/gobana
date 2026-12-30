@@ -309,7 +309,7 @@ body.ingame #idlebar{display:none}
       <div class="gt-row gt-c" id="gtC"><span class="gl" id="glinksC"></span><button class="b" id="snd" title="Game sounds on/off" aria-label="Game sounds on/off">🔊</button></div>
     </div>
     <div id="gchat" hidden><div id="gchatlog" aria-live="polite" data-noi18n></div>
-      <form id="gchatform" autocomplete="off"><input id="gchatin" maxlength="1000" placeholder="Message your opponent" aria-label="Chat message"><button class="b" id="gchatsend">Send</button></form></div>
+      <form id="gchatform" autocomplete="off"><input id="gchatin" maxlength="1000" placeholder="Message your opponent" aria-label="Chat message"><button class="b" id="gchatsend">Send</button></form><div class="sub" id="gchatfull" role="status" hidden></div></div>
   </section>
 </main>
 <div id="toast" role="status"></div>
@@ -379,8 +379,9 @@ function tr(t){
   else if(core&&core!==whole&&tail&&(v=trExact(core+tail))!==undefined) out=edged(v);
   else if(core&&core!==whole&&(v=trExact(core))!==undefined) out=m[1]+v+m[3];
   else{
-    // 2. lines joined with " · " ("Endgame · Ranked · H1"): each part on its own, before any pattern can swallow the rest
-    if(whole.includes(" · ")){ const parts=whole.split(" · "), tp=parts.map(tr); if(tp.some((x,i)=>x!==parts[i])) out=lead+tp.join(" · ")+trail; }
+    // 2. lines joined with " · ": one of our texts that has the dot itself ("{0} wins · {1} losses"), else each part on its own
+    //    ("Endgame · Ranked · H1"), before any other pattern can swallow the rest
+    if(whole.includes(" · ")){ if((v=trPattern(whole,label,true))!==undefined) out=lead+v+trail; else{ const parts=whole.split(" · "), tp=parts.map(tr); if(tp.some((x,i)=>x!==parts[i])) out=lead+tp.join(" · ")+trail; } }
     // 3. patterns with values ("{0} live games on {1}")
     if(out===t){ if((v=trPattern(whole,label))!==undefined) out=lead+v+trail; else if(core&&core!==whole&&(v=trPattern(core,label))!==undefined) out=m[1]+v+m[3]; }
     // 4. "Not changed: <why>": the label, then the rest
@@ -398,15 +399,15 @@ function trExact(core){
 /** A value that ends in "not" ("OGS: not" + " signed in"): the pattern would say the opposite. (Nor does one that begins with a
  *  value take a label with it, "OGS: Edit" + " on DGS": tr does the label and the rest one by one.) */
 const I18N_NOT=/(^|[^a-z’'])(not|never|no longer|cannot|[a-z]+n['’]t)$/i;
-function trPattern(core,label=""){
+function trPattern(core,label="",dot=false){
   if(core.length>1000) return undefined;            // (none of ours is near as long, and trying them all on such a line takes seconds)
-  const fits=p=>{ if(label&&!p.k.startsWith(label)) return false; const g=p.re.exec(core); return !!g&&!g.slice(1).some((x,i)=>(p.goes[i]&&I18N_NOT.test(x))||(!i&&p.k[0]==="{"&&/:( |$)/.test(x))); };
+  const fits=p=>{ if(dot&&!p.dot||label&&!p.k.startsWith(label)) return false; const g=p.re.exec(core); return !!g&&!g.slice(1).some((x,i)=>(p.goes[i]&&I18N_NOT.test(x))||(!i&&p.k[0]==="{"&&/:( |$)/.test(x))); };
   const words=new Set(core.toLowerCase().match(/[a-z’']{2,}/g)||[]);
   let best=null, bestN=-1;
   for(const w of words) for(const p of I18N.pats.get(w)||[]) if(p.n>bestN&&fits(p)){ best=p; bestN=p.n; }
   for(const p of I18N.loose) if(p.n>bestN&&fits(p)){ best=p; bestN=p.n; }
   if(!best) return undefined;
-  const g=best.re.exec(core); return g?best.to.replace(/\{(\d+)\}/g,(_,i)=>(best.k.endsWith(": {"+i+"}")?tr:trPiece)(g[+i+1]??"")):undefined;      // (after a label: a whole text of its own)
+  const g=best.re.exec(core); return g?best.to.replace(/\{(\d+)\}/g,(_,i)=>(best.k.endsWith(": {"+i+"}")||best.k.endsWith(" · {"+i+"}")||/ · /.test(g[+i+1])?tr:trPiece)(g[+i+1]??"")):undefined;      // (after a label, or with a dot in it: a text of its own)
 }
 function trCore(core){ const v=trExact(core); return v!==undefined?v:trPattern(core); }
 /** A message that may have several lines (confirm / prompt / alert). */
@@ -507,7 +508,7 @@ function i18nBuild(d){
     const re=new RegExp("^"+k.replace(/[.*+?^$()|[\]\\]/g,"\\$&").replace(/\{(\d+)\}/g,"(.*?)").replace(/\{|\}/g,m=>"\\"+m)+"$");
     // index by the longest whole literal word (not glued to a value, as in "game{1}"); patterns with none are checked always
     const words=[...k.toLowerCase().matchAll(/(?<![a-z’'}])[a-z’']{2,}(?![a-z’'{])/g)].map(x=>x[0]);
-    const p={k,re,to:v,n:k.replace(/\{\d+\}/g,"").length,goes:k.split(/\{\d+\}/).slice(1).map(x=>/^ ?[a-z]/i.test(x))};      // (goes: words follow that value)
+    const p={k,re,to:v,dot:k.includes(" · "),n:k.replace(/\{\d+\}/g,"").length,goes:k.split(/\{\d+\}/).slice(1).map(x=>/^ ?[a-z]/i.test(x))};      // (goes: words follow that value)
     if(!words.length){ if(/[A-Za-z]{2,}/.test(k)) I18N.loose.push(p); continue; }
     const w=words.reduce((a,b)=>b.length>a.length?b:a);
     (I18N.pats.get(w)||I18N.pats.set(w,[]).get(w)).push(p);
@@ -687,15 +688,22 @@ async function saveLogin(k,remove,btn){
     if(!r.ok||!d.ok) throw new Error(d.error||("HTTP "+r.status));
     formDone("p_"+k); if(k==="playgo") formDone("pg_tok");
     const back=()=>loadSaved();                                // redraws Me if the person is still on it
-    if(remove){ toast(`${LABEL[k]} login removed ✓`,"ok"); setTimeout(back,1500); return; }
+    if(remove){ delete S.signTry[k]; toast(`${LABEL[k]} login removed ✓`,"ok"); setTimeout(()=>{ back(); if(S.profiles) loadProfiles(false); },1500); return; }
     if(SOON.has(k)){ toast(`${LABEL[k]} login saved ✓ — Gobana will use it once the ${LABEL[k]} connection is ready`,"ok",7000); back(); return; }
     toast(d.mode==="play"?`Saved ✓ — ${LABEL[k]} switched from Watch to Play, signing in to ${LABEL[k]}…`:`Saved ✓ — signing in to ${LABEL[k]}…`,"wait",0);
-    const ok=await waitSignIn(k,25000);
+    const no=S.signTry[k]={}, ok=await waitSignIn(k,25000);
     if(ok) toast(`Signed in to ${LABEL[k]} as ${srvState(k)[1]} ✓`,"ok",5000);
-    else { const st=S.status?.servers?.[k]; toast(`${LABEL[k]} didn't sign in: ${tr(st?.error||(st?.refused&&st.note)||"no answer yet — check the username and password")}`,"bad",9000); }
+    else { const st=S.status?.servers?.[k], why=st?.error||(st?.refused&&st.note);
+      if(why) toast(`${LABEL[k]} didn't sign in: ${tr(why)}`,"bad",9000); else toast(trT("{0} hasn't answered yet: Gobana keeps trying",LABEL[k]),"wait",9000);
+      if(!st?.refused) signLater(k,no); }
     back();
   }catch(e){ toast(remove?`Removing failed: ${e.message}`:`Saving failed: ${e.message}`,"bad",7000); btn.disabled=false; btn.textContent=lbl; }
 }
+/** No answer in time: how it ends is said when it's known (for ten minutes, unless the login is changed again) */
+async function signLater(k,no){
+  for(const end=mono()+600000; mono()<end; ){ await new Promise(r=>setTimeout(r,1000)); if(S.signTry[k]!==no) return;
+    if(srvState(k)[0]==="ok"){ toast(`Signed in to ${LABEL[k]} as ${srvState(k)[1]} ✓`,"ok",5000); return; }
+    const st=S.status?.servers?.[k]; if(st?.refused){ toast(`${LABEL[k]} didn't sign in: ${tr(st.error||st.note||"")}`,"bad",9000); return; } } }
 /** Signed in (true), or refused or no answer in time (false). The status says "refused" only for the login just saved;
  *  "signed in" may still be the last one's for a moment. */
 async function waitSignIn(k,ms){
@@ -707,7 +715,7 @@ async function waitSignIn(k,ms){
   return false;
 }
 let savedSrv="ogs"; try{ savedSrv=localStorage.getItem("cg_srv")||"ogs"; }catch(e){}
-const S = {view:null, status:null, games:new Map(), seeks:new Map(), bots:new Map(), game:null, tab:"games", pending:new Map(), sel:null, srv:LABEL[savedSrv]?savedSrv:"ogs",
+const S = {view:null, status:null, signTry:{}, games:new Map(), seeks:new Map(), bots:new Map(), game:null, tab:"games", pending:new Map(), sel:null, srv:LABEL[savedSrv]?savedSrv:"ogs",
   playMode:(()=>{try{return localStorage.getItem("cg_pm")||"people"}catch(e){return "people"}})()};
 let ws, reqId = 0; const waiting = new Map();
 
@@ -790,8 +798,11 @@ function clearShownTurn(){ try{ if(ready(S.game)&&S.game.me&&!S.game.archived) t
 function takeBack(){ call("take_back",{server:"all",live_only:true}).then(r=>{ if(r?.taken?.length) toast("Signing in here: "+srvList(r.taken.map(k=>LABEL[k]||k)),"ok",4000); }).catch(()=>{}); }
 /* while the page stays on screen, tell Gobana now and then, so this device still counts as the one in use */
 setInterval(()=>{ if(!document.hidden && ws && ws.readyState===1) call("visible").catch(()=>{}); }, 120000);
+/* and when somebody taps or types here (once a minute is enough): a page can be on screen with nobody there */
+let touchSaid=0;
+for(const ev of ["pointerdown","keydown"]) document.addEventListener(ev,()=>{ if(Date.now()-touchSaid<60000 || !ws || ws.readyState!==1) return; touchSaid=Date.now(); call("visible",{touched:true}).catch(()=>{}); },{capture:true,passive:true});
 /* "in use on another device": take the account back here, on request */
-const awayCard=k=>`<div class="card"><b>${esc(LABEL[k]||k)}: in use on another device.</b><div class="sub">${esc(LABEL[k]||k)} allows one sign-in at a time, so this device stepped aside.<span>${S.status?.servers?.[k]?.retrying?" Gobana tries again every few minutes.":""}</span></div><div class="actions"><button class="b pri" data-useit="${k}">Use it here</button></div></div>`;
+const awayCard=k=>`<div class="card"><b>${esc(LABEL[k]||k)}: in use on another device.</b><div class="sub">${esc(LABEL[k]||k)} allows one sign-in at a time, so this device stepped aside.<span>${S.status?.servers?.[k]?.retrying?" Gobana tries again by itself in a few minutes.":""}</span></div><div class="actions"><button class="b pri" data-useit="${k}">Use it here</button></div></div>`;
 document.addEventListener("click",async e=>{ const b=e.target.closest?.("[data-useit]"); if(!b||b.disabled) return;
   e.preventDefault(); const k=b.dataset.useit, l=LABEL[k]||k;
   b.disabled=true; b.textContent="Signing in…"; toast(`Signing in to ${l} here…`,"wait",0);
@@ -1190,10 +1201,10 @@ function serverCard(c){
       (p.extra||[]).forEach(x=>rows.push(x)); }   // (their labels, from the core, are in PROFILE_WORDS)
     const stats=rows.length?`<div class="mstats">${rows.map(([a,b])=>`<div><div class="sub">${esc(a)}</div><b>${esc(b)}</b></div>`).join("")}</div>`+
       (p.error?`<div class="sub" style="color:var(--bad)">Couldn't read everything: ${esc(p.error)}</div>`:"")+(p.url?`<div class="sub"><a href="${esc(p.url)}" target="_blank" style="color:var(--dim)">open on ${esc(c.label)}</a></div>`:"")+ratingBox(k,p):"";
-    const awayBox=away?`<div class="sub">${esc(c.label)} allows one sign-in at a time, so this device stepped aside.<span>${o.retrying?" Gobana tries again every few minutes.":""}</span> <button class="b" data-useit="${k}" style="min-height:36px;padding:3px 12px;margin-left:4px">Use it here</button></div>`:"";
+    const awayBox=away?`<div class="sub">${esc(c.label)} allows one sign-in at a time, so this device stepped aside.<span>${o.retrying?" Gobana tries again by itself in a few minutes.":""}</span> <button class="b" data-useit="${k}" style="min-height:36px;padding:3px 12px;margin-left:4px">Use it here</button></div>`:"";
     const modes=`<div><div class="sub" style="margin-bottom:4px">Connection</div><div class="seg" role="radiogroup" aria-label="${esc(c.label)}" style="grid-template-columns:repeat(3,minmax(0,1fr))">${["play","watch","hidden"].map(md=>
         `<button data-smode="${esc(k)}" data-m="${md}" role="radio" aria-checked="${c.mode===md}" class="${c.mode===md?"on":""}"${can[md]?"":` disabled title="${md==="watch"?`${esc(c.label)} needs an account even to watch`:`Gobana only watches on ${esc(c.label)}`}"`}>${MODE_LABEL[md]}</button>`).join("")}</div>
-      <div class="sub" style="margin-top:4px">${c.mode==="play"?"Signed in with your login: your games, and taking new ones while you're Active (see the switch at the top).":c.mode==="watch"?(guest?"Signed out: you watch as a guest and nobody can challenge you here.":`Signed out. ${esc(c.label)} has no guests, so nothing shows until you sign in.`):"Gobana doesn't connect to it."}</div></div>`;
+      <div class="sub" style="margin-top:4px">${c.mode==="play"&&S.saved&&!hasLogin(k)&&st!=="ok"?"Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).":c.mode==="play"?"Signed in with your login: your games, and taking new ones while you're Active (see the switch at the top).":c.mode==="watch"?(guest?"Signed out: you watch as a guest and nobody can challenge you here.":`Signed out. ${esc(c.label)} has no guests, so nothing shows until you sign in.`):"Gobana doesn't connect to it."}</div></div>`;
     const login=c.play===false||c.mode==="hidden"?"":`<div><div class="sub" style="margin-bottom:4px"><span>Login</span> · ${sv.saved?`<span>Saved:</span> <b>${esc(sv.username)}</b>`:"<span>None saved</span>"} · <span>Kept only on this device; the password is never shown again</span></div>
       <div class="grid2"><label class="f">${k==="playgo"?"Email or username":k==="littlegolem"?"Email":"Username"}<input id="u_${k}" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(sv.username||"")}"></label>
       <label class="f">Password<input id="p_${k}" type="password" autocomplete="current-password" placeholder="${sv.saved?"unchanged":""}"></label></div>${k==="igs"?`<div class="sub" style="margin-top:4px">IGS's connection isn't encrypted: use a password you don't use anywhere else.</div>`:""}
@@ -1495,7 +1506,7 @@ function takingState(srvs,servers,saved){
 /* not signed in anywhere: a plain card (no green), and the way to Me → Servers where logins are saved */
 function notTakingCard(t){
   const names=l=>esc(srvList(l.map(c=>c.label)));
-  const errs=t.failing.map(c=>{ const o=S.status.servers?.[c.key]||{}; return `<span>${esc(c.label)}: ${esc(tr(o.elsewhere?"in use on another device":o.error||"not signed in"))}</span>`; });
+  const errs=t.failing.map(c=>{ const o=S.status.servers?.[c.key]||{}; return `<span>${esc(c.label)}: ${esc((o.elsewhere?trT("in use on another device"):tr(o.error||"not signed in")))}</span>`; });
   let title, sub;
   if(t.kind==="none"){ title="Sign in to play";
     sub="<span>Save your login for a Go server to play there. Until then you can watch games as a guest.</span>"; }
@@ -1550,7 +1561,7 @@ document.addEventListener("click",e=>{ const b=e.target.closest("[data-actsw]");
   const on=!isActive(); setTaking({active:on},on?"Active: taking games":"Watching everywhere"); });
 document.addEventListener("change",e=>{ const x=e.target.closest("[data-acc]"); if(!x) return;
   const all=[...document.querySelectorAll("[data-acc]")], picked=all.filter(i=>i.checked).map(i=>i.dataset.acc);
-  setTaking({accept:picked.length===all.length?null:picked},`${x.checked?"Taking games on":"Watching on"} ${LABEL[x.dataset.acc]||x.dataset.acc}`); });
+  setTaking({accept:picked.length===all.length?null:picked},x.checked?`Taking games on ${LABEL[x.dataset.acc]||x.dataset.acc}`:`Watching on ${LABEL[x.dataset.acc]||x.dataset.acc}`); });
 function bindServers(){
   document.querySelectorAll("[data-smode]").forEach(b=>b.onclick=async()=>{
     const k=b.dataset.smode, md=b.dataset.m, c=CAT.get(k); if(!c||c.mode===md||b.disabled) return;
@@ -1558,7 +1569,7 @@ function bindServers(){
     if(c.experimental && c.mode==="hidden" && md==="play" && !await askConfirm(`Turn on ${l}? Gobana connects to ${l} the unofficial way. It can break without notice, and ${l} may suspend accounts that sign in this way.`+(k==="fox"||k==="tygem"?` ${l}'s connection also isn't encrypted, so use a password you don't use anywhere else.`:""))) return;
     const btns=document.querySelectorAll(`[data-smode="${k}"]`); btns.forEach(x=>x.disabled=true);
     const on=c.mode==="hidden"&&md==="watch";                      // (nobody was signed in: it's only turned on)
-    S.srvBusy=true; toast(`${l}: ${md==="hidden"?"hiding":on?"turning on":md==="watch"?"signing out":"signing in"}…`,"wait",0);
+    S.srvBusy=true; toast(`${l}: ${md==="hidden"?"Hiding…":on?"Turning on…":md==="watch"?"Signing out…":"Signing in…"}`,"wait",0);
     try{ const r=await (await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({server_modes:{[k]:md}})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
       c.mode=md;
@@ -1574,7 +1585,7 @@ function copyCard(){
     <div id="cpout"></div><div class="actions"><button class="b pri" id="cpstart">${app?"Make copy code":"Show copy code"}</button></div>
     <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px"><b>Receive from another device</b>
     <div class="sub" style="margin-top:4px">On the device that has your logins, open Gobana → Me → Copy to another device. ${app?"Then scan its code here, or paste it.":"Then paste its code here."} If it shows a passphrase, type it too. Logins you've saved here for the same servers are replaced.</div>
-    <label class="f" style="margin-top:6px">Copy code<input id="cpcode" autocomplete="off" spellcheck="false" placeholder="Paste the code from the other device"></label>
+    <label class="f" style="margin-top:6px">Code from the other device<input id="cpcode" autocomplete="off" spellcheck="false" placeholder="Paste the code from the other device"></label>
     <label class="f" id="cppassf" hidden>Passphrase<input id="cppass" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH JKMN"></label>
     <div class="actions">${app?`<button class="b pri" id="cpscan">Scan code</button>`:""}<button class="b${app?"":" pri"}" id="cprecv">Receive</button></div><div class="sub" id="cpres"></div></div></div>`;
 }
@@ -2605,7 +2616,7 @@ function renderSrvBots(){
   if(["igs","dgs","littlegolem","playok"].includes(k)){ el.innerHTML=`<div class="card"><b>No bot list on ${LABEL[k]}.</b><div class="sub">OGS and KGS both have bots ready to play — pick one of those above.</div></div>`; return; }
   if(k==="playgo"||k==="fox"){
     const prev=$("#pbot")?.value||(k==="fox"?"10":"10k");
-    el.innerHTML=srvNote(k,true)+`<div class="card"><b>Play ${k==="fox"?"Fox's":"PlayGo's"} AI</b><div class="sub" style="margin-bottom:8px">${k==="fox"?"Pick a strength from 18k to 9d (9×9 goes up to 1d, 13×13 up to 3d). Fox gives free accounts about 2 AI games a day.":"Pick a strength from 30k to 9d."} The game starts right away.</div>
+    el.innerHTML=srvNote(k,true)+`<div class="card"><b>${k==="fox"?"Play Fox's AI":"Play PlayGo's AI"}</b><div class="sub" style="margin-bottom:8px">${k==="fox"?"Pick a strength from 18k to 9d (9×9 goes up to 1d, 13×13 up to 3d). Fox gives free accounts about 2 AI games a day.":"Pick a strength from 30k to 9d."} The game starts right away.</div>
       <div class="grid2"><label class="f">Strength<select id="pbot">${bots.map(b=>`<option value="${b.id}">${esc(rankShow(b.rank))}</option>`).join("")}</select></label>
       <label class="f">Board<select id="pb_size">${SIZES.map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select></label>
       <label class="f">Your colour<select id="pb_color"><option value="automatic">Automatic</option><option value="black">Black</option><option value="white">White</option></select></label></div>
@@ -3709,7 +3720,7 @@ function renderActions(){
       if(caps.cancel && g.can_cancel) h+=`<button class="b" id="a-cancel">Cancel game</button>`;
       if(g.clock && g.clock.adjourned) h+=`<button class="b pri" id="a-kresume">Resume game</button>`;
       // (servers that take a resignation only on your turn — Little Golem — say so on the button instead of failing)
-      h+= caps.resign_my_turn && !myTurn(g) ? `<button class="b quiet" id="a-res" style="grid-column:1/-1" disabled title="${esc(tr(String(caps.resign_my_turn)))}">Resign… <span class="sub">${esc(tr("on your turn"))}</span></button>`
+      h+= caps.resign_my_turn && !myTurn(g) ? `<button class="b quiet" id="a-res" style="grid-column:1/-1" disabled title="${esc(tr(String(caps.resign_my_turn)))}">Resign… <span class="sub">${esc(trT("on your turn"))}</span></button>`
         : `<button class="b quiet" id="a-res" style="grid-column:1/-1">Resign…</button>`;
     } else stt.innerHTML=`<span>Watching live</span> · <span>move ${g.moves.length}</span>`+(g.clock&&g.clock.to_move?` · <span>${g.clock.to_move==="black"?esc(g.black.name):esc(g.white.name)} to play</span>`:"");
   } else if(g.phase==="stone removal" && g.server==="playok"){
@@ -3800,17 +3811,21 @@ function renderEmotes(){
 const dayKey=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 function endedNow(g){ (S.endedNow=S.endedNow||new Set()).add(gameKey(g.server,g.id)); }
 /* ---------- the game record (SGF), for any server ---------- */
+/** A result as SGF writes it: "B+R", "W+3.5", "W+" (won, some other way), "0" (a draw), "Void" (no result); "" when it isn't known */
+function resultSgf(winner,outcome){
+  const o=String(outcome||"").trim().toLowerCase(), c=/^([bw])\+(.*)$/.exec(o), w=c?c[1].toUpperCase():winner==="black"?"B":winner==="white"?"W":"", how=c?c[2]:o, n=how.match(/[\d.]+/);
+  if(!w) return /^(draw|jigo)$/.test(o)?"0":o==="no result"?"V"+"oid":"";
+  return w+"+"+(/resign|^r$/.test(how)?"R":/time|^t$/.test(how)?"T":/forfeit|^f$/.test(how)?"F":n?n[0]:"");
+}
+/** The day a game was played: the server's or the game log's date; today for one going on, or that ended on this screen */
+function gameDay(g){ const dt=/\d{4}-\d\d-\d\d/.exec(String(g.date||g.ended||"")); return dt?dt[0]:!g.archived&&(g.phase!=="finished"||S.endedNow?.has(gameKey(g.server,g.id)))?dayKey():""; }
 function gameSgf(g){
   const v=x=>String(x??"").replace(/[\\\]]/g,c=>"\\"+c), pt=([x,y])=>x<0||y<0?"":String.fromCharCode(97+x)+String.fromCharCode(97+y);
   const p=[`GM[1]FF[4]CA[UTF-8]AP[Gobana]`, g.width===g.height?`SZ[${g.width}]`:`SZ[${g.width}:${g.height}]`];
   const add=(k,val)=>{ if(val!=null&&val!=="") p.push(`${k}[${v(val)}]`); };
   const rk=r=>r&&r!=="?"?r:""; add("PB",g.black?.name); add("BR",rk(g.black?.rank)); add("PW",g.white?.name); add("WR",rk(g.white?.rank));
   add("KM",g.komi); add("RU",g.rules); if(g.handicap) add("HA",g.handicap); add("PC",g.url||LABEL[g.server]); add("GN",g.name);
-  // the day it was played: the server's or the game log's date; today for one going on, or that ended on this screen
-  const dt=/\d{4}-\d\d-\d\d/.exec(String(g.date||g.ended||""));
-  if(dt) add("DT",dt[0]); else if(!g.archived&&(g.phase!=="finished"||S.endedNow?.has(gameKey(g.server,g.id)))) add("DT",dayKey());
-  if(g.phase==="finished"&&g.winner){ const w=g.winner==="black"?"B":"W", o=String(g.outcome||"").toLowerCase(), n=o.match(/[\d.]+/);
-    add("RE",w+"+"+(o.includes("resign")?"R":o.includes("time")?"T":o.includes("forfeit")?"F":n?n[0]:"")); }
+  add("DT",gameDay(g)); if(g.phase==="finished") add("RE",resultSgf(g.winner,g.outcome));
   const ab=(g.initial?.black||[]).map(pt).filter(Boolean), aw=(g.initial?.white||[]).map(pt).filter(Boolean);
   if(ab.length) p.push("AB"+ab.map(c=>`[${c}]`).join("")); if(aw.length) p.push("AW"+aw.map(c=>`[${c}]`).join(""));
   const moves=(g.moves||[]).map((m,i)=>`;${moveColor(g,i)===2?"W":"B"}[${pt(m)}]`);
@@ -4169,8 +4184,8 @@ const gameAiSrc=g=>({name:sgfName(g.server,g.id,g.black?.name,g.white?.name),tex
 const RV={list:[],cur:null,tool:"play",sub:null,est:false};
 function rvStored(){ try{ const v=JSON.parse(localStorage.getItem("cg_reviews")||"null"); if(v&&Array.isArray(v.list)) return {cur:v.cur,list:v.list.filter(r=>r&&r.root&&r.W&&r.H&&Array.isArray(r.path))}; }catch(e){} return null; }
 /* Two windows share the saved reviews: each keeps what the other added, changed or closed since this one last read or
-   wrote them (rvKnown: what each review was then, less the place you're at in it). Changed in both: this window's. */
-const rvJson=r=>JSON.stringify({...r,path:0});
+   wrote them (rvKnown: what each review was then, less the place you're at in it and when it was last used). Changed in both: this window's. */
+const rvJson=r=>JSON.stringify({...r,path:0,used:0});
 let rvKnown=new Map();
 { const v=rvStored(); if(v){ RV.list=v.list; RV.cur=v.cur; rvKnown=new Map(RV.list.map(r=>[r.id,rvJson(r)])); } }
 function rvMerge(){
@@ -4178,20 +4193,21 @@ function rvMerge(){
   for(const r of RV.list.slice()){ const k=rvKnown.get(r.id); if(k===undefined||rvJson(r)!==k) continue;       // new or changed here
     const t=theirs.get(r.id);
     if(!t){ if(r.id!==RV.cur){ RV.list.splice(RV.list.indexOf(r),1); rvKnown.delete(r.id); changed=true; } continue; }
+    const used=Math.max(r.used||0,t.used||0); if(used) r.used=used;
     const tj=rvJson(t); if(tj===k) continue;
-    const path=r.path, ms=rvMoves(r,path); for(const p of Object.keys(r)) delete r[p]; Object.assign(r,t); r.path=(!r.local&&rvFind(r,path,ms))||t.path;   // (a game played here: its place is its moves)
+    const path=r.path, ms=rvMoves(r,path); for(const p of Object.keys(r)) delete r[p]; Object.assign(r,t); if(used) r.used=used; r.path=(!r.local&&rvFind(r,path,ms))||t.path;   // (a game played here: its place is its moves)
     rvKnown.set(r.id,tj); changed=true; }
   for(const [id,t] of theirs) if(!rvKnown.has(id)&&!RV.list.some(r=>r.id===id)){ RV.list.push(t); rvKnown.set(id,rvJson(t)); changed=true; }
   if(changed) RV.list.sort((a,b)=>(a.created||0)-(b.created||0));
   rvCut();
   return changed;
 }
-/** Twelve reviews at most: the oldest goes, and it says so */
-function rvCut(){ while(RV.list.length>12){ const old=RV.list.splice(rvOldest(),1)[0]; toast(`Closed the oldest review (${rvTitle(old)}) to make room`,"wait",5000); } }
+/** Twelve reviews at most: one goes (rvOldest), and it says so */
+function rvCut(added){ while(RV.list.length>12){ const old=RV.list.splice(rvOldest(added),1)[0]; toast(trT("Closed a review you hadn't used for a while ({0}) to make room",rvTitle(old)),"wait",7000); } }
 window.addEventListener("storage",e=>{ if(e.key==="cg_reviews"&&rvMerge()&&S.tab==="review"&&!S.game&&(RV.mode||"reviews")==="reviews"&&(document.activeElement?.id==="rvcm"||!/TEXTAREA|INPUT/.test(document.activeElement?.tagName||""))) rvNews(); });
 let rvSaveT=0;
 function rvSave(){ clearTimeout(rvSaveT); rvSaveT=setTimeout(rvSaveNow,300); }
-function rvSaveNow(){ rvSaveT=0; rvMerge(); try{ localStorage.setItem("cg_reviews",JSON.stringify({list:RV.list,cur:RV.cur})); rvKnown=new Map(RV.list.map(r=>[r.id,rvJson(r)])); }catch(e){ toast("Couldn't keep this review on this device (storage full?)","bad",6000); } }
+function rvSaveNow(){ rvSaveT=0; const at=RV.list.find(r=>r.id===RV.cur); if(at) at.used=Date.now(); rvMerge(); try{ localStorage.setItem("cg_reviews",JSON.stringify({list:RV.list,cur:RV.cur})); rvKnown=new Map(RV.list.map(r=>[r.id,rvJson(r)])); }catch(e){ toast("Couldn't keep this review on this device (storage full?)","bad",6000); } }
 // the page closes, reloads or goes to the background (a phone may end it there): what was just written is kept
 function rvSaveLast(){ if(rvSaveT){ clearTimeout(rvSaveT); rvSaveNow(); } }
 window.addEventListener("pagehide",rvSaveLast);
@@ -4231,13 +4247,26 @@ function newReview(o){
 /** A player's name in a review; the stand-ins the page writes itself ("Black", "You") show in the page's language. */
 const PNAMES=new Set(["Black","White","You","Friend","Practice bot"]);
 const pName=n=>PNAMES.has(n)?tr(n):n;
-function rvTitle(rv){ const s=x=>String(pName(x)||"?").slice(0,12); return rv.title||`${s(rv.black.name)} – ${s(rv.white.name)}`; }
-/** The review to close when there are too many: the oldest, not the one shown nor a Wi-Fi game still going */
-function rvOldest(){ const l=RV.list, i=l.findIndex(r=>r.id!==RV.cur&&!(r.local&&r.local.gid&&!r.local.over)); return i>=0?i:l.findIndex(r=>r.id!==RV.cur); }
+function rvTitle(rv){ const s=x=>String(pName(x)||"?").slice(0,12); return (rv.title||"").slice(0,24)||`${s(rv.black.name)} – ${s(rv.white.name)}`; }
+/** What somebody wrote or tried in a review, as one number: variations, notes and marks */
+function rvSig(rv){ let h=0; const add=s=>{ for(let i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))|0; }, todo=[rv.root];
+  while(todo.length){ const n=todo.pop(); if(n!==rv.root&&!n.main) add(n.c+":"+n.m); if(n.cm) add("C"+n.cm); for(const k in n.mk||{}) add("M"+k+n.mk[k]); for(const c of n.ch) todo.push(c); }
+  return h; }
+/** Is there something of the person's own in it, that opening the game or the file again wouldn't bring back? */
+const rvOwn=rv=>rvSig(rv)!==(rv.sig||0)||!rv.src?.server&&!rv.src?.file&&rv.root.ch.length>0;
+/** The review to close when there are too many: not the one shown, the one just added, nor a Wi-Fi game still going. One
+ *  with nothing of the person's own first, then the one not used for the longest time (one used in the last ten minutes
+ *  only when there's no other: it may be open in another window). */
+function rvOldest(added){ const l=RV.list, now=Date.now(), used=r=>r.used||r.created||0;
+  const can=l.filter(r=>r.id!==RV.cur&&r.id!==added&&!(r.local&&r.local.gid&&!r.local.over)), late=r=>now-used(r)<600000?1:0;
+  if(!can.length) return l.findIndex(r=>r.id!==RV.cur);
+  const own=new Map(can.map(r=>[r,rvOwn(r)?1:0]));
+  return l.indexOf(can.reduce((a,b)=>(late(b)-late(a)||own.get(b)-own.get(a)||used(b)-used(a))<0?b:a)); }
 /** keep: the one on screen stays there */
 function rvAdd(rv,keep){
+  rv.used=Date.now(); rv.sig=rvSig(rv);
   RV.list.push(rv); if(!keep||!RV.cur) RV.cur=rv.id;
-  rvCut(); rvSave();
+  rvCut(rv.id); rvSave();
 }
 /* the game's moves as the main line; new moves of a live game are added as they come */
 function rvSync(rv,g){
@@ -4247,6 +4276,7 @@ function rvSync(rv,g){
   const src=rv.src=rv.src||{}, gm=g.moves||[], path=[]; let n=rv.root, cut=-1;
   const stop=()=>{ Object.assign(src,{live:false,moved_on:true}); return false; };
   if(g.free_handicap!==undefined) src.free=g.free_handicap?+g.handicap||0:0;
+  if(g.handicap!==undefined) src.ha=+g.handicap||0;
   const who={initial_player:rv.firstColor===2?"white":"black",free_handicap:!!src.free,handicap:src.free||0};
   while(true){ const i=n.ch.findIndex(c=>c.main); if(i<0) break; const c=n.ch[i], want=gm[path.length];
     if(!want||want[0]!==c.m[0]||want[1]!==c.m[1]){ cut=i; break; }
@@ -4277,9 +4307,10 @@ function openReviewFromGame(g){
   if(!rv){
     rv=newReview({W:g.width,H:g.height,komi:g.komi??null,rules:g.rules||"",black:{name:g.black?.name||"Black",rank:g.black?.rank||""},
       white:{name:g.white?.name||"White",rank:g.white?.rank||""},initial:{black:(g.initial?.black||[]).map(p=>[p[0],p[1]]),white:(g.initial?.white||[]).map(p=>[p[0],p[1]])},
-      firstColor:g.initial_player==="white"?2:1, src:{server:g.server,id:g.id,archived:!!g.archived,url:g.url||"",date:g.date||g.ended||""}});
+      firstColor:g.initial_player==="white"?2:1, src:{server:g.server,id:g.id,archived:!!g.archived,url:g.url||""}});
     rvSync(rv,g); rvAdd(rv);
   } else { rvSync(rv,g); RV.cur=rv.id; }
+  rv.src.date=gameDay(g)||rv.src.date||""; rv.src.name=g.name||"";
   const upto=S.view==null?g.moves.length:S.view;           // start where you were looking
   rv.path=[]; let n=rv.root; for(let i=0;i<upto;i++){ const j=n.ch.findIndex(c=>c.main); if(j<0) break; rv.path.push(j); n=n.ch[j]; }
   rvSave(); showTab("review");
@@ -4314,23 +4345,33 @@ function rvOnPhase(m){
     hit=true; }
   if(hit){ rvSave(); rvNews(); }
 }
-/* SGF in: variations, setup stones, marks and comments */
+/* SGF in: variations, setup stones, marks and comments. A damaged file is read as far as it can be: signs that mean nothing
+   are passed over, and `odd` says that something was wrong with it */
 function parseSgf(s){
-  let i=0; const ws=()=>{ while(i<s.length&&/\s/.test(s[i])) i++; };
+  let i=0, odd=false; const ws=()=>{ while(i<s.length&&/\s/.test(s[i])) i++; };
+  const value=()=>{ i++; let v=""; while(i<s.length&&s[i]!=="]"){ if(s[i]==="\\"){ i++; const br=/^(\r\n|\n\r|\r|\n)/.exec(s.slice(i,i+2)); if(br){ i+=br[0].length; continue; } } v+=s[i++]||""; }
+    if(i>=s.length) odd=true; i++; return v; };
+  const node=()=>{ i++; const props={};
+    for(ws();i<s.length&&!/[;()]/.test(s[i]);ws()){
+      if(!/[A-Za-z]/.test(s[i])){ odd=true; if(s[i]==="[") value(); else i++; continue; }
+      let id=""; while(i<s.length&&/[A-Za-z0-9]/.test(s[i])) id+=s[i++]; id=id.replace(/[a-z]/g,""); ws(); const vals=[];
+      while(s[i]==="["){ vals.push(value()); ws(); }
+      if(!vals.length) odd=true; else if(id) (props[id]=props[id]||[]).push(...vals); }
+    return props; };
   function tree(depth){
     if(depth>2000) throw new Error("the file nests too deep");
-    i++; const seq=[]; ws();
-    while(s[i]===";"){ i++; const props={}; ws();
-      while(i<s.length&&/[A-Za-z]/.test(s[i])){ let id=""; while(i<s.length&&/[A-Za-z]/.test(s[i])) id+=s[i++]; id=id.replace(/[a-z]/g,""); ws(); const vals=[];
-        while(s[i]==="["){ i++; let v=""; while(i<s.length&&s[i]!=="]"){ if(s[i]==="\\"){ i++; const br=/^(\r\n|\n\r|\r|\n)/.exec(s.slice(i,i+2)); if(br){ i+=br[0].length; continue; } } v+=s[i++]||""; } i++; vals.push(v); ws(); }
-        (props[id]=props[id]||[]).push(...vals); }
-      seq.push(props); if(props.B&&props.W){ const k=Object.keys(props).filter(x=>x==="B"||x==="W")[1]; seq.push({[k]:props[k]}); delete props[k]; }   // (two moves in one node: one after the other)
-      ws(); }
-    const subs=[]; while(s[i]==="("){ subs.push(tree(depth+1)); ws(); }
-    if(s[i]===")") i++;
+    i++; const seq=[], subs=[];
+    while(true){ ws();
+      if(s[i]===";"){ const props=node(); if(subs.length){ odd=true; continue; }
+        seq.push(props); if(props.B&&props.W){ const k=Object.keys(props).filter(x=>x==="B"||x==="W")[1]; seq.push({[k]:props[k]}); delete props[k]; } }  // (two moves in one node: one after the other)
+      else if(s[i]==="(") subs.push(tree(depth+1));
+      else if(s[i]===")"){ i++; break; }
+      else { odd=true; if(i>=s.length) break; i++; } }
     return {seq,subs};
   }
-  const st=s.indexOf("("); if(st<0) throw new Error("this isn't an SGF file"); i=st; const t=tree(0);
+  const st=/^\s*<(!doctype|html|head|body|\?xml)/i.test(s)?-1:s.search(/\(\s*;/); if(st<0) throw new Error("this isn't an SGF file"); i=st; const t=tree(0);
+  const any=x=>x.seq.some(p=>Object.keys(p).length)||x.subs.some(any); if(!any(t)&&(odd||!/^\s*\(/.test(s))) throw new Error("this isn't an SGF file");
+  t.odd=odd;
   t.more=0; try{ for(ws();s[i]==="(";ws()){ if(tree(0).seq.length) t.more++; } }catch(e){}        // further games in the file
   return t;
 }
@@ -4352,19 +4393,26 @@ function sgfText(buf){
   return (ca&&!/^utf-?8$/i.test(ca)?read(ca,true)??read(ca):null)??read(own,true)??read("gb18030",true)??read("utf-8");
 }
 /** What to say once a record is open: which game it is when the file holds several */
-const openedSgf=(v,name)=>{ const n=v.more||0; delete v.more; return n?trT("Opened {0} ✓ The file holds {1} games: this is the first.",name,n+1):trT("Opened {0} ✓",name); };
+const openedSgf=(v,name)=>{ const n=v.more||0; delete v.more; if(v.src?.odd) return trT("{0} is damaged or cut short. What could be read is open, up to move {1}.",name,rvMain(v).length); return n?trT("Opened {0} ✓ The file holds {1} games: this is the first.",name,n+1):trT("Opened {0} ✓",name); };
+/** The first node's properties that a review has a place of its own for */
+const SGF_OWN=/^(GM|FF|CA|AP|SZ|GN|PB|BR|PW|WR|KM|RU|RE|DT|PL|AB|AW|AE|B|W|C|TR|SQ|CR|MA|LB)$/;
 function sgfToReview(text,fname){
   const t=parseSgf(text), p0=t.seq[0]||{}, one=(p,k)=>(p[k]||[""])[0]||"";
-  const sz=String(one(p0,"SZ")||"19").split(":"), W=Math.min(25,Math.max(2,+sz[0]||19)), H=Math.min(25,Math.max(2,+(sz[1]||sz[0])||19));
+  const [W,H]=(([a,b])=>[a,b??a])((String(one(p0,"SZ")).match(/\d+/g)||["19"]).map(Number));
+  if([W,H].some(n=>n<2||n>25)) throw new Error(trT("its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25",W,H));
+  // a first node with a move in it (some programs write that): the move, with its note and marks, is the next node
+  if(p0.B||p0.W){ const p={}; for(const k of ["B","W","C","TR","SQ","CR","MA","LB"]) if(p0[k]){ p[k]=p0[k]; delete p0[k]; } t.seq.splice(1,0,p); }
   const pt=v=>{ if(!v||v.length<2) return [-1,-1]; const x=v.charCodeAt(0)-97,y=v.charCodeAt(1)-97; return x>=0&&y>=0&&x<W&&y<H?[x,y]:[-1,-1]; };
   const pts=vs=>(vs||[]).flatMap(v=>{ if(v.includes(":")){ const [a,b]=v.split(":").map(pt); if(a[0]<0||b[0]<0) return []; const out=[];
       for(let x=Math.min(a[0],b[0]);x<=Math.max(a[0],b[0]);x++) for(let y=Math.min(a[1],b[1]);y<=Math.max(a[1],b[1]);y++) out.push([x,y]); return out; }
     const q=pt(v); return q[0]<0?[]:[q]; });
   const marks=p=>{ const mk={}; for(const k of ["TR","SQ","CR","MA"]) for(const q of pts(p[k])) mk[q.join(",")]=k;
-    for(const v of p.LB||[]){ const j=v.indexOf(":"), q=pt(v.slice(0,j)); if(j>0&&q[0]>=0) mk[q.join(",")]="LB:"+v.slice(j+1).slice(0,3); } return mk; };
-  const rv=newReview({W,H,title:one(p0,"GN").slice(0,24)||"",komi:sgfKomi(one(p0,"KM")),rules:one(p0,"RU"),
+    for(const v of p.LB||[]){ const j=v.indexOf(":"), q=pt(v.slice(0,j)); if(j>0&&q[0]>=0) mk[q.join(",")]="LB:"+v.slice(j+1); } return mk; };
+  const rv=newReview({W,H,title:one(p0,"GN"),komi:sgfKomi(one(p0,"KM")),rules:one(p0,"RU"),
     black:{name:one(p0,"PB")||"Black",rank:one(p0,"BR")},white:{name:one(p0,"PW")||"White",rank:one(p0,"WR")},
     initial:{black:pts(p0.AB),white:pts(p0.AW)},firstColor:one(p0,"PL").toUpperCase()==="W"?2:1,src:{file:fname||"",sgfRE:one(p0,"RE"),date:one(p0,"DT")}});
+  // (event, place, time, handicap, the text about the game …: kept as they are, for saving it again)
+  const more=Object.entries(p0).filter(([k,v])=>v.length&&/^[A-Z][A-Z0-9]*$/.test(k)&&!SGF_OWN.test(k)); if(more.length) rv.src.keep=more;
   if(t.more) rv.more=t.more;
   // (0 empty, 1 black, 2 white; in the order AE, AB, AW)
   const setup=p=>[...pts(p.AE).map(q=>[...q,0]),...pts(p.AB).map(q=>[...q,1]),...pts(p.AW).map(q=>[...q,2])], pl=p=>({W:2,B:1})[one(p,"PL").toUpperCase()[0]]||0;
@@ -4382,15 +4430,24 @@ function sgfToReview(text,fname){
         else if(st.length) cur.st=(cur.st||[]).concat(st);
         if(next){ if(cur===rv.root) rv.firstColor=next; else cur.pl=next; }
         if(p.C) cur.cm=(cur.cm?cur.cm+"\n":"")+p.C[0]; Object.assign(cur.mk,marks(p)); continue; }
+      // (a move that is no point of this board: the line ends before it, rather than going on wrong)
+      const at=mv[1].trim(), pass=!at||/^(tt|pass|--)$/i.test(at)&&!(at==="tt"&&(W>19||H>19));
+      if(!pass&&(at.length!==2||pt(at)[0]<0)){ t.odd=true; return; }
       if(++count>20000||++deep>LINE_MAX) throw new Error("the file has too many moves");
-      const n={m:pt(mv[1]),c:mv[0],ch:[],mk:marks(p),cm:one(p,"C")}; const st=setup(p); if(st.length) n.st=st; cur.ch.push(n); cur=n; }
+      const n={m:pass?[-1,-1]:pt(at),c:mv[0],ch:[],mk:marks(p),cm:one(p,"C")}; const st=setup(p); if(st.length) n.st=st; cur.ch.push(n); cur=n; }
     for(const sub of tr.subs) build(cur,sub,0,tr.subs.length>1,deep); };
-  build(rv.root,t,1,false,0);
+  build(rv.root,t,1,false,0); if(t.odd) rv.src.odd=true;
   // who begins, when the record doesn't say: whoever its first move is by; with only black stones set up, White
   if(!pl(p0)&&rv.firstColor===1){ const m1=rv.root.ch[0]; if(m1?m1.c===2&&!m1.set:rv.initial.black.length&&!rv.initial.white.length) rv.firstColor=2; }
   let n=rv.root; while(n.ch.length){ n.ch[0].main=true; n=n.ch[0]; }         // the file's first line counts as its main line
   return rv;
 }
+/** A review's result and day for its SGF: the game's own, the file's, or the count of a game on this device */
+function rvResult(rv){
+  const o=rv.src||{}, L=rv.local, e=L&&L.over&&!L.left&&!o.sgfRE?localScore(rv):null;
+  return e?(e.lead?(e.lead>0?"B+":"W+")+Math.abs(e.lead):"0"):o.sgfRE||(o.server&&(o.phase==="finished"||o.archived)?resultSgf(o.winner,o.outcome):"");
+}
+const rvDay=rv=>rv.src?.date||(rv.local?dayKey(new Date(rv.created)):"");
 /* SGF out, with every variation, mark and comment */
 function reviewSgf(rv){
   const v=x=>String(x??"").replace(/[\\\]]/g,c=>"\\"+c), pt=([x,y])=>x<0||y<0?"":String.fromCharCode(97+x)+String.fromCharCode(97+y);
@@ -4402,10 +4459,12 @@ function reviewSgf(rv){
     return l("AE",0)+l("AB",1)+l("AW",2)+(n.pl||n.set?(rvToPlay(rv,n)===2?"PL[W]":"PL[B]"):""); };
   const one=n=>(n.set?";"+put(n):`;${n.c===2?"W":"B"}[${pt(n.m||[-1,-1])}]`)+mk(n)+(n.cm?`C[${v(n.cm)}]`:"")+(!n.set&&n.st?";"+put(n):"");
   const seq=n=>{ let out="", cur=n; while(true){ out+=one(cur); if(cur.ch.length===1){ cur=cur.ch[0]; continue; } if(cur.ch.length>1) out+=cur.ch.map(c=>"("+seq(c)+")").join(""); return out; } };
+  const o=rv.src||{};
   const r=rv.root, add=(k,x)=>x!=null&&x!==""?`${k}[${v(x)}]`:"", list=(k,a)=>a&&a.length?k+a.map(p=>`[${pt(p)}]`).join(""):"";
   let head=`;GM[1]FF[4]CA[UTF-8]AP[Gobana]`+(rv.W===rv.H?`SZ[${rv.W}]`:`SZ[${rv.W}:${rv.H}]`)+add("GN",rv.title)+add("PB",rv.black.name)+add("BR",rv.black.rank)+
-    add("PW",rv.white.name)+add("WR",rv.white.rank)+add("KM",rv.komi)+add("RU",rv.rules)+add("PC",rv.src?.url||"")+add("RE",rv.src?.sgfRE||"")+add("DT",rv.src?.date||"")+
-    list("AB",rv.initial.black)+list("AW",rv.initial.white)+(rv.firstColor===2?"PL[W]":"")+mk(r)+(r.cm?`C[${v(r.cm)}]`:"");
+    add("PW",rv.white.name)+add("WR",rv.white.rank)+add("KM",rv.komi)+add("RU",rv.rules)+(o.server?add("HA",o.ha||"")+add("PC",o.url||LABEL[o.server])+(rv.title?"":add("GN",o.name)):"")+add("RE",rvResult(rv))+add("DT",rvDay(rv))+
+    (o.keep||[]).map(([k,a])=>k+a.map(x=>`[${v(x)}]`).join("")).join("")+
+    list("AB",rv.initial.black)+list("AW",rv.initial.white)+(rv.firstColor===2?"PL[W]":rv.initial.black.length&&!rv.initial.white.length?"PL[B]":"")+mk(r)+(r.cm?`C[${v(r.cm)}]`:"");
   const body=r.ch.length===1?seq(r.ch[0]):r.ch.map(c=>"("+seq(c)+")").join("");
   return `(${head}${body})\n`;
 }
@@ -4433,7 +4492,7 @@ function rvBoardSvg(rv,pos,est){
       : t==="SQ"?`<rect x="${cx-7}" y="${cy-7}" width="14" height="14" fill="none" stroke="${col}" stroke-width="2"/>`
       : t==="CR"?`<circle cx="${cx}" cy="${cy}" r="8" fill="none" stroke="${col}" stroke-width="2"/>`
       : t==="MA"?`<path d="M${cx-7} ${cy-7}L${cx+7} ${cy+7}M${cx+7} ${cy-7}L${cx-7} ${cy+7}" stroke="${col}" stroke-width="2.4"/>`
-      : t.startsWith("LB:")?`<text x="${cx}" y="${cy+5}" font-size="14" font-weight="700" text-anchor="middle" fill="${col}">${esc(t.slice(3))}</text>`:""; }
+      : t.startsWith("LB:")?`<text x="${cx}" y="${cy+5}" font-size="14" font-weight="700" text-anchor="middle" fill="${col}">${esc(t.slice(3,6))}</text>`:""; }
   if(node.ch.length>1) node.ch.forEach((ch,i)=>{ const [x,y]=ch.m||[-1,-1]; if(x>=0&&!pos.b[y][x]) s+=`<circle cx="${X(x)}" cy="${Y(y)}" r="9" fill="var(--accent)" opacity=".85"/><text x="${X(x)}" y="${Y(y)+4}" font-size="11" font-weight="700" text-anchor="middle" fill="#0c1a17">${String.fromCharCode(65+i)}</text>`; });
   return s+`<rect id="rhit" width="${vw}" height="${vh}" fill="transparent"/></svg>`;
 }
@@ -4666,7 +4725,7 @@ function renderLocalGame(el,chips,rv){
   const est=L.over&&!L.resigned&&!L.left?localScore(rv):null;
   const turn=L.over?"":L.kind==="two"?`${c===1?"Black":"White"} to play`:c===L.me?`Your move (${c===1?"Black":"White"})`:L.kind==="bot"?"The bot is thinking…":`${esc((L.me===1?rv.white:rv.black).name)}'s move`;
   el.innerHTML=chips+`<div class="card" style="padding:10px 12px"><b>${esc(pName(rv.black.name))} <span data-noi18n>${trT("(B)")}</span> – ${esc(pName(rv.white.name))} <span data-noi18n>${trT("(W)")}</span></b>
-      <div class="sub">${L.kind==="two"?"Two players, one device":L.kind==="bot"?"Practice bot":(L.club?"Club game on Wi-Fi":"Wi-Fi game")+(L.over&&!netLinked(rv)?"":netLinked(rv)?" · connected":" · reconnecting…")} · <span>komi ${esc(rv.komi)}</span> · <span>move ${pos.n}</span> · <span>captures B ${pos.caps[1]} W ${pos.caps[2]}</span></div>
+      <div class="sub">${L.kind==="two"?"Two players, one device":L.kind==="bot"?"Practice bot":(L.club?"Club game on Wi-Fi":"Wi-Fi game")+(L.over&&!netLinked(rv)?"":netLinked(rv)?` · ${trT("connected")}`:" · reconnecting…")} · <span>komi ${esc(rv.komi)}</span> · <span>move ${pos.n}</span> · <span>captures B ${pos.caps[1]} W ${pos.caps[2]}</span></div>
       ${L.over?"":`<div style="margin-top:6px;font-weight:600">${turn}</div>`}</div>
     ${L.over?resultBanner(localResult(rv))+(est?`<div class="sub" style="margin:-4px 2px 8px">Counted here: tap stones to mark them dead or alive.</div>`:""):""}
     <div id="rvboard">${rvBoardSvg(rv,pos,est)}</div>
@@ -4691,7 +4750,7 @@ function renderLocalGame(el,chips,rv){
     for(let i=0;i<steps;i++){ const par=rvNode(rv,rv.path.slice(0,-1)); par.ch.splice(rv.path[rv.path.length-1],1); rv.path=rv.path.slice(0,-1); } L.passes=lastPasses(rv); rvSave(); renderReview(); };
   if(by("lpres")) by("lpres").onclick=async()=>{ if(!await askConfirm("Resign this game?","Resign")||L.over||rvNow()!==rv) return; const loser=L.kind==="two"?c:L.me; L.resigned=loser; localEnd(rv,loser); rvSave(); renderReview(); };
   if(by("lpagain")) by("lpagain").onclick=()=>{ if(L.kind==="net"){ S.playMode="local"; return showTab("local"); } startLocal(rv.W,L.kind,L.me); };
-  if(by("lpreview")) by("lpreview").onclick=()=>{ rv.local=null; rv.title=(rv.title||"")+" (review)"; rvSave(); renderReview(); };
+  if(by("lpreview")) by("lpreview").onclick=()=>{ rv.src=Object.assign(rv.src||{},{sgfRE:rvResult(rv),date:rvDay(rv)}); rv.local=null; rv.title=(rv.title||"")+" (review)"; rvSave(); renderReview(); };
   by("rvpic").onclick=()=>saveBoardPicture($("#rsvg"),`gobana-${rv.W}x${rv.H}-move${pos.n}.png`,"save");
   el.querySelectorAll("[data-lpres]").forEach(b=>b.onclick=()=>{ reportClubResult(rv,b.dataset.lpres); renderReview(); });
   if(L.kind==="bot"&&!L.over&&c!==L.me) setTimeout(()=>botTurn(rv),400);
@@ -4702,7 +4761,8 @@ const PZ={level:"all",list:null,coll:null,puz:null,rv:null,tree:null,node:null,s
 const pzStore=()=>{ try{ return JSON.parse(localStorage.getItem("cg_pz")||"{}"); }catch(e){ return {}; } };
 const pzSave=v=>{ try{ localStorage.setItem("cg_pz",JSON.stringify(v)); }catch(e){} };
 const pzRank=r=>r==null?"":r>=30?`${r-29}d`:`${30-r}k`;
-function pzStreak(){ const s=pzStore(); return s.streak||0; }
+/** Days in a row: over when neither today nor yesterday had one */
+function pzStreak(){ const s=pzStore(), d=new Date(); return s.lastDay===dayKey(d)||s.lastDay===dayKey(new Date(d.getFullYear(),d.getMonth(),d.getDate()-1,12))?s.streak||0:0; }
 function pzSolved(id){
   const s=pzStore(); s.solved=s.solved||{}; const first=!s.solved[id]; s.solved[id]=Date.now();
   const d=new Date(), today=dayKey(d), yest=dayKey(new Date(d.getFullYear(),d.getMonth(),d.getDate()-1,12));   // (the days here, not UTC's)
@@ -4718,7 +4778,7 @@ async function renderProblems(el,head){
   if(PZ.puz) return renderPuzzle(el,head);
   const lv={all:[0,99],beginner:[0,14],intermediate:[10,24],advanced:[22,99]}[PZ.level], s=pzStore(), solvedN=Object.keys(s.solved||{}).length;
   const list=PZ.list.filter(c=>(c.max_rank??0)>=lv[0]&&(c.min_rank??0)<=lv[1]);
-  el.innerHTML=head+`<div class="card" style="padding:10px 12px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>Problems</b><div class="sub">${solvedN} solved · ${pzStreak()} day streak${s.lastDay===dayKey()?" · done today ✓":""}</div></div>
+  el.innerHTML=head+`<div class="card" style="padding:10px 12px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>Problems</b><div class="sub">${trT("{0} solved · {1} day streak",solvedN,pzStreak())}${s.lastDay===dayKey()?" · done today ✓":""}</div></div>
       <button class="b pri" id="pzdaily">Today's problem</button></div>
       <div class="seg" role="radiogroup" aria-label="Level" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-top:8px">${[["all","All"],["beginner","Beginner"],["intermediate","Middle"],["advanced","Strong"]].map(([k,l])=>`<button data-pzl="${k}" role="radio" aria-checked="${PZ.level===k}" class="${PZ.level===k?"on":""}">${l}</button>`).join("")}</div>
       <div class="sub" style="margin-top:6px">Collections made by OGS players, best rated first. Problems are played on Gobana; nothing is sent to OGS.</div></div>
@@ -5445,7 +5505,8 @@ function ratingSvg(rows){
   const X=t=>p+(W-p-6)*(t1===t0?1:(t-t0)/(t1-t0)), Y=r=>6+(H-24)*(1-(r-lo)/(hi-lo));
   const pts=rows.map(r=>`${X(r.t).toFixed(1)},${Y(r.rating).toFixed(1)}`).join(" "), last=rows[rows.length-1], first=rows[0];
   const d=s=>new Date(s*1000).toLocaleDateString(undefined,{month:"short",year:"2-digit"});
-  return `<div class="sub">Rating · ${rows.length} rated games · now ${Math.round(last.rating)} (${rankShow(ogsRankOf(last.rating))}), ${last.rating>=first.rating?"up":"down"} ${Math.abs(Math.round(last.rating-first.rating))} since ${d(first.t)}</div>
+  const n=Math.round(last.rating), rk=rankShow(ogsRankOf(last.rating)), by=Math.round(last.rating-first.rating), from=d(first.t);
+    return `<div class="sub">${by>=0?`Rating · ${rows.length} rated games · now ${n} (${rk}), up ${by} since ${from}`:`Rating · ${rows.length} rated games · now ${n} (${rk}), down ${-by} since ${from}`}</div>
     <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:520px;display:block" role="img" aria-label="Rating over time">
       <line x1="${p}" y1="${H-18}" x2="${W-6}" y2="${H-18}" stroke="var(--line)"/>
       <text x="2" y="${Y(hi-20)+4}" font-size="9" fill="currentColor" opacity=".7">${Math.round(hi-20)}</text><text x="2" y="${Y(lo+20)+4}" font-size="9" fill="currentColor" opacity=".7">${Math.round(lo+20)}</text>
@@ -5578,7 +5639,7 @@ function openSgfIn(r){
   if(!r||(!r.b64&&!r.text&&!r.error)) return;
   if(r.error) return toast(trT("Couldn't open that game record: {0}",tr(r.error)),"bad",8000);
   const name=String(r.name||"game.sgf");
-  try{ const v=sgfToReview(r.b64?sgfText(Uint8Array.from(atob(r.b64),c=>c.charCodeAt(0))):String(r.text),name), said=openedSgf(v,name); closeGame(true); RV.mode="reviews"; showTab("review"); rvAdd(v); renderReview(); toast(said,"ok",said.length>60?6000:2600); }
+  try{ const v=sgfToReview(r.b64?sgfText(Uint8Array.from(atob(r.b64),c=>c.charCodeAt(0))):String(r.text),name), said=openedSgf(v,name); closeGame(true); RV.mode="reviews"; showTab("review"); rvAdd(v); renderReview(); toast(said,v.src?.odd?"wait":"ok",said.length>60?6000:2600); }
   catch(e){ toast(trT("Couldn't open that game record: {0}",e.message||e),"bad",8000); }
 }
 window.GobanaOpenSgf=openSgfIn;
@@ -5663,7 +5724,7 @@ function renderLocalNow(){
 function lobbiesHtml(st){
   const ls=st.lobbies||[], cl=(LANS.clubs?.clubs||[]);
   return `<div class="card"><b>Wi-Fi lobbies</b><div class="sub" style="margin:4px 0 8px">Lobbies other Gobana players have opened on this Wi-Fi. Chat, offer games, or get matched with someone.</div>
-    ${ls.length?ls.map(l=>`<button class="b" data-ljoin="${esc(l.id)}" style="display:block;width:100%;text-align:left;margin-bottom:6px"><b>${esc(l.title)}</b>${l.club?` <span class="pill">club: ${esc(l.club.name)}</span>`:""}<div class="sub">hosted by ${esc(l.name)} · ${esc(l.n)} here</div></button>`).join("")
+    ${ls.length?ls.map(l=>`<button class="b" data-ljoin="${esc(l.id)}" style="display:block;width:100%;text-align:left;margin-bottom:6px"><b>${esc(l.title)}</b>${l.club?` <span class="pill">club: ${esc(l.club.name)}</span>`:""}<div class="sub">hosted by ${esc(l.name)} · ${esc(trT("{0} here",l.n))}</div></button>`).join("")
       :`<div class="sub">${st.find===false?"This device can't find lobbies by itself (iPhone and iPad): join one by its address below.":"No lobbies on this Wi-Fi right now."}</div>`}
     <div class="grid2" style="margin-top:8px"><label class="f">Open a lobby<input id="ltitle" maxlength="40" placeholder="${esc(PROF.name)}'s lobby"></label>
       <label class="f">For<select id="lclub"><option value="">Anyone on the Wi-Fi</option>${cl.map(c=>`<option value="${esc(c.id)}">Club: ${esc(c.name)}</option>`).join("")}</select></label></div>
@@ -5676,9 +5737,9 @@ function lobbyHtml(st,L){
   const me=st.me?.pid, host=L.role==="host", mem=L.members||[], mine=L.seeks.find(s=>s.pid===me), queued=L.queue.find(q=>q.pid===me);
   const games=(st.games||[]).filter(g=>!g.ended);
   return `<div class="card"><div class="row" style="gap:8px"><div class="grow"><b>${esc(L.title)}</b>${L.club?` <span class="pill">club: ${esc(L.club.name)}</span>`:""}
-      <div class="sub">${host?"You're hosting":`Hosted by ${esc(mem.find(m=>m.pid===L.host)?.name||"?")}`} · ${mem.length} here${host&&st.ip?` · address <b>${esc(st.ip)}:${esc(st.port)}</b>`:""}</div></div>
+      <div class="sub">${host?"You're hosting":`Hosted by ${esc(mem.find(m=>m.pid===L.host)?.name||"?")}`} · ${esc(trT("{0} here",mem.length))}${host&&st.ip?` · address <b>${esc(st.ip)}:${esc(st.port)}</b>`:""}</div></div>
       <button class="b" id="lleave">Leave</button></div>
-    ${games.length?games.map(g=>`<div class="sub" style="margin-top:6px">Your game: ${esc(g.blackName)} (B) vs ${esc(g.whiteName)} (W) · ${g.connected?"connected":"connecting…"} <button class="b" data-lopen="${esc(g.gid)}" style="min-height:32px;padding:2px 10px">Open</button></div>`).join(""):""}
+    ${games.length?games.map(g=>`<div class="sub" style="margin-top:6px">Your game: ${esc(g.blackName)} (B) vs ${esc(g.whiteName)} (W) · ${g.connected?trT("connected"):"connecting…"} <button class="b" data-lopen="${esc(g.gid)}" style="min-height:32px;padding:2px 10px">Open</button></div>`).join(""):""}
     <div class="sect" style="margin-top:10px">Play</div>
     <div class="grid2"><label class="f">Board<select id="lsize"><option value="19">19×19</option><option value="13">13×13</option><option value="9">9×9</option></select></label>
       <label class="f">I play<select id="lcolor"><option value="auto">Either</option><option value="black">Black</option><option value="white">White</option></select></label></div>
@@ -5714,7 +5775,7 @@ function clubCard(c){
       (c.posts.map(p=>`<div style="padding:8px 0;border-bottom:1px solid var(--line)">${p.kind==="meeting"?`<b>📅 ${esc(p.when||"Meeting")}</b>${p.where?` · ${esc(p.where)}`:""}<br>`:""}<span style="white-space:pre-wrap">${esc(p.text)}</span><div class="sub">${new Date(p.at).toLocaleDateString()}${c.organizer?` · <a href="#" data-cdel="${esc(p.id)}" style="color:var(--dim)">remove</a>`:""}</div></div>`).join("")||`<div class="sub">No announcements yet.</div>`);
     else if(t==="ladder") inner=c.standings.length?`<div class="sub" style="margin-bottom:4px">From games played in the club's lobby; both players' apps confirm each result.</div>`+c.standings.map((s,i)=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b style="width:28px">${i+1}</b><div class="grow"><b>${esc(s.name)}</b> <span class="sub">${s.won}–${s.lost}</span></div><b>${s.rating}</b></div>`).join(""):`<div class="sub">No club games yet. Games played in the club's lobby count once both players' apps agree on the result.</div>`;
     else if(t==="games") inner=c.results.length?c.results.map(r=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="grow">${esc(nm(r.black))} (B) – ${esc(nm(r.white))} (W) <span class="sub">${r.size}×${r.size} · ${r.winner==="black"?"Black":"White"} won · ${new Date(r.at).toLocaleDateString()}</span></div>${r.sgf?`<button class="b" data-csgf="${esc(r.gid)}" style="min-height:32px;padding:2px 10px">Review</button>`:""}</div>`).join(""):`<div class="sub">No club games yet.</div>`;
-    else if(t==="members") inner=c.members.map(m=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="row" style="gap:8px"><b class="grow">${esc(m.name)}${c.organizers.includes(m.pid)?' <span class="sub">organizer</span>':""}</b>
+    else if(t==="members") inner=c.members.map(m=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="row" style="gap:8px"><b class="grow">${esc(m.name)}${c.organizers.includes(m.pid)?` <span class="sub">${trT("organizer")}</span>`:""}</b>
         ${c.mine&&m.pid!==c.founder?`<button class="b" data-corg="${esc(m.pid)}" style="min-height:32px;padding:2px 10px">${c.organizers.includes(m.pid)?"Not organizer":"Make organizer"}</button>`:""}</div><div>${idChips(m.ids)}</div></div>`).join("")||`<div class="sub">Members show here once they've joined the club's lobby.</div>`;
     else if(t==="sheet"){ const sd=c.sheet_data; inner=`<div class="sub" style="margin-bottom:6px">From the club's Google Sheet: for anyone who missed a meeting.</div><div class="actions"><button class="b" id="csheet">Refresh from the sheet</button></div>`+
         (sd?.error?`<div class="sub" style="color:var(--bad)">${esc(sd.error)}</div>`:"")+
@@ -5727,7 +5788,7 @@ function clubCard(c){
         <div class="sub">The sheet is optional. Make a Google Sheet, open Extensions → Apps Script, paste the script, then Deploy → New deployment → Web app, run as you, access: Anyone. Paste the web app address here. Club results and roster then go to the sheet, and meetings you add to its "Meetings" tab show in everyone's app. To post results to Discord too, put a Discord webhook address in the script's DISCORD_WEBHOOK line: it stays in your sheet, not in the app.</div>`;
     body=`${c.note?`<div class="sub" style="margin-top:4px">${esc(c.note)}</div>`:""}<div class="actions" style="margin-top:6px">${c.discord?`<a class="b" href="${esc(c.discord)}" target="_blank" rel="noopener">Discord</a>`:""}<button class="b" data-chost="${esc(c.id)}">Open the club lobby</button>${!c.mine?`<button class="b" data-cforget="${esc(c.id)}">Leave club</button>`:""}</div>${seg}${inner}`;
   }
-  return `<div class="card"><button class="mhead" data-copen="${esc(c.id)}" aria-expanded="${open}" style="width:100%;text-align:left;background:none;border:0;color:inherit;padding:0;font:inherit"><b style="font-size:16px">${esc(c.name)}</b> <span class="sub">${c.members.length} member${c.members.length===1?"":"s"}${c.mine?" · you founded it":c.organizer?" · organizer":""}</span></button>${body}</div>`;
+  return `<div class="card"><button class="mhead" data-copen="${esc(c.id)}" aria-expanded="${open}" style="width:100%;text-align:left;background:none;border:0;color:inherit;padding:0;font:inherit"><b style="font-size:16px">${esc(c.name)}</b> <span class="sub">${c.members.length===1?`${c.members.length} member`:`${c.members.length} members`}${c.mine?" · you founded it":c.organizer?` · ${trT("organizer")}`:""}</span></button>${body}</div>`;
 }
 
 function bindLocal(){
@@ -6212,7 +6273,7 @@ const pms=()=>pmsAll().filter(pmHere);
 function savePms(v){ const n={}, keep=[]; for(const m of [...v].reverse()){ const a=(m.acct??"")+"|"+m.server; if((n[a]=(n[a]||0)+1)<=400) keep.push(m); }
   keep.reverse();
   try{ localStorage.setItem("cg_pms",JSON.stringify(keep)); PMM.v=null; }
-  catch(e){ if(!PMM.v) setTimeout(()=>toast("Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.","bad",12000),2500); PMM.v=keep; } }
+  catch(e){ if(!PMM.v) setTimeout(()=>toast("Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.","bad",12000),2500); PMM.v=keep; PMM.full=true; } }
 function pmUnread(){ return pms().filter(m=>!m.mine&&!m.read).length; }
 /* The Players tab's dot: messages that came in since the tab was last open (gobana-reports#33). Opening the tab marks
    them seen, so the dot goes; a conversation keeps its "n new" until it's opened. (Unread messages in a conversation
@@ -6281,7 +6342,18 @@ function pmOther(was,now){
   if(k&&conv(was)!==conv(now)) pmShow(k,n);
   pmBadge(); if(S.tab==="players") renderPlayersTab();
 }
-window.addEventListener("storage",e=>{ if(e.key==="cg_pms") pmOther(e.oldValue,e.newValue); });
+/** Storage full: this window goes by its own list (PMM.v). What another one added, changed or removed is taken over into it,
+ *  and kept if there's room again. */
+const pmKey=m=>m.lid?"l"+m.lid:JSON.stringify([m.acct||"",m.server,String(m.with).toLowerCase(),!!m.mine,m.id||m.at,m.text]);
+function pmTake(was,now){
+  const of=v=>{ try{ const l=JSON.parse(v||"[]"); return new Map((Array.isArray(l)?l:[]).filter(m=>m&&typeof m==="object").map(m=>[pmKey(m),m])); }catch(e){ return new Map(); } };
+  const a=of(was), b=of(now), out=[], had=new Set();
+  for(const m of PMM.v){ const k=pmKey(m), n=b.get(k); had.add(k); if(a.has(k)&&!n) continue; out.push(n?{...m,...n,...(m.read||n.read?{read:true}:{}),...(m.seen||n.seen?{seen:true}:{})}:m); }
+  for(const [k,m] of b) if(!had.has(k)&&!a.has(k)) out.push(m);
+  savePms(out.filter(m=>!pmWasCleared(m,m.with))); }
+window.addEventListener("storage",e=>{
+  if(e.key==="cg_pms"){ if(PMM.v) pmTake(e.oldValue,e.newValue); pmOther(e.oldValue,e.newValue); }
+  else if(e.key==="cg_pms_cleared"&&PMM.full){ const all=pmsAll(), v=all.filter(m=>!pmWasCleared(m,m.with)); if(v.length<all.length){ savePms(v); pmOther("",JSON.stringify(all)); } } });
 /* mailbox messages now stored on this device: the server can drop them from its mailbox (KGS keeps a full one from taking more) */
 function mailboxDone(server,ids){ ids=(ids||[]).filter(x=>typeof x==="string"&&x); if(ids.length) call("mailbox_done",{server,ids}).catch(()=>{}); }
 function onPm(m){
@@ -6582,7 +6654,7 @@ function renderReviewInner(head){
   const src=rv.src||{}, mainLen=(()=>{ let n=rv.root,k=0; while(true){ const i=n.ch.findIndex(c=>c.main); if(i<0) return k; n=n.ch[i]; k++; } })();
   const live=src.moved_on?`The game moved on to something else (a broadcast room's next game?), so this review stopped following it and keeps its own moves`:src.server?(src.live?`<b style="color:var(--accent)">Live</b> · the game is at move ${src.n??mainLen}`:src.phase==="finished"||src.archived?(()=>{ const r=gameResult(src.winner,{black:rv.black.name,white:rv.white.name},src.outcome,src.me);   // the game's own words (#16)
       return [r.mine?`<b style="color:var(--${r.mine==="won"?"accent":"bad"})">${esc(tr(r.mine==="won"?"You won":"You lost"))}</b>`:"",`<span data-noi18n>${esc(r.line)}</span>`,`${src.n??mainLen} moves`].filter(Boolean).join(" · "); })():`${src.n??mainLen} moves`):
-    src.file?`From ${esc(src.file)}${src.sgfRE?" · result "+esc(src.sgfRE):""}`:"Your own board";
+    src.file?`From ${esc(src.file)}${src.sgfRE?" · "+esc(trT("result {0}",src.sgfRE)):""}`:"Your own board";
   const inMain=(()=>{ let n=rv.root; for(const i of rv.path){ n=n.ch[i]; if(!n||!n.main) return false; } return true; })();
   const kids=node.ch.length>1?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><span class="sub">Next:</span>${node.ch.map((c,i)=>`<button class="b" data-rvk="${i}" style="min-height:36px;padding:3px 10px">${String.fromCharCode(65+i)}${c.main?" · game":""}</button>`).join("")}</div>`:"";
   el.innerHTML=chips+`<div class="card" style="padding:10px 12px"><div class="row" style="gap:8px;align-items:flex-start"><div class="grow"><b>${esc(pName(rv.black.name))}${rv.black.rank?` <span class="sub">${esc(rankShow(rv.black.rank))}</span>`:""} <span data-noi18n>${trT("(B)")}</span> – ${esc(pName(rv.white.name))}${rv.white.rank?` <span class="sub">${esc(rankShow(rv.white.rank))}</span>`:""} <span data-noi18n>${trT("(W)")}</span></b>
@@ -6598,7 +6670,7 @@ function renderReviewInner(head){
     <div class="sub" style="margin-top:10px">Moves and variations (tap to jump)</div><div id="rvtree" style="overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px">${rvTreeSvg(rv)}</div>
     <div class="actions"><button class="b pri" id="rvai">Analyze with AI</button><button class="b" id="rvsave">Save SGF</button>${canShare()?`<button class="b" id="rvshare">Share</button>`:""}<button class="b" id="rvopen">Open SGF</button><button class="b" id="rvpic">Picture</button></div><input type="file" id="rvfile" accept=".sgf,application/x-go-sgf,text/plain" hidden>`;
   rvBind(rv,pos);
-  $("#rvpic").onclick=()=>saveBoardPicture($("#rsvg"),`${(rv.title||`${rv.black.name} ${rv.white.name}`).replace(/[^A-Za-z0-9]+/g,"-")}-move${pos.n}.png`,"save");
+  $("#rvpic").onclick=()=>saveBoardPicture($("#rsvg"),`${(rv.title||`${rv.black.name} ${rv.white.name}`).slice(0,60).replace(/[^A-Za-z0-9]+/g,"-")}-move${pos.n}.png`,"save");
   const cur=$("#rtree [stroke-width='3']"), box=$("#rvtree"); if(cur&&box){ const cx=+cur.getAttribute("cx"); if(cx<box.scrollLeft+20||cx>box.scrollLeft+box.clientWidth-20) box.scrollLeft=Math.max(0,cx-box.clientWidth/2); }
 }
 function rvGo(rv,path){ while(!rvNode(rv,path)) path=path.slice(0,-1);         // (a move another window deleted meanwhile)
@@ -6613,7 +6685,7 @@ function rvBind(rv,pos){
   document.querySelectorAll("[data-rvb]").forEach(b=>b.onclick=()=>{ const n=+b.dataset.rvb; rvAdd(newReview({W:n,H:n,komi:n===19?6.5:n===13?6.5:5.5,title:`Empty ${n}×${n}`})); renderReview(); });
   const op=$("#rvopen"), fi=$("#rvfile");
   if(op&&fi){ op.onclick=()=>fi.click(); fi.onchange=async()=>{ const f=fi.files[0]; if(!f) return; toast(`Opening ${f.name}…`,"wait",0);
-    try{ if(f.size>2e6) throw new Error("that file is too big for a game record"); const v=sgfToReview(sgfText(await f.arrayBuffer()),f.name), said=openedSgf(v,f.name); rvAdd(v); toast(said,"ok",said.length>60?6000:2600); renderReview(); }
+    try{ if(f.size>2e6) throw new Error("that file is too big for a game record"); const v=sgfToReview(sgfText(await f.arrayBuffer()),f.name), said=openedSgf(v,f.name); rvAdd(v); toast(said,v.src?.odd?"wait":"ok",said.length>60?6000:2600); renderReview(); }
     catch(e){ toast("Couldn't open it: "+e.message,"bad",7000); } fi.value=""; }; }
   if(!rv) return;
   const node=pos.node||rv.root;
@@ -6745,7 +6817,15 @@ function renderChat(){
   if(atEnd) log.scrollTop=log.scrollHeight;
   $("#gchatin").placeholder=(g.caps||{}).chat_with_move?"Message (sent with your next move)":g.me?"Message your opponent":"Message the players and watchers";
   $("#gchatform").hidden=!!(g.server==="dgs"&&!((g.caps||{}).chat_with_move));
+  chatFull();
 }
+// the longest message each server takes in a game (the core refuses longer ones: util.ts CHAT_MAX)
+const CHAT_MAX={ogs:500,playok:500,igs:300,tygem:100};
+const chatMax=k=>CHAT_MAX[k]||1000;
+function chatFull(){ const g=S.game, inp=$("#gchatin"), el=$("#gchatfull"); if(!g||!inp||!el) return;
+  const n=chatMax(g.server); if(inp.maxLength!==n) inp.maxLength=n;
+  const full=inp.value.length>=n; if(full) el.textContent=trT("{0} takes at most {1} characters in one message.",LABEL[g.server]||g.server,n); el.hidden=!full; }
+$("#gchatin").addEventListener("input",chatFull);
 $("#gchatform").onsubmit=async e=>{ e.preventDefault();
   const g=S.game, inp=$("#gchatin"), text=inp.value.trim(); if(!g||!text) return;
   const line={user:(S.status?.servers?.[g.server]?.user?.username)||"me",text,mine:true,pending:true,t:Date.now()};

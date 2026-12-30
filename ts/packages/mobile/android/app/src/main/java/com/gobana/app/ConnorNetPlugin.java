@@ -684,7 +684,10 @@ public class ConnorNetPlugin extends Plugin {
                         e.put("type", "udp"); e.put("id", id); e.put("from", p.getAddress().getHostAddress());
                         e.put("text", new String(p.getData(), 0, p.getLength(), java.nio.charset.StandardCharsets.UTF_8));
                         lanEvent(e);
-                    } catch (Exception ignored) { }
+                    } catch (Exception ignored) {
+                        // (closed: the loop ends. An error that keeps coming back mustn't keep the phone busy)
+                        if (!d.isClosed()) android.os.SystemClock.sleep(200);
+                    }
                 }
             });
             JSObject ret = new JSObject();

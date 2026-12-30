@@ -12,6 +12,7 @@ import { OGS } from "../src/ogs";
 import { PlayGo } from "../src/playgo";
 import { type Json } from "../src/util";
 import { fakePlatform, fakeClient } from "./fake";
+import { run } from "./page";
 
 const page = () => readFileSync([3, 4].map((n) => join(__dirname, ...Array(n).fill(".."), "static", "index.html")).find((p) => existsSync(p))!, "utf8");
 
@@ -77,7 +78,8 @@ test("OGS correspondence: a weekend or vacation stop says so (no Resume); a play
 test("the page: a server's own pause shows its reason and no Resume button; SGF RE has F for a forfeit", () => {
   const p = page();
   assert.ok(p.includes("if(caps.pause && !(g.undo&&g.undo.state===\"asked\") && !(g.clock&&g.clock.pause_text))"));
-  assert.ok(p.includes("o.includes(\"forfeit\")?\"F\""));
+  const c = run(["resultSgf"]);
+  assert.deepEqual([c.resultSgf("white", "Forfeit"), c.resultSgf(null, "B+Forfeit"), c.resultSgf("black", "Resignation"), c.resultSgf("white", "Timeout")], ["W+F", "B+F", "B+R", "W+T"]);
 });
 
 test("PlayGo: our resign with a record that gives only the winner reads W+Resign (it was empty)", async () => {

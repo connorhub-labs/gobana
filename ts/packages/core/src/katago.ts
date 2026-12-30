@@ -23,7 +23,7 @@ import type { EngineFile, EngineProcess } from "./platform";
 import { Board, gtpVertex, parseVertex } from "./tygem_ai";
 import { resultCode } from "./sgf";
 import { readData } from "./store";
-import { diskError, DL_STALLED, errText, netFailure, netOdd, Mutex, pyInt, same, withTimeout, type Json } from "./util";
+import { CANT_WRITE, diskError, DL_HTTP, DL_STALLED, errText, netFailure, netOdd, Mutex, PROGRAM_TAKEN, pyInt, same, withTimeout, type Json } from "./util";
 import { releasesWith } from "./releases";
 import { APP_INFO, BETA_LOOK, RELEASES_LIST } from "./update";
 
@@ -351,6 +351,8 @@ export class Computer implements Adapter {
   readAgainMs = 5000;
   saveAgainMs = 60_000;
   private lastProgress = 0;
+  /** when the program was downloaded last (this run) */
+  private programAt: number | null = null;
   /** the newest ownership request (older ones still waiting for the engine are dropped) */
   private ownSeq = 0;
 
@@ -510,12 +512,14 @@ export class Computer implements Adapter {
         before += f.size ?? this.dl.done - before;
       }
       await this.refreshHave();
+      if (files.some((f) => f.program)) { this.programAt = steady(); if (!this.have.program) throw new Error(PROGRAM_TAKEN); }
       this.dl = { busy: false, name: "", done: 0, total: 0, error: null, level };
       await this.push({ dl: this.dl, ready: level, have: this.have });
     } catch (err) {
       this.hub.platform.log.warn(`computer download: ${errText(err)}`);
       const text = errText(err);
-      this.dl = { ...this.dl, busy: false, error: diskError(err, this.hub.platform.kind === "mobile") ?? (netFailure(text) || /^timeout$|timed out/i.test(text) ? DL_STALLED : netOdd(err) ?? text) };
+      this.dl = { ...this.dl, busy: false, error: diskError(err, this.hub.platform.kind === "mobile") ?? netOdd(err) ?? (netFailure(text) || /^timeout$|timed out/i.test(text) ? DL_STALLED : null)
+        ?? (/open failed: E/.test(text) ? CANT_WRITE : /^HTTP \d{3}\b/.test(text) ? DL_HTTP.replace("{0}", text.slice(0, 8)) : text) };
       await this.push({ dl: this.dl, failed: level, have: this.have });
     }
   }
@@ -651,6 +655,8 @@ export class Computer implements Adapter {
     } catch (e) {
       g.error = errText(e);
       g.noFiles = !(await this.ready(g.d.level));
+      // (downloaded a moment ago and gone again: downloading it once more won't help)
+      if (g.noFiles && !this.have.program && this.programAt !== null && steady() - this.programAt < 600_000) g.error = PROGRAM_TAKEN;
       this.hub.platform.log.warn(`computer game ${g.id}: ${g.error}`);
     } finally {
       g.thinking = false;

@@ -1,0 +1,41 @@
+/** Clubs: changes after a clock that ran ahead, and founding one on a full disk. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Clubs } from "../src/clubs";
+import { Hub } from "../src/hub";
+import { fakePlatform } from "./fake";
+
+const plain = (v: unknown) => JSON.parse(JSON.stringify(v ?? null));
+const device = async () => { const f = fakePlatform([]), c = new Clubs(new Hub(f.platform)); await c.load(); return { c, f }; };
+/** Two devices meet: each gets the other's copy */
+const meet = async (a: Clubs, b: Clubs, id: string) => { const x = plain(a.clubs.get(id)), y = plain(b.clubs.get(id)); if (x) await b.merge(x); if (y) await a.merge(y); };
+const at = async <T>(ms: number, fn: () => Promise<T>): Promise<T> => { const real = Date.now; Date.now = () => ms; try { return await fn(); } finally { Date.now = real; } };
+
+test("what was announced while a clock ran ahead can be changed and taken away, and a member's entry too", async () => {
+  const { c: org } = await device(), { c: mem } = await device(), now = Date.now(), ahead = now + 30 * 864e5;
+  const { id } = await org.create({ name: "Made-up club" });
+  const post = Object.keys((await at(ahead, () => org.post(id, { text: "Friday" }))).posts)[0];
+  await at(ahead, () => mem.join(plain(org.clubs.get(id)), "Ann", { ogs: "ann1" })); await meet(org, mem, id);
+  const seen = () => [org, mem].map((c) => c.clubs.get(id)!.posts[post].body);
+  await org.post(id, { post, text: "Saturday" });
+  await mem.join(plain(org.clubs.get(id)), "Ann", { ogs: "ann2" });
+  for (let i = 0; i < 2; i++) { await meet(org, mem, id); assert.deepEqual(seen().map((p) => p.text), ["Saturday", "Saturday"]); }
+  assert.equal(seen()[0].at, ahead + 1, "no further ahead than it was");
+  assert.equal(org.clubs.get(id)!.members[mem.me.pid].body.ids.ogs, "ann2");
+  await org.post(id, { post, gone: true }); await meet(org, mem, id);
+  assert.deepEqual(seen().map((p) => p.gone), [true, true]);
+  const p2 = Object.keys((await org.post(id, { text: "new" })).posts).find((k) => k !== post)!;
+  assert.ok(Math.abs(org.clubs.get(id)!.posts[p2].body.at - now) < 60000);
+  // a time nothing could ever be newer than isn't taken
+  await at(1e300, () => org.post(id, { text: "for ever" })); await meet(org, mem, id);
+  assert.ok(!Object.values(mem.clubs.get(id)!.posts).some((p) => p.body.text === "for ever"));
+});
+
+test("a club founded on a full disk isn't there, and can be founded again", async () => {
+  const { c, f } = await device(), set = f.platform.storage.set;
+  f.platform.storage.set = async () => { throw Object.assign(new Error("no space"), { code: "ENOSPC" }); };
+  await assert.rejects(c.create({ name: "Made-up club" }), /no space/); assert.equal(c.clubs.size, 0);
+  f.platform.storage.set = set;
+  const { id } = await c.create({ name: "Made-up club" });
+  const again = new Clubs(new Hub(f.platform)); await again.load(); assert.ok(again.clubs.has(id));
+});

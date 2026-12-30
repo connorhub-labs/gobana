@@ -25,14 +25,15 @@ const play = async (g: IGS, id: number, ...moves: string[]) => { await g.onLine(
 test("two devices with their pages on screen: one steps aside, the one just chosen last", () => {
   const { hub, g } = igs({}), drop = (s = 5) => { (g as any).signedInAt = steady() - s * 1000; return (g as any).displaced(); };
   const at = (...s: number[]) => { (g as any).drops = []; (g as any).lasted = []; return s.map((x) => drop(x)).indexOf(true) + 1; };
-  const same = [3, 6, 11, 21, 31, 31, 32, 31, 31, 31, 31, 31, 31];      // (how long each connection lasts: the other one's waits)
+  const same = [3, 6, 11, 21, 31, 31, 32, 31, 31, 31, 31, 31, 31, 31, 31, 31];      // (how long each connection lasts: the other one's waits)
   hub.foregroundAt = steady() - 3600_000; assert.equal(at(5, 5), 2, "nobody looks at this one");
   hub.foregroundAt = steady(); assert.equal(at(...same), 11, "on screen");
-  (g as any).takenAt = steady(); assert.equal(at(...same), 13, "just chosen here");
+  hub.touch(); assert.equal(at(...same), 13, "somebody taps on it"); hub.touchedAt = 0;
+  (g as any).takenAt = steady(); assert.equal(at(...same), 15, "just chosen here");
   (g as any).takenAt = 0; hub.foregroundAt = steady() - 3600_000; g.mine.add(16); g.games.set(16, { moves: new Map(), removed: new Map(), phase: "play" } as any);
   assert.equal(at(...same), 9, "a game of ours, nobody looks");
   hub.foregroundAt = steady(); assert.equal(at(...Array(30).fill(0.2)), 0, "closed right after signing in: that's no other device");
-  (g as any).slowTry = true; assert.equal(at(20), 1, "back from a slow try, one short connection is enough");
+  (g as any).slowTry = true; (g as any).loginAt = steady() - 20_000; assert.equal(at(20), 1, "back from a slow try, one short connection is enough");
   hub.foregroundAt = steady() - 3600_000;
   assert.equal(drop(300), false, "a connection that lasted"); assert.equal((g as any).slowTry, false); assert.equal((g as any).lasted.length, 0);
 });

@@ -6,7 +6,7 @@ import { FakeNet } from "./fake-net";
 import { plain, run } from "./page";
 
 const OWN = ["myGameOn", "wifiGameOn"];
-const RVS = ["newReview", "WCH", "wifiMatched", "rvStored", "rvJson", "rvKnown", "rvMerge", "rvCut", "rvSaveT", "rvSave", "rvSaveNow", "rvNow", "rvOldest", "rvTitle", "PNAMES", "pName", "rvAdd"];
+const RVS = ["newReview", "WCH", "wifiMatched", "rvStored", "rvJson", "rvKnown", "rvMerge", "rvCut", "rvSaveT", "rvSave", "rvSaveNow", "rvNow", "rvSig", "rvOwn", "rvOldest", "rvTitle", "PNAMES", "pName", "rvAdd"];
 const live = { server: "ogs", id: 5, me: "black", phase: "play", moves: [] };
 
 function page(game: object | null, more: string[] = []) {
@@ -61,7 +61,7 @@ test("a Wi-Fi game that comes as the 13th review says which one it closed", asyn
   for (let i = 0; i < 12; i++) c.rvAdd(c.newReview({ id: "r" + i, title: "Study " + i, W: 9, H: 9 }));
   c.netState({ gid: "g1", going: true, moves: [], game: { gid: "g1", me: 1, size: 9, komi: 5.5, blackName: "Ann", whiteName: "Bob" } });
   assert.equal(c.RV.list.length, 12); assert.ok(c.RV.list.some((r: any) => r.local?.gid === "g1")); assert.equal(c.RV.cur, "r11");
-  assert.deepEqual(plain(c.toasts), ["Closed the oldest review (Study 0) to make room"]);
+  assert.deepEqual(plain(c.toasts), ["Closed a review you hadn't used for a while (Study 0) to make room"]);
 });
 
 test("Wi-Fi game: both resign at the same moment, and both devices show the same result", async () => {

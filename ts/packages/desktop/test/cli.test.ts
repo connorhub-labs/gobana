@@ -3,14 +3,14 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claimPort } from "../src/main";
 import { startingServer } from "../src/server";
-import { showOther } from "../src/notice";
+import { showMissing, showOther } from "../src/notice";
 import { copyId } from "../src/paths";
 
 const CLI = join(__dirname, "..", "src", "cli.js");
@@ -84,7 +84,7 @@ test("started several times at once: one runs, the others say so and end", { tim
 
 test("while it starts, Gobana has the port, says it's starting, and can be stopped", { timeout: 60000 }, async () => {
   let stops = 0;
-  const s = startingServer({ stop: () => { stops++; return { managed: false }; }, copyId: "c".repeat(32), env: {} });
+  const s = startingServer({ stop: () => { stops++; return { managed: false }; }, copyId: () => "c".repeat(32), env: {} });
   await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
   const port = (s.address() as AddressInfo).port, url = `http://127.0.0.1:${port}`, home = newHome();
   writeFileSync(join(home, "copy-id"), "c".repeat(32) + "\n");
@@ -100,13 +100,13 @@ test("while it starts, Gobana has the port, says it's starting, and can be stopp
 test("two data folders and one port: the second is told so, and never opens or stops the first", { timeout: 60000 }, async () => {
   const port = await freePort(), a = start(port, ["serve"]); await up(a.o);
   const s = standIn(), env = { GOBANA_HOME: newHome(), NODE_OPTIONS: s.NODE_OPTIONS };
-  for (const args of [["serve"], ["stop"], ["status"]]) { const b = start(port, args, env); await b.ended; assert.equal(b.o.code, 1, args[0]); assert.match(b.o.out, /^Another account on this computer is using Gobana\./); }
+  for (const args of [["serve"], ["stop"], ["status"]]) { const b = start(port, args, env); await b.ended; assert.equal(b.o.code, 1, args[0]); assert.match(b.o.out, /^Another Gobana is already running on this computer: in another account, or with another data folder\./); }
   const id = readFileSync(join(homes.get(port)!, "copy-id"), "utf8").trim(); assert.match(id, /^[0-9a-f]{32}$/);
   const said = async (h = {}) => (await fetch(`http://127.0.0.1:${port}/api/settings`, { headers: h })).headers.get("x-gobana-copy");
   assert.equal(await said(), id); assert.equal(await said({ "X-Forwarded-For": "192.168.1.9" }), null, "only to this computer");
   // the window it opens shows a page of its own
   let html = ""; await showOther(async (u) => { assert.doesNotMatch(u, new RegExp(`:${port}/`)); html = await (await fetch(u)).text(); });
-  assert.match(html, /Another account on this computer is using Gobana\./);
+  assert.match(html, /Another Gobana is already running on this computer/);
   const st = start(port, ["status"]); await st.ended; assert.equal(st.o.code, 0, "the first one goes on");
   await start(port, ["stop"]).ended; await a.ended;
 });
@@ -115,6 +115,40 @@ test("the data folder's id is made once, and again when it's damaged", () => {
   const h = newHome(); assert.equal(copyId(h), null);
   const id = copyId(h, true); assert.match(id!, /^[0-9a-f]{32}$/); assert.equal(copyId(h, true), id); assert.equal(copyId(h), id);
   writeFileSync(join(h, "copy-id"), ""); assert.equal(copyId(h), null); assert.notEqual(copyId(h, true), id);
+});
+
+test("a running copy keeps its data folder's id: removed, emptied or replaced, its own commands still know it", { timeout: 60000 }, async () => {
+  const port = await freePort(), a = start(port, ["serve"]); await up(a.o);
+  const f = join(homes.get(port)!, "copy-id"), id = readFileSync(f, "utf8");
+  for (const change of [() => rmSync(f), () => writeFileSync(f, ""), () => writeFileSync(f, "0".repeat(32) + "\n")]) {
+    change(); const s = start(port, ["status"]); await s.ended; assert.match(s.o.out, /^Gobana is running/); assert.equal(readFileSync(f, "utf8"), id);
+  }
+  rmSync(f); const s = start(port, ["stop"]); await s.ended; assert.match(s.o.out, /^Gobana is stopped/); await a.ended;
+});
+
+test("the page's own file is missing: said in the terminal, the log and a window, before the port is taken", { timeout: 60000 }, async () => {
+  // (as if nothing had an index.html)
+  const dir = mkdtempSync(join(tmpdir(), "gobana-cli-")), port = await freePort(), home = newHome();
+  const run = join(dir, "run.js");
+  writeFileSync(run, `const fs = require("node:fs"), real = fs.existsSync; fs.existsSync = (p) => !/index\\.html$/.test(String(p)) && real(p);`);
+  const a = start(port, ["serve"], { GOBANA_HOME: home, NODE_OPTIONS: `--require=${run.replace(/\\/g, "/")}` }); await a.ended;
+  assert.equal(a.o.code, 1); assert.match(a.o.out.trim(), /^Gobana can't start: one of its program files is missing\. Install Gobana again/);
+  assert.match(readFileSync(join(home, "gobana.log"), "utf8"), /ERROR Gobana can't start: one of its program files is missing/);
+  assert.equal(await showMissing(() => { throw new Error("no window"); }), false, "nothing to say while it's there");
+});
+
+test("started by the service manager while the port is taken: it waits and goes on once it's free, instead of ending every few seconds", { timeout: 60000 }, async () => {
+  const port = await freePort(), dir = mkdtempSync(join(tmpdir(), "gobana-cli-")), pre = join(dir, "pre.js"), other = createServer((_q, r) => r.end("x"));
+  await new Promise<void>((r) => other.listen(port, "127.0.0.1", r));
+  // (as if the service manager had started it, with its waits cut short)
+  writeFileSync(pre, `const u = require(${JSON.stringify(join(__dirname, "..", "src", "updater.js"))}); Object.defineProperty(u, "restartMode", { value: () => "managed" });
+const st = setTimeout; globalThis.setTimeout = (f, ms, ...a) => st(f, ms > 1000 ? 100 : ms, ...a); const d = Date.now; Date.now = () => d() * 20;`);
+  const a = start(port, ["serve"], { NODE_OPTIONS: `--require=${pre.replace(/\\/g, "/")}` });
+  for (let i = 0; i < 100 && !a.o.out; i++) await new Promise((r) => setTimeout(r, 100));
+  await new Promise((r) => setTimeout(r, 3000));
+  assert.equal(a.o.code, undefined); assert.equal(a.o.out.match(/another program is using port/g)?.length, 1, "said once");
+  other.closeAllConnections(); await new Promise((r) => other.close(r));
+  await up(a.o);
 });
 
 test("a port held by another program: said in plain words, exit 1, even when it answers 200 to everything", { timeout: 60000 }, async () => {

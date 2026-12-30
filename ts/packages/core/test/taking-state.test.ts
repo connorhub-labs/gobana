@@ -29,7 +29,7 @@ const CATALOG = [
 function page(status: any, saved: any, catalog = CATALOG) {
   const ctx: any = {
     S: { status, saved, accOpen: false }, CAT: new Map(catalog.map((c) => [c.key, { ...c }])),
-    esc: (s: any) => String(s), tr: (s: string) => s, LABEL: { ogs: "OGS", kgs: "KGS", igs: "IGS", dgs: "DGS" },
+    esc: (s: any) => String(s), tr: (s: string) => s, trT: (s: string) => s, LABEL: { ogs: "OGS", kgs: "KGS", igs: "IGS", dgs: "DGS" },
     srvList: (l: string[]) => l.join(", "), listJoin: (l: string[]) => l.join(", "),
     loads: 0,
   };

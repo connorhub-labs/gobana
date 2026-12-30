@@ -88,6 +88,9 @@ const MAX_RESULTS = 500, MAX_SGF = 60, MAX_SGF_LEN = 30000, MAX_POSTS = 100, MAX
 const okDiscord = (u: string) => !u || /^https:\/\/(discord\.gg|discord\.com\/invite)\/[A-Za-z0-9-]{2,40}\/?$/.test(u);
 const okSheet = (u: string) => !u || /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,120}\/exec$/.test(u);
 
+/** A time that a later one can still follow (a made-up one so large that nothing is newer would never go away) */
+const okTime = (at: unknown) => typeof at === "number" && at >= 0 && at < 8.64e15;
+
 export class Clubs {
   me = new Identity();
   clubs = new Map<string, ClubDoc>();
@@ -120,8 +123,8 @@ export class Clubs {
     if (this.clubs.has(id)) throw new Error("This device already founded a club: change that one instead");
     const d: ClubDoc = { id, founder: this.me.pub, info: { body: info, by: this.me.pid, sig: await this.me.sign({ club: id, ...info }) },
                          keys: { [this.me.pid]: this.me.pub }, members: {}, results: {}, posts: {} };
+    await this.save(d);                             // (first: on a full disk there's no club, and founding it can be tried again)
     this.clubs.set(id, d);
-    await this.save(d);
     return d;
   }
   private readInfo(o: Json, organizers: string[], v: number): ClubInfo {
@@ -149,17 +152,20 @@ export class Clubs {
     // o.post names the post to change (not o.id: that's the page's request id)
     const pid = typeof o.post === "string" && d.posts[o.post] ? o.post : Math.random().toString(36).slice(2, 12);
     const body: PostBody = { id: pid, club: id, kind: o.kind === "meeting" ? "meeting" : "news", text: clean(o.text, 600),
-                             when: clean(o.when, 40) || undefined, where: clean(o.where, 80) || undefined, at: Date.now(), gone: o.gone ? true : undefined };
+                             when: clean(o.when, 40) || undefined, where: clean(o.where, 80) || undefined, at: this.after(d.posts[pid]?.body.at), gone: o.gone ? true : undefined };
     if (!body.text && !body.gone) throw new Error("Write something first");
     d.keys[this.me.pid] = this.me.pub;
     d.posts[pid] = { body: JSON.parse(JSON.stringify(body)), by: this.me.pid, sig: await this.me.sign(JSON.parse(JSON.stringify(body))) };
     await this.trim(d); await this.save(d);
     return d;
   }
+  /** The time for a change to something signed: now, or just after the time it had (a clock that ran ahead then, here or on
+   *  another device): the newest time wins everywhere, so the change must have it */
+  private after(had?: number): number { return Math.max(Date.now(), (Number(had) || 0) + 1); }
   /** This device's own entry in a club's roster (lobby name and Go server usernames), signed. */
   async memberEntry(id: string, name: string, ids: Record<string, string>, ranks: Record<string, string> = {}): Promise<Signed<MemberBody>> {
     await this.load();
-    const body: MemberBody = { pid: this.me.pid, name: clean(name, 24), ids, ...(Object.keys(ranks).length ? { ranks } : {}), at: Date.now() };
+    const body: MemberBody = { pid: this.me.pid, name: clean(name, 24), ids, ...(Object.keys(ranks).length ? { ranks } : {}), at: this.after(this.clubs.get(id)?.members[this.me.pid]?.body.at) };
     return { body, by: this.me.pid, sig: await this.me.sign(body) };
   }
   async join(doc: unknown, name: string, ids: Record<string, string>, ranks: Record<string, string> = {}): Promise<ClubDoc | null> {
@@ -199,11 +205,11 @@ export class Clubs {
       if (!k || !b || b.pid !== pid) continue;
       const rk = cleanRanks(b.ranks);
       const body: MemberBody = { pid, name: clean(b.name, 24), ids: cleanIds(b.ids), ...(Object.keys(rk).length ? { ranks: rk } : {}), at: Number(b.at) || 0 };
-      if (canon(body) === canon(b) && (await verify(k, body, m.sig))) d.members[pid] = { body, by: pid, sig: m.sig };
+      if (okTime(b.at) && canon(body) === canon(b) && (await verify(k, body, m.sig))) d.members[pid] = { body, by: pid, sig: m.sig };
     }
     for (const [pid, p] of Object.entries(r.posts || {}).slice(0, MAX_POSTS * 2)) {
       const by = p?.by; if (!by || !readInfo.organizers.includes(by)) continue;
-      const k = await keyOf(by); if (!k || p.body?.club !== id || p.body?.id !== pid) continue;
+      const k = await keyOf(by); if (!k || p.body?.club !== id || p.body?.id !== pid || !okTime(p.body.at)) continue;
       if (await verify(k, p.body, p.sig)) d.posts[pid] = { body: p.body, by, sig: p.sig };
     }
     for (const [gid, x] of Object.entries(r.results || {}).slice(0, MAX_RESULTS * 2)) {
