@@ -3077,6 +3077,17 @@ function closeGame(silent,keep){
   if(!silent) showTab(S.tab);
 }
 $("#back").onclick=()=>closeGame(false);
+/* A link to a game (#ogs/123): the page started with it, or it was typed or clicked while the page is open (Gobana's own
+   changes of the address use replaceState, which isn't heard here). With a dialog open the game waits till it's closed. */
+function openLink(start){
+  const at=location.hash||"", h=/^#([a-z]+)\/([\w:.-]+)$/i.exec(at); if(!h) return;
+  const id=isNaN(+h[2])?h[2]:String(+h[2]);
+  const go=n=>{ if(location.hash!==at||(S.game&&(start||(S.game.server===h[1]&&String(S.game.id)===id)))) return;
+    if(!start&&topDialog()) return void setTimeout(()=>go(n),500);
+    if(S.status&&S.status.servers&&Object.prototype.hasOwnProperty.call(S.status.servers,h[1])){ if(S.game) closeGame(true); openGame(h[1],h[2]); }
+    else if(n<20) setTimeout(()=>go(n+1),500); };   // wait for status: Tygem only if it's on
+  setTimeout(()=>go(0),start?700:0);
+}
 /* ---------- a watched game kept open in the background (gobana-reports#41) ----------
    Home (the logo) from a game you're watching doesn't close it: Gobana stays subscribed on every server (the core's
    "close" is what unsubscribes, and it isn't sent), keeps its moves, clock and phase up to date here, and the Watch page
@@ -7075,10 +7086,7 @@ i18nStart(); connect(); showTab("games");
 fetch("/api/report/status",{cache:"no-store"}).then(r=>r.json()).then(d=>setReportMode(d&&d.testing===true)).catch(()=>{});   // the testing switch
 { const o=location.hash.match(/^#ogs-oauth=(\w+)/); if(o){ history.replaceState(null,"",location.pathname);
     setTimeout(()=>{ toast({ok:"Connected to OGS ✓ — signing in…",denied:"OGS sign-in was cancelled",expired:"That OGS sign-in took too long — try again",failed:"OGS didn't accept the sign-in — check the Client ID and Redirect URI"}[o[1]]||"OGS: "+o[1], o[1]==="ok"?"ok":"bad", 8000); showTab("profile"); },400); } }
-{ const h=location.hash.match(/^#([a-z]+)\/([\w:.-]+)$/i);
-  if(h){ const go=(n=0)=>{ if(S.game) return; const on=S.status&&S.status.servers&&Object.prototype.hasOwnProperty.call(S.status.servers,h[1]);
-      if(on) openGame(h[1],h[2]); else if(n<20) setTimeout(()=>go(n+1),500); };   // wait for status: Tygem only if it's on
-    setTimeout(go,700); } }
+openLink(true); window.addEventListener("hashchange",()=>openLink());
 </script>
 </body>
 </html>
