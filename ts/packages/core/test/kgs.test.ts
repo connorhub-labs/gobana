@@ -182,7 +182,19 @@ test("KGS clock: periodsLeft 0 during main time still shows all the byo-yomi per
   (k as any).toMove = () => "white";
   const c = k.clock(1);
   assert.deepEqual(c.white, { main: 41.5, periods: 5, period_time: 10 });
-  assert.deepEqual(c.black, { main: 7, periods: 3, period_time: 10 });
+  // in byo-yomi periodsLeft counts the period that is running: two more after this one
+  assert.deepEqual(c.black, { main: 7, periods: 2, period_time: 10, byo: true });
+});
+
+test("KGS clock: the last byo-yomi period has none after it, for both players", () => {
+  const k = new KGS(new Hub(fakePlatform([]).platform));
+  const rules = { timeSystem: "byo_yomi", mainTime: 60, byoYomiTime: 30, byoYomiPeriods: 5 };
+  (k as any).games.set(1, { tree: { find: () => rules }, summary: {}, state: { clocks: {
+    white: { periodsLeft: 1, time: 30, running: true }, black: { periodsLeft: 1, time: 12.5 } } } });
+  (k as any).toMove = () => "white";
+  const c = k.clock(1);
+  assert.deepEqual(c.white, { main: 30, periods: 0, period_time: 30, byo: true });
+  assert.deepEqual(c.black, { main: 12.5, periods: 0, period_time: 30, byo: true });
 });
 
 test("KGS: after signing in again, our unfinished games in the active list are joined, so they're back on Home", async () => {

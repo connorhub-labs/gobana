@@ -1496,6 +1496,8 @@ export class KGS implements Adapter {
       // "No time limit" (round 36)
       if (rules.timeSystem && rules.timeSystem !== "none" && (c.time ?? 0) <= 0 && !per)
         return { main: 0, periods: 0, period_time: rules.byoYomiTime ?? 0, out: true };
+      // in byo-yomi time is what's left of the running period, and periodsLeft counts that one too: 1 is the last one
+      if (c.periodsLeft > 0 && (c.time ?? 0) <= pt) return { main: c.time ?? 0, periods: c.periodsLeft - 1, period_time: pt, byo: true };
       return { main: c.time ?? 0, periods: per || 0, period_time: pt };
     };
     const cl = g.state.clocks || {};
