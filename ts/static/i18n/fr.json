@@ -3422,5 +3422,6 @@
 "This result can't be counted any more": "Ce résultat ne peut plus être compté",
 "The newest {0} finished games": "Les {0} parties terminées les plus récentes",
 "The newest {0} of {1} finished games": "Les {0} plus récentes sur {1} parties terminées",
-"Show older": "Afficher les plus anciennes"
+"Show older": "Afficher les plus anciennes",
+"This browser is too old for Gobana. Update it, or open this page in another browser.": "Ce navigateur est trop ancien pour Gobana. Mettez-le à jour ou ouvrez cette page dans un autre navigateur."
 }

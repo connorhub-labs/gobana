@@ -3422,5 +3422,6 @@
 "This result can't be counted any more": "นับผลนี้ไม่ได้แล้ว",
 "The newest {0} finished games": "เกมที่จบล่าสุด {0} เกม",
 "The newest {0} of {1} finished games": "เกมที่จบล่าสุด {0} จาก {1} เกม",
-"Show older": "แสดงเกมเก่ากว่า"
+"Show older": "แสดงเกมเก่ากว่า",
+"This browser is too old for Gobana. Update it, or open this page in another browser.": "เบราว์เซอร์นี้เก่าเกินไปสำหรับ Gobana โปรดอัปเดต หรือเปิดหน้านี้ในเบราว์เซอร์อื่น"
 }

@@ -3422,5 +3422,6 @@
 "This result can't be counted any more": "Этот результат уже нельзя засчитать",
 "The newest {0} finished games": "Последние завершённые партии: {0}",
 "The newest {0} of {1} finished games": "Последние завершённые партии: {0} из {1}",
-"Show older": "Показать более старые"
+"Show older": "Показать более старые",
+"This browser is too old for Gobana. Update it, or open this page in another browser.": "Этот браузер слишком старый для Gobana. Обновите его или откройте эту страницу в другом браузере."
 }

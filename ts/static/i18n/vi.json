@@ -3422,5 +3422,6 @@
 "This result can't be counted any more": "Kết quả này không còn tính được nữa",
 "The newest {0} finished games": "{0} ván đã kết thúc mới nhất",
 "The newest {0} of {1} finished games": "{0} ván mới nhất trong {1} ván đã kết thúc",
-"Show older": "Hiện ván cũ hơn"
+"Show older": "Hiện ván cũ hơn",
+"This browser is too old for Gobana. Update it, or open this page in another browser.": "Trình duyệt này quá cũ đối với Gobana. Hãy cập nhật hoặc mở trang này bằng trình duyệt khác."
 }

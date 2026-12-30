@@ -3422,5 +3422,6 @@
 "This result can't be counted any more": "이 결과는 더 이상 반영할 수 없어요",
 "The newest {0} finished games": "최근에 끝난 대국 {0}개",
 "The newest {0} of {1} finished games": "끝난 대국 {1}개 중 최근 {0}개",
-"Show older": "이전 대국 더 보기"
+"Show older": "이전 대국 더 보기",
+"This browser is too old for Gobana. Update it, or open this page in another browser.": "이 브라우저는 너무 오래되어 Gobana를 사용할 수 없습니다. 업데이트하거나 다른 브라우저에서 이 페이지를 여세요."
 }

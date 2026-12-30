@@ -3422,5 +3422,6 @@
 "This result can't be counted any more": "这个结果已无法计入",
 "The newest {0} finished games": "最近结束的 {0} 局",
 "The newest {0} of {1} finished games": "已结束的 {1} 局中最近的 {0} 局",
-"Show older": "显示更早的"
+"Show older": "显示更早的",
+"This browser is too old for Gobana. Update it, or open this page in another browser.": "此浏览器版本太旧，无法使用 Gobana。请更新浏览器，或用其他浏览器打开此页面。"
 }

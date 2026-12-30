@@ -278,6 +278,7 @@ body.ingame #idlebar{display:none}
 <div id="playseg" hidden><div class="seg" role="tablist" aria-label="Opponent" style="grid-template-columns:repeat(3,minmax(0,1fr))"><button data-pm="people" role="tab">People</button><button data-pm="bots" role="tab">Bots</button><button data-pm="local" role="tab">Wi-Fi & clubs</button></div></div>
 <div id="srvbar" hidden></div>
 <main>
+  <p id="oldbrowser" class="card" hidden>This browser is too old for Gobana. Update it, or open this page in another browser.</p>
   <section id="v-games"></section>
   <section id="v-play" hidden></section>
   <section id="v-bots" hidden></section>
@@ -413,7 +414,9 @@ const I18N_NOT=/(^|[^a-z’'])(not|never|no longer|cannot|[a-z]+n['’]t)$/i;
 /* The values that are a person's name (or a club's), told by the words around them: a player called "Black", "Won" or "Fox"
    keeps the name. ("Your opponent" and "Friend" are the page's own words for somebody.) */
 const NAME_NEXT=/^(?:'s (?:game|move|lobby|app|offer|connection dropped)\b| (?:challenges you|declined|said no|invites you|wants|offers|asks|asked|has asked|agreed|allowed|also accepted|accepted|accepts|cancelled|joined|left\b(?! to )|is back|is hosting|is invited|is online now|is already one|is on your|from your friends|withdrew|answered (?:your|with)|isn't on (?:IGS|\{)|isn't online|isn't taking messages|plays it|didn't (?:agree|start|answer|accept|share)|hasn't answered the count|\(you\)|\(B\)|\(W\)))/;
-const NAME_PREV=/(?:\b(?:Inviting|Challenging|Accepting|Added|Asked|add|[Cc]hallenge sent to|sent again to|(?:[Cc]hallenge|[Ii]nvitation) to|(?<!sent, )waiting for|inviting|[Hh]osted by|made by|against|vs|game with|conversation with|full for|called|did you mean|(?<!to the )[Cc]lub:|[Yy]our game:|Black team|White team) |· by |\b(?:Black|White) \()$/;
+/* (No lookbehind in the page's patterns: Safari before 16.4 can't read them, and then none of this script runs) */
+const NAME_BEFORE=/(?:\b(?:Inviting|Challenging|Accepting|Added|Asked|add|[Cc]hallenge sent to|sent again to|(?:[Cc]hallenge|[Ii]nvitation) to|waiting for|inviting|[Hh]osted by|made by|against|vs|game with|conversation with|full for|called|did you mean|[Cc]lub:|[Yy]our game:|Black team|White team) |· by |\b(?:Black|White) \()$/;
+const NAME_PREV={test:s=>NAME_BEFORE.test(s)&&!/(?:sent, waiting for|to the [Cc]lub:) $/.test(s)};
 const OWN_WHO=/^(your|the) |^Friend$/i;
 function trPattern(core,label="",dot=false){
   if(core.length>1000) return undefined;            // (none of ours is near as long, and trying them all on such a line takes seconds)
@@ -526,7 +529,7 @@ function i18nBuild(d){
     if(!/\{\d+\}/.test(k)){ I18N.exact.set(k,v); continue; }
     const re=new RegExp("^"+k.replace(/[.*+?^$()|[\]\\]/g,"\\$&").replace(/\{(\d+)\}/g,"(.*?)").replace(/\{|\}/g,m=>"\\"+m)+"$");
     // index by the longest whole literal word (not glued to a value, as in "game{1}"); patterns with none are checked always
-    const words=[...k.toLowerCase().matchAll(/(?<![a-z’'}])[a-z’']{2,}(?![a-z’'{])/g)].map(x=>x[0]);
+    const words=[...k.toLowerCase().matchAll(/(^|[^a-z’'])([a-z’']{2,})(?![a-z’'{])/g)].filter(x=>x[1]!=="}").map(x=>x[2]);
     const bits=k.split(/\{\d+\}/), p={k,re,to:v,names:new Set(bits.slice(1).map((x,i)=>NAME_NEXT.test(x)||NAME_PREV.test(bits[i])?i:-1)),dot:k.includes(" · "),n:k.replace(/\{\d+\}/g,"").length,goes:k.split(/\{\d+\}/).slice(1).map(x=>/^ ?[a-z]/i.test(x))};      // (goes: words follow that value)
     if(!words.length){ if(/[A-Za-z]{2,}/.test(k)) I18N.loose.push(p); continue; }
     const w=words.reduce((a,b)=>b.length>a.length?b:a);
@@ -7121,6 +7124,16 @@ fetch("/api/report/status",{cache:"no-store"}).then(r=>r.json()).then(d=>setRepo
 { const o=location.hash.match(/^#ogs-oauth=(\w+)/); if(o){ history.replaceState(null,"",location.pathname);
     setTimeout(()=>{ toast({ok:"Connected to OGS ✓ — signing in…",denied:"OGS sign-in was cancelled",expired:"That OGS sign-in took too long — try again",failed:"OGS didn't accept the sign-in — check the Client ID and Redirect URI"}[o[1]]||"OGS: "+o[1], o[1]==="ok"?"ok":"bad", 8000); showTab("profile"); },400); } }
 openLink(true); window.addEventListener("hashchange",()=>openLink());
+</script>
+<script>
+/* A browser that can't read the script above runs none of it (its first line makes PAGE_ERRS): say so. Only what the oldest browsers know in here. */
+if(!window.PAGE_ERRS) (function(){
+  var p=document.getElementById("oldbrowser"), l=navigator.language||"en", x=new XMLHttpRequest();
+  p.hidden=false; document.getElementById("srv").hidden=true;
+  l=/^zh-(tw|hk|mo|hant)/i.test(l)?"zh-Hant":/^zh/i.test(l)?"zh-Hans":/^pt/i.test(l)?"pt-BR":l.split("-")[0].toLowerCase(); if(l==="en") return;
+  x.onload=function(){ try{ var t=JSON.parse(x.responseText)[p.textContent]; if(t) p.textContent=t; }catch(e){} };
+  x.open("GET","/static/i18n/"+l+".json"); x.send();
+})();
 </script>
 </body>
 </html>
