@@ -65,7 +65,7 @@ body.flatstones circle[fill="url(#gk)"],body.flatstones circle[fill="url(#rgk)"]
 body.flatstones circle[fill="url(#gw)"],body.flatstones circle[fill="url(#rgw)"]{fill:#f4f4f0;stroke:#777;stroke-width:.8}
 #turnchip{position:fixed;left:50%;bottom:calc(70px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:59;background:rgba(44,52,64,.96);border:1px solid var(--warn);color:inherit;padding:7px 14px;border-radius:99px;font-size:14px;max-width:90vw;box-shadow:0 4px 14px #0006;cursor:pointer}
 #turnchip.quiet{border-color:#5a6676;font-size:13px;padding:5px 12px;opacity:.9}#turnchip b{color:var(--warn)}
-#toast:empty{opacity:0}#boardwrap:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.sro{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#toast:empty{opacity:0}#boardwrap:focus-visible,#rsvg:focus-visible{outline:2px solid var(--accent);outline-offset:2px}#rsvg:focus:not(:focus-visible){outline:none}.sro{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #toast.ok{border-color:var(--accent)}#toast.bad{border-color:var(--bad);color:#ffc9c9}#toast.wait{border-color:var(--warn)}#toast.info{border-color:#5a6676}
 /* game view */
 #game{display:none}
@@ -371,7 +371,7 @@ function tr(t){
   const lead=/^\s*/.exec(t)[0], trail=/\s*$/.exec(t)[0], whole=t.trim().replace(/\s+/g," ");
   const m=I18N_EDGE.exec(t), core=m[2].replace(/\s+/g," "), tail=m[3].trim();
   const edged=v=>m[1]+v+(tail?m[3].slice(m[3].lastIndexOf(tail)+tail.length):m[3]);
-  let out=t, v;
+  let out=t, v, same=false;                       // (same: we have it, and the translation reads like the English)
   // (a label we have, "Saved login isn't working:": only a pattern that begins with it may take the whole line)
   const col=whole.indexOf(": "), label=col>0&&trExact(whole.slice(0,col+1))!==undefined?whole.slice(0,col+1):"";
   // 1. the whole text, or its core without edge punctuation, as one piece
@@ -383,11 +383,13 @@ function tr(t){
     //    ("Endgame · Ranked · H1"), before any other pattern can swallow the rest
     if(whole.includes(" · ")){ if((v=trPattern(whole,label,true))!==undefined) out=lead+v+trail; else{ const parts=whole.split(" · "), tp=parts.map(tr); if(tp.some((x,i)=>x!==parts[i])) out=lead+tp.join(" · ")+trail; } }
     // 3. patterns with values ("{0} live games on {1}")
-    if(out===t){ if((v=trPattern(whole,label))!==undefined) out=lead+v+trail; else if(core&&core!==whole&&(v=trPattern(core,label))!==undefined) out=m[1]+v+m[3]; }
+    if(out===t){ if((v=trPattern(whole,label))!==undefined){ out=lead+v+trail; same=out===t; } else if(core&&core!==whole&&(v=trPattern(core,label))!==undefined) out=m[1]+v+m[3]; }
     // 4. "Not changed: <why>": the label, then the rest
-    if(out===t){ const c=col;
+    if(out===t&&!same){ const c=col;
       if(c>0){ const h=trCore(whole.slice(0,c+1)), rest=tr(whole.slice(c+2));
-        if(h!==undefined) out=lead+h+" "+rest+trail; else if(rest!==whole.slice(c+2)) out=lead+whole.slice(0,c+2)+rest+trail; } } }
+        if(h!==undefined) out=lead+h+" "+rest+trail; else if(rest!==whole.slice(c+2)) out=lead+whole.slice(0,c+2)+rest+trail; } }
+    // 5. one of our sentences with "…" or "✓" put behind it
+    const sg=out===t&&!same&&I18N.exact.get(col>0?whole.slice(col+2):whole)===undefined?/^([\s\S]*[^\s…✓])( ✓|…)$/.exec(whole):null; if(sg&&(v=tr(sg[1]))!==sg[1]) out=lead+v+sg[2]+trail; }
   if(I18N.cache.size>5000){ I18N.cache.clear(); I18N.outs.clear(); }
   I18N.cache.set(t,out); if(out!==t) I18N.outs.add(out); return out;
 }
@@ -399,6 +401,11 @@ function trExact(core){
 /** A value that ends in "not" ("OGS: not" + " signed in"): the pattern would say the opposite. (Nor does one that begins with a
  *  value take a label with it, "OGS: Edit" + " on DGS": tr does the label and the rest one by one.) */
 const I18N_NOT=/(^|[^a-z’'])(not|never|no longer|cannot|[a-z]+n['’]t)$/i;
+/* The values that are a person's name (or a club's), told by the words around them: a player called "Black", "Won" or "Fox"
+   keeps the name. ("Your opponent" and "Friend" are the page's own words for somebody.) */
+const NAME_NEXT=/^(?:'s (?:game|move|lobby|app|offer|connection dropped)\b| (?:challenges you|declined|said no|invites you|wants|offers|asks|asked|has asked|agreed|allowed|also accepted|accepted|accepts|cancelled|joined|left\b(?! to )|is back|is hosting|is invited|is online now|is already one|is on your|from your friends|withdrew|answered (?:your|with)|isn't on (?:IGS|\{)|isn't online|isn't taking messages|plays it|didn't (?:agree|start|answer|accept|share)|hasn't answered the count|\(you\)|\(B\)|\(W\)))/;
+const NAME_PREV=/(?:\b(?:Inviting|Challenging|Accepting|Added|Asked|add|[Cc]hallenge sent to|sent again to|(?:[Cc]hallenge|[Ii]nvitation) to|(?<!sent, )waiting for|inviting|[Hh]osted by|made by|against|vs|game with|conversation with|full for|called|did you mean|[Cc]lub:|[Yy]our game:|Black team|White team) |· by |\b(?:Black|White) \()$/;
+const OWN_WHO=/^(your|the) |^Friend$/i;
 function trPattern(core,label="",dot=false){
   if(core.length>1000) return undefined;            // (none of ours is near as long, and trying them all on such a line takes seconds)
   const fits=p=>{ if(dot&&!p.dot||label&&!p.k.startsWith(label)) return false; const g=p.re.exec(core); return !!g&&!g.slice(1).some((x,i)=>(p.goes[i]&&I18N_NOT.test(x))||(!i&&p.k[0]==="{"&&/:( |$)/.test(x))); };
@@ -407,7 +414,10 @@ function trPattern(core,label="",dot=false){
   for(const w of words) for(const p of I18N.pats.get(w)||[]) if(p.n>bestN&&fits(p)){ best=p; bestN=p.n; }
   for(const p of I18N.loose) if(p.n>bestN&&fits(p)){ best=p; bestN=p.n; }
   if(!best) return undefined;
-  const g=best.re.exec(core); return g?best.to.replace(/\{(\d+)\}/g,(_,i)=>(best.k.endsWith(": {"+i+"}")||best.k.endsWith(" · {"+i+"}")||/ · /.test(g[+i+1])?tr:trPiece)(g[+i+1]??"")):undefined;      // (after a label, or with a dot in it: a text of its own)
+  // (the sign behind a sentence, "Watching on KGS ✓", isn't part of the value it follows: the sentence, then the sign)
+  const sign=/( ✓|…)$/.exec(core); if(sign&&/\}$/.test(best.k)&&!/[:·] \{\d+\}$/.test(best.k)){ const v=trPattern(core.slice(0,-sign[1].length),label,dot); if(v!==undefined) return v+sign[1]; }
+  const g=best.re.exec(core), who=(i,x)=>best.names.has(i)&&!OWN_WHO.test(x)&&!/ · /.test(x);
+  return g?best.to.replace(/\{(\d+)\}/g,(_,i)=>{ const x=g[+i+1]??""; return who(+i,x)?x:(best.k.endsWith(": {"+i+"}")||best.k.endsWith(" · {"+i+"}")||/ · /.test(x)?tr:trPiece)(x); }):undefined;      // (after a label, or with a dot in it: a text of its own)
 }
 function trCore(core){ const v=trExact(core); return v!==undefined?v:trPattern(core); }
 /** A message that may have several lines (confirm / prompt / alert). */
@@ -508,7 +518,7 @@ function i18nBuild(d){
     const re=new RegExp("^"+k.replace(/[.*+?^$()|[\]\\]/g,"\\$&").replace(/\{(\d+)\}/g,"(.*?)").replace(/\{|\}/g,m=>"\\"+m)+"$");
     // index by the longest whole literal word (not glued to a value, as in "game{1}"); patterns with none are checked always
     const words=[...k.toLowerCase().matchAll(/(?<![a-z’'}])[a-z’']{2,}(?![a-z’'{])/g)].map(x=>x[0]);
-    const p={k,re,to:v,dot:k.includes(" · "),n:k.replace(/\{\d+\}/g,"").length,goes:k.split(/\{\d+\}/).slice(1).map(x=>/^ ?[a-z]/i.test(x))};      // (goes: words follow that value)
+    const bits=k.split(/\{\d+\}/), p={k,re,to:v,names:new Set(bits.slice(1).map((x,i)=>NAME_NEXT.test(x)||NAME_PREV.test(bits[i])?i:-1)),dot:k.includes(" · "),n:k.replace(/\{\d+\}/g,"").length,goes:k.split(/\{\d+\}/).slice(1).map(x=>/^ ?[a-z]/i.test(x))};      // (goes: words follow that value)
     if(!words.length){ if(/[A-Za-z]{2,}/.test(k)) I18N.loose.push(p); continue; }
     const w=words.reduce((a,b)=>b.length>a.length?b:a);
     (I18N.pats.get(w)||I18N.pats.set(w,[]).get(w)).push(p);
@@ -530,7 +540,16 @@ async function i18nStart(){
 }
 { const oc=window.confirm.bind(window), op=window.prompt.bind(window), oa=window.alert.bind(window);
   window.confirm=m=>oc(trMsg(m)); window.prompt=(m,d)=>op(trMsg(m),d); window.alert=m=>oa(trMsg(m)); }
-function setLang(v){ try{ localStorage.setItem("cg_lang",v); }catch(e){} location.reload(); }
+/** Another language: the page loads again, and what was half written (a chat line, a private message, a report) comes back with it */
+function setLang(v){
+  try{ localStorage.setItem("cg_lang",v); }catch(e){}
+  try{ chatDraftSave(); sessionStorage.setItem("cg_drafts",JSON.stringify({chat:S.drafts||{},pm:PMD,bug:S.repDraft||"",me:$("#rwhat")?.value||S.meDraft||""})); }catch(e){}
+  location.reload();
+}
+function draftsBack(){
+  try{ const d=JSON.parse(sessionStorage.getItem("cg_drafts")||"null"); sessionStorage.removeItem("cg_drafts"); if(!d) return;
+    S.drafts=Object.assign(d.chat||{},S.drafts); Object.assign(PMD,d.pm); S.repDraft=S.repDraft||d.bug; S.meDraft=d.me; }catch(e){}
+}
 /* (round 20) labels that have to fit, in every language: the tab bar's (one line; a label too long for its sixth of the
    screen gets a smaller font, down to 9px) and segment bars' (a word wider than its equal column: the bar becomes .fit,
    each button as wide as its word, wrapping to a second row). Nothing changes where the words fit, as in English. */
@@ -554,7 +573,7 @@ function fitLabels(again){
   window.addEventListener("resize",()=>soon(true)); if(document.fonts) document.fonts.ready.then(()=>soon(true)); }
 /* ---------- sounds (made with Web Audio, no files): stone, pass, game start, game end ---------- */
 const SND={on:(()=>{try{return localStorage.getItem("cg_snd")!=="0"}catch(e){return true}})(),ctx:null,last:0};
-function sndCtx(){ if(!SND.ctx){ const C=window.AudioContext||window.webkitAudioContext; if(!C) return null; SND.ctx=new C(); }
+function sndCtx(){ if(!SND.ctx){ const C=window.AudioContext||window.webkitAudioContext; if(!C) return null; try{ SND.ctx=new C(); }catch(e){ return null; } }      // (no sound device: the move goes on)
   if(SND.ctx.state==="suspended") SND.ctx.resume().catch(()=>{}); return SND.ctx; }
 ["pointerdown","keydown","touchstart"].forEach(ev=>document.addEventListener(ev,()=>{ if(SND.on) sndCtx(); },{passive:true}));  // phones need a tap before sound
 function tone(c,t,freq,dur,vol,type="sine",to){ const o=c.createOscillator(), g=c.createGain(); o.type=type; o.frequency.setValueAtTime(freq,t);
@@ -721,8 +740,12 @@ let ws, reqId = 0; const waiting = new Map();
 
 /* ---------- feedback ---------- */
 let toastT;
+let toastN=0;      // (which message is on screen)
+/** "Loading…" at once, for something that can take a while. Call what it gives back when that has ended: it's gone, unless
+ *  another message has come since. */
+function loadingSay(){ toast("Loading…","wait",0); const n=toastN; return ()=>{ if(n===toastN) toastOff(); }; }
 function toast(msg, kind="ok", ms=2600){
-  const t=$("#toast"); t.className=kind; t.textContent=msg;
+  const t=$("#toast"); t.className=kind; t.textContent=msg; toastN++;
   if(kind==="bad"){ try{ if(ws&&ws.readyState===1) ws.send(JSON.stringify({id:0,op:"clientlog",server:S.game?S.game.server:S.srv,game_id:S.game?S.game.id:null,text:msg,
       extra:ready(S.game)?{moves:(S.game.moves||[]).length,phase:S.game.phase,me:S.game.me,to_move:S.game.clock&&S.game.clock.to_move,view:S.view,pending:(p=>p&&[p.x,p.y])(movePending(S.game))}:null})); }catch(e){} }
   clearTimeout(toastT); if(ms) toastT=setTimeout(toastOff, ms);
@@ -1109,7 +1132,7 @@ function showTab(t){
 /* ---------- profile: my account on every server ---------- */
 /* redrawing Me (profiles finished loading, a refresh) must not throw away a problem report being written */
 function renderProfile(){
-  const draft=$("#rwhat")?$("#rwhat").value:"";
+  const draft=$("#rwhat")?$("#rwhat").value:S.meDraft||""; S.meDraft="";
   renderProfileNow();
   if(draft && $("#rwhat") && !$("#rwhat").value){ $("#rwhat").value=draft; reportShow(); }
 }
@@ -1572,7 +1595,7 @@ function bindServers(){
     S.srvBusy=true; toast(`${l}: ${md==="hidden"?"Hiding…":on?"Turning on…":md==="watch"?"Signing out…":"Signing in…"}`,"wait",0);
     try{ const r=await (await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({server_modes:{[k]:md}})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
-      c.mode=md;
+      c.mode=md; delete S.signTry[k];                               // (a sign-in still tried for has nothing more to say)
       toast(md==="hidden"?((r.restart_needed||[]).includes(k)?`${l} is hidden ✓ Restart Gobana to disconnect it`:`${l} is hidden and disconnected ✓`):on?`${l}: turned on ✓`:md==="watch"?`${l}: signed out ✓`:`${l}: signing in ✓`,"ok",5000); }
     catch(x){ toast(`${l} not changed: `+x.message,"bad",8000); }
     S.srvBusy=false; if(S.tab==="profile"&&!S.game) meDraw();
@@ -1975,8 +1998,8 @@ function renderPlay(){
   // without a login the forms can't be used: only what's needed shows (Little Golem's Waiting Room and ladders are public)
   const locked=S.playLocked=needsLogin(k); if(locked&&k!=="littlegolem") top="";
   el.innerHTML=`<div id="tinvites"></div><div id="reqtop"></div>`+activeCard()+srvNote(k,true)+(k==="ogs"?eventsCard():"")+(locked?"":myRankCard(k))+top+(locked?"":pfNoteHTML(k))+`<h2>${k==="igs"||k==="tygem"?"Players & requests":k==="dgs"?"Game offers":(k==="playgo"||k==="fox")?"Your search":k==="playok"?"Tables waiting for an opponent":k==="littlegolem"?"Invitations you've sent":"Open games"} on ${l}</h2>
-      ${k==="igs"||k==="tygem"?igsFilterHTML():""}<div class="row" style="gap:8px;margin-bottom:8px${k==="igs"||k==="tygem"?";display:none":""}"><select id="fs"><option value="all">All sizes</option>${SIZES.map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select>
-      ${k==="ogs"||k==="kgs"?`<select id="fsp"><option value="all">All speeds</option><option value="live">Live</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="correspondence">Correspondence</option></select>`:""}
+      ${k==="igs"||k==="tygem"?igsFilterHTML():""}<div class="row" style="gap:8px;margin-bottom:8px${k==="igs"||k==="tygem"?";display:none":""}"><select id="fs" aria-label="Board size"><option value="all">All sizes</option>${SIZES.map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select>
+      ${k==="ogs"||k==="kgs"?`<select id="fsp" aria-label="Speed"><option value="all">All speeds</option><option value="live">Live</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="correspondence">Correspondence</option></select>`:""}
       ${PULL.has(k)&&k!=="igs"?`<button class="b" id="sref">Refresh</button>`:""}</div>
       <div id="seeklist"></div>`;
   if($("#fs")) $("#fs").value=playFilter.size;
@@ -2848,8 +2871,8 @@ function renderWatch(){
     if(!phases) W.phase="all";
     el.innerHTML=`<div id="wbg"></div>`+(all?"":srvNote(k,false))+`<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap">
         <div id="wphase" class="seg" role="tablist" aria-label="Game stage" style="grid-template-columns:repeat(6,minmax(0,1fr));width:100%"${phases?"":" hidden"}>${Object.entries(PHASE_SHORT).map(([v,l],i)=>`<button data-ph="${v}" role="tab" title="${esc(PHASE_LABEL[v])}" style="grid-column:span ${i<3?2:3}">${l}</button>`).join("")}</div>
-        <select id="wsize"><option value="all">All sizes</option><option value="19x19">19×19</option><option value="13x13">13×13</option><option value="9x9">9×9</option><option value="other">Other</option></select>
-        ${k==="ogs"||k==="kgs"||k==="littlegolem"||all?`<select id="wbots"><option value="1">No bot games</option><option value="0">Include bots</option></select>`:""}
+        <select id="wsize" aria-label="Board size"><option value="all">All sizes</option><option value="19x19">19×19</option><option value="13x13">13×13</option><option value="9x9">9×9</option><option value="other">Other</option></select>
+        ${k==="ogs"||k==="kgs"||k==="littlegolem"||all?`<select id="wbots" aria-label="Bots"><option value="1">No bot games</option><option value="0">Include bots</option></select>`:""}
         <button class="b" id="wref">Refresh</button></div>
       ${k==="fox"||all?"":`<div class="row" style="gap:8px;margin-top:8px"><input id="wid" class="grow" placeholder="${k==="playgo"?`${LABEL[k]} game link or ID`:k==="ogs"?`${LABEL[k]} game number or link`:`${LABEL[k]} game number`}" inputmode="url"><button class="b" id="wgo">Open</button></div>`}</div>
       <div class="sub" id="wcount" style="margin:0 2px 6px"></div><div class="sub" id="wsrvs" style="margin:0 2px 8px"></div><div id="wl"></div><div id="wmore"></div>`;
@@ -2932,9 +2955,9 @@ function drawWatch(){
 }
 
 /* game cards are divs with click handlers: make them reachable and usable from the keyboard too */
-new MutationObserver(()=>{ document.querySelectorAll(".card[data-hg],.card[data-g],.card[data-w]").forEach(c=>{
+new MutationObserver(()=>{ document.querySelectorAll(".card[data-hg],.card[data-g],.card[data-w],.card[data-pzc]").forEach(c=>{
   if(!c.hasAttribute("tabindex")){ c.tabIndex=0; c.setAttribute("role","button"); } }); }).observe(document.body,{childList:true,subtree:true});
-document.addEventListener("keydown",e=>{ const c=e.target; if((e.key==="Enter"||e.key===" ") && c.matches && c.matches(".card[data-hg],.card[data-g],.card[data-w]")){ e.preventDefault(); c.click(); } });
+document.addEventListener("keydown",e=>{ const c=e.target; if((e.key==="Enter"||e.key===" ") && c.matches && c.matches(".card[data-hg],.card[data-g],.card[data-w],.card[data-pzc]")){ e.preventDefault(); c.click(); } });
 
 /* ---------- game ---------- */
 $("#snd").onclick=()=>{ SND.on=!SND.on; try{localStorage.setItem("cg_snd",SND.on?"1":"0")}catch(e){} sndButton(); if(SND.on){ sndCtx(); play("stone"); } };
@@ -3722,7 +3745,7 @@ function renderActions(){
       // (servers that take a resignation only on your turn — Little Golem — say so on the button instead of failing)
       h+= caps.resign_my_turn && !myTurn(g) ? `<button class="b quiet" id="a-res" style="grid-column:1/-1" disabled title="${esc(tr(String(caps.resign_my_turn)))}">Resign… <span class="sub">${esc(trT("on your turn"))}</span></button>`
         : `<button class="b quiet" id="a-res" style="grid-column:1/-1">Resign…</button>`;
-    } else stt.innerHTML=`<span>Watching live</span> · <span>move ${g.moves.length}</span>`+(g.clock&&g.clock.to_move?` · <span>${g.clock.to_move==="black"?esc(g.black.name):esc(g.white.name)} to play</span>`:"");
+    } else stt.innerHTML=`<span>Watching live</span> · <span>move ${g.moves.length}</span>`+(g.clock&&g.clock.to_move?` · <span>${esc(trT("{0} to play",g.clock.to_move==="black"?g.black.name:g.white.name))}</span>`:"");
   } else if(g.phase==="stone removal" && g.server==="playok"){
     const pc=g.pok_count;
     // (each sentence its own piece of text, so each is translated: joined, they matched no translation)
@@ -3813,7 +3836,7 @@ function endedNow(g){ (S.endedNow=S.endedNow||new Set()).add(gameKey(g.server,g.
 /* ---------- the game record (SGF), for any server ---------- */
 /** A result as SGF writes it: "B+R", "W+3.5", "W+" (won, some other way), "0" (a draw), "Void" (no result); "" when it isn't known */
 function resultSgf(winner,outcome){
-  const o=String(outcome||"").trim().toLowerCase(), c=/^([bw])\+(.*)$/.exec(o), w=c?c[1].toUpperCase():winner==="black"?"B":winner==="white"?"W":"", how=c?c[2]:o, n=how.match(/[\d.]+/);
+  const o=String(outcome||"").trim().toLowerCase(), c=/^([bw])\+(.*)$/.exec(o), w=c?c[1].toUpperCase():winner==="black"?"B":winner==="white"?"W":"", how=c?c[2]:o, n=how.match(/\d[\d.]*/);
   if(!w) return /^(draw|jigo)$/.test(o)?"0":o==="no result"?"V"+"oid":"";
   return w+"+"+(/resign|^r$/.test(how)?"R":/time|^t$/.test(how)?"T":/forfeit|^f$/.test(how)?"F":n?n[0]:"");
 }
@@ -4159,7 +4182,7 @@ function aiAnalyze(src){ const p=aiPref(); if(p.svc&&AI_SITES[p.svc]&&!(p.svc===
 function aiChooser(src,o){
   o=o||{}; const old=$("#aich"); if(old) old.remove();
   const opts=Object.entries(AI_SITES).filter(([k])=>!(k==="server"&&(o.noserver||!(src&&src.url&&/online-go\.com/.test(src.url))))).filter(([k])=>k!=="custom"||aiPref().url);
-  const el=document.createElement("div"); el.id="aich"; el.setAttribute("role","dialog"); el.setAttribute("aria-label","Analyze with AI");
+  const el=document.createElement("div"); el.id="aich"; el.setAttribute("role","dialog"); el.setAttribute("aria-modal","true"); el.setAttribute("aria-label","Analyze with AI");
   el.style.cssText="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center";
   el.innerHTML=`<div class="card" style="width:100%;max-width:520px;max-height:calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px);overflow:auto;margin:0 0 calc(env(safe-area-inset-bottom) + 8px);border-radius:14px 14px 0 0">
     <b>${src?"Analyze this game with AI":"AI analysis: what do you use?"}</b><div class="sub" style="margin:4px 0 10px">Gobana doesn't run an AI itself: it hands the game to the service or app you pick.</div>
@@ -4202,8 +4225,11 @@ function rvMerge(){
   rvCut();
   return changed;
 }
-/** Twelve reviews at most: one goes (rvOldest), and it says so */
-function rvCut(added){ while(RV.list.length>12){ const old=RV.list.splice(rvOldest(added),1)[0]; toast(trT("Closed a review you hadn't used for a while ({0}) to make room",rvTitle(old)),"wait",7000); } }
+/** Over twelve reviews, one goes (rvOldest) and it says so, together with what the caller has to say; more than twelve stay
+ *  when there's something of the person's own in them. */
+function rvCut(added,said){ const gone=[];
+  for(let i;RV.list.length>12&&(i=rvOldest(added))>=0;) gone.push(trT("Closed a review you hadn't used for a while ({0}) to make room",rvTitle(RV.list.splice(i,1)[0])));
+  if(gone.length||said) toast([...(said?[said.text]:[]),...gone].join(" "),gone.length?"wait":said.kind,gone.length?7000:said.ms); }
 window.addEventListener("storage",e=>{ if(e.key==="cg_reviews"&&rvMerge()&&S.tab==="review"&&!S.game&&(RV.mode||"reviews")==="reviews"&&(document.activeElement?.id==="rvcm"||!/TEXTAREA|INPUT/.test(document.activeElement?.tagName||""))) rvNews(); });
 let rvSaveT=0;
 function rvSave(){ clearTimeout(rvSaveT); rvSaveT=setTimeout(rvSaveNow,300); }
@@ -4246,27 +4272,25 @@ function newReview(o){
 }
 /** A player's name in a review; the stand-ins the page writes itself ("Black", "You") show in the page's language. */
 const PNAMES=new Set(["Black","White","You","Friend","Practice bot"]);
-const pName=n=>PNAMES.has(n)?tr(n):n;
-function rvTitle(rv){ const s=x=>String(pName(x)||"?").slice(0,12); return (rv.title||"").slice(0,24)||`${s(rv.black.name)} – ${s(rv.white.name)}`; }
+const pName=(n,rv)=>PNAMES.has(n)&&!rv?.src?.server?tr(n):n;      // (in a server's game it's somebody's name)
+function rvTitle(rv){ const s=x=>String(pName(x,rv)||"?").slice(0,12); return (rv.title||"").slice(0,24)||`${s(rv.black.name)} – ${s(rv.white.name)}`; }
 /** What somebody wrote or tried in a review, as one number: variations, notes and marks */
 function rvSig(rv){ let h=0; const add=s=>{ for(let i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))|0; }, todo=[rv.root];
   while(todo.length){ const n=todo.pop(); if(n!==rv.root&&!n.main) add(n.c+":"+n.m); if(n.cm) add("C"+n.cm); for(const k in n.mk||{}) add("M"+k+n.mk[k]); for(const c of n.ch) todo.push(c); }
   return h; }
 /** Is there something of the person's own in it, that opening the game or the file again wouldn't bring back? */
 const rvOwn=rv=>rvSig(rv)!==(rv.sig||0)||!rv.src?.server&&!rv.src?.file&&rv.root.ch.length>0;
-/** The review to close when there are too many: not the one shown, the one just added, nor a Wi-Fi game still going. One
- *  with nothing of the person's own first, then the one not used for the longest time (one used in the last ten minutes
- *  only when there's no other: it may be open in another window). */
-function rvOldest(added){ const l=RV.list, now=Date.now(), used=r=>r.used||r.created||0;
-  const can=l.filter(r=>r.id!==RV.cur&&r.id!==added&&!(r.local&&r.local.gid&&!r.local.over)), late=r=>now-used(r)<600000?1:0;
-  if(!can.length) return l.findIndex(r=>r.id!==RV.cur);
-  const own=new Map(can.map(r=>[r,rvOwn(r)?1:0]));
-  return l.indexOf(can.reduce((a,b)=>(late(b)-late(a)||own.get(b)-own.get(a)||used(b)-used(a))<0?b:a)); }
-/** keep: the one on screen stays there */
-function rvAdd(rv,keep){
+/** The review to close when there are too many (-1: none): not the one shown, the one just added, nor a Wi-Fi game still
+ *  going, and never one with something of the person's own. The one not used for the longest time (one used in the last ten
+ *  minutes only for a new one and when there's no other: it may be open in another window, or be looked at in turns). */
+function rvOldest(added){ const l=RV.list, now=Date.now(), used=r=>r.used||r.created||0, late=r=>now-used(r)<600000?1:0;
+  const can=l.filter(r=>r.id!==RV.cur&&r.id!==added&&!(r.local&&r.local.gid&&!r.local.over)&&!rvOwn(r)&&(added||!late(r)));
+  return can.length?l.indexOf(can.reduce((a,b)=>(late(b)-late(a)||used(b)-used(a))<0?b:a)):-1; }
+/** keep: the one on screen stays there; said: {text, kind, ms}, what to say about it */
+function rvAdd(rv,keep,said){
   rv.used=Date.now(); rv.sig=rvSig(rv);
   RV.list.push(rv); if(!keep||!RV.cur) RV.cur=rv.id;
-  rvCut(rv.id); rvSave();
+  rvCut(rv.id,said); rvSave();
 }
 /* the game's moves as the main line; new moves of a live game are added as they come */
 function rvSync(rv,g){
@@ -4393,7 +4417,9 @@ function sgfText(buf){
   return (ca&&!/^utf-?8$/i.test(ca)?read(ca,true)??read(ca):null)??read(own,true)??read("gb18030",true)??read("utf-8");
 }
 /** What to say once a record is open: which game it is when the file holds several */
-const openedSgf=(v,name)=>{ const n=v.more||0; delete v.more; if(v.src?.odd) return trT("{0} is damaged or cut short. What could be read is open, up to move {1}.",name,rvMain(v).length); return n?trT("Opened {0} ✓ The file holds {1} games: this is the first.",name,n+1):trT("Opened {0} ✓",name); };
+const openedSgf=(v,name)=>{ const n=v.more||0, odd=v.src?.odd; delete v.more;
+  const text=odd?trT("{0} is damaged or cut short. What could be read is open, up to move {1}.",name,rvMain(v).length):n?trT("Opened {0} ✓ The file holds {1} games: this is the first.",name,n+1):trT("Opened {0} ✓",name);
+  return {text,kind:odd?"wait":"ok",ms:text.length>60?6000:2600}; };
 /** The first node's properties that a review has a place of its own for */
 const SGF_OWN=/^(GM|FF|CA|AP|SZ|GN|PB|BR|PW|WR|KM|RU|RE|DT|PL|AB|AW|AE|B|W|C|TR|SQ|CR|MA|LB)$/;
 function sgfToReview(text,fname){
@@ -4471,7 +4497,8 @@ function reviewSgf(rv){
 /* ---------- drawing and controls ---------- */
 function rvBoardSvg(rv,pos,est){
   const W=rv.W,H=rv.H,c=30,pad=c,vw=pad*2+c*(W-1),vh=pad*2+c*(H-1),X=x=>pad+x*c,Y=y=>pad+y*c;
-  let s=`<svg viewBox="0 0 ${vw} ${vh}" id="rsvg"><defs>
+  RB.seen.set(++RB.n,{rv,pos,est}); RB.seen.delete(RB.n-6); rbKeep();
+  let s=`<svg viewBox="0 0 ${vw} ${vh}" id="rsvg" data-n="${RB.n}" tabindex="0" role="application" aria-label="Go board: the arrow keys move, Enter plays"><defs>
     <radialGradient id="rgk" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#555"/><stop offset="1" stop-color="#050505"/></radialGradient>
     <radialGradient id="rgw" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#cfcfc8"/></radialGradient></defs>
     <rect width="${vw}" height="${vh}" rx="6" fill="var(--wood)"/>`;
@@ -4494,7 +4521,7 @@ function rvBoardSvg(rv,pos,est){
       : t==="MA"?`<path d="M${cx-7} ${cy-7}L${cx+7} ${cy+7}M${cx+7} ${cy-7}L${cx-7} ${cy+7}" stroke="${col}" stroke-width="2.4"/>`
       : t.startsWith("LB:")?`<text x="${cx}" y="${cy+5}" font-size="14" font-weight="700" text-anchor="middle" fill="${col}">${esc(t.slice(3,6))}</text>`:""; }
   if(node.ch.length>1) node.ch.forEach((ch,i)=>{ const [x,y]=ch.m||[-1,-1]; if(x>=0&&!pos.b[y][x]) s+=`<circle cx="${X(x)}" cy="${Y(y)}" r="9" fill="var(--accent)" opacity=".85"/><text x="${X(x)}" y="${Y(y)+4}" font-size="11" font-weight="700" text-anchor="middle" fill="#0c1a17">${String.fromCharCode(65+i)}</text>`; });
-  return s+`<rect id="rhit" width="${vw}" height="${vh}" fill="transparent"/></svg>`;
+  return s+`<rect id="rcur" width="28.2" height="28.2" rx="4" fill="none" stroke="#1f7ae0" stroke-width="2.4" visibility="hidden"/><rect id="rhit" width="${vw}" height="${vh}" fill="transparent"/></svg>`;
 }
 function rvTreeSvg(rv){
   // x = move number, y = line; each variation takes the next free row below its parent's
@@ -4564,6 +4591,47 @@ setInterval(()=>{
   const key=`${g.server}/${g.id}/${(g.moves||[]).length}/${n}`; if(key===lastSpoken) return; lastSpoken=key; speak(n);
 },250);
 
+/* The boards of Study and of games on this device, the same way: Tab, arrows, Enter. Such a board is drawn anew after each
+   step, so a new drawing takes the keyboard over from the one it replaces. */
+const RB={on:false,had:false,ptr:false,x:0,y:0,last:"",n:0,seen:new Map()};
+const rbEl=()=>[...document.querySelectorAll("#rsvg")].filter(e=>e.getClientRects().length).pop()||null;
+const rbAt=el=>RB.seen.get(+el.dataset.n);
+/** The points the drawing shows (a problem shows only its part of the board) */
+function rbIn(el){ const v=el.viewBox.baseVal, {rv}=rbAt(el); return {x0:Math.max(0,Math.ceil((v.x-15)/30)),y0:Math.max(0,Math.ceil((v.y-15)/30)),x1:Math.min(rv.W-1,Math.floor((v.x+v.width-45)/30)),y1:Math.min(rv.H-1,Math.floor((v.y+v.height-45)/30))}; }
+function rbText({rv,pos,est},x,y){
+  const v=pos.b[y][x], p=LET[x]+(rv.H-y); let t=trT(v===1?"{0}, black stone":v===2?"{0}, white stone":"{0}, empty",p);
+  if(pos.last&&pos.last[0]===x&&pos.last[1]===y) t=trT("{0}, last move",t);
+  if(v&&est&&est.dead.has(x+","+y)) t=trT("{0}, marked dead",t);
+  return t;
+}
+function rbDraw(el){ const r=el.querySelector("#rcur"); if(!r) return; r.setAttribute("x",30+RB.x*30-14.1); r.setAttribute("y",30+RB.y*30-14.1); r.setAttribute("visibility",RB.on?"visible":"hidden"); }
+/** The board has the keyboard: on the last move or in the middle, or where the cursor was in the drawing before it (again) */
+function rbFocus(el,again){
+  const at=rbAt(el); if(!at) return; const q=rbIn(el), l=at.pos.last&&at.pos.last[0]>=0?at.pos.last:null, last=l?l.join():"";
+  if(!again){ RB.x=l?l[0]:(q.x0+q.x1)>>1; RB.y=l?l[1]:(q.y0+q.y1)>>1; }
+  RB.x=Math.max(q.x0,Math.min(q.x1,RB.x)); RB.y=Math.max(q.y0,Math.min(q.y1,RB.y)); RB.on=RB.had=true; RB.el=el; rbDraw(el);
+  kbSay(again&&l&&last!==RB.last?rbText(at,l[0],l[1]):rbText(at,RB.x,RB.y)); RB.last=last;      // (the answer to your move is read out)
+}
+/** A board is about to be drawn: once it's on the page it has the keyboard, if the one before it had */
+function rbKeep(){
+  if(!RB.had) return;
+  setTimeout(()=>{ const el=rbEl(), a=document.activeElement; if(!RB.had||!el||a&&a!==document.body&&a!==el) return; RB.again=true; if(a===el) rbFocus(el,true); else el.focus({preventScroll:true}); RB.again=false; },0);
+}
+document.addEventListener("focusin",e=>{ if(e.target.id!=="rsvg"){ RB.had=RB.on=false; return; } if(!RB.ptr) rbFocus(e.target,RB.again||RB.had&&RB.el===e.target); });
+document.addEventListener("focusout",e=>{ if(e.target.id==="rsvg"){ RB.on=false; rbDraw(e.target); } });
+document.addEventListener("pointerdown",e=>{ RB.ptr=true; RB.had=false; if(RB.on){ RB.on=false; const el=rbEl(); if(el) rbDraw(el); } },true);
+document.addEventListener("keydown",e=>{
+  if(e.key==="Tab") RB.ptr=false;
+  const el=e.target; if(!el||el.id!=="rsvg"||e.altKey||e.ctrlKey||e.metaKey||!rbAt(el)) return;
+  const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key], enter=e.key==="Enter"||e.key===" ";
+  if(!enter&&!(d&&RB.on)) return;
+  e.preventDefault(); e.stopPropagation(); if(enter&&e.repeat) return;
+  if(!RB.on){ RB.ptr=false; return rbFocus(el); }
+  if(d){ const q=rbIn(el); RB.x=Math.max(q.x0,Math.min(q.x1,RB.x+d[0])); RB.y=Math.max(q.y0,Math.min(q.y1,RB.y+d[1])); rbDraw(el); return kbSay(rbText(rbAt(el),RB.x,RB.y)); }
+  // what a tap there does
+  const p=el.createSVGPoint(); p.x=30+RB.x*30; p.y=30+RB.y*30; const s=p.matrixTransform(el.getScreenCTM());
+  el.querySelector("#rhit").dispatchEvent(new MouseEvent("click",{bubbles:true,clientX:s.x,clientY:s.y}));
+},true);
 /* ---------- a picture of the board (PNG): for chats and forums ---------- */
 async function boardPng(svg){
   const cs=getComputedStyle(document.documentElement), v=k=>cs.getPropertyValue(k).trim();
@@ -4723,7 +4791,7 @@ function botMove(rv,c){
 function renderLocalGame(el,chips,rv){
   const L=rv.local, pos=rvPos(rv), node=pos.node||rv.root, c=rvToPlay(rv,node);
   const est=L.over&&!L.resigned&&!L.left?localScore(rv):null;
-  const turn=L.over?"":L.kind==="two"?`${c===1?"Black":"White"} to play`:c===L.me?`Your move (${c===1?"Black":"White"})`:L.kind==="bot"?"The bot is thinking…":`${esc((L.me===1?rv.white:rv.black).name)}'s move`;
+  const turn=L.over?"":L.kind==="two"?`${c===1?"Black":"White"} to play`:c===L.me?`Your move (${c===1?"Black":"White"})`:L.kind==="bot"?"The bot is thinking…":esc(trT("{0}'s move",pName((L.me===1?rv.white:rv.black).name)));
   el.innerHTML=chips+`<div class="card" style="padding:10px 12px"><b>${esc(pName(rv.black.name))} <span data-noi18n>${trT("(B)")}</span> – ${esc(pName(rv.white.name))} <span data-noi18n>${trT("(W)")}</span></b>
       <div class="sub">${L.kind==="two"?"Two players, one device":L.kind==="bot"?"Practice bot":(L.club?"Club game on Wi-Fi":"Wi-Fi game")+(L.over&&!netLinked(rv)?"":netLinked(rv)?` · ${trT("connected")}`:" · reconnecting…")} · <span>komi ${esc(rv.komi)}</span> · <span>move ${pos.n}</span> · <span>captures B ${pos.caps[1]} W ${pos.caps[2]}</span></div>
       ${L.over?"":`<div style="margin-top:6px;font-weight:600">${turn}</div>`}</div>
@@ -4850,16 +4918,24 @@ async function pzCountAll(cols){
   for(let i=0;i<todo.length;i+=3){ if(PZ.countSeq!==seq) return; await Promise.all(todo.slice(i,i+3).map(one)); }
 }
 async function pzOpenCollection(cid,seed){
-  toast("Opening the collection…","wait",0);
+  const here=pzWanted(); toast("Opening the collection…","wait",0); const n=toastN, gone=()=>{ if(here()) return false; if(n===toastN) toastOff(); return true; };
   try{ const rows=[]; for(let page=1;page<=5;page++){ const d=await ogsGet(`/api/v1/puzzles/?collection=${cid}&page_size=100${page>1?"&page="+page:""}`); rows.push(...(d.results||[])); if(!d.next) break; }
+    if(gone()) return;
     const {ids,sol}=pzSplit(rows); if(!ids.length) throw new Error("it's empty");
     const lc=(PZ.list||[]).find(c=>c.id===cid); if(lc&&rows.length===lc.puzzle_count) pzCountKeep(lc,rows);
     PZ.coll={id:cid,ids,sol,name:(PZ.list||[]).find(c=>c.id===cid)?.name||"Problems"};
-    const s=pzStore(), next=seed!=null?ids[seed%ids.length]:(ids.find(i=>!(s.solved||{})[i])??ids[0]); await pzOpen(next); toast("","ok",1); }
-  catch(e){ toast("Couldn't open it: "+(e.message||e),"bad",6000); }
+    const s=pzStore(), next=seed!=null?ids[seed%ids.length]:(ids.find(i=>!(s.solved||{})[i])??ids[0]); await pzOpen(next).catch(e=>toast("Couldn't open it: "+(e.message||e),"bad",6000)); }
+  catch(e){ if(!gone()) toast("Couldn't open it: "+(e.message||e),"bad",6000); }
 }
+/** A problem or a collection is asked for: whether it's still wanted when OGS answers (another one asked for since, the list
+ *  opened, or gone to another tab or a game: the late answer is dropped) */
+function pzWanted(){ const n=PZ.want=(PZ.want||0)+1; return ()=>PZ.want===n&&RV.mode==="problems"&&S.tab==="review"&&!S.game; }
+const pzGo=(id,of)=>pzOpen(id,of).catch(e=>toast(e.message,"bad"));
 async function pzOpen(id,of){   // of: the problem this is the solution of (Show solution)
-  const d=await ogsGet(`/api/v1/puzzles/${id}`), p=d.puzzle||{};
+  const here=pzWanted(), done=loadingSay(), n=PZ.busy=PZ.want;
+  let d; try{ d=await ogsGet(`/api/v1/puzzles/${id}`); }catch(e){ if(here()) throw e; return; } finally{ if(PZ.busy===n) PZ.busy=0; done(); }
+  if(!here()) return;
+  const p=d.puzzle||{};
   const W=+p.width||19, H=+p.height||19, pts=s=>{ const o=[]; for(let i=0;i+1<String(s||"").length;i+=2) o.push([s.charCodeAt(i)-97,s.charCodeAt(i+1)-97]); return o.filter(([x,y])=>x>=0&&y>=0&&x<W&&y<H); };
   const pc=d.collection&&typeof d.collection==="object"?{id:d.collection.id,name:d.collection.name}:null;   // for the source link
   PZ.puz={id,of:of??null,name:d.name||p.name||"Problem",desc:p.puzzle_description||"",rank:d.rank,type:p.puzzle_type||"",first:p.initial_player==="white"?2:1,coll:pc};
@@ -4932,15 +5008,16 @@ function renderPuzzle(el,head){
     <div class="actions" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:8px"><button class="b" id="pzprev"${i<=0?" disabled":""}>◀ Previous</button><button class="b pri" id="pznext"${i<0||i>=ids.length-1?" disabled":""}>Next ▶</button><button class="b" id="rvpic">Picture</button></div>
     ${solId!=null?`<div class="actions"><button class="b" id="pzsol">Show solution</button></div>`:of!=null?`<div class="actions"><button class="b" id="pzback">Back to the problem</button></div>`:""}
     <div class="sub">${pzSource()}</div>`;
-  $("#pzlist").onclick=()=>{ PZ.puz=null; renderStudy(); };
-  $("#pzsol")?.addEventListener("click",()=>pzOpen(solId,PZ.puz.id).catch(e=>toast(e.message,"bad")));
-  $("#pzback")?.addEventListener("click",()=>pzOpen(of).catch(e=>toast(e.message,"bad")));
-  $("#pzretryp").onclick=()=>pzOpen(PZ.puz.id,of);
+  $("#pzlist").onclick=()=>{ pzWanted(); PZ.puz=null; renderStudy(); };
+  $("#pzsol")?.addEventListener("click",()=>pzGo(solId,PZ.puz.id));
+  $("#pzback")?.addEventListener("click",()=>pzGo(of));
+  $("#pzretryp").onclick=()=>pzGo(PZ.puz.id,of);
   $("#pzundo").onclick=()=>{ if(pzUndo()) renderStudy(); };
-  $("#pzprev").onclick=()=>{ if(i>0) pzOpen(ids[i-1]).catch(e=>toast(e.message,"bad")); };
-  $("#pznext").onclick=()=>{ if(i>=0&&i<ids.length-1) pzOpen(ids[i+1]).catch(e=>toast(e.message,"bad")); };
+  $("#pzprev").onclick=()=>{ if(i>0) pzGo(ids[i-1]); };
+  $("#pznext").onclick=()=>{ if(i>=0&&i<ids.length-1) pzGo(ids[i+1]); };
   $("#rvpic").onclick=()=>saveBoardPicture($("#rsvg"),`problem-${PZ.puz.id}.png`,"save");
-  $("#rhit").onclick=ev=>{ if(PZ.state) return toast(PZ.state==="right"?"Solved: tap Next for another":"Tap Try again","wait",1800);
+  $("#rhit").onclick=ev=>{ if(PZ.busy) return;                 // (another problem is on its way: a move here would go with this one)
+    if(PZ.state) return toast(PZ.state==="right"?"Solved: tap Next for another":"Tap Try again","wait",1800);
     const svg=$("#rsvg"), pt=svg.createSVGPoint(); pt.x=ev.clientX; pt.y=ev.clientY; const q=pt.matrixTransform(svg.getScreenCTM().inverse());
     const x=Math.round((q.x-30)/30), y=Math.round((q.y-30)/30); if(x<0||y<0||x>=rv.W||y>=rv.H) return; pzPlay(x,y); };
 }
@@ -5261,8 +5338,9 @@ async function renderJoseki(el,head){
   // a tap counts for the position it was made on: while the next one loads, more taps on the old one do nothing
   const step=st=>{ if(!jHere()) return; if(st) JS.path.push(st); else JS.path.pop(); renderStudy(); };
   if(!el.querySelector("#jback")) el.innerHTML=head+`<div class="empty">Loading…</div>`;      // (just opened: the tab shows at once)
-  let n; try{ n=await jNode(id); }catch(e){ if(!jHere()) return; el.innerHTML=head+`<div class="empty">Couldn't load the joseki dictionary: ${esc(e.message||e)}.<div style="margin-top:8px"><button class="b" id="jretry">Try again</button></div></div>`; if(!jHere()) return; $("#jretry").onclick=()=>renderStudy(); return; }
-  if(!jHere()) return;
+  const done=!JS.nodes[id]&&el.querySelector("#jback")?loadingSay():()=>{};      // (the position before is still on screen)
+  let n; try{ n=await jNode(id); }catch(e){ done(); if(!jHere()) return; el.innerHTML=head+`<div class="empty">Couldn't load the joseki dictionary: ${esc(e.message||e)}.<div style="margin-top:8px"><button class="b" id="jretry">Try again</button></div></div>`; if(!jHere()) return; $("#jretry").onclick=()=>renderStudy(); return; }
+  done(); if(!jHere()) return;
   const rv=newReview({W:19,H:19}); let c=1, node=rv.root;
   for(const st of JS.path){ const p=jPt(st.placement); const ch={m:p||[-1,-1],c,ch:[],mk:{},cm:""}; node.ch.push(ch); node=ch; rv.path.push(0); c=3-c; }
   node.mk=joMarks(n);                                           // OGS's letters (A, B…) for the note's <A:R16>
@@ -5451,7 +5529,7 @@ function planMoves(g){
   for(const m of g.moves||[]){ const ch={m:[m[0],m[1]],c:moveColor(g,rv.path.length),ch:[],mk:{},cm:"",main:true}; n.ch.push(ch); n=ch; rv.path.push(0); }
   const base=rv.path.length, plan=[];
   const old=$("#plandlg"); if(old) old.remove();
-  const el=document.createElement("div"); el.id="plandlg"; el.setAttribute("role","dialog"); el.setAttribute("aria-label","Plan moves");
+  const el=document.createElement("div"); el.id="plandlg"; el.setAttribute("role","dialog"); el.setAttribute("aria-modal","true"); el.setAttribute("aria-label","Plan moves");
   el.style.cssText="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;overflow:auto";
   document.body.appendChild(el);
   const draw=()=>{
@@ -5639,7 +5717,7 @@ function openSgfIn(r){
   if(!r||(!r.b64&&!r.text&&!r.error)) return;
   if(r.error) return toast(trT("Couldn't open that game record: {0}",tr(r.error)),"bad",8000);
   const name=String(r.name||"game.sgf");
-  try{ const v=sgfToReview(r.b64?sgfText(Uint8Array.from(atob(r.b64),c=>c.charCodeAt(0))):String(r.text),name), said=openedSgf(v,name); closeGame(true); RV.mode="reviews"; showTab("review"); rvAdd(v); renderReview(); toast(said,v.src?.odd?"wait":"ok",said.length>60?6000:2600); }
+  try{ const v=sgfToReview(r.b64?sgfText(Uint8Array.from(atob(r.b64),c=>c.charCodeAt(0))):String(r.text),name), said=openedSgf(v,name); closeGame(true); RV.mode="reviews"; showTab("review"); rvAdd(v,false,said); renderReview(); }
   catch(e){ toast(trT("Couldn't open that game record: {0}",e.message||e),"bad",8000); }
 }
 window.GobanaOpenSgf=openSgfIn;
@@ -5887,6 +5965,8 @@ function netState(m){
     L.passes=lastPasses(rv); }
   if(gone&&!L.over){ hit=true; L.resigned=gone; localEnd(rv,gone); if(L.resigned!==L.me) toast(L.result,"ok",5000); }
   if(L.left&&!L.over){ L.over=true; L.result=localResultText(rv); toast(L.result,"wait",8000); }
+  // who won, as this device has said it: another window's answer, or none any more (the two sides' answers differed)
+  if(L.over&&m.said!==undefined&&(m.said||null)!==(L.reported||null)){ L.reported=m.said||null; hit=true; }
   if(!hit) return;
   rvSave(); netShown(); redrawHome();
   if(theirs) try{ if(SND.on) play(want[want.length-1][0]<0?"pass":"stone"); }catch(e){}
@@ -5902,7 +5982,8 @@ function netSend(rv,o){ if(!rv.local?.gid) return; call("lan_game_send",{gid:rv.
 function reportClubResult(rv,winner){
   const L=rv.local; if(!L?.club||!L.gid||L.reported) return;
   L.reported=winner; rvSave();
-  call("lan_result",{gid:L.gid,winner,sgf:reviewSgf(rv)}).then(r=>toast(r&&r.recorded?"On the club ladder ✓":"Result sent: it counts once your opponent's app agrees","ok",5000)).catch(e=>toast("Couldn't report the result: "+e.message,"bad",6000));
+  call("lan_result",{gid:L.gid,winner,sgf:reviewSgf(rv)}).then(r=>{ if(!r?.differs) toast(r&&r.recorded?"On the club ladder ✓":"Result sent: it counts once your opponent's app agrees","ok",5000); })
+    .catch(e=>{ const at=netRv(L.gid); if(at){ at.local.reported=null; rvSave(); netShown(); } toast("Couldn't report the result: "+e.message,"bad",6000); });
 }
 
 /* ---------- the organizer's Google Sheet: an Apps Script web app they deploy (no Gobana server) ---------- */
@@ -6440,7 +6521,7 @@ async function playerInfo(k,name,id){
 /* ---------- a challenge on one server (or on the Wi-Fi), with that server's own way of sending it ---------- */
 function sheet(id,label,html){
   const old=$("#"+id); if(old) old.remove();
-  const el=document.createElement("div"); el.id=id; el.setAttribute("role","dialog"); el.setAttribute("aria-label",label);
+  const el=document.createElement("div"); el.id=id; el.setAttribute("role","dialog"); el.setAttribute("aria-modal","true"); el.setAttribute("aria-label",label);
   el.style.cssText="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center";
   el.innerHTML=`<div class="card" style="width:100%;max-width:520px;max-height:88vh;overflow:auto;margin:0 0 calc(env(safe-area-inset-bottom) + 8px);border-radius:14px 14px 0 0">${html}</div>`;
   el.addEventListener("click",e=>{ if(e.target===el) el.remove(); });
@@ -6555,6 +6636,7 @@ setTimeout(pmBadge,500);
 
 /* ---------- private messages on a server ---------- */
 const PMD={};                                 // what's being written, by conversation and account: kept when the box is closed
+draftsBack();
 /** The conversation itself, drawn again when something in it changes: the field below it is left alone */
 function pmShow(k,name){
   const el=$("#pmdlg"), all=pmsAll(); let changed=false; if(!el) return; for(const m of all) if(pmHere(m)&&m.server===k&&m.with.toLowerCase()===name.toLowerCase()&&!m.read&&!m.mine){ m.read=true; changed=true; } if(changed){ savePms(all); pmBadge(); }
@@ -6640,7 +6722,7 @@ function renderReviewInner(head){
   }
   rvLiveSub(rv);
   if(rv.src&&rv.src.mine&&rv.src.live){
-    el.innerHTML=chips+`<div class="card"><b>${esc(pName(rv.black.name))} – ${esc(pName(rv.white.name))}</b><div class="sub" style="margin:6px 0 10px">This is your own game and it's still going (move ${esc(rv.src.n??"")}). Its review, game record and AI analysis open when the game is over.</div>
+    el.innerHTML=chips+`<div class="card"><b data-noi18n>${esc(pName(rv.black.name,rv))} – ${esc(pName(rv.white.name,rv))}</b><div class="sub" style="margin:6px 0 10px">This is your own game and it's still going (move ${esc(rv.src.n??"")}). Its review, game record and AI analysis open when the game is over.</div>
       <div class="actions"><button class="b pri" id="rvback">Return to game</button></div></div>`;
     rvBind(null);
     $("#rvback").onclick=()=>{ rvUnsub(); const {server,id}=rv.src; openGame(server,id); };
@@ -6657,7 +6739,7 @@ function renderReviewInner(head){
     src.file?`From ${esc(src.file)}${src.sgfRE?" · "+esc(trT("result {0}",src.sgfRE)):""}`:"Your own board";
   const inMain=(()=>{ let n=rv.root; for(const i of rv.path){ n=n.ch[i]; if(!n||!n.main) return false; } return true; })();
   const kids=node.ch.length>1?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><span class="sub">Next:</span>${node.ch.map((c,i)=>`<button class="b" data-rvk="${i}" style="min-height:36px;padding:3px 10px">${String.fromCharCode(65+i)}${c.main?" · game":""}</button>`).join("")}</div>`:"";
-  el.innerHTML=chips+`<div class="card" style="padding:10px 12px"><div class="row" style="gap:8px;align-items:flex-start"><div class="grow"><b>${esc(pName(rv.black.name))}${rv.black.rank?` <span class="sub">${esc(rankShow(rv.black.rank))}</span>`:""} <span data-noi18n>${trT("(B)")}</span> – ${esc(pName(rv.white.name))}${rv.white.rank?` <span class="sub">${esc(rankShow(rv.white.rank))}</span>`:""} <span data-noi18n>${trT("(W)")}</span></b>
+  el.innerHTML=chips+`<div class="card" style="padding:10px 12px"><div class="row" style="gap:8px;align-items:flex-start"><div class="grow"><b data-noi18n>${esc(pName(rv.black.name,rv))}${rv.black.rank?` <span class="sub">${esc(rankShow(rv.black.rank))}</span>`:""} <span data-noi18n>${trT("(B)")}</span> – ${esc(pName(rv.white.name,rv))}${rv.white.rank?` <span class="sub">${esc(rankShow(rv.white.rank))}</span>`:""} <span data-noi18n>${trT("(W)")}</span></b>
       <div class="sub">${src.server?esc(LABEL[src.server]||src.server)+" · ":""}${live}${rv.komi!=null?" · "+esc(trT("komi {0}",rv.komi)):""}</div></div>
       ${src.server?`<button class="b pri" id="rvback">Return to game</button>`:""}</div></div>
     <div id="rvboard">${rvBoardSvg(rv,pos,est)}</div>
@@ -6685,7 +6767,7 @@ function rvBind(rv,pos){
   document.querySelectorAll("[data-rvb]").forEach(b=>b.onclick=()=>{ const n=+b.dataset.rvb; rvAdd(newReview({W:n,H:n,komi:n===19?6.5:n===13?6.5:5.5,title:`Empty ${n}×${n}`})); renderReview(); });
   const op=$("#rvopen"), fi=$("#rvfile");
   if(op&&fi){ op.onclick=()=>fi.click(); fi.onchange=async()=>{ const f=fi.files[0]; if(!f) return; toast(`Opening ${f.name}…`,"wait",0);
-    try{ if(f.size>2e6) throw new Error("that file is too big for a game record"); const v=sgfToReview(sgfText(await f.arrayBuffer()),f.name), said=openedSgf(v,f.name); rvAdd(v); toast(said,v.src?.odd?"wait":"ok",said.length>60?6000:2600); renderReview(); }
+    try{ if(f.size>2e6) throw new Error("that file is too big for a game record"); const v=sgfToReview(sgfText(await f.arrayBuffer()),f.name), said=openedSgf(v,f.name); rvAdd(v,false,said); renderReview(); }
     catch(e){ toast("Couldn't open it: "+e.message,"bad",7000); } fi.value=""; }; }
   if(!rv) return;
   const node=pos.node||rv.root;
@@ -6820,7 +6902,7 @@ function renderChat(){
   chatFull();
 }
 // the longest message each server takes in a game (the core refuses longer ones: util.ts CHAT_MAX)
-const CHAT_MAX={ogs:500,playok:500,igs:300,tygem:100};
+const CHAT_MAX={ogs:500,playok:500,igs:300,tygem:100,fox:200};
 const chatMax=k=>CHAT_MAX[k]||1000;
 function chatFull(){ const g=S.game, inp=$("#gchatin"), el=$("#gchatfull"); if(!g||!inp||!el) return;
   const n=chatMax(g.server); if(inp.maxLength!==n) inp.maxLength=n;
@@ -6841,7 +6923,7 @@ $("#gchatform").onsubmit=async e=>{ e.preventDefault();
     line.failed=true; renderChat(); toast("Message not sent: "+x.message,"bad",7000);
     // back in the box of the game it was written in (another game may be on screen by now)
     const key=gameKey(g.server,g.id);
-    if(S.game&&gameKey(S.game.server,S.game.id)===key) inp.value=inp.value||text; else { S.drafts=S.drafts||{}; S.drafts[key]=S.drafts[key]||text; } }
+    if(S.game&&gameKey(S.game.server,S.game.id)===key) { inp.value=inp.value||text; chatFull(); } else { S.drafts=S.drafts||{}; S.drafts[key]=S.drafts[key]||text; } }
 };
 const passMove=()=>playMove(-1,-1);
 /** Seconds as a clock shows them, in the page's language: "7d 0h", "2h 5m", "4:05". */

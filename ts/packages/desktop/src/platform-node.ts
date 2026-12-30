@@ -47,9 +47,9 @@ export function fileStorage(home: string, patience?: { until: number; say(m: str
       try {
         // (flush: on the disk before it takes the old one's place, or a power cut could leave an empty file)
         const how = { encoding: "utf8" as const, mode: secret(key) ? 0o600 : 0o644 };
-        // (a disk that has no such thing, as some network folders: saved without it)
+        // (a disk that has no such thing, as some network folders: saved without it. EISDIR: Windows' "incorrect function")
         await fsp.writeFile(tmp, value, { ...how, flush: true }).catch((e: NodeJS.ErrnoException) => {
-          if (e.syscall !== "fsync" || !/^(EINVAL|ENOTSUP|EOPNOTSUPP|ENOSYS|EPERM)$/.test(e.code ?? "")) throw e;
+          if (e.syscall !== "fsync" || !/^(EINVAL|EISDIR|ENOTSUP|EOPNOTSUPP|ENOSYS|EPERM)$/.test(e.code ?? "")) throw e;
           return fsp.writeFile(tmp, value, how); });
         if (secret(key)) await fsp.chmod(tmp, 0o600).catch(() => {});
         await renameOver(tmp, p);

@@ -68,7 +68,9 @@ and uninstalls it, builds KataGo for each platform, and builds the APK and the i
 | --- | --- |
 | Core: platform interfaces, page protocol (hub), /api endpoints | done |
 | OGS, KGS, IGS, DGS | done |
-| PlayGo, Fox, Tygem (watching, AI games, playing people), opt-in switch | done |
+| PlayGo, Fox, Tygem (watching, AI games, playing people), PlayOK, Little Golem, Yike (watching only), opt-in switch | done |
+| Wi-Fi games, lobbies and clubs (`lan.ts`, `clubs.ts`) | done |
+| The computer player, KataGo ([docs/katago.md](../docs/katago.md)) | done |
 | Game logs, problem reports, update check | done |
 | Desktop: server, guard, CLI, start at login, tray, self-update | done |
 | Copy to another device (QR; app scans, computers paste) | done |
@@ -78,10 +80,11 @@ and uninstalls it, builds KataGo for each platform, and builds the APK and the i
 
 ### Still needed from a person
 
-- **Android signing key.** Without one, each build is signed with a throwaway key and can't update an earlier install.
-  Add `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` as repo secrets.
 - **Apple Developer account** ($99/year) to sign the iPhone/iPad app for TestFlight or the App Store; until then it
   runs on the simulator, or on your own device from Xcode with a free account (7-day signing).
+
+The Android signing key is in the repo secrets `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
+`ANDROID_KEY_PASSWORD`. A build without them (a fork's) is signed with a throwaway key and can't update an earlier install.
 
 ## Phones: what's different
 

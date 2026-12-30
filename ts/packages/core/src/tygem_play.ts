@@ -39,6 +39,10 @@ const ROOM_CMDS = new Set([56, 57, 61, 69, 70, 97, 101, 102, 103, 104, 105, 106,
 /** where the room number sits in the body: first, except the settings packets (after both players' ids) */
 const roomAt = (cmd: number) => (cmd === 69 || cmd === 70 ? 32 : 0);
 
+/** How long a sign-in may take: twice as long after each one that wasn't answered, four times at most. A Tygem that's only slow
+ *  still lets us in that way, and one that's silent is given up. */
+export const signInLimit = (ms: number, unanswered: number) => ms * Math.min(4, 2 ** unanswered);
+
 /** A second connection to one working server, for rooms on it. Signs in with the room server's login key. */
 class WorkerLink {
   ws: WebSocketConn | null = null;
@@ -632,6 +636,20 @@ export class HumanGame {
   }
 
   startReplay() { this.replaying = true; this.record = []; }
+
+  /** Built anew after a restart: both clocks as our log last had them (Tygem tells them only when the other player says go
+   *  on). Only for this same game, and never with less than Tygem would give: what a clock had when it was last told, in
+   *  byo-yomi a whole period. */
+  clocksFrom(was: { game: Json; clock: Json; t: number } | null) {
+    if (!was?.clock || !this.halted || was.game.me !== this.me || was.game[this.opp_color]?.name !== this.opp.nick || was.game.width !== this.n) return;
+    if (this.m.fischer && Date.now() / 1000 - was.t > 600) return;      // (an old log: time may have been added since)
+    for (const [col, c] of Object.entries(this.clocks)) {
+      const w = was.clock[col];
+      if (!w || !c.limited || c.start || c.final || !(w.main >= 0) || (w.period_time ?? 0) !== (c.fischer ? 0 : c.per)) continue;
+      if (w.byo) { c.main = 0; c.periods = Math.min(c.cnt, (w.periods ?? 0) + 1); }
+      else c.main = c.fischer ? w.main : Math.min(c.main, w.main);
+    }
+  }
   noteRecord(seq: number, kind: string, col: number, x = -1, y = -1) {
     if (this.replaying && !this.record.some((r) => r.seq === seq)) this.record.push({ seq, kind, col, x, y });
   }
@@ -1523,8 +1541,9 @@ export class PlaySession {
     this.ws.sendBinary(addCrc(cat(be([4 + body.length, 2], [19, 1], [cmd, 1]), body), this.key));
   }
 
-  /** how long Tygem may take to answer the sign-in (and as long again for our own details) */
+  /** how long Tygem may take to answer the sign-in (and as long again for our own details); longer after unanswered ones */
   signInMs = 10_000;
+  private unanswered = 0;
   private answered = false;
   async run() {
     this.running = true;
@@ -1550,13 +1569,15 @@ export class PlaySession {
         }
       });
       this.answered = false;
-      const asked = steady();
+      const asked = steady(), most = signInLimit(this.signInMs, this.unanswered);
       await this.send(P.LOGIN_REQ, loginBody(cred[0], cred[1]));
       // a sign-in that's never answered (the network went again just then) ends here, so the next try can begin
       limit = setInterval(() => {
         const waited = steady() - asked;
         if (this.ws !== ws || this.me) { if (limit) clearInterval(limit); return; }
-        if (waited < (this.answered ? 2 : 1) * this.signInMs) return;
+        if (waited < (this.answered ? 2 : 1) * most) return;
+        if (limit) clearInterval(limit);
+        this.unanswered++;
         this.error = "Tygem didn't sign you in";
         ws.close();
       }, Math.max(5, Math.min(1000, this.signInMs / 4)));
@@ -1574,6 +1595,8 @@ export class PlaySession {
     } finally {
       if (this.idleTimer) clearInterval(this.idleTimer);
       if (limit) clearInterval(limit);
+      const wasIn = this.me !== null;
+      if (wasIn) this.unanswered = 0;
       this.ws = null; this.me = null; this.running = false;
       this.ready?.reject(new Error(this.error || "Tygem closed the connection"));
       for (const l of this.links.values()) l.close();     // the game servers' connections belong to this sign-in
@@ -1587,7 +1610,8 @@ export class PlaySession {
         else { await g.markDropped(); dropped++; }
       }
       if (dropped && !this.closing) {
-        await this.notice(`Lost the connection to Tygem during your game — reconnecting. Tygem keeps the game for ${HALT_SECONDS / 60} minutes`).catch(() => {});
+        // (a try to get back in that failed isn't another loss: said once until we're back)
+        if (wasIn) await this.notice(`Lost the connection to Tygem during your game — reconnecting. Tygem keeps the game for ${HALT_SECONDS / 60} minutes`).catch(() => {});
         void this.reconnect();
       }
       await this.o.hub.broadcast(this.o.seeksMsg());
@@ -2543,6 +2567,7 @@ export class PlaySession {
     const g = new HumanGame(this, room, m, myColor, opp, this.hostRooms.has(room) || (rebuilt && iAmSender));
     if (rebuilt) { g.startReplay(); g.halted = true; g.dropped = true; }
     this.games.set(room, g);
+    if (rebuilt) g.clocksFrom(await this.o.hub.gamelog.lastTurn?.(this.o.name, g.id, Date.now() / 1000).catch(() => null) ?? null);
     this.startedAt.set(room, now());
     this.leftRooms.delete(room);
     await this.o.hub.broadcast(this.o.seeksMsg());

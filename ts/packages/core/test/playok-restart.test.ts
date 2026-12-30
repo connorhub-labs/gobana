@@ -16,6 +16,8 @@ class Server {
   names = ["acorn1", "xylophone"]; moves: number[][] = []; on = true; seat = 0; seated = true; private = false; there = true;
   /** a connection that breaks before it says anything about the table */
   dropFirst = false;
+  /** how long PlayOK's list, and the table, take to come */
+  listMs = 0; tableMs = 0;
   asked: unknown[] = [];
   state() { return { i: [90, 164, 15, this.on ? this.moves.length % 2 : -1, this.on ? 8 : 0, 3, 0, 1, 1500, -1, 7, -1, -1, 6, 0, 5, 0, 0, 2, 1, 2, 0, 294, 0, 300] }; }
   table(ws: FakeWs) {
@@ -30,10 +32,11 @@ class Server {
     if (i[0] === 1721) {
       const listed = this.there && !this.private;
       ws.push({ i: [18, 0], s: ["acorn1"] });
-      ws.push({ i: [71, 4, 3, ...(listed ? [164, 1, 1, 1] : []), 170, 1, 1, 1], s: [...(listed ? ["5+1m, 9, x", ...this.names] : []), "15+1m", "kim", "lee"] });
+      const list = () => ws.push({ i: [71, 4, 3, ...(listed ? [164, 1, 1, 1] : []), 170, 1, 1, 1], s: [...(listed ? ["5+1m, 9, x", ...this.names] : []), "15+1m", "kim", "lee"] });
+      if (this.listMs) setTimeout(list, this.listMs); else list();
     }
     if (i[0] === 71) ws.push({ i: [73, 164, 0, 0, 0], s: ["5+1m, 9, x", "", ""] });
-    if (i[0] === 72 && i[1] === 164 && this.there) { if (this.dropFirst) { this.dropFirst = false; ws.close(); } else this.table(ws); }
+    if (i[0] === 72 && i[1] === 164 && this.there) { if (this.dropFirst) { this.dropFirst = false; ws.close(); } else if (this.tableMs) setTimeout(() => this.table(ws), this.tableMs); else this.table(ws); }
   }
 }
 
@@ -95,6 +98,23 @@ for (const priv of [false, true]) test(`PlayOK: Gobana restarted during our game
   await (x.hub.gamelog as StorageGameLog).flush();
   assert.deepEqual((await x.hub.gamelog.history()).map((h: any) => [h.id ?? h.game_id, h.outcome]), [[id, "B+Resign"]], "one game in Completed");
   await x.a.stop();
+});
+
+test("PlayOK after a restart: a new table asked for before PlayOK's list has come waits for it, and the private game is found; a slow table too", async () => {
+  for (const [listMs, tableMs] of [[250, 0], [0, 600]]) {
+    const sv = new Server(), { id, files } = await played(sv);
+    sv.private = true; sv.listMs = listMs; sv.tableMs = tableMs;
+    const x = await boot(sv, files);
+    await assert.rejects(x.a.act("create_seek", { size: 9 }), /already playing/);
+    assert.equal(x.a.overview[0].id, id); assert.ok(!sv.asked.some((i: any) => i[0] === 71)); await x.a.stop();
+  }
+});
+
+test("PlayOK: a table asked for while we're being signed in isn't answered with 'save a login'", async () => {
+  const x = await boot(new Server(), new Map([["logins/playok.cred", "acorn1\npw\n"]])), a = x.a as any;
+  const user = a.user; a.user = null; await assert.rejects(a.act("create_seek", { size: 9 }), /^Error: PlayOK isn't connected yet — try again in a moment/);
+  a.hasLogin = false; a.error = "PlayOK didn't accept the saved login — watching as a guest"; await assert.rejects(a.act("create_seek", { size: 9 }), /didn't accept/);
+  x.f.files.delete("logins/playok.cred"); await assert.rejects(a.act("create_seek", { size: 9 }), /Save a PlayOK login first/); a.user = user; await a.stop();
 });
 
 const NONE: [string, (sv: Server) => void][] = [

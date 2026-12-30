@@ -60,6 +60,7 @@ interface LobbyState { id: string; title: string; host: string; club?: { id: str
 interface GameInfo { gid: string; club?: string; at: number; size: number; komi: number; black: string; white: string; blackName: string; whiteName: string }
 
 /** What was played in a Wi-Fi game, as this device knows it. It outlives the game for a while: a page may come back later. */
+interface SignedResult { body: ResultBody; sig: string; sgf?: string }
 interface GameRecord { info: GameInfo; peer: string; moves: [number, number][]; resigned: 0 | 1 | 2; left?: boolean; at: number }
 /** closing: over here, and kept until the other device has heard it too (when that began, and when it was last said) */
 interface LanGame { info: GameInfo; peer: string; addr: { ip: string; port: number } | null; line: Line | null; ended: boolean; tries: number;
@@ -152,9 +153,12 @@ export class LanLobby {
   private records = new Map<string, GameRecord>();
   private pushT: ReturnType<typeof setTimeout> | null = null;
 
-  /** results waiting for the other player's signature: gid -> our signed copy */
-  private myResult = new Map<string, { body: ResultBody; sig: string; sgf?: string }>();
-  private theirResult = new Map<string, { body: ResultBody; sig: string; sgf?: string }>();
+  /** club games: what each side said about who won, signed. One answer each per round, so both devices compare the same two;
+   *  when they differ, the next round begins on both (before: our answer of the last round). old: the other side's Gobana
+   *  knows no rounds, so its one answer stays, and ours can still come to agree with it. */
+  private results = new Map<string, { round: number; mine?: SignedResult; theirs?: SignedResult; before?: SignedResult; old?: boolean; done?: boolean }>();
+  /** games already on the ladder */
+  private counted = new Set<string>();
 
   constructor(private hub: Hub, public clubs: Clubs) {}
 
@@ -779,6 +783,7 @@ export class LanLobby {
   private stateMsg(r: GameRecord): Json {
     const g = this.games.get(r.info.gid);
     return { ev: "lan_game_state", gid: r.info.gid, moves: r.moves, resigned: r.resigned, ...(r.left ? { left: true } : {}), going: !!g && !g.ended && !g.closing && !this.isOver(r),
+             ...(g && r.info.club ? { said: this.results.get(r.info.gid)?.mine?.body.winner ?? null } : {}),
              game: { ...r.info, me: this.myColor(r.info) } };
   }
   /** What a page that just connected needs: the lobby and the games' positions (nothing before Wi-Fi play was used). */
@@ -827,7 +832,12 @@ export class LanLobby {
     l.onMsg = (x) => {
       heard = true; g.tries = 0;
       if (x.t === "g" && x.msg && typeof x.msg === "object") this.heardGame(g, r, x.msg);
-      else if (x.t === "res" && x.body && typeof x.sig === "string") { this.theirResult.set(gid, { body: x.body, sig: x.sig, sgf: typeof x.sgf === "string" ? x.sgf : undefined }); void this.tryResult(gid); }
+      else if (x.t === "res" && x.body && typeof x.sig === "string") {
+        const s = this.resultOf(gid);
+        if (x.n === undefined) s.old = true;
+        // (one of an earlier round, sent again after a drop, is no answer to this one)
+        if (x.n === undefined || x.n === s.round) { s.theirs = { body: x.body, sig: x.sig, sgf: typeof x.sgf === "string" ? x.sgf : undefined }; void this.tryResult(gid).catch((e) => this.hub.platform.log.warn(`Wi-Fi result: ${errText(e)}`)); }
+      }
       else if (x.t === "end") {                                         // they closed it: the game is over on both sides
         const over = () => {
           if (this.games.get(gid) !== g) return;
@@ -850,6 +860,10 @@ export class LanLobby {
     // both say where they are, and ask: a move numbered 0 never fits, so every version answers it with its position
     this.tell(g, this.position(r)); this.tell(g, { t: "move", m: [-1, -1], n: 0 });
     if (r.resigned === this.myColor(r.info)) this.tell(g, { t: "end", resigned: r.resigned });
+    // (who won, said while they weren't connected or lost on its way)
+    const s = this.results.get(gid);
+    if (s?.before && !s.old) l.send({ t: "res", n: s.round - 1, ...s.before });
+    if (s?.mine) l.send({ t: "res", n: s.round, ...s.mine });
     if (g.closing) { g.closing.said = steady(); l.send({ t: "end" }); }
     this.push();
   }
@@ -905,7 +919,7 @@ export class LanLobby {
   }
   private dropGame(g: LanGame): void {
     if (this.games.get(g.info.gid) !== g) return;
-    g.ended = true; this.games.delete(g.info.gid);
+    g.ended = true; this.games.delete(g.info.gid); this.results.delete(g.info.gid);
     const l = g.line; softTimeout(() => l?.close("game over"), 500);
     this.push();
   }
@@ -931,29 +945,44 @@ export class LanLobby {
     if (this.role === "host") for (const l of this.members.values()) l.send({ t: "club", doc: d });
     else this.hostLine?.send({ t: "club", doc: d });
   }
-  /** The page says how a club game ended: sign it and send it to the opponent; it counts once both have signed. */
+  private resultOf(gid: string) { let s = this.results.get(gid); if (!s) this.results.set(gid, s = { round: 1 }); return s; }
+  /** The page says how a club game ended: sign it and send it to the opponent; it counts once both have signed. The first
+   *  answer of a round stays (a double tap, another window); after two different answers both are asked again. */
   async result(gid: unknown, winner: unknown, sgf: unknown): Promise<Json> {
+    if (this.counted.has(String(gid))) return { club: true, recorded: true };
     const g = this.games.get(String(gid));
     if (!g) throw new Error("That game isn't here any more");
     if (!g.info.club) return { club: false };
     if (winner !== "black" && winner !== "white") throw new Error("Who won?");
     const i = g.info;
     const body: ResultBody = { gid: i.gid, club: i.club!, size: i.size, komi: i.komi, black: i.black, white: i.white, winner, at: i.at, moves: 0 };
-    const sig = await this.clubs.me.sign(body);
-    const mine = { body, sig, sgf: typeof sgf === "string" && sgf.length <= 30000 ? sgf : undefined };
-    this.myResult.set(i.gid, mine);
-    g.line?.send({ t: "res", ...mine });
-    return { club: true, recorded: await this.tryResult(i.gid) };
+    const s = this.resultOf(i.gid), sig = await this.clubs.me.sign(body);
+    if (!s.mine) {
+      s.mine = { body, sig, sgf: typeof sgf === "string" && sgf.length <= 30000 ? sgf : undefined };
+      g.line?.send({ t: "res", n: s.round, ...s.mine });
+    }
+    const how = await this.tryResult(i.gid), r = this.records.get(i.gid);
+    if (r) this.emit(this.stateMsg(r));                                  // (every window shows the same answer)
+    return { club: true, recorded: how === "counted", ...(how === "differs" ? { differs: true } : {}) };
   }
-  private async tryResult(gid: string): Promise<boolean> {
-    const a = this.myResult.get(gid), b = this.theirResult.get(gid), g = this.games.get(gid);
-    if (!a || !b || !g) return false;
-    if (canon(a.body) !== canon(b.body)) { this.emit({ ev: "lan_notice", text: "You and your opponent counted this game differently, so it wasn't added to the club ladder" }); return false; }
+  private async tryResult(gid: string): Promise<"waiting" | "differs" | "counted"> {
+    const s = this.results.get(gid), a = s?.mine, b = s?.theirs, g = this.games.get(gid);
+    if (!s || !a || !b || !g) return "waiting";
+    if (s.done) return "counted";
+    if (canon(a.body) !== canon(b.body)) {
+      s.round++; s.before = a; s.mine = undefined; if (!s.old) s.theirs = undefined;
+      const r = this.records.get(gid); if (r) this.emit(this.stateMsg(r));
+      this.emit({ ev: "lan_notice", text: "You and your opponent said different things about who won this game: both choose again, and it counts once you agree" });
+      return "differs";
+    }
     const iAmBlack = a.body.black === this.me.pid;
     const sigB = iAmBlack ? a.sig : b.sig, sigW = iAmBlack ? b.sig : a.sig;
-    const ok = await this.clubs.addResult(a.body.club, a.body, sigB, sigW, a.sgf ?? b.sgf);
-    this.myResult.delete(gid); this.theirResult.delete(gid);
-    if (!ok) return false;
+    s.done = true;
+    let ok = false;
+    // (the other side may have counted it first, and the club brought it here)
+    try { ok = await this.clubs.addResult(a.body.club, a.body, sigB, sigW, a.sgf ?? b.sgf) || !!this.clubs.clubs.get(a.body.club)?.results[gid]; } finally { if (!ok) s.done = false; }
+    if (!ok) return "waiting";
+    this.counted.add(gid);
     const d = this.clubs.clubs.get(a.body.club)!;
     const part = { id: d.id, founder: d.founder, info: d.info, keys: d.keys, members: {}, posts: {}, results: { [gid]: d.results[gid] } };
     if (this.lobby?.club?.id === d.id) {
@@ -967,7 +996,7 @@ export class LanLobby {
                                         winner: a.body.winner === "black" ? nm(a.body.black) : nm(a.body.white), at: new Date(a.body.at || Date.now()).toISOString() });
     }
     this.gameEnd(gid);      // both results are signed: nothing more to say over this game's connection
-    return true;
+    return "counted";
   }
 
   // ---------- the page's ops ----------

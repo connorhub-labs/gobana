@@ -17,12 +17,11 @@ import { createInterface } from "node:readline/promises";
 import { autostart, repairStartup, stopRunning, windowsStopAll, winVbs } from "./autostart";
 import { openApp } from "./appwindow";
 import { stashSgf } from "./opensgf";
-import { finishSwap } from "./updater";
 import { diagnostics } from "./diag-node";
 import { ENTRY, HOME, NODE, PORT, PROBE, URL_, build, buildLabel, migrateHome, running, version, whose } from "./paths";
 import { MISSING, OTHER, showMissing, showOther } from "./notice";
 import { report } from "@gobana/core";
-import { main, makeHome, takePort } from "./main";
+import { main, makeHome, pageThere, takePort } from "./main";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -45,8 +44,9 @@ const HELP = `Gobana ${buildLabel()}
 async function startIfNeeded(): Promise<"own" | "other" | null> {
   const now = await whose();
   if (now) return now;
-  repairStartup();
   makeHome(HOME);                                   // (it's started in that folder)
+  if (!(await pageThere())) return null;            // (it couldn't start: said at once, not after waiting for it)
+  repairStartup();
   let failed = false;
   const kid = process.platform === "win32" && existsSync(winVbs()) ? spawn("wscript", [winVbs()], { detached: true, stdio: "ignore", windowsHide: true })
     : spawn(NODE, [ENTRY, "serve"], { detached: true, stdio: "ignore", windowsHide: true, cwd: HOME });
@@ -235,7 +235,6 @@ export async function cli(args: string[]): Promise<number | null> {
     if (args.includes("--open")) { if (got.account) await showOther(); else if (!got.code) openApp(URL_); else await showMissing(); }
     return got.code;
   }
-  try { finishSwap(); } catch (e) { console.error(`Couldn't finish an update that was cut off: ${(e as Error).message}`); }
   repairStartup();
   await main(got);
   if (args.includes("--open")) setTimeout(() => openApp(URL_), 1500);

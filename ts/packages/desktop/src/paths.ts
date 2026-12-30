@@ -140,11 +140,15 @@ export function keptId(id: string | null, home = HOME): () => string | null {
  *  A copy that doesn't say, from before this was added, counts as this account's. */
 export async function whose(): Promise<"own" | "other" | null> {
   let id: string | null;
+  // (a program that closes the connection at once can leave the answer open with nothing else to do: Node would end here,
+  // without a word. This timer keeps it until the time limit.)
+  const wait = setTimeout(() => {}, 4000);
   try {
     const r = await fetch(PROBE + "/api/settings", { signal: AbortSignal.timeout(3000) }), b = (await r.json()) as any;
     if (!(r.status === 200 && Array.isArray(b?.experimental)) && !(r.status === 503 && b?.starting === true)) return null;
     id = r.headers.get(COPY_HEADER);
   } catch { return null; }
+  finally { clearTimeout(wait); }
   return !id || id === copyId() ? "own" : "other";
 }
 /** Is this account's Gobana answering on its port? */

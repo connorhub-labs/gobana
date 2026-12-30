@@ -154,6 +154,8 @@ export const PROGRAM_TAKEN = "the computer player's program was gone again right
 export const PROGRAM_GONE = "the computer player's program isn't on this computer: download it again";
 // i18n
 export const PROGRAM_BAD = "the computer player's program is damaged: download it again";
+// i18n: the same for the network it plays with
+export const NETWORK_BAD = "the computer player's network file is damaged: download it again";
 // i18n: the page shows it when the computer player can't start on an old Linux
 export const LINUX_OLD = "this Linux is too old for the computer player: it needs Ubuntu 22.04, Debian 12 or a system as new as those";
 // i18n: the same on a phone
@@ -234,10 +236,10 @@ export function netFailure(err: string): "offline" | "unreachable" | null {
 }
 
 /** The longest chat message each server takes in a game, in characters (the page's CHAT_MAX is the same list). */
-export const CHAT_MAX: Record<string, number> = { ogs: 500, playok: 500, igs: 300, tygem: 100 };
+export const CHAT_MAX: Record<string, number> = { ogs: 500, playok: 500, igs: 300, tygem: 100, fox: 200 };
 // i18n: the page shows it after "Message not sent:"
 const CHAT_LONG = "{0} takes at most {1} characters in one message.";
-const CHAT_LABEL: Record<string, string> = { ogs: "OGS", playok: "PlayOK", igs: "IGS", tygem: "Tygem", kgs: "KGS", littlegolem: "Little Golem" };
+const CHAT_LABEL: Record<string, string> = { ogs: "OGS", playok: "PlayOK", igs: "IGS", tygem: "Tygem", kgs: "KGS", littlegolem: "Little Golem", fox: "Fox" };
 /** The text as it may be sent, or a refusal in words: never cut short without saying so. */
 export function chatFits(server: string, text: string): string {
   const max = CHAT_MAX[server] ?? 1000;

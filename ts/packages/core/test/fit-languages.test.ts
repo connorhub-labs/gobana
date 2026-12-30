@@ -51,7 +51,7 @@ test("a line put together from a name or a label and one of our texts is transla
     const x = translator(l), d = lang(l), texts = Object.keys(d).filter((k) => /^[A-Za-z]/.test(k) && !/\{\d/.test(k)), wrong: string[] = [];
     // (in German "OGS: Start" is also what "OGS: Home" became, and that is left alone)
     for (const k of texts) if (!/: | · /.test(k) && !x.I18N.outs.has("OGS: " + k) && k.length < 200 && !(`{0}: ${k}` in d) && x.tr("OGS: " + k) !== "OGS: " + x.tr(k)) wrong.push(`OGS: ${k} → ${x.tr("OGS: " + k)}`);
-    for (const k of texts) if (k.endsWith(":")) for (const w of whys) if (!(`${k} ${w}` in d)) {
+    for (const k of texts) if (k.endsWith(":") && !/^club:$/i.test(k)) for (const w of whys) if (!(`${k} ${w}` in d)) {
       const got = x.tr(`${k} ${w}`); if (!got.includes(x.tr(w)) || (d[k] !== k && got.startsWith(k))) wrong.push(`${k} ${w} → ${got}`); }
     assert.deepEqual(wrong, [], l);
     assert.equal(x.tr("OGS: not signed in."), `OGS: ${d["not signed in"]}.`);
@@ -64,21 +64,47 @@ test("every text with values in it, filled in, comes out as its own translation,
   const holes = (s: string) => [...new Set(s.match(/\{\d\}/g) || [])].sort().join(), bare = (s: string) => s.replace(/\{\d\}/g, "").length;
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), low = (s: string) => s[0].toLowerCase() + s.slice(1);
   for (const l of LANGS) {
-    const x = translator(l), d: Record<string, string> = lang(l), withValues = Object.keys(d).filter((k) => /\{\d\}/.test(k)), fill = (s: string, v: string[]) => s.replace(/\{(\d)\}/g, (_, i) => x.trPiece(v[i % 4]));
+    const x = translator(l), d: Record<string, string> = lang(l), withValues = Object.keys(d).filter((k) => /\{\d\}/.test(k)), fill = (s: string, v: string[], names: Set<number>) => s.replace(/\{(\d)\}/g, (_, i) => names.has(+i) ? v[i % 4] : x.trPiece(v[i % 4])), pats = [...x.I18N.pats.values(), x.I18N.loose].flat();
     for (const k of withValues) {
       if (/\}\{/.test(k)) continue;                                     // (two values side by side: nothing says where one ends)
       // a translation may leave out an English plural's ending ("game{1}"), nothing else
       if (holes(k) !== holes(d[k]) && holes(k.replace(/([a-z])\{\d\}/g, "$1")) !== holes(d[k])) { wrong.push(`${l}: ${k} → ${d[k]}`); continue; }
+      const names: Set<number> = pats.find((p: any) => p.k === k)?.names || new Set();
       for (const v of values) {
-        const said = k.replace(/\{(\d)\}/g, (_, i) => v[i % 4]), out = x.tr(said), want = fill(d[k], v);
+        const said = k.replace(/\{(\d)\}/g, (_, i) => v[i % 4]), out = x.tr(said), want = fill(d[k], v, names);
         if (low(out) === low(want) || holes(k) !== holes(d[k])) continue;
         // a text that says more of it word by word ("Opening OGS…" itself) may take it
         const other = Object.keys(d).some((o) => o !== k && bare(o) > bare(k) && new RegExp("^" + o.split(/\{\d\}/).map(esc).join(".*?") + "$", "i").test(said));
         if (!other) wrong.push(`${l}: ${said} → ${out} (${want})`);
       }
+      // a sign put behind it stays behind it, whatever the value there is
+      if (/\}$/.test(k) && !/[:·] \{\d\}$/.test(k)) for (const sign of ["…", " ✓"]) if (!(k + sign in d)) {
+        const said = k.replace(/\{(\d)\}/g, (_, i) => values[0][i % 4]), out = x.tr(said + sign);
+        if (out !== said + sign && !out.endsWith(sign)) wrong.push(`${l}: ${said + sign} → ${out}`); }
+      // a value that is somebody's name stays that name, also when it's a word of the page
+      if (names.size) for (const n of ["Black", "Won", "Pass", "live"]) {
+        const v = values[0].map((o, i) => names.has(i) ? n : o), said = k.replace(/\{(\d)\}/g, (_, i) => v[i % 4]), out = x.tr(said), want = d[k].replace(/\{(\d)\}/g, (_, i) => v[i % 4]);
+        const other = low(out) !== low(want) && Object.keys(d).some((o) => o !== k && bare(o) >= bare(k) && new RegExp("^" + o.split(/\{\d\}/).map(esc).join(".*?") + "$", "i").test(said));
+        if (low(out) !== low(want) && !other && !k.includes(" · ")) wrong.push(`${l}: ${said} → ${out} (${want})`);
+      }
     }
   }
   assert.deepEqual(wrong.slice(0, 20), []);
+});
+
+test("a player whose name is a word of the page keeps it in every message; a sign comes after the sentence", () => {
+  const lines = ["{0} challenges you", "{0} said no to your game", "Challenge sent to {0} ✓", "Inviting {0}…", "Hosted by {0}", "hosted by {0} · 3 here", "{0}'s lobby", "{0}'s move", "Your game: {0} (B) vs Wren (W) · connected",
+    "Black ({0}) wins", "{0} is back", "vs {0}", "club: {0}", "{0} asks to undo their last move", "{0} offers a draw", "{0} left the game room", "No Fox player called {0}", "Challenge sent ✓ — waiting for {0}"];
+  for (const l of LANGS) {
+    const x = translator(l); x.I18N.exact.set("Fox", "野狐");
+    for (const s of lines) for (const n of ["Black", "Won", "Pass", "rated", "live", "Fox"]) {
+      const out = x.tr(s.replace("{0}", n)); assert.ok(out.includes(n), `${l}: ${s} ${n} → ${out}`); }
+    // the page's own words for somebody are translated, and so are colours and servers
+    assert.ok(!x.tr("Your opponent asks to undo their last move").includes("opponent"), l);
+    assert.ok(!/Black/.test(x.tr("Black to play")), l); assert.ok(x.tr("Watching on Fox").includes("野狐"), l);
+    for (const s of ["Watching on KGS", "Taking games on KGS", "Watching everywhere", "Active: taking games", "Challenging Kestrel"]) for (const sign of ["…", " ✓"]) {
+      const out = x.tr(s + sign); assert.ok(out.endsWith(sign) && out !== s + sign, `${l}: ${s + sign} → ${out}`); }
+  }
 });
 
 test("everyday lines put together from several texts have no English left in them", () => {

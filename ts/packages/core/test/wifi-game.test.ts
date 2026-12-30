@@ -119,6 +119,59 @@ test("Wi-Fi game: an older Gobana whose resignation got lost: the game ends here
   } finally { await g.stop(); }
 });
 
+/** A club game in the club's lobby, played to its end by two passes; tap: what a person says about who won */
+async function clubGame(n: number) {
+  const net = new FakeNet(), g = await start(net, n), la = g.A.hub.lan!, lb = g.B.hub.lan!;
+  const d = await g.A.hub.clubs!.create({ name: "Made-up club" }); await g.B.hub.clubs!.merge(JSON.parse(JSON.stringify(d)));
+  await g.A.call("lan_leave", {}); await g.A.call("lan_host", { title: "x", club: d.id }); await g.B.call("lan_join", { ip: g.A.ip, port: la.port });
+  await g.offer(); await until(() => !!g.a.rv() && !!g.b.rv() && g.a.linked() && g.b.linked());
+  const gid = g.a.rv().local.gid; g.a.play(-1, -1); await agree([g.b], [[-1, -1]]); g.b.play(-1, -1); await agree([g.a, g.b], [[-1, -1], [-1, -1]]);
+  const said = (w: Win) => w.rv().local.reported ?? null, results = () => [g.A, g.B].map((x) => Object.values(x.hub.clubs!.clubs.get(d.id)!.results).map((r: any) => r.body.winner));
+  const tap = (dev: Dev, winner: string) => dev.call("lan_result", { gid, winner, sgf: "(;)" });
+  return { ...g, net, gid, la, lb, said, results, tap, id: d.id };
+}
+
+test("Club game: two different answers about who won: both are asked again, both devices show the same, and it counts once", async () => {
+  const g = await clubGame(21);
+  try {
+    await g.tap(g.A, "black"); await until(() => g.said(g.a) === "black");
+    await g.tap(g.A, "white"); assert.equal(g.said(g.a), "black", "the first answer stays (a double tap)");
+    assert.equal((await g.tap(g.B, "white") as any).differs, true); await until(() => g.said(g.a) === null && g.said(g.b) === null);
+    for (const w of [g.a, g.b]) assert.match(w.c.toasts.at(-1), /both choose again/);
+    // both change their minds at the same moment: different again, on both; then they agree
+    await Promise.all([g.tap(g.A, "white"), g.tap(g.B, "black")]); await until(() => g.said(g.a) === null && g.said(g.b) === null && (g.la as any).results.get(g.gid).round === 3 && (g.lb as any).results.get(g.gid).round === 3);
+    assert.deepEqual(g.results(), [[], []]);
+    await Promise.all([g.tap(g.A, "white"), g.tap(g.A, "white"), g.tap(g.B, "white")]); await until(() => g.results().every((r) => r.length === 1));
+    assert.deepEqual(g.results(), [["white"], ["white"]]); assert.deepEqual([g.said(g.a), g.said(g.b)], ["white", "white"]);
+    assert.equal((await g.tap(g.B, "black") as any).recorded, true); assert.deepEqual(g.results(), [["white"], ["white"]]);
+  } finally { await g.stop(); }
+});
+
+test("Club game: answers given while the Wi-Fi is down arrive when it's back, also different ones, and also with a page reloaded meanwhile", async () => {
+  for (const [first, second] of [["white", "white"], ["black", "white"]]) {
+    const g = await clubGame(first === second ? 22 : 23);
+    try {
+      g.A.drop(); await until(() => !g.la.games.get(g.gid)?.line && !g.lb.games.get(g.gid)?.line);
+      await Promise.all([g.tap(g.A, first), g.tap(g.B, second)]); g.a.close();
+      if (first !== second) {
+        await until(() => g.said(g.b) === null && (g.la as any).results.get(g.gid)?.round === 2, 8000);
+        const a2 = windowOf(g.A, g.sa); await a2.open(); assert.equal(g.said(a2), null, "asked again after a reload");
+        g.B.drop(); await g.tap(g.A, "white"); await g.tap(g.B, "white");
+      }
+      await until(() => g.results().every((r) => r.length === 1), 8000); assert.deepEqual(g.results(), [["white"], ["white"]]);
+    } finally { await g.stop(); }
+  }
+});
+
+test("Club game: an older Gobana on the other side, whose answer can't change: ours can still come to agree with it", async () => {
+  const g = await clubGame(24);
+  try {
+    const G = (g.la as any).games.get(g.gid), body = { ...(await (async () => { await g.tap(g.A, "black"); return (g.la as any).results.get(g.gid).mine.body; })()), winner: "white" };
+    G.line.onMsg({ t: "res", body, sig: await g.B.hub.clubs!.me.sign(body) }); await until(() => g.said(g.a) === null);
+    await g.tap(g.A, "white"); await until(() => g.results()[0].length === 1); assert.equal(g.results()[0][0], "white");
+  } finally { await g.stop(); }
+});
+
 test("Wi-Fi game: an older Gobana on the other side: its page answers the question for its position, and gets ours", async () => {
   const net = new FakeNet(), g = await start(net, 5);
   try {

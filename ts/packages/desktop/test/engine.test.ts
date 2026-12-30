@@ -97,6 +97,25 @@ test("a program file that was taken away, emptied or damaged counts as missing, 
   assert.deepEqual(await z.e.have(["net.bin.gz"]), { "net.bin.gz": true });
 });
 
+test("a network shorter than it was downloaded counts as missing; one from an earlier version, without its size, doesn't", async () => {
+  const home = mkdtempSync(join(tmpdir(), "cgke-")), e = nodeEngine(home)!, net = join(home, "katago", "net.bin.gz"), have = async () => (await e.have(["net.bin.gz"]))["net.bin.gz"];
+  await withFetch({ "https://x/n": "network bytes" }, () => e.download({ name: "net.bin.gz", url: "https://x/n", sha256: sha("network bytes") }, () => {}));
+  assert.equal(await have(), true); assert.equal(readFileSync(net + ".size", "utf8"), "13");
+  writeFileSync(net, "netw"); assert.equal(await have(), false, "cut off");
+  rmSync(net + ".size"); assert.equal(await have(), true, "KataGo says whether it can read it");
+  writeFileSync(net + ".size", ""); assert.equal(await have(), true, "the size wasn't written whole");
+  // downloaded again: whole again, with its size
+  await withFetch({ "https://x/n": "network bytes" }, () => e.download({ name: "net.bin.gz", url: "https://x/n", sha256: sha("network bytes") }, () => {}));
+  assert.equal(readFileSync(net, "utf8") + readFileSync(net + ".size", "utf8"), "network bytes13");
+});
+
+test("a scanner has the fresh download open while it's put in its place: waited for", async () => {
+  const home = mkdtempSync(join(tmpdir(), "cgke-")), e = nodeEngine(home)!, fsp = (require("node:fs") as typeof import("node:fs")).promises, real = fsp.rename; let n = 4;
+  (fsp as any).rename = async (a: string, b: string) => { if (n-- > 0) throw Object.assign(new Error("held"), { code: ["EPERM", "EACCES", "EBUSY"][n % 3] }); return real(a, b); };
+  try { await withFetch({ "https://x/n": "network bytes" }, () => e.download({ name: "net.bin.gz", url: "https://x/n", sha256: sha("network bytes") }, () => {})); } finally { (fsp as any).rename = real; }
+  assert.deepEqual([n, await e.have(["net.bin.gz"])], [-1, { "net.bin.gz": true }]);
+});
+
 test("a refused certificate is said as that, a lost connection as a stalled download", async () => {
   const e = nodeEngine(mkdtempSync(join(tmpdir(), "cgke-")))!, real = globalThis.fetch;
   const fails = async (cause: object) => { globalThis.fetch = (async () => { throw new TypeError("fetch failed", { cause } as any); }) as typeof fetch;

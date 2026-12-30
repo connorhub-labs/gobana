@@ -124,7 +124,7 @@ export function swapIn(neu: string, appDir = APP_DIR) {
   } catch (e) {
     let whole = true;
     for (const n of placed) if (!moved.includes(n)) try { rmSync(join(appDir, n), { recursive: true, force: true }); } catch { whole = false; }
-    for (const n of moved) if (!putBack(join(old, n), join(appDir, n))) whole = false;
+    for (const n of moved) if (putBack(join(old, n), join(appDir, n))) whole = false;
     // (one that couldn't be put back: the marker stays, and finishSwap does it at the next start)
     if (whole) { rmSync(near, { recursive: true, force: true }); rmSync(mark, { force: true }); }
     throw e;
@@ -133,26 +133,28 @@ export function swapIn(neu: string, appDir = APP_DIR) {
   try { rmSync(near, { recursive: true, force: true }); } catch { /* empty by now: gone at the next update */ }
 }
 
-/** Move the old file or folder back over the new one; a program that has it open for a moment is waited for. */
-function putBack(from: string, to: string): boolean {
-  for (let i = 0; i < 5; i++) {
-    if (i) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
-    try { rmSync(to, { recursive: true, force: true }); renameSync(from, to); return true; } catch { /* again */ }
+/** Move the old file or folder back over the new one; a program that has it open for a moment is waited for. Null, or why not. */
+function putBack(from: string, to: string, tries = 5): Error | null {
+  for (let i = 1; ; i++) {
+    try { rmSync(to, { recursive: true, force: true }); renameSync(from, to); return null; }
+    catch (e) { if (i >= tries) return e as Error; }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
   }
-  return false;
 }
 
-/** At the start: an update cut off half way (the computer switched off) is taken back, so the files belong together. */
-export function finishSwap(appDir = APP_DIR): "back" | "done" | null {
+/** Is an update in place only half (or not marked as done yet)? */
+export const halfSwapped = (appDir = APP_DIR) => existsSync(join(appDir, SWAPPING));
+
+/** At the start: an update cut off half way (the computer switched off) is taken back, so the files belong together. A
+ *  file another program has open is tried again (`tries` times, 0.1 s apart); one that stays open is for the next start. */
+export function finishSwap(appDir = APP_DIR, tries = 5): "back" | "done" | null {
   const old = join(appDir, ".old"), near = join(appDir, ".new"), mark = join(appDir, SWAPPING);
   if (!existsSync(mark)) return null;
   const half = existsSync(join(near, PROGRAM));       // (gobana.js goes last: still waiting means not all is in place)
-  if (half && existsSync(old))
-    for (const n of readdirSync(old)) {
-      if (n === PROGRAM) continue;                    // a copy: the old program is still in its place
-      rmSync(join(appDir, n), { recursive: true, force: true });
-      renameSync(join(old, n), join(appDir, n));
-    }
+  // (gobana.js in .old is a copy: the old program is still in its place)
+  let stuck: Error | null = null;
+  if (half && existsSync(old)) for (const n of readdirSync(old)) if (n !== PROGRAM) stuck = putBack(join(old, n), join(appDir, n), tries) ?? stuck;
+  if (stuck) throw stuck;
   rmSync(near, { recursive: true, force: true });
   rmSync(mark, { force: true });
   say(half ? "an update was cut off half way: the old version is back" : "an update that was cut off is in place");

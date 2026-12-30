@@ -361,6 +361,28 @@ test("the program is gone again right after its download: said once in plain wor
   await new Promise((r) => setTimeout(r, 50)); assert.equal(asked, 1);
 });
 
+test("KataGo can't read a network that is there: Download appears, asks on mobile data, and the new file is used; no loop", async () => {
+  const e = fakeEngine({ files: ALL, moves: ["E5", "D4"] }), start = e.engine.start.bind(e.engine); let damaged = true, starts = 0;
+  e.engine.start = async (o) => {
+    starts++; if (!damaged) return start(o);
+    const p = await start(o); let gone: (w: string) => void = () => {};
+    return { ...p, write: () => gone(`exit code 1: Uncaught exception: Error reading model file ${o.humanModel}: could not parse`), onExit: (f) => { gone = f; } };
+  };
+  const dl = e.engine.download.bind(e.engine); e.engine.download = async (f, p) => { damaged = false; return dl(f, p); };
+  e.engine.metered = async () => true;
+  const { c, page } = await setup(e), id = (await c.act("new_game", { size: 9, level: "10k", color: "white" })).game_id, g = c.games.get(id)!;
+  await until(() => !!g.error && !g.thinking);
+  const shown = page.got.filter((m) => m.ev === "game").at(-1)!.game;
+  assert.equal(shown.stopped, "files"); assert.match(shown.status_vars[0], /network file is damaged: download it again/); assert.equal(starts, 1);
+  assert.deepEqual(e.downloads, [], "never by itself");
+  assert.deepEqual(await c.act("retry", { game_id: id }), { metered: true, mb: Math.round(NETWORKS.human.size / 1e6) });
+  await c.act("retry", { game_id: id, metered_ok: true }); await until(() => g.d.moves.length === 1);
+  assert.deepEqual(e.downloads, [NETWORKS.human.name], "only the one it couldn't read"); assert.equal(starts, 2);
+  // other ends say nothing about the files
+  for (const why of ["exit code 1: bad_alloc", "stopped by SIGKILL", "exit code 1: Error in config"]) c.cantRead(why, ["main"]);
+  await c.refreshHave(); assert.deepEqual(c.have, { main: true, human: true, program: true });
+});
+
 test("bad settings are refused, and a resigning computer loses", async () => {
   const e = fakeEngine({ files: ALL, moves: ["resign"] });
   const { c } = await setup(e);

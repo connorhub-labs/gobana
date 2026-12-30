@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Hub } from "../src/hub";
 import { Tygem } from "../src/tygem";
-import { PlaySession, type PlayOwner } from "../src/tygem_play";
+import { PlaySession, signInLimit, type PlayOwner } from "../src/tygem_play";
 import { PlayGo } from "../src/playgo";
 import { OGS } from "../src/ogs";
 import { StorageGameLog } from "../src/gamelog";
@@ -52,6 +52,31 @@ test("Tygem: watching gives up a sign-in that's never answered, says so, and tri
     (t as any).kick.set(); await wait(100);
     assert.ok(s.opened.length >= 2);
   } finally { (t as any).stopped = true; (t as any).kick.set(); }
+});
+
+test("Tygem: a sign-in may take longer after each one that wasn't answered: 10, 20, 40 s, and no longer than that", async () => {
+  assert.deepEqual([0, 1, 2, 3, 9].map((n) => signInLimit(10_000, n)), [10_000, 20_000, 40_000, 40_000, 40_000]);
+  // a Tygem that answers correctly, but only after 3 times the first limit: in at the third try, for playing and for watching
+  const slow = () => { const s = silent(), conn = s.connect; let open = 0, most = 0;
+    return { opened: s.opened, most: () => most, connect: async (answer: () => void) => { const ws = await conn(), me = s.opened.at(-1)!; most = Math.max(most, ++open);
+      ws.onClose(() => { open--; }); setTimeout(() => { if (!me.closed) answer(); }, 300); return ws; } }; };
+  const a = slow(), said: string[] = [];
+  const p: PlaySession = new PlaySession({ hub: { gamelog: { writeActions() {} }, platform: { ws: { connect: () => a.connect(() => { (p as any).me = {}; (p as any).ready.resolve(true); }) }, log: { info() {}, error() {} } }, broadcast: async () => {} } as any,
+    name: "tygem", readCred: async () => ["x", "y"], setAccount() {}, seeksMsg: () => ({ ev: "seeks" }), refreshOverview: async () => {}, normHuman: () => ({}), notice: async (t: string) => { said.push(t); } } as any);
+  p.signInMs = 100; p.reconnectDelayMs = 10; p.restartDelayMs = 5;
+  const game: any = { phase: "play", dropped: false, room: 5, async markDropped() { this.dropped = true; }, stopWatch() {} };
+  p.games.set(5, game); p.backIn.add(5); (p as any).rejoin = async () => { game.dropped = false; };
+  await p.reconnect(); assert.equal(p.online, true); assert.equal(a.opened.length, 3); assert.equal(said.length, 0);
+  (p as any).ws.close();                                   // a drop in the game: said once, and back at the third try again
+  for (let i = 0; i < 300 && !((a.opened.length as number) === 6 && p.online); i++) await wait(10);
+  assert.equal(p.online, true); assert.equal(a.opened.length as number, 6); assert.equal(a.most(), 1);
+  assert.equal(said.filter((t) => /^Lost the connection/.test(t)).length, 1);
+  (p as any).closing = true; p.games.clear(); (p as any).ws.close();
+  const b = slow(), f = fakePlatform([]); let t: any;
+  (f.platform as any).ws = { connect: () => b.connect(() => { t.connected = true; t.unanswered = 0; }) };
+  t = new Tygem(new Hub(f.platform)); t.signInMs = 100; void t.run();
+  try { for (let i = 0; i < 300 && !t.connected; i++) { t.kick.set(); await wait(10); } assert.equal(t.connected, true); assert.deepEqual([b.opened.length, b.most()], [3, 1]); }
+  finally { t.stopped = true; t.ws?.close(); t.kick.set(); }
 });
 
 test("chat: a text that fits goes as it is, a longer one is refused with the limit; the page's field has the same limits", () => {

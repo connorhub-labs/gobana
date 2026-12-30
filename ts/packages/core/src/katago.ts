@@ -23,7 +23,7 @@ import type { EngineFile, EngineProcess } from "./platform";
 import { Board, gtpVertex, parseVertex } from "./tygem_ai";
 import { resultCode } from "./sgf";
 import { readData } from "./store";
-import { CANT_WRITE, diskError, DL_HTTP, DL_STALLED, errText, netFailure, netOdd, Mutex, PROGRAM_TAKEN, pyInt, same, withTimeout, type Json } from "./util";
+import { CANT_WRITE, diskError, DL_HTTP, DL_STALLED, errText, netFailure, netOdd, Mutex, NETWORK_BAD, PROGRAM_TAKEN, pyInt, same, withTimeout, type Json } from "./util";
 import { releasesWith } from "./releases";
 import { APP_INFO, BETA_LOOK, RELEASES_LIST } from "./update";
 
@@ -260,6 +260,7 @@ class Runner {
       if (this.proc !== p) return;
       this.proc = null; this.sync = null; this.exitWhy = why;
       this.c.hub.platform.log.info(`KataGo stopped: ${why}`);
+      this.c.cantRead(why, needs(level));
       const w = this.waiter; this.waiter = null; this.got = []; w?.(null);
     });
     // KataGo loads the networks before it answers its first command (a few seconds on a phone)
@@ -408,13 +409,22 @@ export class Computer implements Adapter {
     return t && t !== "bundled" ? programUrls(t, this.hub.platform.version).name : null;
   }
 
+  /** Networks that are there but KataGo couldn't read (damaged): they count as missing until they're downloaded again */
+  private bad = new Set<string>();
+  /** KataGo ended with `why`: a network it says it can't read? (Its words name the file; on a long path they're cut before it.) */
+  cantRead(why: string, used: ("main" | "human")[]): void {
+    const nets = used.map((k) => NETWORKS[k].name), named = nets.filter((n) => why.includes(n));
+    if (/^exit code/.test(why) && (named.length || /model file/i.test(why))) for (const n of named.length ? named : nets) this.bad.add(n);
+  }
+
   async refreshHave(): Promise<void> {
     const e = this.hub.platform.engine;
     if (!e) return;
     const names = [NETWORKS.main.name, NETWORKS.human.name, ...(this.programFile() ? [this.programFile()!] : [])];
     try {
       const h = await e.have(names);
-      this.have = { main: !!h[NETWORKS.main.name], human: !!h[NETWORKS.human.name], program: this.programFile() ? !!h[this.programFile()!] : true };
+      const net = (n: string) => !!h[n] && !this.bad.has(n);
+      this.have = { main: net(NETWORKS.main.name), human: net(NETWORKS.human.name), program: this.programFile() ? !!h[this.programFile()!] : true };
     } catch (e2) { this.hub.platform.log.warn(`computer files: ${errText(e2)}`); }
   }
 
@@ -509,6 +519,7 @@ export class Computer implements Adapter {
           this.dl.total = Math.max(total, before + tot);
           if (steady() - this.lastProgress > 250) { this.lastProgress = steady(); void this.push({ dl: this.dl }); }
         });
+        this.bad.delete(f.name);
         before += f.size ?? this.dl.done - before;
       }
       await this.refreshHave();
@@ -657,6 +668,7 @@ export class Computer implements Adapter {
       g.noFiles = !(await this.ready(g.d.level));
       // (downloaded a moment ago and gone again: downloading it once more won't help)
       if (g.noFiles && !this.have.program && this.programAt !== null && steady() - this.programAt < 600_000) g.error = PROGRAM_TAKEN;
+      else if (needs(g.d.level).some((k) => this.bad.has(NETWORKS[k].name))) g.error = NETWORK_BAD;
       this.hub.platform.log.warn(`computer game ${g.id}: ${g.error}`);
     } finally {
       g.thinking = false;

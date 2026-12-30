@@ -413,6 +413,8 @@ export class IGS implements Adapter {
   slowTryMs = 240_000;
   /** how many of those two are used up (both, once the other device ended one) */
   private tries = 0;
+  /** ... and after those it looks this often whether anybody is signed in with the login (signedInSomewhere) */
+  lookMs = 15 * 60_000;
   /** when this connection's login was answered (0: not yet) */
   private loginAt = 0;
   private retrying(): boolean { return this.elsewhere && this.tries < 2 && this.needed(); }
@@ -432,7 +434,9 @@ export class IGS implements Adapter {
    *    here" (11). Very short ones can be alike by chance: three more of those; under 2 s it's IGS or the network closing them.
    *  - A line that cuts evenly, or IGS closing every sign-in, looks the same. So a device with a game in play or its
    *    page on screen tries again by itself, twice at most, and says so. A try the other device ends was the last one:
-   *    that device is in use, and would be thrown off every time. Somebody coming to this device starts it afresh. */
+   *    that device is in use, and would be thrown off every time. Somebody coming to this device starts it afresh.
+   *  - After those tries it only asks IGS, as a guest, whether the login is signed in, every quarter of an hour. When it
+   *    isn't, there's no other device (or it's gone), and this one signs in again. */
   private displaced(): boolean {
     const t = steady(), len = t - this.signedInAt;
     if (this.signedInAt && len > QUICK_MS) this.slowTry = false;
@@ -529,6 +533,31 @@ export class IGS implements Adapter {
       this.user = null; this.guest = true;
       this.error = null;
     }
+  }
+
+  /** Is anybody signed in to IGS with our login just now? Asked as a guest on a connection of its own, which ends no other
+   *  sign-in. "unclear": IGS answers, but not that; null: IGS couldn't be asked. */
+  private async signedInSomewhere(): Promise<"somebody" | "nobody" | "unclear" | null> {
+    const name = (await this.hub.loginFor(this.name))?.[0];
+    if (!name) return null;
+    let conn: SocketConn | null = null;
+    try {
+      const c = conn = await this.hub.platform.sockets.connect(IGS_HOST, IGS_PORT, { timeoutMs: 20000 });
+      let got = "", gone = false, wake = () => {};
+      c.onData((d) => { got += latin1.decode(d).replaceAll("\r", ""); wake(); });
+      c.onClose(() => { gone = true; wake(); });
+      const until = async (re: RegExp) => {
+        for (const end = steady() + 15000; !re.test(got);) {
+          if (gone) throw new Error("closed");
+          if (steady() >= end) return;
+          await new Promise<void>((res) => { const t = setTimeout(res, 1000); wake = () => { clearTimeout(t); res(); }; });
+        }
+      };
+      await until(/Login:/); got = ""; c.write(latin1.encode("guest\r\n"));
+      await until(/#>|1 5/); got = ""; c.write(latin1.encode(igsLine(`stats ${name}`) + "\r\n"));
+      await until(/(Idle Time|Last Access).*\n/i);
+      return /Idle Time:.*on server/i.test(got) ? "somebody" : /Last Access.*\n/i.test(got) ? "nobody" : got ? "unclear" : null;
+    } catch { return null; } finally { conn?.close(); }
   }
 
   /** Every 10 s. "Are you there": every 4 minutes, and every 20 s while a game of ours is in play — a short network
@@ -628,13 +657,19 @@ export class IGS implements Adapter {
         if (!this.slowTry) this.tries = 0;
         this.elsewhere = true; this.drops = []; this.lasted = []; this.signedInAt = 0; this.slowTry = false;
         this.error = "In use on another device (IGS allows one sign-in at a time)";
-        let since = steady(), from = since, trying = this.retrying();
+        let since = steady(), from = since, looked = since, unclear = 0, trying = this.retrying();
         await this.hub.broadcast(this.hub.status());
         this.kick.clear();
         while (!this.stopped && !(await this.kick.wait(Math.min(5000, this.slowTryMs)))) {
           if (this.tries && this.hub.touchedFrom > from) { this.tries = 0; from = steady(); }      // (somebody came to this device)
           if (this.retrying() !== trying) { trying = !trying; since = steady(); await this.hub.broadcast(this.hub.status()); }
           if (trying && steady() - since >= this.slowTryMs * (this.tries + 1)) { this.tries++; this.slowTry = true; break; }
+          if (this.tries >= 2 && this.needed() && steady() - looked >= this.lookMs) {
+            const who = await this.signedInSomewhere();
+            // (an IGS that answers, but doesn't tell a guest: one try an hour)
+            if (who === "nobody" || (who === "unclear" && ++unclear >= 4)) { this.slowTry = true; break; }
+            looked = steady();
+          }
         }
         this.elsewhere = false;
         continue;
@@ -1828,7 +1863,7 @@ export class IGS implements Adapter {
         if (!text) throw new Error("Nothing to send");
         if (!g || !this.mine.has(gid)) throw new Error("On IGS you can only talk to your opponent in your own game");
         if (g.phase === "finished") throw new Error("The game is over, so IGS won't pass on the message");
-        const safe = this.asciiOnly(text);
+        const safe = chatFits(this.name, this.asciiOnly(text));      // (letters written out can make it longer)
         // 'say' has no game number: it goes to the opponent of the game we're playing
         fail(await this.cmd(`say ${safe}`, 12000, gid));
         await this.addChat(gid, this.user?.username ?? "me", safe);   // IGS doesn't echo our own line

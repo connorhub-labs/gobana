@@ -96,6 +96,8 @@ export interface GameLog {
   /** games whose log still says they're going, and finishing one in its own log (see Hub.settleUnfinished) */
   unfinished?(server: string): Promise<{ id: string; log: string; t: number | null; iso: string | null; game: Json }[]>;
   closeLogged?(log: string, game: Json, at: { t: number | null; iso: string | null }): void;
+  /** a game as its log had it before `before` (seconds): the board, since when that position stands, the last clocks */
+  lastTurn?(server: Json, gameId: Json, before: number): Promise<{ game: Json; moves: number[][]; since: number; clock: Json; t: number } | null>;
 }
 
 export const nullGameLog: GameLog = {
@@ -143,6 +145,31 @@ export function sameGame(row: Json, logged: Json): boolean {
   if (at === null || from === null || to === null) return true;       // can't tell: trust the server's list
   const slack = 15 * 60000;
   return at >= from - slack && at <= to + slack;
+}
+
+/** The logged games (one server's) that its own list doesn't have yet. One row stands for one game: with two games close
+ *  together against the same person, the row belongs to the nearer one and the other shows. What the log has twice (two
+ *  computers sharing the folder, or the times overlap) is one game, and a log that only stopped when Gobana closed may be
+ *  a part of the next one: those are covered by any row that fits. */
+export function notListed(rows: Json[], logged: Json[], startGiven: boolean): Json[] {
+  const span = (g: Json): [number | null, number | null] => [typeof g.started_t === "number" ? g.started_t * 1000 : rowMs(g.started, false), typeof g.t === "number" ? g.t * 1000 : rowMs(g.ended, false)];
+  const one = (a: Json, b: Json) => { const [f, t] = span(a), [f2, t2] = span(b); return String(a.id) === String(b.id) || f === null || t === null || f2 === null || t2 === null || (f < t2 && f2 < t); };
+  const far = (r: Json, g: Json) => { const at = rowMs(r.ended, Boolean(r.utc)), [f, t] = span(g), x = startGiven ? f : t; return String(r.id) === String(g.id) ? -1 : at === null || x === null ? 0 : Math.abs(at - x); };
+  const fit = new Map(logged.map((g) => [g, rows.filter((r) => sameGame(r, g)).sort((a, b) => far(a, g) - far(b, g))]));
+  const has = new Map<Json, Json>();                                    // (row -> its game)
+  const give = (g: Json, tried: Set<Json>): boolean => fit.get(g)!.some((r) => {
+    if (tried.has(r)) return false;
+    tried.add(r);
+    const other = has.get(r);
+    if (other && !give(other, tried)) return false;
+    has.set(r, g); return true;
+  });
+  const first = (g: Json) => (fit.get(g)!.length ? far(fit.get(g)![0], g) : Infinity);
+  const left = logged.filter((g) => fit.get(g)!.length && g.outcome !== ENDED_AWAY).sort((a, b) => first(a) - first(b)).filter((g) => {
+    if (fit.get(g)!.some((r) => has.has(r) && one(has.get(r)!, g))) return false;      // (the log's second copy of a game that has its row)
+    return !give(g, new Set());
+  });
+  return logged.filter((g) => !fit.get(g)!.length || (left.includes(g) && !fit.get(g)!.some((r) => has.has(r) && one(has.get(r)!, g))));
 }
 
 /** Where each phase starts on 19x19, by the usual move counts (gobana-reports#50): opening to about move 50, middle
@@ -755,7 +782,7 @@ export class Hub {
         out.push(...games);
       } catch (e) { errors[name] = errText(e); }
     }));
-    const seen = new Set<string>();
+    const seen = new Set<string>(), check: Record<string, Json[]> = {};
     for (const g of await this.gamelog.history()) {
       const srv = g.server;
       // (a second log of the same game: a data folder that two computers share, or a copy a syncing program made)
@@ -775,14 +802,14 @@ export class Hub {
         if (!ids.has(String(g.id))) { g.source = "log"; out.push(g); }
         continue;
       }
-      // the server lists this game itself — unless the id is all they share (a reused game number): then both stay
-      if (ids.has(String(g.id)) && rows.some((r) => String(r.id) === String(g.id) && sameGame(r, g))) continue;
-      // older than the whole server list, or newer but not in it (yet): a server can take a while to file a game it
+      // the server lists this game itself — unless the id is all they share (a reused game number): then both stay.
+      // Older than the whole server list, or newer but not in it (yet): a server can take a while to file a game it
       // has just finished (KGS), and KGS lists it under another id than the live game, so look for the same game
-      if (!rows.length || (ended !== null && oldest !== null && ended < oldest) || !rows.some((r) => sameGame(r, g))) {
-        g.source = "log"; out.push(g);
-      }
+      const older = ended !== null && oldest !== null && ended < oldest && !rows.some((r) => String(r.id) === String(g.id) && sameGame(r, g));
+      if (!rows.length || older) { g.source = "log"; out.push(g); }
+      else (check[srv] ??= []).push(g);
     }
+    for (const [srv, list] of Object.entries(check)) for (const g of notListed(serverRows[srv] || [], list, srv === "kgs")) { g.source = "log"; out.push(g); }
     for (const g of out) {                 // server lists are in UTC; show everything in this device's local time
       const utc = g.utc; delete g.utc;
       if (utc && g.ended) { const t = localTime(g.ended); if (t) g.ended = t; }

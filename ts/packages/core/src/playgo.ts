@@ -328,11 +328,14 @@ export class PlayGo implements Adapter {
         if (this.stopped) { ws.close(); break; }               // hidden while it was connecting
         if (gen !== this.loginGen) { ws.close(); continue; }
         this.ws = ws;
+        const line = this.line = { since: now(), last: steady(), pingAt: 0, answer: "", answers: 0, checkedAt: steady() };
         let queue: Promise<void> = Promise.resolve();
         const closed = new Promise<string>((resolve) => ws.onClose(resolve));
         ws.onMessage((text) => {
+          line.last = steady();
+          const d = parseJson(text);
+          if (isObj(d)) this.heard(line, d);
           queue = queue.then(async () => {
-            const d = parseJson(text);
             if (!isObj(d)) return;
             try { await this.onMessage(d); } catch (e) { this.hub.platform.log.error("PlayGo message", e); }
           });
@@ -344,10 +347,12 @@ export class PlayGo implements Adapter {
         for (const gid of [...this.watching]) await this.connectGame(gid);
         if (this.user) void this.refreshOverview(0, true).catch(() => {});
         const pinger = setInterval(() => {
+          line.pingAt = steady();
           this.send({ action: "ping" }).catch(() => {});
           if (this.user && now() > this.tokenExp - 300) void this.refreshToken().catch(() => {});
         }, 30000);
-        try { await closed; } finally { clearInterval(pinger); }
+        const watch = setInterval(() => void this.watchLine(line, ws).catch(() => {}), Math.max(5, Math.min(5000, this.askMs / 4)));
+        try { await closed; } finally { clearInterval(pinger); clearInterval(watch); }
         await queue;
       } catch (e) {
         this.hub.platform.log.warn(`PlayGo connection: ${errText(e)}`);
@@ -363,6 +368,82 @@ export class PlayGo implements Adapter {
       // with a game of ours going, never wait long between tries (its clock runs)
       else backoff = Math.min(backoff * 2, this.overview.length ? 10 : 120);
     }
+  }
+
+  // ---------- a connection that stays open but brings nothing ----------
+  /** This connection: when something last came; whether PlayGo answers our pings on it (not known: some servers don't). */
+  private line = { since: 0, last: 0, pingAt: 0, answer: "", answers: 0, checkedAt: 0 };
+  /** a connection that has answered pings is dead after this long without anything */
+  deadMs = 75000;
+  /** one that hasn't is checked after this long, and this often, while a game of ours is on */
+  askMs = 60000;
+  /** how long PlayGo may take to send a game we ask for again */
+  askWaitMs = 12000;
+  private checking = false;
+  /** what a game's record said when we last connected again because of it: the same again isn't news */
+  private told = new Map<string, string>();
+  /** connecting again that brought nothing: the next time later */
+  private vain = 0;
+
+  /** The same kind of message, about no game, right after two pings in a row: that's PlayGo's answer to them. */
+  private heard(l: PlayGo["line"], d: Json) {
+    if (d.type === "move") this.vain = 0;
+    if (!l.pingAt || d.gameId || steady() - l.pingAt > 5000) return;
+    const kind = String(d.type ?? Object.keys(d).join());
+    l.answers = kind === l.answer ? l.answers + 1 : 1;
+    l.answer = kind; l.pingAt = 0;
+  }
+
+  private async watchLine(l: PlayGo["line"], ws: WebSocketConn) {
+    if (this.ws !== ws || !this.connected || this.checking) return;
+    const quiet = steady() - l.last;
+    if (l.answers >= 2) { if (quiet >= this.deadMs) this.dropSilent(ws, `nothing for ${Math.round(quiet / 1000)} s, not even to a ping`); return; }
+    const every = (this.hub.inUse() ? this.askMs : this.askMs * 5) * Math.min(16, 2 ** this.vain);
+    if (!this.user || quiet < this.askMs || steady() - l.checkedAt < every) return;
+    const ours = new Set(this.overview.map((g) => String(g.id)));
+    for (const [k, g] of this.games) if (this.myColor(g)) { if (g.gameEnded) ours.delete(k); else ours.add(k); }
+    if (!ours.size) return;
+    this.checking = true; l.checkedAt = steady();
+    try {
+      for (const gid of [...ours].slice(0, 5)) {
+        const asked = steady();
+        await this.connectGame(gid).catch(() => {});
+        while (steady() - asked < this.askWaitMs && l.last < asked && this.ws === ws) await sleep(Math.min(250, this.askWaitMs / 4));
+        if (this.ws !== ws) return;
+        if (l.last >= asked) { this.vain = 0; return; }                  // (it brought something: the line is alive)
+        const here = (this.games.get(gid)?._recv ?? 0) >= l.since, news = await this.recordNews(gid).catch((e) => {
+          const st = (e as { status?: number }).status;
+          return st === undefined || st >= 500 ? "no answer" : "no word"; });
+        if (this.ws !== ws || l.last >= asked) return;
+        if (!news && here) { this.vain = 0; continue; }                  // (nothing has happened: somebody is thinking)
+        // (neither says anything: a new connection can tell, but only a few times while nothing moves)
+        if (news === "no word" && here && this.vain >= 3) continue;
+        if (news === "no answer" || news === "no word" || !here) this.vain++;
+        else if (this.told.get(gid) === news) continue;
+        else this.told.set(gid, news!);
+        this.dropSilent(ws, `game ${gid}: ${news ?? "it never came"}`);
+        return;
+      }
+    } finally { this.checking = false; }
+  }
+
+  /** What PlayGo's own record of a game says that this connection hasn't brought (null: nothing; "no word": it doesn't tell). */
+  private async recordNews(gid: string): Promise<string | null> {
+    const g = this.games.get(gid), have = (g?.moves || []).length;
+    const d = await this.rest("GET", `/games/${encodeURIComponent(gid)}`).catch((e) => { if ((e as { status?: number }).status === 404) return {}; throw e; });
+    const r = isObj(d.game) ? d.game : d;
+    if (r.gameEnded) return "over";
+    const n = Array.isArray(r.moves) ? r.moves.length : typeof r.moveCount === "number" ? r.moveCount : null;
+    if (n !== null) return n > have ? `move ${n}` : null;
+    if (!g) return "no word";
+    if (this.clock(gid).to_move === this.myColor(g)) return null;
+    const m = await this.rest("GET", "/me/correspondence-games");        // (the games where it's our move)
+    return !Array.isArray(m.games) ? "no word" : m.games.some((x: Json) => isObj(x) && String(x.gameId) === gid) ? `our move after ${have}` : null;
+  }
+
+  private dropSilent(ws: WebSocketConn, why: string) {
+    this.hub.platform.log.warn(`PlayGo: the connection brings nothing any more (${why}) — reconnecting`);
+    this.quick = true; ws.close();
   }
 
   /** set by revive(): reconnect without waiting */

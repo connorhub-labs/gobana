@@ -45,6 +45,8 @@ Everything it needs is in the download, so installing takes a moment. Your login
 The downloads aren't signed by Apple or Microsoft yet, so the first time your device asks whether to trust them; the
 steps below show what to tap.
 
+It needs Windows 10 (64-bit), macOS 11, a 64-bit Linux or Android 8, or anything newer.
+
 ### Windows
 
 1. Download [Gobana-Setup.exe](https://github.com/connorhub-labs/gobana/releases/latest/download/Gobana-Setup.exe) and open it.
@@ -80,7 +82,8 @@ curl -fsSL https://github.com/connorhub-labs/gobana/releases/latest/download/get
 
 Gobana starts now and when you log in, and appears in your app menu. On a Raspberry Pi with no one logged in, run
 `sudo loginctl enable-linger $USER` once so it also starts at boot. The computer player needs Ubuntu 22.04, Debian 12 or
-another system at least as new (glibc 2.35); everything else works on older ones too. To remove it, run `gobana uninstall`.
+another system at least as new (glibc 2.35); everything else works on older ones too. To remove it, run
+`~/.local/bin/gobana uninstall` (just `gobana` is enough once you've logged out and in again, on most systems).
 
 ### Android
 
@@ -93,7 +96,8 @@ another system at least as new (glibc 2.35); everything else works on older ones
    **Install anyway**.
 5. Open Gobana and add your server logins under **Me → Servers** (tap a server, then **Save a login to play**).
 
-Everything runs on the phone; no computer is needed. A game keeps its connection when you switch to another app.
+Everything runs on the phone; no computer is needed. The computer player needs a phone with a 64-bit ARM processor, as nearly
+all newer ones have; everything else works without it. A game keeps its connection when you switch to another app.
 The app updates itself: it checks for a new version at start and every few hours, downloads it, and installs it while
 Gobana is in the background, never during a game. The first time, Android asks you to allow Gobana to install apps
 and to confirm the update; after that, on Android 12 and newer, updates install without asking. **Me → Updates**

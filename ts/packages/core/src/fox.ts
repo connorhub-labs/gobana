@@ -25,7 +25,7 @@ import type { SocketConn } from "./platform";
 import { HttpSession, parseJson } from "./session";
 import { adler32, b64decode, ByteReader, cat, fBytes, fInt, md5, pb, pbList, pd, pn, readable, s64, txt, type PbVal } from "./bytes";
 import { resultCode, toSnapshot } from "./sgf";
-import { Deferred, errText, isObj, pyInt, same, Signal, sleep, withTimeout, type Json } from "./util";
+import { chatFits, Deferred, errText, isObj, pyInt, same, Signal, sleep, withTimeout, type Json } from "./util";
 
 export const FOX_HTTP = "https://newframe.foxwq.com";
 const CLIENT_VERSION = "6.9.9";
@@ -644,7 +644,7 @@ export class Fox implements Adapter {
     return { size: b.width ?? 19, moves: [], players: { black: b.black || {}, white: b.white || {} },
              komi: null, handicap: 0, initial: { black: [], white: [] }, clock: {}, phase: "play",
              winner: null, outcome: "", title: b.title ?? "", period_time: 0, main_time: 0, periods: 0,
-             last_move: now(), to_move_uid: null, uids: new Map<number, string>() };
+             last_move: now(), made: Date.now() / 1000, to_move_uid: null, uids: new Map<number, string>() };
   }
 
   setClock(g: Json, cd: PbVal | undefined) {
@@ -1281,6 +1281,7 @@ export class Fox implements Adapter {
           }
           // the same position: the clock goes on from where it was, it doesn't start the turn again
           if (known && JSON.stringify(g.moves) === pos) { g.clock = clock; g.last_move = lastMove; }
+          else if (!known) await this.turnFromLog(gid, g);
           // it ended while we were away: the record's last word says how (one before the last start was an earlier game's)
           const last = ops.filter((o) => opt(o, 2) === 107 || GAME_END.has(opt(o, 2) ?? -1)).pop();
           if (last && opt(last, 2) !== 107 && g.phase === "play") {
@@ -1301,6 +1302,18 @@ export class Fox implements Adapter {
       }
       await sleep(1500);
     }
+    // a game of ours with nothing to show (Fox's record servers are out of reach): asked for again until it's there
+    const again = setTimeout(() => { if (this.connected && this.mine.has(gid) && this.games.get(gid)?.uids.size === 0) void this.fetchSetup(gid, quiet); }, 10000);
+    (again as any).unref?.();
+  }
+
+  /** After a restart: the turn goes on from when our own log had the last move (Fox's record has no times). Another
+   *  position than the log's, or more time gone than there was: we don't know, and the turn counts from now. */
+  private async turnFromLog(gid: string, g: Json) {
+    const was = await this.hub.gamelog.lastTurn?.(this.name, gid, g.made).catch(() => null), c = this.clock(gid);
+    if (!was || !c.to_move || g.phase !== "play" || JSON.stringify(was.moves) !== JSON.stringify(g.moves)) return;
+    const t = c[c.to_move], gone = Date.now() / 1000 - was.since;
+    if (gone > 0 && gone < t.main + t.periods * t.period_time) g.last_move = now() - gone;
   }
 
   /** Fox's own player panel: rank, win/loss totals, ranked vs friendly. */
@@ -1388,6 +1401,7 @@ export class Fox implements Adapter {
     const det = pd(d.get(2));
     const ops = pbList(det.get(2), 2).map((o) => pd(o)).sort((a, b) => pn(a, 4) - pn(b, 4));
     for (const o of ops) await this.applyOp(gid, o);
+    await this.turnFromLog(gid, this.games.get(gid));                 // (ours from before a restart, not known as ours yet)
     return this.norm(gid);
   }
 
@@ -1517,7 +1531,7 @@ export class Fox implements Adapter {
         x.draw = null;
         await this.hub.broadcast({ ev: "draw", server: this.name, game_id: gid, draw: null });
       } else {
-        const text = String(m.text ?? "").trim().slice(0, 200);
+        const text = chatFits(this.name, String(m.text ?? "").trim());
         if (!text) throw new Error("Nothing to send");
         if (!this.chatSvr.has(gid)) await this.joinChat(gid);
         const cs = this.chatSvr.get(gid);
