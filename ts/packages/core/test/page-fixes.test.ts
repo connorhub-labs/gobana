@@ -111,6 +111,21 @@ test("the game asked for again after a drop is shown, whatever way the server an
   assert.match(PAGE, /ws\.onopen=\(\)=>\{[^\n]*\n?[^\n]*askAgain\(\);/); assert.match(PAGE, /renderGame\(\); askAgain\(\); \} break;/);
 });
 
+test("a game the server doesn't have any more stops on the page, without a winner; an adjourned one keeps its Resume", async () => {
+  const text = "That game isn't on KGS any more — it may have ended or been adjourned", seen: any[] = []; let drawn = 0;
+  const c = run(["reopened", "gameGone", "gameKey"], { call: async () => { throw new Error(text); }, onEvent: (m: any) => seen.push(m),
+    moveForget() {}, turnClear() {}, markHistStale() {}, renderGame() { drawn++; } });
+  const g: any = game({ server: "kgs", me: "black", clock: {} }); c.S.game = g;
+  c.reopened(g); await new Promise((r) => setImmediate(r)); assert.deepEqual(plain(seen), [{ ev: "gone", server: "kgs", game_id: 1, text }]);
+  c.gameGone(seen[0]); c.gameGone(seen[0]);
+  assert.deepEqual([g.phase, g.winner, g.gone, c.toasts.length, drawn], ["finished", null, text, 1, 1]);
+  const a: any = game({ server: "kgs", me: "black", clock: { adjourned: true } }); c.S.game = a; c.gameGone(seen[0]);
+  assert.deepEqual([a.phase, c.toasts.length], ["play", 2]);
+  seen.length = 0;
+  const d = run(["reopened"], { call: async () => { throw new Error("no answer from Gobana"); }, onEvent: (m: any) => seen.push(m) });
+  d.reopened(g); await new Promise((r) => setImmediate(r)); assert.equal(seen.length, 0);
+});
+
 test("Accept says which dead stones the board shows", () => {
   assert.match(PAGE, /"accept_score",\{seen:g\.removed\|\|\[\]/);
 });

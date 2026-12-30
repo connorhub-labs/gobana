@@ -803,7 +803,16 @@ function connect(){
 /* the game on screen, asked for again: many servers only answer with it (KGS, DGS, the computer), so the answer is shown
    like a game the server sent */
 function reopened(g){
-  call("open",{server:g.server,game_id:g.id}).then(n=>{ if(n&&n.id!=null&&n.server) onEvent({ev:"game",server:n.server,game:n}); }).catch(()=>{});
+  call("open",{server:g.server,game_id:g.id}).then(n=>{ if(n&&n.id!=null&&n.server) onEvent({ev:"game",server:n.server,game:n}); })
+    .catch(e=>{ if(/^That game isn't on KGS any more/.test(e.message)) onEvent({ev:"gone",server:g.server,game_id:g.id,text:e.message}); });
+}
+/** The server doesn't have the open game any more, and didn't say how it ended: it stops here, with what is known. If it
+ *  comes back, the server's next "game" opens it again. (An adjourned one keeps its Resume.) */
+function gameGone(m){
+  const g=S.game; if(g.archived||g.gone||g.phase==="finished") return;
+  toast(tr(m.text),"wait",9000); if(g.clock&&g.clock.adjourned) return;
+  moveForget(gameKey(m.server,m.game_id)); turnClear(m.server,m.game_id); if(g.me) markHistStale();
+  g.phase="finished"; g.winner=null; g.outcome=null; g.gone=m.text; S.sel=null; renderGame();
 }
 function askAgain(){ const g=S.game; if(g&&g.offline) openGame(g.server,g.id); else if(g&&!g.archived&&!g.failed) reopened(g); }
 /* phones can leave a socket half-dead after sleep or a network change (no close event): check it, and redial if it doesn't answer */
@@ -1023,6 +1032,7 @@ function onEvent(m){
       else { const k=gameKey(m.server,m.game_id), p=S.pending.get(k); if(p&&p.x===m.x&&p.y===m.y) moveForget(k); } break;   // (your move in a game you've left meanwhile)
     case "clock": if(isCur(m,m.game_id)){ S.game.clock=m.clock; S.clockT=mono(); renderPlayers(); renderActions(); } break;
     case "phase": rvOnPhase(m); if(m.phase==="finished"){ markHistStale(); turnClear(m.server,m.game_id); } if(isCur(m,m.game_id)){ if(m.phase==="finished"&&S.game.phase!=="finished"){ play("end"); endedNow(S.game); } S.game.phase=m.phase; S.game.accepted=false; renderGame(); askAgain(); } break;   // (counting ended or began: an accept was for the last one)
+    case "gone": if(isCur(m,m.game_id)) gameGone(m); break;
     case "removed": if(isCur(m,m.game_id)){
         // a changed set of dead stones undoes an accept (IGS, OGS and KGS want it again)
         if(typeof m.accepted==="boolean") S.game.accepted=m.accepted;
@@ -3114,6 +3124,7 @@ function bgEv(m){
       g._clockT=0; break; }
     case "clock": g.clock=m.clock; if(g.clock) g.clock._recv=mono(); g._clockT=mono(); break;
     case "phase": g.phase=m.phase; break;
+    case "gone": g.phase="finished"; g.gone=m.text; break;
     case "removed": g.removed=m.removed; break;
     case "chat": { const c=g.chat||(g.chat=[]); if(m.line&&!c.some(x=>!x.pending&&sameChatLine(x,m.line))) c.push(m.line); break; }
     default: return;
@@ -3747,7 +3758,7 @@ function renderActions(){
   let h="";
   renderNext();                      // (Next game: on or off as the stone, the move being sent and whose game it is change — #70)
   // a finished game says so over the board, which colour and player won (gobana-reports#16)
-  const gr=$("#gresult"), res=g.phase==="finished"?gameResult(g.winner,{black:g.black?.name,white:g.white?.name},g.outcome,g.me):null;
+  const gr=$("#gresult"), res=g.phase==="finished"&&!g.gone?gameResult(g.winner,{black:g.black?.name,white:g.white?.name},g.outcome,g.me):null;
   if(gr){ gr.hidden=!res; gr.innerHTML=res?resultBanner(res):""; }
   if(g.phase==="play" && g.setup_handicap && g.me){
     const k=(S.hsel&&S.hsel.gid===g.id)?S.hsel.length:0;
@@ -3804,6 +3815,8 @@ function renderActions(){
       +(g.me&&g.accepted?`<div class="sub"><b>${esc(trT("You accepted — waiting for {0}",(g.me==="black"?g.white:g.black)?.name||tr("your opponent")))}</b>${g.server==="igs"||g.server==="ogs"?" "+esc(tr("Changing a stone now means accepting again.")):""}</div>`
         :g.me&&g.agree_by?`<div class="sub" id="agreeleft" data-by="${+g.agree_by}"></div>`:"");
     if(g.me){ h+=`<button class="b pri" id="a-acc" ${g.accepted?"disabled":""}>${g.accepted?"Accepted ✓":"Accept score"}</button>`+(g.server==="ogs"||g.server==="tygem"?`<button class="b" id="a-rej">${g.server==="tygem"?"Don't accept — keep playing":"Resume play"}</button>`:(g.caps||{}).keep_playing?`<button class="b" id="a-rej">Keep playing</button>`:""); }
+  } else if(g.gone){
+    stt.innerHTML=`<b>${esc(tr(g.gone))}</b>`;
   } else if(g.phase==="finished"){
     // (with no winner the result reads as its own sentence: "Game over. Cancelled")
     const tail=res.col?res.line:g.outcome?capFirst(tr(outcomeWord(g.outcome))):"";
