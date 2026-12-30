@@ -330,6 +330,10 @@ export class KGS implements Adapter {
   /** automatch is on with these preferences */
   automatch: Json | null = null;
   pendingAccept = new Map<number, Deferred<Json>>();
+  /** whose challenge each of those is */
+  private pendingFrom = new Map<number, string>();
+  /** both invited each other and both accepted: an answer to our (later) challenge, kept while theirs is being answered */
+  private heldAnswer: Json | null = null;
   waiters = new Map<string, Deferred<Json>[]>();
   /** one-off answers matched by content (a callback key, a user's name), not only by type */
   private expects: { match: (m: Json) => boolean; d: Deferred<Json> }[] = [];
@@ -1306,7 +1310,9 @@ export class KGS implements Adapter {
       // Only the owner sends CHALLENGE_PROPOSAL; CHALLENGE_SUBMIT is the challenger's message, and KGS ignores it
       // from the owner (open games posted from Gobana never started until this was fixed).
       const who = pyStr((m.user || {}).name);
-      if (this.invitee && who !== this.invitee) {
+      if (this.invitee && who === this.invitee && [...this.pendingAccept].some(([c, f]) => !f.done && c < cid && this.pendingFrom.get(c) === who)) {
+        this.heldAnswer = m;            // (we're answering theirs, which came first: one game, not two)
+      } else if (this.invitee && who !== this.invitee) {
         await this.post({ type: "CHALLENGE_DECLINE", channelId: cid, name: who });     // not the player we invited
       } else if (this.autoAccept || this.invitee) {
         let diff = kgsTermsDiff(this.termsBase(), m.proposal || {}, this.user.username);
@@ -1350,7 +1356,12 @@ export class KGS implements Adapter {
       const fut = this.pendingAccept.get(cid);
       this.pendingAccept.delete(cid);
       fut?.resolve(gid);
-      if (cid === this.myChallenge) { this.myChallenge = null; this.answers.clear(); this.invitee = null; await this.myGameChanged(); }
+      // both invited each other (Rematch on both sides): with one game on, the other invitation is over
+      const own = this.myChallenge, who = cid === own ? this.invitee : this.pendingFrom.get(cid);
+      if (gid && who) for (const [c, f] of this.pendingAccept) if (this.pendingFrom.get(c) === who) f.resolve(gid);
+      const over = gid && own !== null && cid !== own && this.invitee !== null && who === this.invitee;
+      if (over) void this.post({ type: "UNJOIN_REQUEST", channelId: own }).catch(() => {});
+      if (cid === own || over) { this.myChallenge = null; this.answers.clear(); this.invitee = null; await this.myGameChanged(); }
       if (gid) this.watching.add(gid);
       this.refreshOverview();
     } else if (ty === "UNJOIN" || ty === "CLOSE") {
@@ -2119,12 +2130,18 @@ export class KGS implements Adapter {
         }
         const fut = new Deferred<Json>();
         this.pendingAccept.set(cid, fut);
+        this.pendingFrom.set(cid, String((((this.challenges.get(cid) || this.roomChallenges.get(cid) || {}).players || {}).challengeCreator || {}).name ?? ""));
+        let begun = false;
         try {
           await this.post({ type: "JOIN_REQUEST", channelId: cid });
           const game = await withTimeout(fut.promise, 45000, "no answer from the challenge owner yet — try another game");
+          begun = true;
           return { game_id: game };
         } finally {
           if (this.pendingAccept.get(cid) === fut) this.pendingAccept.delete(cid);
+          if (!this.pendingAccept.has(cid)) this.pendingFrom.delete(cid);
+          const held = this.heldAnswer;
+          if (held) { this.heldAnswer = null; if (!begun && held.channelId === this.myChallenge) void this.onMessage(held).catch(() => {}); }
         }
       }
       case "create_seek": {
