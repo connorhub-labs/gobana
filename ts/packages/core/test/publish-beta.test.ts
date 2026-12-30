@@ -5,9 +5,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { gzipSync } from "node:zlib";
 
 const TOOLS = join(__dirname, "..", "..", "..", "..", "tools");
@@ -77,7 +77,7 @@ case "$1 $2" in
                   [ -f "$STUB/release-$3.json" ] && cat "$STUB/release-$3.json" ;;
   "release download") [ -f "$STUB/releases/$3/$pat" ] || exit 1; mkdir -p "$dir" && cp "$STUB/releases/$3/$pat" "$dir/" ;;
   "release create") echo "$3" > "$STUB/created"; case "$*" in *--prerelease*) touch "$STUB/pre" ;; esac ;;
-  "release upload") touch "$STUB/uploaded" ;;
+  "release upload") touch "$STUB/uploaded"; for a in "$@"; do case "$a" in */out/*SHA256SUMS) cp "$a" "$STUB/../../sums-$(basename "$(dirname "$STUB")")-$(basename "$a")" ;; esac; done ;;
   "release edit") touch "$STUB/edited" ;;
   "api "*) p="$2"
     case "$p" in
@@ -180,8 +180,10 @@ function run(s: ReturnType<typeof setup>, args: string[]) {
     encoding: "utf8", env: { ...process.env, PATH: `${s.bin}${sep}${process.env.PATH}`, STUB: toPosix(s.stub),
                             GOBANA_RELEASE_CERT: sha(RELEASE_CERT), GOBANA_REPO: "example/gobana", GOBANA_MIN_SIZE_DIVISOR: "1000000" } });
   const log = existsSync(join(s.stub, "log")) ? readFileSync(join(s.stub, "log"), "utf8") : "";
+  const sums: Record<string, string> = {};         // (the checksum files that were sent)
+  for (const n of ["SHA256SUMS", "katago-SHA256SUMS"]) { const f = `${s.root}/../sums-${basename(s.root)}-${n}`; if (existsSync(f)) { sums[n] = readFileSync(f, "utf8"); rmSync(f); } }
   rmSync(s.root, { recursive: true, force: true });
-  return { code: r.status, out: (r.stdout || "") + (r.stderr || ""), log, created: log.includes("gh release create"), uploaded: log.includes("gh release upload") };
+  return { sums, code: r.status, out: (r.stdout || "") + (r.stderr || ""), log, created: log.includes("gh release create"), uploaded: log.includes("gh release upload") };
 }
 const beta = (s: ReturnType<typeof setup>, ...extra: string[]) => run(s, ["9001", "3", "NOTES", ...extra]);
 /** the files on the gh command line (the dry run's output, or the stub's log) */
@@ -264,6 +266,7 @@ test("publish-beta refuses: the APK checks, tag taken, builds not higher", opts,
     [{ cert: DEBUG_CERT }, /signed with Android's debug key/],
     [{ debuggable: true }, /is a debug build/],
     [{ cert: Buffer.from("0\x82another key: CN=Someone Else") }, /isn't signed with Gobana's release key/],
+    [{ files: { "release-v1.0.0-beta.3.json": '{"isDraft":true}' } }, /a draft of v1\.0\.0-beta\.3 is there that was never published[^]*gh release delete v1\.0\.0-beta\.3/],
     [{ files: { "release-v1.0.0-beta.3.json": "{}" } }, /release v1\.0\.0-beta\.3 already exists \(to add platforms to it, use --add-to/],
     [{ files: { "ref-v1.0.0-beta.3.json": "{}" } }, /tag v1\.0\.0-beta\.3 already exists/],
     [{ run: 290 }, /the Android build 100000290 isn't higher than v1\.0\.0-beta\.1's 100000290/],
@@ -324,6 +327,34 @@ test("publish-beta: a pull request's merge commit → the branch head when the f
   r = beta(setup({ event: "push", commit: MERGE }), "--publish");                  // a push builds its own head
   assert.notEqual(r.code, 0);
   assert.match(r.out, /isn't the run's head commit/);
+});
+
+test("publish-beta --add-to, cut off half way and started again: what's missing is added and the checksums are renewed; another build is refused", opts, () => {
+  const tag = "v1.0.0-beta.1", phone = `${"c".repeat(64)}  Gobana.apk\n${"d".repeat(64)}  Gobana.apk.json\n`, KATAGO = TARGETS.map((t) => `katago-${KV}-${t}.tar.gz`), all = ALL_FILES;
+  /** the release has these files, as this run (or, with `other`, another one) made them, and SHA256SUMS lists `listed` of them */
+  const again = (has: string[], listed: (f: string) => boolean, o: { other?: boolean; draft?: boolean; ksums?: string } = {}) => {
+    const s = setup({ files: { [`release-${tag}.json`]: JSON.stringify({ tagName: tag, isDraft: !!o.draft, assets: has.map((name) => ({ name })) }), [`ref-${tag}.json`]: JSON.stringify({ object: { type: "commit", sha: HEAD } }) } });
+    const dir = join(s.stub, "releases", tag); let sums = phone;
+    for (const a of readdirSync(join(s.stub, "artifacts", "9001"), { recursive: true }) as string[]) { const n = basename(a), from = join(s.stub, "artifacts", "9001", a);
+      if (!has.includes(n) || /next|SHA256SUMS|Gobana\.apk/.test(a) || !statSync(from).isFile()) continue;
+      const data = o.other && n === "gobana-app.json" ? Buffer.from('{"build":1}') : readFileSync(from); put(join(dir, n), data); if (listed(n)) sums += `${sha(data)}  ${n}\n`; }
+    if (has.includes("get-gobana.sh")) put(join(dir, "get-gobana.sh"), readFileSync(join(s.stub, "get-gobana.sh")));
+    put(join(dir, "SHA256SUMS"), sums); if (o.ksums != null) put(join(dir, "katago-SHA256SUMS"), o.ksums);
+    return run(s, ["9001", "--add-to", tag, "--publish"]);
+  };
+  const sent = (r: any) => filesIn(r.log.split("\n").find((l: string) => l.startsWith("gh release upload")) ?? ""), names = (t = "") => t.trim().split("\n").map((l) => l.slice(66)).sort(), base = ["Gobana.apk", "Gobana.apk.json", "SHA256SUMS"];
+  const whole = (r: any) => { assert.deepEqual(names(r.sums.SHA256SUMS), all.filter((f) => f !== "SHA256SUMS").sort()); assert.match(r.sums.SHA256SUMS, new RegExp("c{64}  Gobana.apk\n")); };
+  // the app files and Windows' setup are up
+  let has = [...base, "Gobana-Setup.exe", "gobana-app.json", "gobana-app.tar.gz"], r = again(has, () => false);
+  assert.equal(r.code, 0, r.out); assert.deepEqual(sent(r), [...new Set([...all.filter((f) => !has.includes(f)), "SHA256SUMS"])].sort()); whole(r); assert.deepEqual(names(r.sums["katago-SHA256SUMS"]), [...KATAGO].sort());
+  // all but the Windows and Mac engines, and the checksum files not renewed
+  has = all.filter((f) => f !== "katago-SHA256SUMS" && !/^katago-.*(windows|macos)/.test(f)); r = again(has, () => false);
+  assert.equal(r.code, 0, r.out); assert.deepEqual(sent(r), ["SHA256SUMS", "katago-SHA256SUMS", ...KATAGO.filter((f) => /windows|macos/.test(f))].sort()); whole(r); assert.deepEqual(names(r.sums["katago-SHA256SUMS"]), [...KATAGO].sort());
+  // every file, only the checksum files are the old ones
+  r = again(all.filter((f) => f !== "katago-SHA256SUMS"), (f) => f.endsWith(".exe")); assert.equal(r.code, 0, r.out); assert.deepEqual(sent(r), ["SHA256SUMS", "katago-SHA256SUMS"]); whole(r);
+  // the same platform from another build, or a draft
+  r = again([...base, "Gobana-Setup.exe", "gobana-app.json", "gobana-app.tar.gz"], () => false, { other: true }); assert.notEqual(r.code, 0); assert.match(r.out, /has gobana-app\.json from another build[^]*mix two builds/); assert.ok(!r.uploaded);
+  r = again(base, () => false, { draft: true }); assert.notEqual(r.code, 0); assert.match(r.out, /a draft of v1\.0\.0-beta\.1/); assert.ok(!r.log.includes("gh release delete"));
 });
 
 test("publish-beta --add-to: the computers added to a published beta built from exactly its commit; SHA256SUMS extended", opts, () => {

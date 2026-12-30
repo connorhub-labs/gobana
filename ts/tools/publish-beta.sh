@@ -240,11 +240,13 @@ tag_commit() {   # the commit a tag points to (an annotated tag is followed to i
   done
   [ "$type" = "commit" ] && echo "$sha"
 }
+draft_left() { die "a draft of $TAG is there that was never published (an earlier try was cut off): delete it with 'gh release delete $TAG --repo $REPO', then publish the beta again"; }
 EXISTING=""
 if [ -n "$ADD_TO" ]; then
   TAG="$ADD_TO"
   [ "${TAG#v}" != "$TAG" ] && [ "${TAG#v$BASE-beta.}" != "$TAG" ] || die "$TAG isn't a beta of $BASE (pyproject.toml at ${HEAD_SHA:0:12} says $BASE)"
   RELJSON="$(gh release view "$TAG" --repo "$REPO" --json tagName,isDraft,isPrerelease,assets 2>/dev/null)" || die "release $TAG doesn't exist"
+  [ "$(echo "$RELJSON" | jget 'j.isDraft===true')" != true ] || draft_left
   EXISTING="$(echo "$RELJSON" | jget '(j.assets||[]).map(a=>a.name).join(" ")')"
   TAG_SHA="$(tag_commit "$TAG")" || die "can't read the commit tag $TAG points to"
   [ "$TAG_SHA" = "$HEAD_SHA" ] || die "$TAG points to ${TAG_SHA:0:12}, but these files were built from ${HEAD_SHA:0:12}: only files built from exactly the release's commit can be added"
@@ -252,7 +254,10 @@ if [ -n "$ADD_TO" ]; then
   say "it has: ${EXISTING:-(nothing)}"
 else
   TAG="v$BASE-beta.$BETA"
-  if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then die "release $TAG already exists (to add platforms to it, use --add-to $TAG)"; fi
+  if RELJSON="$(gh release view "$TAG" --repo "$REPO" --json isDraft 2>/dev/null)"; then
+    [ "$(echo "$RELJSON" | jget 'j.isDraft===true')" != true ] || draft_left
+    die "release $TAG already exists (to add platforms to it, use --add-to $TAG)"
+  fi
   if gh api "repos/$REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then die "tag $TAG already exists"; fi
   say "tag $TAG is new"
 fi
@@ -321,20 +326,43 @@ fetch() {   # run artifact
   gh run download "$1" --repo "$REPO" --name "$2" --dir "$WORK/dl/$2" >/dev/null || die "couldn't download the $2 artifact of run $1 (artifacts expire after 90 days)"
 }
 find1() { find "$WORK/dl/$1" -name "$2" -type f ! -path "*/next/*" ! -path "*/beta-next/*" | head -1; }
+# does the release have every file of a platform? (An addition that was cut off left only some: the others are added now. Any
+# KataGo version: which one it is isn't known yet)
+has_all() {
+  local f t e there
+  for f in $(KV=- files_of "$1"); do case "$f" in katago-*) ;; *) in_release "$f" || return 1 ;; esac; done
+  for t in $(targets_of "$1"); do
+    there=no; for e in $EXISTING; do case "$e" in katago-*-"$t".tar.gz) there=yes ;; esac; done
+    [ "$there" = yes ] || return 1
+  done
+}
 SKIP=""          # platforms --add-to finds already in the release
-GROUPS_IN=""
+GROUPS_IN=""; NEED_APP=no
 for p in $INCLUDED; do
-  if [ -n "$ADD_TO" ]; then
-    case "$p" in android) f=Gobana.apk ;; windows) f=Gobana-Setup.exe ;; mac) f=Gobana.pkg ;; linux) f=gobana-linux-x64.tar.gz ;; esac
-    if in_release "$f"; then SKIP="${SKIP:+$SKIP }$p"; say "$p: already in $TAG, kept as it is"; continue; fi
-  fi
+  if [ -n "$ADD_TO" ] && has_all "$p"; then SKIP="${SKIP:+$SKIP }$p"; say "$p: already in $TAG, kept as it is"; continue; fi
   GROUPS_IN="${GROUPS_IN:+$GROUPS_IN }$p"
+  [ "$p" = android ] || NEED_APP=yes
 done
-[ -n "$GROUPS_IN" ] || die "$TAG already has every platform asked for: nothing to add"
-NEED_APP=no; for p in $GROUPS_IN; do [ "$p" = android ] || NEED_APP=yes; done
-if [ -n "$ADD_TO" ] && [ "$NEED_APP" = yes ] && in_release gobana-app.tar.gz; then
-  die "$TAG already has gobana-app.tar.gz (from another computer build) but not every computer: adding installers from another run would mix two builds"
+NO_SUM=""; NO_KSUM=""       # files of the release that its checksum files don't list, or not as they are
+if [ -n "$ADD_TO" ]; then
+  [ -z "$COMPUTERS" ] || { in_release gobana-app.tar.gz && in_release gobana-app.json; } || NEED_APP=yes
+  mkdir -p "$WORK/old" "$WORK/kept" "$WORK/there"
+  for f in SHA256SUMS katago-SHA256SUMS; do
+    if in_release "$f"; then gh release download "$TAG" --repo "$REPO" --pattern "$f" --dir "$WORK/old" >/dev/null || die "couldn't read $TAG's $f"
+    else : > "$WORK/old/$f"; fi
+  done
 fi
+old_sum() { awk -v n="$2" '{ f=$2; sub(/^\*/, "", f); if (f==n) { print $1; exit } }' "$WORK/old/$1"; }    # checksum file, name
+for f in $EXISTING; do
+  case "$f" in
+    SHA256SUMS) ;;
+    katago-SHA256SUMS) [ "$(old_sum SHA256SUMS "$f")" = "$(sha_of "$WORK/old/$f")" ] || NO_SUM="$NO_SUM $f" ;;
+    *) [ -n "$(old_sum SHA256SUMS "$f")" ] || NO_SUM="$NO_SUM $f" ;;
+  esac
+  case "$f" in katago-*.tar.gz) [ -n "$(old_sum katago-SHA256SUMS "$f")" ] || NO_KSUM="$NO_KSUM $f" ;; esac
+done
+[ -n "$GROUPS_IN$NO_SUM$NO_KSUM" ] || [ "$NEED_APP" = yes ] || die "$TAG already has every platform asked for: nothing to add"
+[ -z "$NO_SUM$NO_KSUM" ] || say "$TAG's checksum files don't list:$(printf '%s\n' $NO_SUM $NO_KSUM | sort -u | sed 's/^/ /' | tr -d '\n'); they're renewed"
 for p in $GROUPS_IN; do
   case "$p" in android) r="$ANDROID_RUN" ;; *) r="$COMPUTER_RUN" ;; esac
   for a in $(artifacts_of "$p"); do fetch "$r" "$a"; done
@@ -388,8 +416,17 @@ if [ "$NEED_APP" = yes ]; then
   place gobana-app.tar.gz "$(find1 ts-app gobana-app.tar.gz)"
   place gobana-app.json "$(find1 ts-app gobana-app.json)"
 fi
+# files the release has already (an addition that was cut off, or one computer more) stay as they are, if they're this very
+# build's: its info file says so, or else the files themselves
+there() { [ -f "$WORK/there/$1" ] || gh release download "$TAG" --repo "$REPO" --pattern "$1" --dir "$WORK/there" >/dev/null || die "couldn't read $TAG's $1"; }
 if [ -n "$ADD_TO" ]; then
-  for f in $(ls "$WORK/out"); do ! in_release "$f" || die "$TAG already has $f: --add-to only adds files a release doesn't have"; done
+  for f in $(ls "$WORK/out"); do
+    in_release "$f" || continue
+    was="$(old_sum SHA256SUMS "$f")"
+    case "$f" in Gobana.apk) info=Gobana.apk.json ;; *) info=gobana-app.json ;; esac
+    if [ -z "$was" ] && { [ "$f" = "$info" ] || ! in_release "$info"; }; then there "$f"; was="$(sha_of "$WORK/there/$f")"; fi
+    [ -z "$was" ] || [ "$was" = "$(sha_of "$WORK/out/$f")" ] || die "$TAG already has $f from another build: adding files from this run would mix two builds"
+  done
 fi
 say "every file is there, with a sane size and type"
 
@@ -457,22 +494,26 @@ case " $GROUPS_IN " in *" linux "*)
   place get-gobana.sh "$WORK/get-gobana.sh" ;;
 esac
 
+# what the release has already isn't sent again
+if [ -n "$ADD_TO" ]; then
+  for f in $(ls "$WORK/out"); do if in_release "$f"; then mv "$WORK/out/$f" "$WORK/kept/$f"; say "$f: already in $TAG, from this build"; fi; done
+fi
+
 # ---------- 11. the checksum files, checked again against the files ----------
+sum_there() { if [ -f "$WORK/kept/$1" ]; then sha_of "$WORK/kept/$1"; else there "$1"; sha_of "$WORK/there/$1"; fi; }    # of a file in the release
 cd "$WORK/out"
-if ls katago-*.tar.gz >/dev/null 2>&1; then
+if ls katago-*.tar.gz >/dev/null 2>&1 || [ -n "$NO_KSUM" ]; then
   : > katago-SHA256SUMS.new
-  if [ -n "$ADD_TO" ] && in_release katago-SHA256SUMS; then
-    gh release download "$TAG" --repo "$REPO" --pattern katago-SHA256SUMS --dir "$WORK/old" >/dev/null || die "couldn't read $TAG's katago-SHA256SUMS"
-    cat "$WORK/old/katago-SHA256SUMS" >> katago-SHA256SUMS.new
-  fi
-  for f in katago-*.tar.gz; do echo "$(sha_of "$f")  $f" >> katago-SHA256SUMS.new; done
+  [ -z "$ADD_TO" ] || cat "$WORK/old/katago-SHA256SUMS" >> katago-SHA256SUMS.new
+  for f in $NO_KSUM; do s="$(sum_there "$f")" || exit 1; echo "$s  $f" >> katago-SHA256SUMS.new; done
+  for f in $(ls | grep '^katago-.*\.tar\.gz$'); do echo "$(sha_of "$f")  $f" >> katago-SHA256SUMS.new; done
   sort -k2 -u katago-SHA256SUMS.new > katago-SHA256SUMS; rm katago-SHA256SUMS.new
 fi
 : > SHA256SUMS.new
-if [ -n "$ADD_TO" ] && in_release SHA256SUMS; then
-  gh release download "$TAG" --repo "$REPO" --pattern SHA256SUMS --dir "$WORK/old" >/dev/null || die "couldn't read $TAG's SHA256SUMS"
-  if [ -f katago-SHA256SUMS ]; then grep -v '  \*\{0,1\}katago-SHA256SUMS$' "$WORK/old/SHA256SUMS" >> SHA256SUMS.new || true
-  else cat "$WORK/old/SHA256SUMS" >> SHA256SUMS.new; fi
+if [ -n "$ADD_TO" ]; then
+  grep -v '  \*\{0,1\}katago-SHA256SUMS$' "$WORK/old/SHA256SUMS" >> SHA256SUMS.new || true
+  if [ ! -f katago-SHA256SUMS ] && in_release katago-SHA256SUMS; then echo "$(sha_of "$WORK/old/katago-SHA256SUMS")  katago-SHA256SUMS" >> SHA256SUMS.new; fi
+  for f in $NO_SUM; do [ "$f" != katago-SHA256SUMS ] || continue; s="$(sum_there "$f")" || exit 1; echo "$s  $f" >> SHA256SUMS.new; done
 fi
 for f in $(ls | grep -v '^SHA256SUMS'); do echo "$(sha_of "$f")  $f" >> SHA256SUMS.new; done
 sort -k2 -u SHA256SUMS.new > SHA256SUMS; rm SHA256SUMS.new
