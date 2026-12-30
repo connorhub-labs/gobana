@@ -1495,7 +1495,16 @@ function aboutCard(){
   return `<div class="sect">About</div><div class="card" id="about"><b>Gobana</b>
     <div class="sub" style="margin:4px 0 8px">Free software under the GNU General Public License, version 3 or later.</div>
     ${compOn()?`<details style="margin-top:6px"><summary>KataGo, the computer player: MIT licence</summary>${pre(LICENCES.katago)}</details>
-    <details style="margin-top:6px"><summary>KataGo's networks (from katagotraining.org): KataGo Neural Network License</summary>${pre(LICENCES.nets)}</details>`:""}</div>`;
+    <details style="margin-top:6px"><summary>KataGo's networks (from katagotraining.org): KataGo Neural Network License</summary>${pre(LICENCES.nets)}</details>`:""}
+    <details id="otherlic" style="margin-top:6px" ontoggle="otherLicences(this)"><summary>Other software in Gobana: licences</summary>${pre(LICENCES.others||"…")}</details></div>`;
+}
+/** The licences of the packages in this copy: a file made with it (tools/licences.js; a copy run from the source has none) */
+async function otherLicences(d){
+  if(!d.open||LICENCES.others) return;
+  const show=t=>{ const p=$("#otherlic pre"); if(p) p.textContent=t; };
+  try{ const r=await api("/static/THIRD-PARTY-LICENSES.txt"), t=r.ok?await r.text():"";
+    // (the phone answers with the page for a file it doesn't have)
+    if(!t||/^\s*</.test(t)) return show(tr("Couldn't load.")); show(LICENCES.others=t); }catch(e){ show(tr("Couldn't load.")+" "+tr(e.message)); }
 }
 function reportCard(){
   return `<div class="sect">Help</div><div class="card" id="report"><b>Report a problem</b>

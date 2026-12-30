@@ -3,6 +3,7 @@
 //   build/app/gobana.js   the whole program in one file (core + desktop + ws + qrcode)
 //   build/app/static/       the page
 //   build/app/tray/         the tray / menu-bar icon scripts
+//   build/app/THIRD-PARTY-LICENSES.txt (in static/ too, for Me → About), LICENSE
 //   build/app/VERSION, BUILD.json, .gobana-app (marks an installed copy, so it can update itself)
 // and build/gobana-app.tar.gz + SHA256SUMS + gobana-app.json (what self-update downloads). Installers add the Node runtime.
 //
@@ -15,6 +16,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const crypto = require("node:crypto");
+const { thirdParty, FILE } = require("./licences.js");
 
 const ts = path.resolve(__dirname, "..");
 const repo = path.resolve(ts, "..");
@@ -29,7 +31,8 @@ const build = { version, name, build: code, commit: env.GITHUB_SHA || "", branch
 const buildDir = path.resolve(process.env.GOBANA_BUILD_DIR || path.join(ts, "build"));
 fs.rmSync(buildDir, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
-buildSync({
+const made = buildSync({
+  absWorkingDir: ts, metafile: true,
   entryPoints: [path.join(ts, "packages", "desktop", "src", "cli.ts")],
   bundle: true, platform: "node", target: "node20", format: "cjs", outfile: path.join(out, "gobana.js"),
   define: { __GOBANA_VERSION__: JSON.stringify(version), __GOBANA_BUILD__: JSON.stringify({ name, code }) },
@@ -44,6 +47,7 @@ fs.writeFileSync(path.join(out, "VERSION"), version + "\n");
 fs.writeFileSync(path.join(out, "BUILD.json"), JSON.stringify(build) + "\n");
 fs.writeFileSync(path.join(out, ".gobana-app"), "Gobana app folder: self-update replaces the files here\n");
 fs.copyFileSync(path.join(repo, "LICENSE"), path.join(out, "LICENSE"));
+for (const f of [path.join(out, FILE), path.join(out, "static", FILE)]) fs.writeFileSync(f, thirdParty(made.metafile, ts));
 // copies installed before the rename (ConnorGo) start connorgo.js from their login items and, to update, look for
 // connorgo.js and .connorgo-app in the downloaded archive: a stub and the old marker keep them working
 fs.writeFileSync(path.join(out, "connorgo.js"), `// ConnorGo is now Gobana: this stub keeps copies installed before the rename working

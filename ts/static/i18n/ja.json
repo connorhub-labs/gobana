@@ -3426,5 +3426,6 @@
 "This browser is too old for Gobana. Update it, or open this page in another browser.": "このブラウザは古すぎてGobanaを使えません。更新するか、別のブラウザでこのページを開いてください。",
 "That game isn't on {0} any more — it may have ended": "その対局はもう{0}にありません。終了した可能性があります",
 "The club couldn't be saved on this device: {0}": "この端末にクラブを保存できませんでした: {0}",
-"The club couldn't be saved on this device:": "この端末にクラブを保存できませんでした:"
+"The club couldn't be saved on this device:": "この端末にクラブを保存できませんでした:",
+"Other software in Gobana: licences": "Gobanaに含まれるその他のソフトウェア: ライセンス"
 }
