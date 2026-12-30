@@ -133,27 +133,35 @@ export function swapIn(neu: string, appDir = APP_DIR) {
   try { rmSync(near, { recursive: true, force: true }); } catch { /* empty by now: gone at the next update */ }
 }
 
-/** Move the old file or folder back over the new one; a program that has it open for a moment is waited for. Null, or why not. */
-function putBack(from: string, to: string, tries = 5): Error | null {
+/** Move the old file or folder back over the new one; a program that has it open for a moment is waited for (each time it
+ *  yields how many ms). Null, or why not. */
+function* puttingBack(from: string, to: string, tries: number): Generator<number, Error | null> {
   for (let i = 1; ; i++) {
     try { rmSync(to, { recursive: true, force: true }); renameSync(from, to); return null; }
     catch (e) { if (i >= tries) return e as Error; }
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    yield 100;
   }
 }
+/** All its steps at once */
+function atOnce<T>(steps: Generator<number, T>): T {
+  for (;;) { const s = steps.next(); if (s.done) return s.value; if (s.value) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s.value); }
+}
+const putBack = (from: string, to: string, tries = 5) => atOnce(puttingBack(from, to, tries));
 
 /** Is an update in place only half (or not marked as done yet)? */
 export const halfSwapped = (appDir = APP_DIR) => existsSync(join(appDir, SWAPPING));
 
 /** At the start: an update cut off half way (the computer switched off) is taken back, so the files belong together. A
  *  file another program has open is tried again (`tries` times, 0.1 s apart); one that stays open is for the next start. */
-export function finishSwap(appDir = APP_DIR, tries = 5): "back" | "done" | null {
+export const finishSwap = (appDir = APP_DIR, tries = 5) => atOnce(finishing(appDir, tries));
+/** The same, a step at a time, so that whoever holds the port meanwhile can answer (each step yields how many ms to wait) */
+export function* finishing(appDir = APP_DIR, tries = 5): Generator<number, "back" | "done" | null> {
   const old = join(appDir, ".old"), near = join(appDir, ".new"), mark = join(appDir, SWAPPING);
   if (!existsSync(mark)) return null;
   const half = existsSync(join(near, PROGRAM));       // (gobana.js goes last: still waiting means not all is in place)
   // (gobana.js in .old is a copy: the old program is still in its place)
   let stuck: Error | null = null;
-  if (half && existsSync(old)) for (const n of readdirSync(old)) if (n !== PROGRAM) stuck = putBack(join(old, n), join(appDir, n), tries) ?? stuck;
+  if (half && existsSync(old)) for (const n of readdirSync(old)) if (n !== PROGRAM) { yield 0; stuck = (yield* puttingBack(join(old, n), join(appDir, n), tries)) ?? stuck; }
   if (stuck) throw stuck;
   rmSync(near, { recursive: true, force: true });
   rmSync(mark, { force: true });

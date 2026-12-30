@@ -5,6 +5,7 @@
  */
 import { isIP } from "node:net";
 import { hostname } from "node:os";
+import { domainToASCII } from "node:url";
 import type { IncomingMessage } from "node:http";
 
 export const PUBLIC_HEADERS = ["tailscale-funnel-request", "cf-connecting-ip", "cf-ray", "fly-client-ip", "true-client-ip"];
@@ -94,7 +95,8 @@ export function hostAllowed(host: string | undefined, env = process.env, compute
   if (isIP(h.split("%")[0])) return true;
   if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".ts.net")) return true;
   const me = hostName(computer), short = me.split(".")[0];
-  if (short && [me, short, short + ".local"].includes(h)) return true;
+  // (a browser writes a name like müller-pc in its ASCII form, xn--…)
+  if (short && [me, short, short + ".local"].some((n) => n === h || domainToASCII(n) === h)) return true;
   const extra = (env.GOBANA_HOSTS || "").split(",").filter((x) => x.trim()).map(hostName);
   return extra.includes(h);
 }

@@ -11,7 +11,7 @@ import { diagnostics, tail } from "./diag-node";
 import { autostart } from "./autostart";
 import { APP_DIR, HOME, PORT, PORT_OK, build, buildLabel, copyId, findStatic, keptId, version, whose } from "./paths";
 import { MISSING, OTHER } from "./notice";
-import { CHECK, finishSwap, halfSwapped, howInstalled, restartMode } from "./updater";
+import { CHECK, finishing, halfSwapped, howInstalled, restartMode } from "./updater";
 
 export { findStatic } from "./paths";
 
@@ -51,17 +51,22 @@ export async function claimPort(port: number, host: string, settleMs: number, wa
   }
 }
 
-/** An update that was cut off half way is put right, only while no copy is running (this one holds the port meanwhile): then
+/** An update that was cut off half way is put right, only while no copy is running (this one holds the port meanwhile, and says it's starting): then
  *  look for the page's own file. Without it nothing could be shown: the log says so too. */
 export async function pageThere(): Promise<boolean> {
   // (another start may hold the port for an instant, to look at it or to do the same: then tried again)
-  for (let i = 0; i < 50 && halfSwapped(); i++) {
-    const lock = createServer((c) => c.destroy());
+  let by = Date.now() + 5000;
+  for (let i = 0; Date.now() < by && halfSwapped(); i++) {
+    const lock = startingServer({ stop: stopThis, copyId: () => copyId() });
     const no = await listen(lock, PORT, HOST()).then(() => null, (e) => (e as NodeJS.ErrnoException).code ?? "?");
-    if (no === "EADDRINUSE") { if (i % 10 === 9 && await whose()) break; await new Promise((r) => setTimeout(r, 100)); continue; }
+    if (no === "EADDRINUSE") {
+      // (a copy runs, with its page: nothing to do here; without it, another start is putting it back just now)
+      if (i % 10 === 9 && await whose()) { try { findStatic(); break; } catch { if (i < 10) by += 30_000; } }
+      await new Promise((r) => setTimeout(r, 100)); continue;
+    }
     if (no) break;
-    try { finishSwap(APP_DIR, 50); } catch (e) { console.error(`Couldn't finish an update that was cut off: ${(e as Error).message}`); }
-    await new Promise((r) => lock.close(r));
+    try { for (const s = finishing(APP_DIR, 50); ;) { const x = s.next(); if (x.done) break; await new Promise((r) => setTimeout(r, x.value || 20)); } } catch (e) { console.error(`Couldn't finish an update that was cut off: ${(e as Error).message}`); }
+    await new Promise((r) => { lock.close(r); lock.closeAllConnections(); });
     break;
   }
   try { findStatic(); return true; } catch { fileLogger(HOME, true).error(MISSING); return false; }

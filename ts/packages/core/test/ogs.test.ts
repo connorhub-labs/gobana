@@ -281,6 +281,25 @@ test("OGS live challenges: connect to the challenge's game while waiting, leave 
   assert.ok(!ogs.invites.has(78));
 });
 
+test("OGS: accepting a player's challenge withdraws our own live one to the same player, and no other", async () => {
+  let ok = false;
+  const f = fakePlatform([
+    (r) => /players\/(42|43)\/challenge$/.test(r.url) ? { text: JSON.stringify(r.url.includes("/42/") ? { challenge: 5, game: 6 } : { challenge: 8, game: 9 }) } : undefined,
+    (r) => r.method === "DELETE" ? { text: "{}" } : undefined,
+    (r) => r.url.endsWith("/me/challenges/78/accept") ? (ok ? { text: JSON.stringify({ game: 80 }) } : { status: 500, text: "{}" }) : undefined,
+  ]);
+  const hub = new Hub(f.platform), ogs = new OGS(hub) as any, tc = { speed: "live", system: "byoyomi", main_time: 600, periods: 5, period_time: 30 };
+  ogs.user = { id: 7, username: "chris", ranking: 25 }; ogs.connected = true; ogs.session = new (require("../src/session").HttpSession)(f.platform.http); ogs.send = async () => null;
+  for (const id of [42, 43]) await ogs.act("create_seek", { size: 9, opponent: "p" + id, opponent_id: id, time_control: tc });
+  await ogs.onMessage(["notification", { id: "n1", type: "challenge", challenge_id: 78, user: { id: 42, username: "p42" }, game: { width: 9, height: 9, ranked: false } }]);
+  const gone = () => f.requests.filter((q) => q.method === "DELETE").map((q) => q.url.replace(/^.*\/api\/v1/, ""));
+  await assert.rejects(ogs.act("accept_seek", { challenge_id: 78 })); assert.deepEqual(gone(), [], "not accepted: ours stays");
+  ok = true; await ogs.onMessage(["notification", { id: "n1", type: "challenge", challenge_id: 78, user: { id: 42, username: "p42" }, game: { width: 9, height: 9, ranked: false } }]);
+  assert.equal((await ogs.act("accept_seek", { challenge_id: 78 })).game_id, 80);
+  await until(() => gone().length > 0 && !ogs.keepalive.has(5)); assert.deepEqual(gone(), ["/me/challenges/5"]); assert.ok(ogs.keepalive.has(8));
+  await ogs.act("cancel_seek", { challenge_id: 8 });
+});
+
 test("OGS: a challenge nobody accepted yet isn't on Home; a declined or lapsed one says which game it was (gobana-reports#57)", async () => {
   const f = fakePlatform([
     (r) => r.url.endsWith("/api/v1/players/42/challenge") ? { text: JSON.stringify({ challenge: 5, game: 6 }) } : undefined,

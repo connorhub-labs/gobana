@@ -279,6 +279,8 @@ export class KGS implements Adapter {
   rejoining = new Set<number>();           // our games we asked to join again after signing in
   /** games we've just left, until KGS's own UNJOIN for that comes: `sent` ends once the request is through */
   private leaving = new Map<number, { sent: Promise<void> }>();
+  /** games left while they were being joined again after a drop */
+  private leftJoining = new Set<number>();
   challenges = new Map<number, Json>();    // channelId -> challenge channel (global CHALLENGES list)
   fanGames = new Map<number, Json>();      // channelId -> game channel (global FANS list: games of players we follow)
   /** our KGS friend lists: lower-case name -> the lists they're on (buddy, censored, fan) */
@@ -840,7 +842,7 @@ export class KGS implements Adapter {
       this.loginChanged = false;
       try {
         this.session = new HttpSession(this.hub.platform.http);
-        this.games.clear(); this.actives.clear(); this.challenges.clear(); this.rejoining.clear(); this.leaving.clear(); this.fanGames.clear();
+        this.games.clear(); this.actives.clear(); this.challenges.clear(); this.rejoining.clear(); this.leaving.clear(); this.leftJoining.clear(); this.fanGames.clear();
         this.roomId = null; this.myChallenge = null; this.answers.clear(); this.automatch = null; this.invitee = null;
         this.roomChallenges.clear(); this.roomGames.clear(); this.convos.clear();     // room membership and challenges end with a session
         this.mailbox = [];                // KGS sends the mailbox again after signing in
@@ -1004,7 +1006,7 @@ export class KGS implements Adapter {
       // First of all, and each request on its own: one that fails doesn't keep the others from going out
       const post = (msg: Json) => this.post(msg).catch((e) => this.hub.platform.log.warn(`KGS ${msg.type} after signing in: ${errText(e)}`));
       for (const ch of [...this.watching]) {
-        if (this.rejoining.has(ch)) continue;
+        if (this.rejoining.has(ch) || !this.watching.has(ch)) continue;
         this.hub.platform.log.info(`KGS rejoining game ${ch} after signing in again`);
         await this.rejoinGame(ch);
       }
@@ -1147,6 +1149,7 @@ export class KGS implements Adapter {
       else await this.forgetAdjourned(this.adjournKey(cid));
       await this.gameChanged(cid);
       this.refreshOverview();
+      if (this.leftJoining.delete(cid) && !this.watching.has(cid) && !this.meRole(g.summary.players)) void this.act("close", { game_id: cid }).catch(() => {});
     } else if (ty === "GAME_UNDO_REQUEST" && this.games.has(cid)) {
       // the opponent asks to take back their last move; we answer with undo_accept or just don't (KGS has no "no")
       const g = this.games.get(cid)!;
@@ -1770,6 +1773,11 @@ export class KGS implements Adapter {
 
   // ---------- actions ----------
   async act(op: string, m: Json): Promise<Json> {
+    if (!this.connected && op === "close") {      // (KGS dropped us from it already: it only isn't joined again; ours stay)
+      const gid = pyInt(m.game_id), g = this.games.get(gid);
+      if (!(g ? this.meRole(g.summary.players) : this.hub.gamelog.isMine(this.name, gid))) { this.watching.delete(gid); this.games.delete(gid); }
+      return null;
+    }
     if (!this.connected) throw new Error(this.error || "KGS is not connected");
     const gidRaw = m.game_id;
     if (op === "wake_up") {          // "Stay signed in" on the page's idle notice
@@ -1785,7 +1793,7 @@ export class KGS implements Adapter {
     switch (op) {
       case "open": {
         const gid = pyInt(gidRaw);
-        this.watching.add(gid);
+        this.watching.add(gid); this.leftJoining.delete(gid);
         // just left (Review leaves the game and follows it at once): KGS must hear that before it hears the join
         await this.leaving.get(gid)?.sent;
         if (this.games.has(gid)) return this.norm(gid);
@@ -1955,7 +1963,7 @@ export class KGS implements Adapter {
           // (an answer that never comes doesn't hide a later refusal)
           const t = setTimeout(forget, this.rejoinWaitMs);
           (t as { unref?: () => void }).unref?.();
-        }
+        } else if (!g && this.rejoining.has(gid)) this.leftJoining.add(gid);       // (left again once KGS sends it)
         return null;
       }
       case "move":

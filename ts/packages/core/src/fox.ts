@@ -839,6 +839,7 @@ export class Fox implements Adapter {
     const s = this.mine.get(gid);
     if (!s) return;
     this.hub.gamelog.raw(this.name, gid, "out", { msg: "rejoin after reconnect" });
+    await this.askedOver(gid);
     this.chatSvr.delete(gid);
     try { await this.send(200, s[0], cat(fInt(1, Date.now()), fInt(2, 1), fBytes(3, idKey(gid))), s[1]); } catch { /* the next try will */ }
     if (this.games.get(gid)?.ai) return;
@@ -855,6 +856,19 @@ export class Fox implements Adapter {
       return;
     }
     if (this.mine.has(gid)) void this.joinChat(gid);
+  }
+
+  /** What we had asked of the opponent went with the old connection: its answer can't reach this one, so it can be asked again.
+   *  (What they asked of us stays: it can still be answered.) */
+  private async askedOver(gid: string): Promise<void> {
+    const x = this.extra.get(gid), me = this.games.get(gid)?.uids.get(this.uid);
+    if (!x || !me) return;
+    for (const k of ["undo", "draw", "count"] as const) {
+      if (x[k]?.state !== "asked" || x[k].role !== me) continue;
+      x[k] = null; this.askedAt.delete(`${gid}:${k}`);
+      if (k === "count") this.countSent.delete(gid);
+      await this.hub.broadcast({ ev: k, server: this.name, game_id: gid, [k]: null });
+    }
   }
 
   private resynced = new Map<string, number>();
@@ -1398,8 +1412,13 @@ export class Fox implements Adapter {
     const conn = this.conn, still = () => this.conn === conn && this.watching.has(gid) && !this.mine.has(gid);
     for (let n = 1; still(); n++) {
       this.bsvr.delete(gid);                                          // (asked anew: the server it was on may not have it now)
-      try { await this.enter(gid); return; }
-      catch (e) { if (errText(e) !== UNKNOWN_GAME) throw e; }
+      try {
+        const game = await this.enter(gid);
+        // (left meanwhile; else the page gets what was played while the connection was away)
+        if (still()) await this.hub.broadcast({ ev: "game", server: this.name, game });
+        else if (this.conn === conn && !this.watching.has(gid)) await this.act("close", { game_id: gid });
+        return;
+      } catch (e) { if (errText(e) !== UNKNOWN_GAME) throw e; }
       if (n === 2) break;
       await sleep(this.goneAskMs);
     }
@@ -1429,7 +1448,7 @@ export class Fox implements Adapter {
     if (op === "player_info") return this.playerInfo(m);
     if (/^\d{12,}$/.test(gid) && op === "open") return this.openRecord(gid);
     if (/^\d{12,}$/.test(gid) && op === "close") return null;
-    if (!this.connected) throw new Error(this.error || "Fox is not connected");
+    if (!this.connected && op !== "close") throw new Error(this.error || "Fox is not connected");
     if (op === "watchlist") return this.watchlist(m);
     if (op === "open") {
       this.watching.add(gid);

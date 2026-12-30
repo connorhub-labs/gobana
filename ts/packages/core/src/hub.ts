@@ -254,6 +254,13 @@ export class Hub {
   readonly adapters = new Map<string, Adapter>();
   /** "server|game id" -> pages that have it open */
   readonly viewers = new Map<string, Set<Client>>();
+  /** games being opened for a page right now. A page that goes back meanwhile takes its entry out; `owed`: another page left
+   *  the game while this one was opening it */
+  private opening = new Set<{ key: string; c: Client; owed?: boolean }>();
+  /** Does a page have this game open, or is it opening it? */
+  private wanted(key: string): boolean {
+    return [...(this.viewers.get(key) ?? [])].some((c) => !c.closed) || [...this.opening].some((o) => o.key === key);
+  }
   readonly store: Store;
   gamelog: GameLog = nullGameLog;
   /** What the person chose for each server (play, watch, hidden); set from the settings by applyModes. */
@@ -411,7 +418,7 @@ export class Hub {
       case "club_create": { const d = await c.create(r); await c.join(d, name, ids, ranks); return c.view(c.need(d.id)); }
       case "club_update": return c.view(await c.update(String(r.club), r));
       case "club_post": return c.view(await c.post(String(r.club), r));
-      case "club_forget": await c.forget(String(r.club)); return null;
+      case "club_forget": await c.forget(String(r.club), this.lan?.lobby?.club?.id === String(r.club)); return null;
       case "club_sheet": return c.sheetRead(String(r.club));
       case "club_sgf": return c.sgf(String(r.club), String(r.game));
     }
@@ -466,8 +473,7 @@ export class Hub {
         } catch (e) { gone = Boolean((e as Json)?.noGame); /* (else the server couldn't say) */ }
         if (gone) end = { ...u.game, phase: "finished", winner: null, outcome: CANCELLED, undo: null };    // (deleted there)
         // (a page has it open: closing would stop its moves coming in)
-        const seen = [...(this.viewers.get(`${server}|${u.id}`) ?? [])].some((c) => !c.closed);
-        if (!seen) try { await a.act("close", { game_id: u.game.id }); } catch { /* not open */ }
+        if (!this.wanted(`${server}|${u.id}`)) try { await a.act("close", { game_id: u.game.id }); } catch { /* not open */ }
         if (still) continue;                                          // still going there, just not listed: leave it
         if (!end && (corr || quiet < GIVE_UP_S)) continue;            // ask again next time
       } else if (a.gameOver && (!(await a.gameOver(u.game, quiet)) || (a.overview || []).some((g) => String(g?.id) === u.id))) continue;
@@ -647,12 +653,22 @@ export class Hub {
           const v = this.viewers.get(key) ?? new Set<Client>();
           v.delete(c);
           for (const o of [...v]) if (o.closed) v.delete(o);
-          if (v.size) res = null;                         // another page still watches it: keep the subscription
-          else { this.viewers.delete(key); res = await a.act(op, req); }
+          for (const o of [...this.opening]) if (o.key === key && o.c === c) this.opening.delete(o);
+          if (this.wanted(key)) {                         // another page still watches it, or is opening it: keep the subscription
+            for (const o of this.opening) if (o.key === key) o.owed = true;
+            res = null;
+          } else { this.viewers.delete(key); res = await a.act(op, req); }
         } else if (op === "open") {
-          res = await this.openGame(a, req);
-          if (!this.viewers.has(key)) this.viewers.set(key, new Set());
-          this.viewers.get(key)!.add(c);
+          const o: { key: string; c: Client; owed?: boolean } = { key, c };
+          this.opening.add(o);
+          let ok = false, left = false;
+          try { res = await this.openGame(a, req); ok = true; }
+          finally {
+            left = !this.opening.delete(o);
+            if (ok && !left) { if (!this.viewers.has(key)) this.viewers.set(key, new Set()); this.viewers.get(key)!.add(c); }
+            // left while it was loading (or another page left it, counting on this one): now it can be left at the server too
+            if ((ok ? left : o.owed) && !this.wanted(key)) await a.act("close", { op: "close", server, game_id: req.game_id }).catch((e) => this.platform.log.info(`leaving ${key}: ${errText(e)}`));
+          }
         } else {
           if (op === "accept_score" && Array.isArray(req.seen)) await this.checkSeen(a, req);
           res = await a.act(op, req);

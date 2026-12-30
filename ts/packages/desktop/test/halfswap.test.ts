@@ -62,6 +62,17 @@ const page = (port: number) => fetch(`http://127.0.0.1:${port}/`).then(async (r)
 async function until<T>(f: () => Promise<T | null> | T | null, ms = 20000): Promise<T | null> {
   for (const end = Date.now() + ms; ; await sleep(100)) { const x = await f(); if (x || Date.now() > end) return x; }
 }
+/** Every file move takes this long (the first `n` of them) */
+const slowDisk = (ms: number) => `for (const k of ["renameSync"]) { const f = fs[k]; fs[k] = (...a) => { if (/[\\\\/]\\.old[\\\\/]/.test(String(a[0]))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${ms}); return f(...a); }; }`;
+
+test("a second start while the first still puts the files back: it finds Gobana starting, not another program", { timeout: 60000 }, async () => {
+  const b = box(2), port = await freePort(); for (let i = 0; i < 8; i++) writeFileSync(b.at(".old", `f${i}`), "x");
+  const a = run(b, port, ["serve"], slowDisk(700)), says = () => fetch(`http://127.0.0.1:${port}/api/settings`).then(async (r) => [r.status, ((await r.json()) as any).starting], () => null);
+  assert.deepEqual(await until(says), [503, true]); assert.ok(existsSync(b.at(".swapping")), "still at it");
+  const c = run(b, port, ["serve"]); await until(() => (c.code === undefined ? null : true)); assert.equal(c.code, 0, c.out); assert.match(c.out, /already running/);
+  assert.equal(await until(() => page(port)), "old page", a.out); assert.equal(existsSync(b.at(".swapping")), false); await stop(port);
+});
+
 const stop = async (port: number) => { const u = `http://127.0.0.1:${port}`; await fetch(u + "/api/stop", { method: "POST", headers: { Origin: u } }).catch(() => {}); await until(async () => (await page(port)) === null); };
 
 test("an update cut off at any step: the next start puts the files right first, from the login item and from the icon", { timeout: 60000 }, async () => {

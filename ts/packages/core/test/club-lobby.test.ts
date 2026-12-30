@@ -39,6 +39,18 @@ test("a club that was left stays away while its lobby is open, whatever the othe
   }
 });
 
+test("the host left the club, its lobby still open: who joins gets the club all the same, and a game there counts", async () => {
+  const m = await meeting("Ann", "Bo", "Cy"), [a, b, c] = m.ds;
+  try {
+    await m.join(b); await until(() => m.members(b) === 2, 20000);
+    await a.call("club_forget", { club: m.id }); await m.join(c); await until(() => m.has(c), 20000);
+    const gid = await m.pair(b, c); for (const x of [b, c]) await x.call("lan_result", { gid, winner: "black" });
+    await until(() => [b, c].every((x) => x.hub.clubs.clubs.get(m.id).results[gid]), 20000);
+    assert.equal(m.has(a), false); assert.equal(a.hub.clubs.kept.size, 1);
+    await a.call("lan_leave"); assert.equal(a.hub.clubs.kept.size, 0); assert.equal(m.has(a), false);
+  } finally { await m.stop(); }
+});
+
 test("joining a club's lobby with a full disk: the reason is said, and a club game counts for both once there's room", async () => {
   const m = await meeting("Ann", "Bo"), [a, b] = m.ds;
   try {

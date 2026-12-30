@@ -129,7 +129,8 @@ install sees it within a day.
   the servers you play on. Turning one on only watches as a guest; Yike no longer sits in the server list.
 - **Pro games** (Study): links to the big pro game collections (Go4Go, GoBase, GoGoD, Andries Brouwer's database,
   Waltheri's pattern search, GoKifu); download a game there and open it here.
-- **"Your move" alerts** when it's your turn in a game you don't have open (Me → Settings).
+- **"Your move" alerts** when it's your turn in a game you don't have open (Me → Settings). On a computer
+  they come once you allow Gobana's notifications in your browser: it asks you.
 - **Board look** (Me → Settings): board colour, flat stones, coordinates on or off. **Voice countdown** says the last
   ten seconds of your own byo-yomi out loud.
 - **Picture** on every game, review and problem saves a PNG of the board to send or post.

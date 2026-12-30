@@ -138,7 +138,7 @@ export class Clubs {
     const d: ClubDoc = { id, founder: this.me.pub, info: { body: info, by: this.me.pid, sig: await this.me.sign({ club: id, ...info }) },
                          keys: { [this.me.pid]: this.me.pub }, members: {}, results: {}, posts: {} };
     await this.save(d);                             // (first: on a full disk there's no club, and founding it can be tried again)
-    this.clubs.set(id, d); this.left.delete(id);
+    this.clubs.set(id, d); this.left.delete(id); this.kept.delete(id);
     return d;
   }
   private readInfo(o: Json, organizers: string[], v: number): ClubInfo {
@@ -202,7 +202,9 @@ export class Clubs {
   }
   /** Clubs left just now: copies other members send stay out, until the person joins a lobby (lan.ts). */
   left = new Set<string>();
-  async forget(id: string): Promise<void> { this.left.add(id); return this.one(id, async () => { this.clubs.delete(id); await this.hub.platform.storage.remove(`clubs/${id}`); }); }
+  /** The copy of a club left while in its lobby, in memory only: a host still has to give it to those who join (lan.ts). */
+  kept = new Map<string, ClubDoc>();
+  async forget(id: string, keep = false): Promise<void> { const d = this.clubs.get(id); if (keep && d) this.kept.set(id, d); this.left.add(id); return this.one(id, async () => { this.clubs.delete(id); await this.hub.platform.storage.remove(`clubs/${id}`); }); }
   need(id: string): ClubDoc { const d = this.clubs.get(String(id)); if (!d) throw new Error("You aren't in that club"); return d; }
 
   // ---------- checking and merging copies ----------
@@ -250,10 +252,21 @@ export class Clubs {
     const inc = await this.check(raw);
     if (!inc) return null;
     return this.one(inc.id, async () => {
-      if (this.left.has(inc.id)) return null;
+      if (this.left.has(inc.id)) {
+        const k = this.kept.get(inc.id);
+        if (k && this.into(k, inc)) await this.trim(k);
+        return null;
+      }
       const cur = this.clubs.get(inc.id);
       if (!cur) { await this.trim(inc); await this.save(inc); this.clubs.set(inc.id, inc); return inc; }
-      const was = this.asIs(cur); let changed = false;
+      const was = this.asIs(cur);
+      if (this.into(cur, inc)) try { await this.trim(cur); await this.save(cur); } catch (e) { Object.assign(cur, was); throw e; }
+      return cur;
+    });
+  }
+  /** What a checked copy has that ours doesn't goes into ours. Did anything change? */
+  private into(cur: ClubDoc, inc: ClubDoc): boolean {
+      let changed = false;
       if (inc.info.body.v > cur.info.body.v) { cur.info = inc.info; changed = true; }
       Object.assign(cur.keys, inc.keys);
       for (const [k, m] of Object.entries(inc.members)) if (!cur.members[k] || cur.members[k].body.at < m.body.at) { cur.members[k] = m; changed = true; }
@@ -264,9 +277,7 @@ export class Clubs {
       }
       // posts by people who are no longer organizers stop counting
       for (const [k, p] of Object.entries(cur.posts)) if (!cur.info.body.organizers.includes(p.by)) { delete cur.posts[k]; changed = true; }
-      if (changed) try { await this.trim(cur); await this.save(cur); } catch (e) { Object.assign(cur, was); throw e; }
-      return cur;
-    });
+      return changed;
   }
 
   private async trim(d: ClubDoc): Promise<void> {

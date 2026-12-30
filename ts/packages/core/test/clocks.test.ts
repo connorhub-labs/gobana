@@ -7,7 +7,8 @@ import { OGS } from "../src/ogs";
 import { fakePlatform } from "./fake";
 import { run } from "./page";
 
-const page = run(["fmt", "clockText"], { tTime: String, tUnit: (n: number, u: string) => n + u });
+// (the page's clock stands still: a millisecond passing in between would make 0:30 into 0:29)
+const page = run(["fmt", "clockText"], { tTime: String, tUnit: (n: number, u: string) => n + u, mono: () => 1e6 });
 /** the player to move's clock after `used` seconds of thinking */
 const says = (cl: any, used = 0) => page.clockText({ ...cl, elapsed: used, last_move: 1, _recv: undefined }, "black")[0];
 
