@@ -455,6 +455,7 @@ export class StorageGameLog implements GameLog {
       if (!isObj(r) || r.kind !== "event" || typeof r.t !== "number" || r.t >= before) continue;
       if (r.ev === "game" && isObj(r.game) && String(r.game.id) === String(gid)) {
         const m = (r.game.moves || []).map((x: number[]) => [x[0], x[1]]);
+        if (game && game.me != null && r.game.me == null && !m.length) continue;   // (after a restart, before the game was read: not a position)
         if (!game || JSON.stringify(m) !== JSON.stringify(moves)) { moves = m; since = r.t; }
         game = r.game; clock = r.game.clock ?? clock;
       } else if (!game) continue;
