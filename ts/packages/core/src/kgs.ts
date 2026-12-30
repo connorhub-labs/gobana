@@ -1827,7 +1827,7 @@ export class KGS implements Adapter {
         } catch (e) {
           done();
           // (another open of it may still be waiting, or a page may show it from before a lost connection; and it may still come)
-          if (last && !o.was && !this.games.has(gid) && this.watching.delete(gid) && this.session === s && errText(e) !== KGS_NOT_THERE) this.late.add(gid);
+          if (last && !o.was && !this.games.has(gid) && this.watching.delete(gid) && (this.session === s || this.rejoining.has(gid)) && errText(e) !== KGS_NOT_THERE) this.late.add(gid);
           throw e;
         } finally {
           if (last && this.joinWait.get(gid) === d) this.joinWait.delete(gid);
