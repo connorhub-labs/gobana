@@ -112,6 +112,18 @@ const st = setTimeout; globalThis.setTimeout = (f, ms, ...a) => st(f, ms > 1000 
   assert.equal(updatedSince(null, "x"), false); assert.equal(updatedSince("x", null), false, "can't be read just now"); assert.equal(updatedSince("x", "x"), false);
 });
 
+test("another start looks at the port just when the files are put right: tried again, never started with mixed files", { timeout: 60000 }, async () => {
+  await Promise.all([1, 4].map(async (busy) => {
+    const b = box(2), port = await freePort();
+    // (the first look at the port is fine; the next ones, to hold it, meet the other start)
+    const o = run(b, port, ["serve"], `const net = require("node:net"), listen = net.Server.prototype.listen; let n = 0;
+net.Server.prototype.listen = function (...a) { if (n++ && n <= 1 + ${busy}) { process.nextTick(() => this.emit("error", Object.assign(new Error("taken"), { code: "EADDRINUSE" }))); return this; } return listen.apply(this, a); };`);
+    assert.equal(await until(() => page(port), 15000), "old page", o.out);
+    assert.ok(!existsSync(b.at(".swapping")) && !existsSync(b.at(".new")));
+    await stop(port);
+  }));
+});
+
 test("another program on the port that closes every connection at once: said in words, never a silent end", { timeout: 60000 }, async () => {
   const all = await Promise.all([1, 2, 3, 4].map(async () => {
     const b = box(4), other = createServer((c) => c.destroy()); await new Promise<void>((r) => other.listen(0, "127.0.0.1", r));

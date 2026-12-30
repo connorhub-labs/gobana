@@ -54,12 +54,15 @@ export async function claimPort(port: number, host: string, settleMs: number, wa
 /** An update that was cut off half way is put right, only while no copy is running (this one holds the port meanwhile): then
  *  look for the page's own file. Without it nothing could be shown: the log says so too. */
 export async function pageThere(): Promise<boolean> {
-  if (halfSwapped()) {
+  // (another start may hold the port for an instant, to look at it or to do the same: then tried again)
+  for (let i = 0; i < 50 && halfSwapped(); i++) {
     const lock = createServer((c) => c.destroy());
-    if (await listen(lock, PORT, HOST()).then(() => true, () => false)) {
-      try { finishSwap(APP_DIR, 50); } catch (e) { console.error(`Couldn't finish an update that was cut off: ${(e as Error).message}`); }
-      await new Promise((r) => lock.close(r));
-    }
+    const no = await listen(lock, PORT, HOST()).then(() => null, (e) => (e as NodeJS.ErrnoException).code ?? "?");
+    if (no === "EADDRINUSE") { if (i % 10 === 9 && await whose()) break; await new Promise((r) => setTimeout(r, 100)); continue; }
+    if (no) break;
+    try { finishSwap(APP_DIR, 50); } catch (e) { console.error(`Couldn't finish an update that was cut off: ${(e as Error).message}`); }
+    await new Promise((r) => lock.close(r));
+    break;
   }
   try { findStatic(); return true; } catch { fileLogger(HOME, true).error(MISSING); return false; }
 }
