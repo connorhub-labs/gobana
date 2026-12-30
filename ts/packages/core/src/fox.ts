@@ -240,7 +240,7 @@ export class Fox implements Adapter {
   /** Another account, or none: the last one's games, sync state and search aren't ours. */
   private forgetAccount() {
     for (const gid of this.mine.keys()) { this.watching.delete(gid); this.games.delete(gid); }
-    this.mine.clear(); this.syn.clear(); this.seeking = null;
+    this.mine.clear(); this.syn.clear(); this.behind.clear(); this.seeking = null;
     void this.pushOverview().catch(() => {});
   }
 
@@ -560,6 +560,7 @@ export class Fox implements Adapter {
       const gid = this.mineBySvr(svr);
       if (gid) this.heardFrom.set(gid, steady());
       if (gid) this.hub.gamelog.raw(this.name, gid, "in", { msg: msgId, svr, fields: readable(payload) });
+      if (gid) this.cameLive(gid, msgId);
       if (gid && this.games.has(gid)) {
         const d = pd(payload);
         if (msgId === 203 && d.has(5)) this.syn.set(gid, pn(pd(d.get(5)), 1, this.syn.get(gid) ?? 0));
@@ -578,7 +579,9 @@ export class Fox implements Adapter {
       if (gid && d.has(3)) {
         const step = pn(pd(d.get(3)), 1, this.syn.get(gid) ?? 0);
         // the game is further on than what we've seen: a move didn't reach us. Read the record again.
-        if (step > (this.syn.get(gid) ?? 0) && this.games.get(gid)?.phase === "play") void this.resync(gid, 30000).catch(() => {});
+        // (one so soon after the last is only put off: the step is kept all the same, as our own moves carry it)
+        if (step > (this.syn.get(gid) ?? 0)) this.behind.add(gid);
+        if (this.behind.has(gid) && this.games.get(gid)?.phase === "play") void this.resync(gid, 30000).catch(() => {});
         this.syn.set(gid, step);
       }
       return;
@@ -612,6 +615,7 @@ export class Fox implements Adapter {
     if (msgId === 103) {                       // OperationNotify from a broadcast server
       const op = pd(pd(payload).get(1));
       const gid = this.gameFor(keyId(op.get(1)));    // (a rematch's room: its newest game, never the finished one)
+      if (!this.mine.has(gid)) this.cameLive(gid, opt(op, 2));
       if (this.games.has(gid) && !this.mine.has(gid) && !this.ended.has(gid)) await this.applyOp(gid, op, true);   // my games: from the game server
       return;
     }
@@ -893,10 +897,28 @@ export class Fox implements Adapter {
     throw new Error("Fox didn't take the move — try again");
   }
 
+  /** games Fox says are further on than our board, until their record is read again */
+  private behind = new Set<string>();
+  /** The records being read. What comes live meanwhile (a move, pass, takeback, the end) may be newer than the record on its way:
+   *  that one is read once more then, instead of being taken off the board again. */
+  private reads: { gid: string; moved: boolean }[] = [];
+  private cameLive(gid: string, type: number | null) {
+    if (type !== null && ([203, 206, 213].includes(type) || GAME_END.has(type))) for (const r of this.reads) if (r.gid === gid) r.moved = true;
+  }
+  /** The record so far (message 100), and whether anything came live before it's put on the board. */
+  private async record(gid: string, st: number, sid: number, ms: number): Promise<{ d: Map<number, PbVal>; r: { gid: string; moved: boolean }; done: () => void }> {
+    const r = { gid, moved: false }, done = () => { this.reads = this.reads.filter((x) => x !== r); };
+    this.reads.push(r);
+    try { return { d: pd(await this.request(100, st, fBytes(1, idKey(gid)), sid, ms)), r, done }; } catch (e) { done(); throw e; }
+  }
+  /** The record's operations, all in one go: nothing live comes in between. */
+  private async applyAll(gid: string, ops: Map<number, PbVal>[]) { await Promise.all(ops.map((o) => this.applyOp(gid, o))); }
+
   async resync(gid: string, minGapMs: number) {
     const t = steady();
     if (t - (this.resynced.get(gid) ?? 0) < minGapMs) return;
     this.resynced.set(gid, t);
+    this.behind.delete(gid);
     this.bsvr.delete(gid);            // its broadcast server may be another one now
     await this.fetchSetup(gid, true);
   }
@@ -1271,28 +1293,33 @@ export class Fox implements Adapter {
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
         const [st, sid] = await this.lookupBsvr(gid);
-        const raw = await this.request(100, st, fBytes(1, idKey(gid)), sid, 10000);
-        const d = pd(raw);
+        const { d, r, done } = await this.record(gid, st, sid, 10000);
         const det = pd(d.get(2));
         const ops = pbList(det.get(2), 2).map((o) => pd(o));
         this.hub.gamelog.raw(this.name, gid, "in", { msg: "setup", code: opt(d, 1), ops: ops.map((o) => opt(o, 2)) });
         try { await this.send(101, st, fBytes(1, idKey(gid)), sid); } catch { /* fine */ }
+        done();                          // (nothing waits from here until the record is on the board)
         const start = ops.filter((o) => opt(o, 2) === 107);
         if (start.length && this.games.has(gid)) {
           // the whole record so far: a game picked up again after a restart already has moves (the record is complete,
-          // so it replaces whatever arrived live meanwhile)
+          // so it replaces them, unless something came live while it was read)
           const g = this.games.get(gid);
+          if (r.moved) {
+            if (attempt < 3) { if (attempt) await sleep(1500); continue; }
+            // (a move with every read: the board stays as it came live, and is looked at again later)
+            if (g.uids.size) { this.behind.add(gid); return; }
+          }
           const before = JSON.stringify([g.moves, g.initial, g.phase]), pos = JSON.stringify(g.moves);
           const clock = { ...g.clock }, lastMove = g.last_move, known = g.uids.size > 0;
           g.moves = []; g.initial = { black: [], white: [] };
-          for (const o of ops.sort((x, y) => pn(x, 4) - pn(y, 4))) {
+          const all = ops.sort((x, y) => pn(x, 4) - pn(y, 4)).filter((o) => [107, 203, 206, 213].includes(opt(o, 2) ?? -1)), put = this.applyAll(gid, all);
+          for (const o of all) {
             const t = opt(o, 2);
-            if (t === null || ![107, 203, 206, 213].includes(t)) continue;
-            await this.applyOp(gid, o);
             const od = pd(pb(o, 3));
             const synAt = t === 203 ? 5 : t === 206 ? 2 : t === 213 ? 4 : 0;
             if (synAt && od.has(synAt)) this.syn.set(gid, pn(pd(od.get(synAt)), 1, this.syn.get(gid) ?? 0));
           }
+          await put;
           // the same position: the clock goes on from where it was, it doesn't start the turn again
           if (known && JSON.stringify(g.moves) === pos) { g.clock = clock; g.last_move = lastMove; }
           else if (!known) await this.turnFromLog(gid, g);
@@ -1430,13 +1457,19 @@ export class Fox implements Adapter {
 
   async enter(gid: string): Promise<Json> {
     const [st, sid] = await this.lookupBsvr(gid);
-    const raw = await this.request(100, st, fBytes(1, idKey(gid)), sid, 20000);
-    const d = pd(raw);
+    let x = await this.record(gid, st, sid, 20000);
+    for (let n = 0; x.r.moved && pn(x.d, 1) === 0 && n < 2; n++) {
+      const y = await this.record(gid, st, sid, 20000).catch(() => null);
+      if (!y || pn(y.d, 1) !== 0) { y?.done(); break; }      // (then the first is better than nothing)
+      x.done(); x = y;
+    }
+    x.done();                                  // (nothing waits from here until the record is on the board)
+    const d = x.d;
     if (pn(d, 1) !== 0) throw new Error(`Fox wouldn't open that game (${pn(d, 1)})`);
     this.games.set(gid, this.newState(gid));
     const det = pd(d.get(2));
     const ops = pbList(det.get(2), 2).map((o) => pd(o)).sort((a, b) => pn(a, 4) - pn(b, 4));
-    for (const o of ops) await this.applyOp(gid, o);
+    await this.applyAll(gid, ops);
     await this.turnFromLog(gid, this.games.get(gid));                 // (ours from before a restart, not known as ours yet)
     return this.norm(gid);
   }
