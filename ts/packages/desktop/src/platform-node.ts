@@ -145,9 +145,9 @@ export function nodePlatform(home: string, version: string, log: Logger, startMs
       },
     },
     ws: {
-      connect(url, headers): Promise<WebSocketConn> {
+      connect(url, headers, opts): Promise<WebSocketConn> {
         return new Promise((resolve, reject) => {
-          const ws = new WebSocket(url, { headers, maxPayload: 0, handshakeTimeout: 20000 });
+          const ws = new WebSocket(url, { headers, maxPayload: 0, handshakeTimeout: opts?.timeoutMs ?? 20000 });
           const closeFns: ((r: string) => void)[] = [];
           let closed = false;
           const fireClose = (why: string) => { if (closed) return; closed = true; for (const f of closeFns) f(why); };

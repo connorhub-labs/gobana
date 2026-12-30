@@ -31,6 +31,18 @@ async function served(fn: (port: number) => Promise<void>) {
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   try { await fn((server.address() as AddressInfo).port); } finally { server.close(); server.closeAllConnections(); }
 }
+test("a WebSocket's opening may take as long as the caller says", async () => {
+  const wss = new WebSocket.Server({ noServer: true }), srv = createServer();
+  srv.on("upgrade", (q, s, h) => { s.on("error", () => {}); setTimeout(() => { if (!s.destroyed) wss.handleUpgrade(q, s, h, () => {}); }, 400); });
+  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+  const url = `ws://127.0.0.1:${(srv.address() as AddressInfo).port}`, { ws } = nodePlatform(tmp(), "9.9.9-test", { info() {}, warn() {}, error() {} });
+  try {
+    await assert.rejects(ws.connect(url, {}, { timeoutMs: 100 }), /timed out/);
+    (await ws.connect(url, {}, { timeoutMs: 10_000 })).close();
+    (await ws.connect(url)).close();
+  } finally { for (const c of wss.clients) c.terminate(); srv.close(); srv.closeAllConnections(); }
+});
+
 test("two settings saved at the same moment are both kept; no temporary files stay", async () => {
   const home = tmp(), hub = new Hub(nodePlatform(home, "9.9.9-test", fileLogger(home, true)));
   await hub.store.saveSettings({ server_modes: {}, update_check: true, active: true });

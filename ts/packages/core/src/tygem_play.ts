@@ -43,6 +43,9 @@ const roomAt = (cmd: number) => (cmd === 69 || cmd === 70 ? 32 : 0);
  *  still lets us in that way, and one that's silent is given up. */
 export const signInLimit = (ms: number, unanswered: number) => ms * Math.min(4, 2 ** unanswered);
 
+/** for connections opened through openWithin: the device's own limit, longer than signInLimit ever is */
+export const OPENING = { timeoutMs: 45_000 };
+
 /** A connection to Tygem that opens within `ms` (signInLimit). One that opens later, or after `gaveUp`, is closed at once. */
 export async function openWithin(open: Promise<WebSocketConn>, ms: number, why: string, late: () => void, gaveUp?: Promise<never>): Promise<WebSocketConn> {
   let t: ReturnType<typeof setTimeout> | undefined;
@@ -1526,7 +1529,7 @@ export class PlaySession {
     catch (e) { throw errText(e) === "timeout" ? new Error("Tygem didn't sign you in") : e; }
   }
 
-  platformWs(url: string) { return this.o.hub.platform.ws.connect(url, { Origin: "http://localhost" }); }
+  platformWs(url: string) { return this.o.hub.platform.ws.connect(url, { Origin: "http://localhost" }, OPENING); }
   linkClosed(l: WorkerLink) {
     if (this.links.get(l.idx) !== l) return;
     this.links.delete(l.idx);

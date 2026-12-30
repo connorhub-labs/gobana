@@ -133,7 +133,8 @@ public class ConnorNetPlugin extends Plugin {
         }
         final boolean[] opened = {false};
         // (the time limit is for the server's answer to the connection request; an open connection may be silent)
-        WebSocket ws = http.newBuilder().readTimeout(20, TimeUnit.SECONDS).build().newWebSocket(req, new WebSocketListener() {
+        final int timeout = call.getInt("timeoutMs", 20000);
+        WebSocket ws = http.newBuilder().connectTimeout(timeout, TimeUnit.MILLISECONDS).readTimeout(timeout, TimeUnit.MILLISECONDS).build().newWebSocket(req, new WebSocketListener() {
             @Override public void onOpen(WebSocket w, Response r) {
                 opened[0] = true;
                 JSObject out = new JSObject();

@@ -8,7 +8,7 @@ import { steady, steadyS } from "./clock";
 import type { Hub } from "./hub";
 import { cat, utf8 } from "./bytes";
 import { addCrc, be, loginBody, PacketSplitter, pongValue, u32 } from "./tygem";
-import { openWithin, signInLimit } from "./tygem_play";
+import { OPENING, openWithin, signInLimit } from "./tygem_play";
 import { Deferred, errText, Mutex, sleep, withTimeout, type Json } from "./util";
 
 export const AI_URL = "ws://121.189.9.18:12430";
@@ -185,7 +185,7 @@ export class AIGame {
   async connect() {
     const cred = await this.o.readCred();
     if (!cred) throw new Error("Save your Tygem login first (Me → Servers)");
-    const t0 = steady(), ws = await openWithin(this.o.hub.platform.ws.connect(AI_URL, { Origin: "http://localhost" }), signInLimit(10000, AIGame.slow), "Tygem's AI server didn't answer", () => AIGame.slow++);
+    const t0 = steady(), ws = await openWithin(this.o.hub.platform.ws.connect(AI_URL, { Origin: "http://localhost" }, OPENING), signInLimit(10000, AIGame.slow), "Tygem's AI server didn't answer", () => AIGame.slow++);
     if (!ws.onBinary || !ws.sendBinary) throw new Error("this device can't send binary WebSocket messages");
     if (steady() - t0 < 10000) AIGame.slow = 0;
     this.ws = ws;

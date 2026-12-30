@@ -4,7 +4,7 @@
  * Guests log in with id "+". Joining a room streams the game so far as move packets, then live moves.
  * Playing people (tygem_play) and games against Tygem's AI (tygem_ai) plug in through `play` and `ai`.
  */
-import { decTime, fmtG, fmtResult, HumanGame, openWithin, PlaySession, signInLimit, TYGEM_CAPS, tygemHandicapPoints, type PlayOwner } from "./tygem_play";
+import { decTime, fmtG, fmtResult, HumanGame, OPENING, openWithin, PlaySession, signInLimit, TYGEM_CAPS, tygemHandicapPoints, type PlayOwner } from "./tygem_play";
 import { steady, steadyS } from "./clock";
 import type { Adapter, Hub } from "./hub";
 import type { WebSocketConn } from "./platform";
@@ -658,7 +658,7 @@ export class Tygem implements Adapter {
     if (!cred) throw new Error("no Tygem login saved");
     let key = 0;
     const current = () => same(this.cred, cred);         // (the login may be changed meanwhile: an answer to the last one says nothing about it)
-    const t0 = steady(), ws = await openWithin(this.hub.platform.ws.connect(roomUrl(GLOBAL), { ...ORIGIN }), signInLimit(this.signInMs, this.acctSlow), "Tygem didn't answer", () => this.acctSlow++);
+    const t0 = steady(), ws = await openWithin(this.hub.platform.ws.connect(roomUrl(GLOBAL), { ...ORIGIN }, OPENING), signInLimit(this.signInMs, this.acctSlow), "Tygem didn't answer", () => this.acctSlow++);
     if (steady() - t0 < this.signInMs) this.acctSlow = 0;
     if (!ws.onBinary || !ws.sendBinary) throw new Error("this device can't send binary WebSocket messages");
     const send = (cmd: number, body: Uint8Array = new Uint8Array()) => ws.sendBinary!(addCrc(cat(be([4 + body.length, 2], [VER, 1], [cmd, 1]), body), key));

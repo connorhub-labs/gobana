@@ -41,7 +41,8 @@ export interface WebSocketConn {
 }
 
 export interface WebSockets {
-  connect(url: string, headers?: Record<string, string>): Promise<WebSocketConn>;
+  /** timeoutMs: how long the opening may take (20 s if not said) */
+  connect(url: string, headers?: Record<string, string>, opts?: { timeoutMs?: number }): Promise<WebSocketConn>;
 }
 
 /** A raw TCP (optionally TLS) connection, for IGS (telnet), Fox and Tygem. Bytes in, bytes out. */
