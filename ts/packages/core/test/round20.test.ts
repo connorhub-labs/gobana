@@ -136,6 +136,29 @@ test("Little Golem: a wrong email or password ('sql: no rows in result set') is 
   assert.equal(a.status().signed_in, true);
 });
 
+test("Little Golem: a sign-in answered with 403, 404, 408… isn't taken for a wrong password: tried again after some minutes", async () => {
+  for (const status of [403, 404, 408, 410, 451]) {
+    const t = lg({ login: (n) => n <= 1 ? { status, text: "<html>" } : { text: JSON.stringify({ token: "t1", player: { plid: 100001, real_name: "acorn1" } }) } });
+    await t.hub.store.saveCred("littlegolem", "me@example.com", "pw");
+    const a = t.make() as any;
+    await a.refresh();
+    assert.equal(a.status().error, "Little Golem isn't answering sign-ins right now — trying again in a few minutes", String(status));
+    await a.refresh();
+    assert.equal(t.logins(), 1, "not every minute");
+    a.limitedUntil = 0;                      // (the minutes are over)
+    await a.refresh();
+    assert.deepEqual([t.logins(), a.status().signed_in, a.status().error], [2, true, null]);
+  }
+  for (const status of [400, 401]) {
+    const t = lg({ login: () => ({ status, text: "{}" }) });
+    await t.hub.store.saveCred("littlegolem", "me@example.com", "wrong");
+    const a = t.make() as any;
+    await a.refresh(); a.limitedUntil = 0; await a.refresh();
+    assert.equal(t.logins(), 1, "a refused login is never tried again by itself");
+    assert.match(a.status().error, /didn't accept the email or password/);
+  }
+});
+
 test("Little Golem: the sign-in token is kept on the device and reused on the next start; a lapsed one falls back to the password", async () => {
   const t = lg();
   await t.hub.store.saveCred("littlegolem", "me@example.com", "pw");
