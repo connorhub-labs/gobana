@@ -8,7 +8,7 @@ import { steady } from "./clock";
 import { HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
 import { readData } from "./store";
-import { chatFits, Deferred, errText, isObj, isPage, LOGIN_HELD, MARKS_CHANGED, pyInt, pyStr, pyTitle, same, SEARCH_LOST, Signal, sleep, stripTags, withTimeout, type Json } from "./util";
+import { chatFits, Deferred, errText, isObj, isPage, localTime, LOGIN_HELD, MARKS_CHANGED, pyInt, pyStr, pyTitle, same, SEARCH_LOST, Signal, sleep, stripTags, withTimeout, type Json } from "./util";
 
 export const KGS_URL = "https://www.gokgs.com/json/access";
 /** KGS's answers to joining a channel that can't be joined (the JSON protocol's names; any that never come are harmless). */
@@ -692,7 +692,7 @@ export class KGS implements Adapter {
     const about = [det.personalName, det.personalInfo].map((s) => String(s ?? "").trim()).filter(Boolean).join("\n\n");
     if (about) out.about = about.slice(0, 2000);
     out.online = typeof u.flags === "string" ? u.flags.includes("c") : null;
-    if (det.lastOn) out.last_seen = String(det.lastOn);
+    if (det.lastOn) out.last_seen = localTime(String(det.lastOn)) ?? String(det.lastOn);
 
     const recent: Json[] = [], playing: Json[] = [];
     const seen = new Set<number>();
@@ -724,10 +724,10 @@ export class KGS implements Adapter {
       const hid = `${ts}|${w.name}|${b.name}`;
       this.archive.set(hid, g);                               // so the game opens from the card (historyGame)
       recent.push({ opponent: opp.name ?? null, opponent_rank: opp.rank ?? "", color, result,
-                    ended: ts.slice(0, 19).replace("T", " "), utc: true, game_id: hid, size: `${g.size ?? 19}x${g.size ?? 19}` });
+                    ended: ts, game_id: hid, size: `${g.size ?? 19}x${g.size ?? 19}` });
     }
     recent.sort((a, b) => (a.ended < b.ended ? 1 : a.ended > b.ended ? -1 : 0));
-    out.recent = recent.slice(0, 30);
+    out.recent = recent.slice(0, 30).map((r) => ({ ...r, ended: localTime(r.ended) ?? r.ended }));
     out.playing = playing;
 
     // rank graph: one value a day up to midnight GMT; 30k is 0..99, 29k 100..199 …, 0x7fff no rank.

@@ -9,7 +9,7 @@ import { steady } from "./clock";
 import { CANCELLED, accountOf, type Adapter, type BackgroundCheck, type Hub } from "./hub";
 import { checkHeaders, HttpSession, parseJson } from "./session";
 import { nodes, resultCode, toSnapshot } from "./sgf";
-import { errText, isObj, localShort, LOGIN_HELD, MARKS_CHANGED, playerIdArg, pyInt, qs, same, Signal, sleep, stripTags, unescapeHtml, type Json } from "./util";
+import { errText, isObj, localShort, localTime, LOGIN_HELD, MARKS_CHANGED, playerIdArg, pyInt, qs, same, Signal, sleep, stripTags, unescapeHtml, type Json } from "./util";
 
 export const DGS_BASE = "https://www.dragongoserver.net/";
 
@@ -243,7 +243,7 @@ export function playerCard(u: Json, finished: Json[] | null): Json {
   if (finished) {
     out.recent = finishedRows(finished, u.id).slice(0, 10).map((g) => ({
       opponent: g.opponent, opponent_rank: g.opponent_rank, color: g.color === "black" ? "B" : "W",
-      result: g.result, ended: g.ended, game_id: g.id, size: g.size }));
+      result: g.result, ended: localTime(g.ended) ?? g.ended, game_id: g.id, size: g.size }));
   }
   return out;
 }

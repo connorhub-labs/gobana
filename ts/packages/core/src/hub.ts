@@ -10,7 +10,7 @@ import { Clubs } from "./clubs";
 import { learnBias, overall, type ServerRank } from "./ranks";
 import type { Platform } from "./platform";
 import { Store } from "./store";
-import { diskError, errText, MARKS_CHANGED, NET_UNSURE, netFailure, plainNetError, rankStr, READ_OPS, sleep, withTimeout, type Json } from "./util";
+import { diskError, errText, localTime, MARKS_CHANGED, NET_UNSURE, netFailure, plainNetError, rankStr, READ_OPS, sleep, withTimeout, type Json } from "./util";
 import { CATALOG, SERVER_ORDER, type Mode } from "./servers";
 import { gameBusy, type AppUpdater } from "./appupdate";
 import { steady, useUptime } from "./clock";
@@ -156,14 +156,6 @@ export interface UpdateInfo {
   /** what's offered on Beta: its build number and the release (tag) it comes from */
   latest_build?: number | null;
   tag?: string | null;
-}
-
-function localTime(utc: string): string | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(utc);
-  if (!m) return null;
-  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]));
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
 /** A time in a history row ("YYYY-MM-DD HH:MM:SS", UTC when utc is set, else this device's time) in ms, or null. */
@@ -879,12 +871,14 @@ export class Hub {
       else (check[srv] ??= []).push(g);
     }
     for (const [srv, list] of Object.entries(check)) for (const g of notListed(serverRows[srv] || [], list, srv === "kgs")) { g.source = "log"; out.push(g); }
+    const at = new Map<Json, number>();    // (ordered by the instant: with the clocks put back, an hour's local times come twice)
     for (const g of out) {                 // server lists are in UTC; show everything in this device's local time
       const utc = g.utc; delete g.utc;
+      at.set(g, (g.source === "log" && typeof g.t === "number" ? g.t * 1000 : rowMs(g.ended, Boolean(utc)) ?? Date.parse(g.ended)) || 0);
       if (utc && g.ended) { const t = localTime(g.ended); if (t) g.ended = t; }
       else if (g.source === "log" && typeof g.t === "number") g.ended = localTime(new Date(g.t * 1000).toISOString()) ?? g.ended;
     }
-    out.sort((a, b) => (a.ended || "") < (b.ended || "") ? 1 : (a.ended || "") > (b.ended || "") ? -1 : 0);
+    out.sort((a, b) => at.get(b)! - at.get(a)!);
     return { games: out, errors, from_server: [...fromServer].sort(), ...(left.more ? { more: true } : {}), ...(o.all ? { all: true } : {}) };
   }
 

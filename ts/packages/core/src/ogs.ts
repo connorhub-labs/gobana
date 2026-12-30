@@ -7,7 +7,7 @@ import { Liveness } from "./live";
 import type { WebSocketConn } from "./platform";
 import { checkHeaders, HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
-import { AskAgain, challengeBody, chatFits, decList, enc, errText, isObj, isPage, LOGIN_HELD, playerIdArg, pyInt, rankStr, same, SEARCH_LOST, sleep, tcStr, withTimeout, type Json } from "./util";
+import { AskAgain, challengeBody, chatFits, decList, enc, errText, isObj, isPage, localTime, LOGIN_HELD, playerIdArg, pyInt, rankStr, same, SEARCH_LOST, sleep, tcStr, withTimeout, type Json } from "./util";
 
 export const OGS_OAUTH = "https://online-go.com/oauth2/";
 
@@ -610,7 +610,7 @@ export class OGS implements Adapter {
       const res = g.annulled === true ? "" : lost && !otherLost ? "lost" : otherLost && !lost ? "won" : "";
       const tcp = parseJson(g.time_control_parameters || "{}");
       const tc = isObj(tcp) ? tcp : {};
-      out.push({ server: this.name, id: g.id, ended: String(g.ended || "").slice(0, 19).replace("T", " "),
+      out.push({ server: this.name, id: g.id, ended: (/[+-]\d\d:?\d\d$/.test(g.ended || "") ? new Date(g.ended).toISOString() : String(g.ended || "")).slice(0, 19).replace("T", " "),
                  t: null, color: me, opponent: opp.username, opponent_rank: rankStr(opp.ranking),
                  result: res, size: `${g.width}x${g.height}`,
                  // "W+Resign", "B+12.5" (a cancelled game has no winner and keeps OGS's word)
@@ -1230,7 +1230,7 @@ export class OGS implements Adapter {
     const about = typeof fu.about === "string" ? fu.about : typeof d.about === "string" ? d.about : "";
     if (about.trim()) out.about = about.trim().slice(0, 2000);
     const last = fu.last_active ?? d.last_active;
-    if (typeof last === "string" && last) out.last_seen = last.slice(0, 19).replace("T", " ");
+    if (typeof last === "string" && last) out.last_seen = localTime(last) ?? last.slice(0, 19).replace("T", " ");
     // the record OGS keeps between this player and us (the "versus" card on their page)
     const vs = isObj(full?.vs) ? full.vs : null;
     if (vs && signed && ["wins", "losses", "draws"].every((k) => typeof vs[k] === "number")) {
@@ -1254,7 +1254,7 @@ export class OGS implements Adapter {
         const lost = black ? g.black_lost : g.white_lost, otherLost = black ? g.white_lost : g.black_lost;
         const result = g.annulled === true ? "" : lost && !otherLost ? "lost" : otherLost && !lost ? "won" : lost && otherLost ? "draw" : "";
         const r: Json = { opponent: String(opp.username ?? ""), color: black ? "B" : "W", result,
-                          ended: String(g.ended || "").slice(0, 19).replace("T", " "), utc: true, game_id: g.id };
+                          ended: localTime(String(g.ended || "")) ?? "", game_id: g.id };
         if (opp.ranking !== undefined && opp.ranking !== null) r.opponent_rank = rankStr(opp.ranking);
         if (g.width) r.size = g.width === g.height ? g.width : `${g.width}x${g.height}`;
         return r;
