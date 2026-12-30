@@ -593,9 +593,12 @@ export class LanLobby {
             this.emit({ ev: "lan_notice", text: `Everyone is in one lobby again: ${name} is hosting it` });
           }
         }
-        if (m.club && this.lobby.club) void this.clubs.join(m.club, this.me.name, this.me.ids, this.me.ranks).then((d) => {
+        const { name: asName, ids: asIds, ranks: asRanks } = this.me;
+        if (m.club && this.lobby.club) void this.clubs.join(m.club, asName, asIds, asRanks).then((d) => {
           // send the host our copy (with our roster entry and anything they haven't seen); they pass on what's new
           if (d && d.id === this.lobby?.club?.id) { l.send({ t: "club", doc: d }); this.emit({ ev: "club", club: this.clubs.view(d) }); this.push(); }
+          // (the name or usernames changed while we were joining: the entry just signed has the old ones)
+          if (d && (this.me.name !== asName || this.me.ids !== asIds || this.me.ranks !== asRanks)) return this.shareMyEntry();
         });
         l.onMsg = (x) => this.fromHost(x);
         l.onClose = () => { if (this.hostLine === l) this.hostGone(); };

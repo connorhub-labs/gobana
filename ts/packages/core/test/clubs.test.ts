@@ -56,6 +56,36 @@ test("two changes to a club at once, one of which can't be saved: what's shown i
   }
 });
 
+test("a club copy or a result that came while the disk was full is saved when it comes again", async () => {
+  const { c: org } = await device(), { c: mem, f } = await device(), { id } = await org.create({ name: "Made-up club" }), set = f.platform.storage.set.bind(f.platform.storage);
+  const full = async (fn: () => Promise<unknown>) => { f.platform.storage.set = async () => { throw new Error("ENOSPC"); }; try { await assert.rejects(fn(), /ENOSPC/); } finally { f.platform.storage.set = set; } };
+  const disk = async () => { const again = new Clubs(new Hub(f.platform)); await again.load(); return plain(again.clubs.get(id) ?? null); };
+  await org.join(org.clubs.get(id), "Olga", {});
+  await full(() => mem.merge(plain(org.clubs.get(id)))); assert.equal(mem.clubs.size, 0);
+  await mem.join(plain(org.clubs.get(id)), "Ann", {}); await meet(org, mem, id);
+  await org.post(id, { text: "Friday" }); const had = plain(mem.clubs.get(id));
+  await full(() => mem.merge(plain(org.clubs.get(id)))); assert.deepEqual(plain(mem.clubs.get(id)), had);
+  await mem.merge(plain(org.clubs.get(id)));
+  assert.equal(Object.keys((await disk()).posts).length, 1);
+  const body = { gid: "g1", club: id, size: 9, komi: 7, black: org.me.pid, white: mem.me.pid, winner: "black" as const, at: Date.now(), moves: 0 }, b = await org.me.sign(body), w = await mem.me.sign(body);
+  await full(() => mem.addResult(id, body, b, w)); assert.deepEqual(Object.keys(mem.clubs.get(id)!.results), []);
+  assert.equal(await mem.addResult(id, body, b, w), true);
+  assert.deepEqual(await disk(), plain(mem.clubs.get(id)));
+});
+
+test("a post or a new name that couldn't be saved doesn't come back with a result counted in the same moment", async () => {
+  for (const ms of [0, 1, 5]) {
+    const { c, f } = await device(), { c: mem } = await device(), { id } = await c.create({ name: "Made-up club" }), set = f.platform.storage.set.bind(f.platform.storage);
+    await mem.join(plain(c.clubs.get(id)), "Ann", {}); await meet(c, mem, id);
+    const body = { gid: "g1", club: id, size: 9, komi: 7, black: c.me.pid, white: mem.me.pid, winner: "black" as const, at: Date.now(), moves: 0 }, b = await c.me.sign(body), w = await mem.me.sign(body);
+    let n = 0; f.platform.storage.set = async (k, v) => { const mine = ++n; await new Promise((r) => setTimeout(r, 25)); if (mine <= 2) throw new Error("ENOSPC"); return set(k, v); };
+    const failed = Promise.allSettled([c.post(id, { text: "Friday" }), c.update(id, { name: "New name" })]);
+    await new Promise((r) => setTimeout(r, ms)); assert.equal(await c.addResult(id, body, b, w), true);
+    assert.deepEqual((await failed).map((x) => x.status), ["rejected", "rejected"]);
+    const d = c.clubs.get(id)!; assert.deepEqual([d.info.body.name, Object.keys(d.posts), Object.keys(d.results), Object.keys(d.members)], ["Made-up club", [], ["g1"], [mem.me.pid]]);
+  }
+});
+
 test("a club founded on a full disk isn't there, and can be founded again", async () => {
   const { c, f } = await device(), set = f.platform.storage.set;
   f.platform.storage.set = async () => { throw Object.assign(new Error("no space"), { code: "ENOSPC" }); };

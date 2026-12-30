@@ -131,6 +131,18 @@ async function clubGame(n: number) {
   return { ...g, net, gid, la, lb, said, results, tap, id: d.id };
 }
 
+test("Club lobby: a username changed in the moment of joining is the one everybody gets", async () => {
+  const net = new FakeNet(), g = await start(net, 27), d = await g.A.hub.clubs!.create({ name: "Made-up club" });
+  try {
+    await g.A.call("lan_leave", {}); await g.A.call("lan_host", { title: "x", club: d.id });
+    await g.B.call("lan_join", { ip: g.A.ip, port: g.A.hub.lan!.port });
+    await g.B.call("lan_profile", { name: "Newname", ids: { ogs: "new" } });
+    const pid = (g.B.hub.lan as any).me.pid, has = (x: any) => x.hub.clubs.clubs.get(d.id)?.members[pid]?.body;
+    await until(() => has(g.A)?.ids.ogs === "new" && has(g.B)?.ids.ogs === "new");
+    assert.equal(has(g.A).name, "Newname");
+  } finally { await g.stop(); }
+});
+
 test("Club game: two different answers about who won: both are asked again, both devices show the same, and it counts once", async () => {
   const g = await clubGame(21);
   try {

@@ -121,8 +121,11 @@ export class Clubs {
   }
   /** This device's own change to a club; one that couldn't be saved (a full disk) is taken back, so it isn't shown and can be made again. */
   private async change(d: ClubDoc, make: () => Promise<void> | void): Promise<void> {
-    const was = { info: d.info, keys: { ...d.keys }, members: { ...d.members }, posts: { ...d.posts }, results: Object.fromEntries(Object.entries(d.results).map(([k, r]) => [k, { ...r }])) };
+    const was = this.asIs(d);
     try { await make(); await this.save(d); } catch (e) { Object.assign(d, was); throw e; }
+  }
+  private asIs(d: ClubDoc) {
+    return { info: d.info, keys: { ...d.keys }, members: { ...d.members }, posts: { ...d.posts }, results: Object.fromEntries(Object.entries(d.results).map(([k, r]) => [k, { ...r }])) };
   }
 
   // ---------- making and changing a club ----------
@@ -238,14 +241,15 @@ export class Clubs {
     return d;
   }
 
-  /** Merge a received copy into ours. Returns our (possibly new) copy, or null if it didn't check out. */
+  /** Merge a received copy into ours. Returns our (possibly new) copy, or null if it didn't check out. What couldn't be saved is
+   *  taken back, so the same copy counts as new when it comes again. */
   async merge(raw: unknown): Promise<ClubDoc | null> {
     const inc = await this.check(raw);
     if (!inc) return null;
     return this.one(inc.id, async () => {
       const cur = this.clubs.get(inc.id);
-      if (!cur) { await this.trim(inc); this.clubs.set(inc.id, inc); await this.save(inc); return inc; }
-      let changed = false;
+      if (!cur) { await this.trim(inc); await this.save(inc); this.clubs.set(inc.id, inc); return inc; }
+      const was = this.asIs(cur); let changed = false;
       if (inc.info.body.v > cur.info.body.v) { cur.info = inc.info; changed = true; }
       Object.assign(cur.keys, inc.keys);
       for (const [k, m] of Object.entries(inc.members)) if (!cur.members[k] || cur.members[k].body.at < m.body.at) { cur.members[k] = m; changed = true; }
@@ -256,7 +260,7 @@ export class Clubs {
       }
       // posts by people who are no longer organizers stop counting
       for (const [k, p] of Object.entries(cur.posts)) if (!cur.info.body.organizers.includes(p.by)) { delete cur.posts[k]; changed = true; }
-      if (changed) { await this.trim(cur); await this.save(cur); }
+      if (changed) try { await this.trim(cur); await this.save(cur); } catch (e) { Object.assign(cur, was); throw e; }
       return cur;
     });
   }
@@ -273,7 +277,8 @@ export class Clubs {
   async addResult(id: string, body: ResultBody, sigB: string, sigW: string, sgf?: string): Promise<boolean> {
     const d = this.need(id);
     if (d.results[body.gid]) return false;
-    const copy: ClubDoc = { ...d, results: { [body.gid]: { body, sigB, sigW, sgf } } };
+    // (only the result, and not in the middle of another change, which may still be taken back)
+    const copy = await this.one(id, async (): Promise<ClubDoc> => ({ ...d, members: {}, posts: {}, results: { [body.gid]: { body, sigB, sigW, sgf } } }));
     const merged = await this.merge(copy);
     return !!merged?.results[body.gid];
   }
