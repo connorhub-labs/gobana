@@ -103,7 +103,7 @@ test("why the browser asks about notifications is said, also right after the gam
   const says = (text: string, cls: string) => { const t = { textContent: text, className: cls };
     const c = run(["turnAskTap"], { TURN: {}, LOOK: {}, S: { games: new Map([["ogs", [{ phase: "play" }]]]) }, noteState: () => "ask", noteAsk() {}, $: () => t, document: { querySelector: () => null } });
     c.turnAskTap({ isTrusted: true, target: {} }); return c.toasts.length; };
-  assert.deepEqual([says("", ""), says("Games loaded ✓", "ok"), says("The move wasn't sent", "bad"), says("Sending…", "wait")], [1, 1, 0, 0]);
+  assert.deepEqual([says("", ""), says("Games loaded ✓", "ok"), says("The move wasn't sent", "bad"), says("Loading…", "wait")], [1, 1, 0, 1]);
 });
 
 test("the drawing of a review's moves isn't read out as a picture without a name", () => {

@@ -772,17 +772,19 @@ let ws, reqId = 0; const waiting = new Map();
 
 /* ---------- feedback ---------- */
 let toastT;
-let toastN=0;      // (which message is on screen)
+let toastN=0, toastAsk=0;      // (which message is on screen; until when it's why the browser asks something: no "Loading…" or "loaded" over that)
+const toastAsking=()=>toastAsk>0&&mono()<toastAsk;
 /** "Loading…" at once, for something that can take a while. Call what it gives back when that has ended: it's gone, unless
  *  another message has come since. */
 function loadingSay(){ toast("Loading…","wait",0); const n=toastN; return ()=>{ if(n===toastN) toastOff(); }; }
 function toast(msg, kind="ok", ms=2600){
+  if(toastAsk){ if(kind==="wait"&&toastAsking()) return void toastN++; toastAsk=0; }
   const t=$("#toast"); t.className=kind; t.textContent=msg; toastN++;
   if(kind==="bad"){ try{ if(ws&&ws.readyState===1) ws.send(JSON.stringify({id:0,op:"clientlog",server:S.game?S.game.server:S.srv,game_id:S.game?S.game.id:null,text:msg,
       extra:ready(S.game)?{moves:(S.game.moves||[]).length,phase:S.game.phase,me:S.game.me,to_move:S.game.clock&&S.game.clock.to_move,view:S.view,pending:(p=>p&&[p.x,p.y])(movePending(S.game))}:null})); }catch(e){} }
   clearTimeout(toastT); if(ms) toastT=setTimeout(toastOff, ms);
 }
-function toastOff(){ const t=$("#toast"); if(t) t.textContent=""; }
+function toastOff(){ if(toastAsking()) return; const t=$("#toast"); if(t) t.textContent=""; }
 /* every submission: Sending… -> Done / Failed. The same one sent again while the first waits for its answer (a double
    tap) is the first: it goes out once. When the answer got lost, it may well have worked: that isn't called failed. */
 const SUBMITS=new Map();
@@ -1856,7 +1858,7 @@ function renderGames(){
   el.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{ const t=b.dataset.go; if(t!=="watch"){ S.playMode=t==="bots"?"bots":"people"; } if(t==="watch") S.srv="all"; showTab(t); });
   $("#refresh").onclick=async()=>{ toast("Refreshing games…","wait",0);
     const r=await Promise.allSettled(LOGINS.filter(([k])=>srvState(k)[0]==="ok"&&(modeOf(k)==="play"||S.games.get(k)?.length)).map(([k])=>call("games",{server:k})));
-    const bad=r.filter(x=>x.status==="rejected"); bad.length?toast("Some servers didn't answer: "+bad.map(b=>b.reason.message).join("; "),"bad",6000):toast("Games refreshed ✓","ok"); };
+    const bad=r.filter(x=>x.status==="rejected"); bad.length?toast("Some servers didn't answer: "+bad.map(b=>b.reason.message).join("; "),"bad",6000):toastAsking()||toast("Games refreshed ✓","ok"); };
   el.querySelectorAll("[data-g]").forEach(c=>c.onclick=()=>listTap(c.dataset.s, c.dataset.g));
   el.querySelectorAll("[data-wg]").forEach(c=>c.onclick=()=>netOpen(c.dataset.wg));
   bindOffers(el,S.homeOffers||[],redrawHome);
@@ -2982,7 +2984,7 @@ async function loadWatch(fresh){
     // a game opened meanwhile (a link, a tap on a card): the list's own "loaded" would read as if the game had opened
     // (PlayOK: the room picked in the room menu — PlayOK shows a room's tables only to those in it)
     const d=await submit("Loading games","watchlist",{list:W.list,size:W.size,hide_bots:W.hide_bots,phase:W.phase,from:W.from,limit:50,...(k==="playok"&&W.room?{room:W.room}:{})},
-      ()=>{ if(!S.game) return "Games loaded ✓"; const t=$("#toast"); if(t.className==="wait"&&t.textContent===tr("Loading games")+"…") toastOff(); return null; });
+      ()=>{ if(!S.game) return toastAsking()?null:"Games loaded ✓"; const t=$("#toast"); if(t.className==="wait"&&t.textContent===tr("Loading games")+"…") toastOff(); return null; });
     if(W.srv!==k||W.phase!==ph||W.gen!==gen) return;
     if(d.counts) Object.entries(d.counts).forEach(([s,c])=>W.counts[s]=c);
     else if(W.from===0) W.counts[k]=Object.assign(W.counts[k]||{},{total:d.total});
@@ -5699,10 +5701,10 @@ function turnAskTap(e){
   if(e.target.closest?.("input,textarea,select,#lknotify")||document.querySelector("[aria-modal=true]")) return;      // (typing, or a question is open)
   TURN.asked=true;
   try{ if(localStorage.getItem("cg_notask")==="1") return; localStorage.setItem("cg_notask","1"); }catch(e){}
-  const t=$("#toast"); if(!t.textContent||t.className==="ok") toast("Your browser asks whether Gobana may tell you when it's your move","wait",8000);
+  const t=$("#toast"); if(!t.textContent||t.className!=="bad"){ toast("Your browser asks whether Gobana may tell you when it's your move","wait",8000); toastAsk=mono()+7900; }
   void noteAsk();
 }
-async function noteAsk(){ try{ await Notification.requestPermission(); }catch(e){} noteShow(); }
+async function noteAsk(){ try{ await Notification.requestPermission(); }catch(e){} toastAsk=0; noteShow(); }
 /** The app, alerts on: ask Android once for permission to post them, when there's a game of yours to hear about */
 function turnAskOnce(){
   if(TURN.asked||LOOK.notify===false||!window.GobanaNotifyPermission||document.hidden) return;
@@ -5718,6 +5720,7 @@ TURN.chipAt=new Map();
 function turnChip(k,g){
   if(!g) return;
   const key=k+":"+g.id, t=mono();
+  if(CHIPS.some(c=>c.start&&c.key===key)) return;      // (it says the game has started: that stays)
   if(t-(TURN.chipAt.get(key)||0)<60000) return;
   TURN.chipAt.set(key,t);
   const opp=typeof g.opponent==="string"?g.opponent:(g.opponent&&g.opponent.name)||"";
