@@ -1153,7 +1153,7 @@ function goHome(){ if(bgOk(S.game)) closeGame(true,true); showTab("games"); wind
 $("#hhome").onclick=goHome;
 $("#playseg").onclick=e=>{const b=e.target.closest("button"); if(!b) return; S.playMode=b.dataset.pm; try{localStorage.setItem("cg_pm",S.playMode)}catch(x){} showTab(S.playMode==="bots"?"bots":S.playMode==="local"?"local":"play")};
 function showTab(t){
-  S.tab=t; closeGame(true); if(t==="profile"&&!RK.live) rkSoon();
+  S.tab=t; closeGame(true); S.listAt=S.listY=null; if(t==="profile"&&!RK.live) rkSoon();
   if(t!=="watch" && S.srv==="all") S.srv=W.lastReal||"ogs";     // "All servers" is only for watching
   if(t==="watch" && S.srv==="all" && W.kind==="corr") S.srv=tabServers(t)[0]?.[0]||"ogs";   // "All live" is only in Live
   { const list=tabServers(t); if(S.srv!=="all" && list.length && !list.some(([k])=>k===S.srv)) S.srv=list[0][0]; }   // this tab doesn't show that server
@@ -1848,7 +1848,7 @@ function renderGames(){
   $("#refresh").onclick=async()=>{ toast("Refreshing games…","wait",0);
     const r=await Promise.allSettled(LOGINS.filter(([k])=>srvState(k)[0]==="ok"&&(modeOf(k)==="play"||S.games.get(k)?.length)).map(([k])=>call("games",{server:k})));
     const bad=r.filter(x=>x.status==="rejected"); bad.length?toast("Some servers didn't answer: "+bad.map(b=>b.reason.message).join("; "),"bad",6000):toast("Games refreshed ✓","ok"); };
-  el.querySelectorAll("[data-g]").forEach(c=>c.onclick=()=>openGame(c.dataset.s, c.dataset.g));
+  el.querySelectorAll("[data-g]").forEach(c=>c.onclick=()=>listTap(c.dataset.s, c.dataset.g));
   el.querySelectorAll("[data-wg]").forEach(c=>c.onclick=()=>netOpen(c.dataset.wg));
   bindOffers(el,S.homeOffers||[],redrawHome);
   el.querySelectorAll("[data-adj]").forEach(b=>b.onclick=async()=>{ if(b.disabled) return; b.disabled=true; b.textContent="Resuming…";
@@ -2980,7 +2980,7 @@ async function loadWatch(fresh){
     else { const has=new Set(W.data.games.map(g=>(g.server||k)+":"+g.id));      // (the list moved on between two pages: no game twice)
       W.data.games=W.data.games.concat(d.games.filter(g=>!has.has((g.server||k)+":"+g.id))); W.data.total=d.total; }
     W.data.next=next; W.data.end=!d.games.length;
-    drawWatch();
+    drawWatch(); if(S.listY!=null&&!S.game&&S.tab==="watch"){ window.scrollTo(0,S.listY); S.listY=null; }
   }catch(e){
     if(!fresh&&W.data&&W.gen===gen&&$("#wm")){      // (Show more failed: the games already here stay)
       const b=$("#wm"); b.disabled=false; b.textContent="Try again";
@@ -3015,9 +3015,9 @@ function drawWatch(){
   // the recently finished ones, under their own heading below the live ones (not with a stage filter: "Finished" has them)
   const recent=apart&&!ph&&d.recent.length?`<div class="sect" id="wrecent">${esc(trT("Recently finished on {0}",srvName(L)))}</div>`+d.recent.map(card).join(""):"";
   if(!d.games.length){ $("#wl").innerHTML=(apart&&!ph?`<div class="empty">${esc(trT("No {0} pro games are live right now.",srvName(L)))}</div>`:`<div class="empty">No games match.</div>`)+recent; $("#wmore").innerHTML="";
-    $("#wl").querySelectorAll("[data-w]").forEach(c=>c.onclick=()=>openGame(c.dataset.ws,c.dataset.w)); return; }
+    $("#wl").querySelectorAll("[data-w]").forEach(c=>c.onclick=()=>listTap(c.dataset.ws,c.dataset.w)); return; }
   $("#wl").innerHTML=friendsFirst(d.games,k).map(card).join("")+recent;
-  $("#wl").querySelectorAll("[data-w]").forEach(c=>c.onclick=()=>openGame(c.dataset.ws,c.dataset.w));
+  $("#wl").querySelectorAll("[data-w]").forEach(c=>c.onclick=()=>listTap(c.dataset.ws,c.dataset.w));
   $("#wmore").innerHTML = (d.next??d.games.length)<d.total&&!d.end ? `<div class="actions"><button class="b" id="wm">Show more</button></div>` : "";
   if($("#wm")) $("#wm").onclick=e=>{ if(W.loadingMore) return; W.loadingMore=true; e.target.disabled=true; e.target.textContent="Loading…";
     W.from=d.next??d.games.length; loadWatch(false).finally(()=>{ W.loadingMore=false; }); };
@@ -3127,8 +3127,13 @@ function closeGame(silent,keep){
   $("#game").style.display="none"; $("#tabs").style.display=""; document.body.classList.remove("ingame"); history.replaceState(null,"",location.pathname);
   if(keep) bgKeep(was);                       // (still subscribed: see "a watched game kept open" below)
   else if(!archived) call("close",{server,game_id:id}).catch(()=>{});
-  if(!silent){ showTab(S.tab); if(archived&&S.tab==="games"&&S.gtab==="done") window.scrollTo(0,S.histAt||0); }
+  if(!silent){ const at=S.listAt; showTab(S.tab); if(S.tab==="games"&&S.gtab==="done"){ if(archived) window.scrollTo(0,S.histAt||0); } else if(at&&at.tab===S.tab) listBack(at.y); }
 }
+/* Back from a game tapped in Home's list or in Watch: the list is where it was. When Watch reads its list anew, that's once it's
+   there, unless the person has scrolled or tapped meanwhile. A tab chosen afresh starts where it does (showTab). */
+const listTap=(srv,id)=>{ S.listAt={tab:S.tab,y:window.scrollY}; openGame(srv,id); };
+function listBack(y){ window.scrollTo(0,y); S.listY=S.tab==="watch"&&!$("#wl [data-w]")?y:null; }
+for(const t of ["wheel","touchstart","pointerdown","keydown"]) window.addEventListener(t,()=>{ S.listY=null; },{capture:true,passive:true});
 $("#back").onclick=()=>closeGame(false);
 /* A link to a game (#ogs/123): the page started with it, or it was typed or clicked while the page is open (Gobana's own
    changes of the address use replaceState, which isn't heard here). With a dialog open the game waits till it's closed. */
@@ -5084,14 +5089,28 @@ async function pzCountAll(cols){
     catch(e){ (PZ.countFail=PZ.countFail||{})[c.id]=1; } show(c); };
   for(let i=0;i<todo.length;i+=3){ if(PZ.countSeq!==seq) return; await Promise.all(todo.slice(i,i+3).map(one)); }
 }
+/** A collection is read 100 problems at a time, 5000 at most */
+const PZ_PAGES=50, pzPage=(cid,page)=>ogsGet(`/api/v1/puzzles/?collection=${cid}&page_size=100${page>1?"&page="+page:""}`);
+/** The rest of an open collection, while its first problem is on screen: the count and Next follow */
+async function pzRest(coll,rows,page,lc){
+  for(let miss=0;page<=PZ_PAGES&&PZ.coll===coll;){
+    let d; try{ d=await pzPage(coll.id,page); }catch(e){ if(++miss>3) return; await new Promise(r=>setTimeout(r,3000*miss)); continue; }
+    if(PZ.coll!==coll) return;
+    rows.push(...(d.results||[])); const {ids,sol}=pzSplit(rows); coll.ids.splice(0,coll.ids.length,...ids); coll.sol=sol; page++; miss=0;      // (the same list: the problem on screen has it)
+    const i=PZ.puz?ids.indexOf(PZ.puz.of??PZ.puz.id):-1, of=$("#pzof"), nx=$("#pznext"); if(of&&i>=0) of.textContent=trT("{0} of {1}",i+1,ids.length); if(nx&&i>=0) nx.disabled=i>=ids.length-1;
+    if(!d.next){ if(lc&&rows.length===lc.puzzle_count) pzCountKeep(lc,rows); return; }
+  }
+}
 async function pzOpenCollection(cid,seed){
   const here=pzWanted(); toast("Opening the collection…","wait",0); const n=toastN, gone=()=>{ if(here()) return false; if(n===toastN) toastOff(); return true; };
-  try{ const rows=[]; for(let page=1;page<=5;page++){ const d=await ogsGet(`/api/v1/puzzles/?collection=${cid}&page_size=100${page>1?"&page="+page:""}`); rows.push(...(d.results||[])); if(!d.next) break; }
-    if(gone()) return;
-    const {ids,sol}=pzSplit(rows); if(!ids.length) throw new Error("it's empty");
-    const lc=(PZ.list||[]).find(c=>c.id===cid); if(lc&&rows.length===lc.puzzle_count) pzCountKeep(lc,rows);
-    PZ.coll={id:cid,ids,sol,name:(PZ.list||[]).find(c=>c.id===cid)?.name||"Problems"};
-    const s=pzStore(), next=seed!=null?ids[seed%ids.length]:(ids.find(i=>!(s.solved||{})[i])??ids[0]); await pzOpen(next).catch(e=>toast("Couldn't open it: "+(e.message||e),"bad",6000)); }
+  try{ const rows=[], s=pzStore(), todo=i=>!(s.solved||{})[i]; let page=1, more, ids, sol;
+    // (no further than the first problem still to solve: the rest is read while that one is on screen)
+    for(;;page++){ const d=await pzPage(cid,page); if(gone()) return; rows.push(...(d.results||[])); ({ids,sol}=pzSplit(rows)); more=d.next&&page<PZ_PAGES;
+      if(!more||(seed!=null?page>=5:ids.some(todo))) break; }
+    if(!ids.length) throw new Error("it's empty");
+    const lc=(PZ.list||[]).find(c=>c.id===cid), coll=PZ.coll={id:cid,ids,sol,name:lc?.name||"Problems"};
+    if(more) void pzRest(coll,rows,page+1,lc); else if(lc&&rows.length===lc.puzzle_count) pzCountKeep(lc,rows);
+    const next=seed!=null?ids[seed%ids.length]:(ids.find(todo)??ids[0]); await pzOpen(next).catch(e=>toast("Couldn't open it: "+(e.message||e),"bad",6000)); }
   catch(e){ if(!gone()) toast("Couldn't open it: "+(e.message||e),"bad",6000); }
 }
 /** A problem or a collection is asked for: whether it's still wanted when OGS answers (another one asked for since, the list
@@ -5166,7 +5185,7 @@ function renderPuzzle(el,head){
   const solId=of==null?PZ.coll?.sol?.[PZ.puz.id]:null;
   let svg=rvBoardSvg(rv,pos,null).replace(/viewBox="[^"]*"/,`viewBox="${cr.x0*30} ${cr.y0*30} ${(cr.x1-cr.x0)*30+60} ${(cr.y1-cr.y0)*30+60}"`);
   el.innerHTML=head+`<div class="card" style="padding:10px 12px"><div class="row" style="justify-content:space-between;gap:8px"><div class="grow"><b>${esc(PZ.puz.name)}</b>
-      <div class="sub">${esc(PZ.coll?.name||"")}${i>=0?` · ${i+1} of ${ids.length}`:""}${PZ.puz.rank!=null?" · "+esc(rankShow(pzRank(PZ.puz.rank))):""}${pzStore().solved?.[PZ.puz.id]?" · solved before ✓":""}</div></div>
+      <div class="sub">${esc(PZ.coll?.name||"")}${i>=0?` · <span id="pzof">${esc(trT("{0} of {1}",i+1,ids.length))}</span>`:""}${PZ.puz.rank!=null?" · "+esc(rankShow(pzRank(PZ.puz.rank))):""}${pzStore().solved?.[PZ.puz.id]?" · solved before ✓":""}</div></div>
       <button class="b" id="pzlist">All collections</button></div>
       ${PZ.puz.desc&&!rv.path.length?`<div class="sub" style="margin-top:6px;white-space:pre-line;max-height:7.5em;overflow:auto">${esc(PZ.puz.desc.slice(0,800))}</div>`:""}</div>
     <div id="rvboard">${svg}</div>

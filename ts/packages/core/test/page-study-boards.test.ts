@@ -8,7 +8,7 @@ const tick = async (n = 12) => { for (let i = 0; i < n; i++) await Promise.resol
 /** the page around a problem: OGS answers when the test says so */
 function problems() {
   const asked: { path: string; ok: (v: any) => void; no: (e: any) => void }[] = [], drawn: any[] = [], toast: string[] = [];
-  const c = run(["toastN", "loadingSay", "PZ", "pzWanted", "pzGo", "pzOpen", "pzOpenCollection"], { S: { tab: "review", game: null }, RV: { mode: "problems" },
+  const c = run(["toastN", "loadingSay", "PZ", "pzWanted", "pzGo", "pzOpen", "PZ_PAGES", "pzRest", "pzOpenCollection"], { S: { tab: "review", game: null }, RV: { mode: "problems" },
     ogsGet: (path: string) => new Promise((ok, no) => asked.push({ path, ok, no })), newReview: (o: any) => ({ ...o, path: [] }), pzApplyMarks() {}, renderStudy: () => drawn.push(1),
     pzSplit: (r: any[]) => ({ ids: r.map((x) => x.id), sol: {} }), pzStore: () => ({}), pzCountKeep() {} });
   c.toast = (m: string) => { toast.push(m); c.toastN++; }; c.toastOff = () => toast.push("");
