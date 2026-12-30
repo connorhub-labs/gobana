@@ -494,7 +494,6 @@
 "Close the review “": "Zavřít rozbor „",
 "Close the review “{0}”? Its variations and notes go with it (save it as SGF first to keep them).": "Zavřít rozbor „{0}“? Jeho varianty a poznámky zmizí s ním (pokud si je chceš nechat, ulož ho nejdřív jako SGF).",
 "Closed the oldest review (": "Nejstarší rozbor zavřen (",
-"Closed the oldest review ({0}) to make room": "Kvůli uvolnění místa byl zavřen nejstarší rozbor ({0})",
 "Club": "Klub",
 "Club details saved ✓ Members get them at the next meeting": "Údaje o klubu uloženy ✓ Členové je dostanou na příštím setkání",
 "club game": "klubová partie",
@@ -553,7 +552,6 @@
 "Copied: {0}. Signing in now.": "Zkopírováno: {0}. Teď probíhá přihlášení.",
 "Copied: paste it into a message ✓": "Zkopírováno: vlož to do zprávy ✓",
 "Copy": "Kopírovat",
-"Copy code": "Kopírovat kód",
 "Copy code as text": "Kopírovat kód jako text",
 "Copy code ready ✓": "Kód ke zkopírování je připraven ✓",
 "Copy this and send it:": "Zkopíruj tohle a pošli to:",
@@ -1171,7 +1169,6 @@
 "no answer": "bez odpovědi",
 "no answer from {0} — the game may have ended or no longer exist": "žádná odpověď od {0} — partie možná skončila nebo už neexistuje",
 "no answer from Gobana": "Gobana neodpovídá",
-"no answer yet — check the username and password": "zatím bez odpovědi — zkontroluj uživatelské jméno a heslo",
 "No bot games": "Žádné partie s boty",
 "No bot list on": "Seznam botů chybí na",
 "No bot list on {0}.": "Na {0} není seznam botů.",
@@ -3401,5 +3398,9 @@
 "Another Gobana is already running on this computer: in another account, or with another data folder.": "Na tomto počítači už běží jiná Gobana: v jiném účtu nebo s jinou složkou dat.",
 "Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana se nemůže spustit: chybí jeden z jejích programových souborů. Nainstaluj Gobana znovu: přihlášení i partie zůstanou, jak jsou.",
 "{0} takes at most {1} characters in one message.": "{0} přijme v jedné zprávě nejvýše {1} znaků.",
-"Tygem didn't answer": "Tygem neodpověděl"
+"Tygem didn't answer": "Tygem neodpověděl",
+"Code from the other device": "Kód z druhého zařízení",
+"{0} hasn't answered yet: Gobana keeps trying": "{0} zatím neodpověděl: Gobana to zkouší dál",
+"Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "Jakmile uložíš přihlášení: tvoje partie a přijímání nových, když jsi Aktivní (viz přepínač nahoře).",
+"Closed a review you hadn't used for a while ({0}) to make room": "Kvůli uvolnění místa byl zavřen déle nepoužívaný rozbor ({0})"
 }

@@ -494,7 +494,6 @@
 "Close the review “": "Zamknąć analizę „",
 "Close the review “{0}”? Its variations and notes go with it (save it as SGF first to keep them).": "Zamknąć analizę „{0}”? Jej warianty i notatki znikną razem z nią (aby je zachować, najpierw zapisz ją jako SGF).",
 "Closed the oldest review (": "Zamknięto najstarszą analizę (",
-"Closed the oldest review ({0}) to make room": "Zamknięto najstarszą analizę ({0}), aby zrobić miejsce",
 "Club": "Klub",
 "Club details saved ✓ Members get them at the next meeting": "Dane klubu zapisane ✓ Członkowie otrzymają je na następnym spotkaniu",
 "club game": "partia klubowa",
@@ -553,7 +552,6 @@
 "Copied: {0}. Signing in now.": "Skopiowano: {0}. Trwa logowanie.",
 "Copied: paste it into a message ✓": "Skopiowano: wklej to do wiadomości ✓",
 "Copy": "Kopiuj",
-"Copy code": "Kopiuj kod",
 "Copy code as text": "Kopiuj kod jako tekst",
 "Copy code ready ✓": "Kod do skopiowania gotowy ✓",
 "Copy this and send it:": "Skopiuj to i wyślij:",
@@ -1171,7 +1169,6 @@
 "no answer": "brak odpowiedzi",
 "no answer from {0} — the game may have ended or no longer exist": "brak odpowiedzi od {0} — partia mogła się skończyć albo już nie istnieje",
 "no answer from Gobana": "brak odpowiedzi od Gobana",
-"no answer yet — check the username and password": "nadal brak odpowiedzi — sprawdź nazwę użytkownika i hasło",
 "No bot games": "Bez partii z botami",
 "No bot list on": "Brak listy botów na",
 "No bot list on {0}.": "Brak listy botów na {0}.",
@@ -3401,5 +3398,9 @@
 "Another Gobana is already running on this computer: in another account, or with another data folder.": "Na tym komputerze działa już inna Gobana: na innym koncie albo z innym folderem danych.",
 "Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana nie może się uruchomić: brakuje jednego z jej plików programu. Zainstaluj Gobana ponownie: loginy i partie zostaną bez zmian.",
 "{0} takes at most {1} characters in one message.": "{0} przyjmuje najwyżej {1} znaków w jednej wiadomości.",
-"Tygem didn't answer": "Tygem nie odpowiedział"
+"Tygem didn't answer": "Tygem nie odpowiedział",
+"Code from the other device": "Kod z drugiego urządzenia",
+"{0} hasn't answered yet: Gobana keeps trying": "{0} jeszcze nie odpowiedział: Gobana próbuje dalej",
+"Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "Gdy zapiszesz login: twoje partie i przyjmowanie nowych, gdy masz stan Aktywny (przełącznik u góry).",
+"Closed a review you hadn't used for a while ({0}) to make room": "Zamknięto dawno nieużywaną analizę ({0}), aby zrobić miejsce"
 }

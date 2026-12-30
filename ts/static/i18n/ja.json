@@ -494,7 +494,6 @@
 "Close the review “": "検討を閉じますか：「",
 "Close the review “{0}”? Its variations and notes go with it (save it as SGF first to keep them).": "検討「{0}」を閉じますか？変化図とメモも一緒に消えます（残すには先にSGFで保存してください）。",
 "Closed the oldest review (": "一番古い検討を閉じました（",
-"Closed the oldest review ({0}) to make room": "空きを作るため、一番古い検討（{0}）を閉じました",
 "Club": "クラブ",
 "Club details saved ✓ Members get them at the next meeting": "クラブ情報を保存しました ✓ メンバーには次の例会で反映されます",
 "club game": "クラブ対局",
@@ -553,7 +552,6 @@
 "Copied: {0}. Signing in now.": "コピーしました：{0}。サインインします。",
 "Copied: paste it into a message ✓": "コピーしました。メッセージに貼り付けてください ✓",
 "Copy": "コピー",
-"Copy code": "コードをコピー",
 "Copy code as text": "コードをテキストでコピー",
 "Copy code ready ✓": "コピー用コードができました ✓",
 "Copy this and send it:": "これをコピーして送ってください：",
@@ -1171,7 +1169,6 @@
 "no answer": "応答なし",
 "no answer from {0} — the game may have ended or no longer exist": "{0}から応答がありません — 対局が終わったか、もう存在しない可能性があります",
 "no answer from Gobana": "Gobana から応答がありません",
-"no answer yet — check the username and password": "まだ応答がありません — ユーザー名とパスワードを確認してください",
 "No bot games": "ボットの対局はありません",
 "No bot list on": "ボット一覧がありません：",
 "No bot list on {0}.": "{0} にはボット一覧がありません。",
@@ -3401,5 +3398,9 @@
 "Another Gobana is already running on this computer: in another account, or with another data folder.": "このコンピューターでは別の Gobana がすでに動いています。別のアカウントか、別のデータフォルダーのものです。",
 "Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana を起動できません。プログラムのファイルが 1 つ見つかりません。Gobana をもう一度インストールしてください。ログイン情報と対局はそのまま残ります。",
 "{0} takes at most {1} characters in one message.": "{0}で一度に送れるのは{1}文字までです。",
-"Tygem didn't answer": "Tygemから応答がありません"
+"Tygem didn't answer": "Tygemから応答がありません",
+"Code from the other device": "もう一方の端末のコード",
+"{0} hasn't answered yet: Gobana keeps trying": "{0}からまだ応答がありません。Gobanaは接続を試し続けます",
+"Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "ログインを保存すると、自分の対局が表示され、「アクティブ」の間は新しい対局も受けられます（上のスイッチ）。",
+"Closed a review you hadn't used for a while ({0}) to make room": "空きを作るため、しばらく使っていない検討（{0}）を閉じました"
 }

@@ -494,7 +494,6 @@
 "Close the review “": "Đóng bản xem lại “",
 "Close the review “{0}”? Its variations and notes go with it (save it as SGF first to keep them).": "Đóng bản phân tích “{0}”? Các biến và ghi chú sẽ mất theo (muốn giữ thì hãy lưu thành SGF trước).",
 "Closed the oldest review (": "Đã đóng bản xem lại cũ nhất (",
-"Closed the oldest review ({0}) to make room": "Đã đóng bản phân tích cũ nhất ({0}) để lấy chỗ",
 "Club": "Câu lạc bộ",
 "Club details saved ✓ Members get them at the next meeting": "Đã lưu thông tin câu lạc bộ ✓ Thành viên sẽ nhận được ở buổi gặp tới",
 "club game": "ván câu lạc bộ",
@@ -553,7 +552,6 @@
 "Copied: {0}. Signing in now.": "Đã sao chép: {0}. Đang đăng nhập.",
 "Copied: paste it into a message ✓": "Đã sao chép: hãy dán vào tin nhắn ✓",
 "Copy": "Sao chép",
-"Copy code": "Sao chép mã",
 "Copy code as text": "Sao chép mã dạng văn bản",
 "Copy code ready ✓": "Mã sao chép đã sẵn sàng ✓",
 "Copy this and send it:": "Sao chép đoạn này rồi gửi đi:",
@@ -1171,7 +1169,6 @@
 "no answer": "không phản hồi",
 "no answer from {0} — the game may have ended or no longer exist": "không có phản hồi từ {0} — ván có thể đã kết thúc hoặc không còn nữa",
 "no answer from Gobana": "Gobana không phản hồi",
-"no answer yet — check the username and password": "chưa có phản hồi — hãy kiểm tra tên đăng nhập và mật khẩu",
 "No bot games": "Không có ván với bot",
 "No bot list on": "Không có danh sách bot trên",
 "No bot list on {0}.": "Không có danh sách bot trên {0}.",
@@ -3401,5 +3398,9 @@
 "Another Gobana is already running on this computer: in another account, or with another data folder.": "Một Gobana khác đang chạy trên máy tính này: trong tài khoản khác hoặc với thư mục dữ liệu khác.",
 "Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana không khởi động được: thiếu một tệp chương trình. Hãy cài lại Gobana: thông tin đăng nhập và ván cờ của bạn vẫn giữ nguyên.",
 "{0} takes at most {1} characters in one message.": "{0} nhận tối đa {1} ký tự trong một tin nhắn.",
-"Tygem didn't answer": "Tygem không trả lời"
+"Tygem didn't answer": "Tygem không trả lời",
+"Code from the other device": "Mã từ thiết bị kia",
+"{0} hasn't answered yet: Gobana keeps trying": "{0} chưa trả lời: Gobana vẫn tiếp tục thử",
+"Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "Khi bạn lưu thông tin đăng nhập: các ván của bạn, và nhận ván mới khi bạn đang bật Hoạt động (xem công tắc ở trên cùng).",
+"Closed a review you hadn't used for a while ({0}) to make room": "Đã đóng một bản phân tích lâu không dùng ({0}) để lấy chỗ"
 }

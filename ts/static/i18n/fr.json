@@ -494,7 +494,6 @@
 "Close the review “": "Fermer la revue “",
 "Close the review “{0}”? Its variations and notes go with it (save it as SGF first to keep them).": "Fermer l’analyse « {0} » ? Ses variantes et ses notes disparaîtront avec elle (enregistre-la d’abord en SGF pour les garder).",
 "Closed the oldest review (": "La revue la plus ancienne a été fermée (",
-"Closed the oldest review ({0}) to make room": "L’analyse la plus ancienne ({0}) a été fermée pour faire de la place",
 "Club": "Club",
 "Club details saved ✓ Members get them at the next meeting": "Infos du club enregistrées ✓ Les membres les recevront à la prochaine réunion",
 "club game": "partie de club",
@@ -553,7 +552,6 @@
 "Copied: {0}. Signing in now.": "Copié : {0}. Connexion en cours.",
 "Copied: paste it into a message ✓": "Copié : colle-le dans un message ✓",
 "Copy": "Copier",
-"Copy code": "Copier le code",
 "Copy code as text": "Copier le code en texte",
 "Copy code ready ✓": "Code de copie prêt ✓",
 "Copy this and send it:": "Copie ceci et envoie-le :",
@@ -1171,7 +1169,6 @@
 "no answer": "pas de réponse",
 "no answer from {0} — the game may have ended or no longer exist": "pas de réponse de {0} — la partie est peut-être finie ou n'existe plus",
 "no answer from Gobana": "pas de réponse de Gobana",
-"no answer yet — check the username and password": "pas encore de réponse — vérifie le nom d'utilisateur et le mot de passe",
 "No bot games": "Aucune partie contre des bots",
 "No bot list on": "Pas de liste de bots sur",
 "No bot list on {0}.": "Pas de liste de bots sur {0}.",
@@ -3401,5 +3398,9 @@
 "Another Gobana is already running on this computer: in another account, or with another data folder.": "Un autre Gobana est déjà ouvert sur cet ordinateur : dans un autre compte ou avec un autre dossier de données.",
 "Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana ne peut pas démarrer : un de ses fichiers de programme manque. Réinstalle Gobana : tes identifiants et tes parties restent tels quels.",
 "{0} takes at most {1} characters in one message.": "{0} accepte au plus {1} caractères par message.",
-"Tygem didn't answer": "Tygem n'a pas répondu"
+"Tygem didn't answer": "Tygem n'a pas répondu",
+"Code from the other device": "Code de l'autre appareil",
+"{0} hasn't answered yet: Gobana keeps trying": "{0} n'a pas encore répondu : Gobana continue d'essayer",
+"Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "Une fois un identifiant enregistré : tes parties, et de nouvelles tant que tu es actif (voir le bouton en haut).",
+"Closed a review you hadn't used for a while ({0}) to make room": "Une analyse que tu n'utilisais plus depuis un moment ({0}) a été fermée pour faire de la place"
 }

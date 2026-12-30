@@ -494,7 +494,6 @@
 "Close the review “": "ปิดการทบทวนหมาก “",
 "Close the review “{0}”? Its variations and notes go with it (save it as SGF first to keep them).": "ปิดการรีวิว “{0}” ไหม รูปแปรผันและบันทึกจะหายไปด้วย (ถ้าจะเก็บไว้ ให้บันทึกเป็น SGF ก่อน)",
 "Closed the oldest review (": "ปิดการทบทวนหมากที่เก่าที่สุดแล้ว (",
-"Closed the oldest review ({0}) to make room": "ปิดการรีวิวที่เก่าที่สุด ({0}) เพื่อให้มีที่ว่าง",
 "Club": "ชมรม",
 "Club details saved ✓ Members get them at the next meeting": "บันทึกข้อมูลชมรมแล้ว ✓ สมาชิกจะได้รับในการพบกันครั้งหน้า",
 "club game": "เกมชมรม",
@@ -553,7 +552,6 @@
 "Copied: {0}. Signing in now.": "คัดลอกแล้ว: {0} กำลังเข้าสู่ระบบ",
 "Copied: paste it into a message ✓": "คัดลอกแล้ว: นำไปวางในข้อความได้เลย ✓",
 "Copy": "คัดลอก",
-"Copy code": "คัดลอกรหัส",
 "Copy code as text": "คัดลอกรหัสเป็นข้อความ",
 "Copy code ready ✓": "รหัสพร้อมคัดลอกแล้ว ✓",
 "Copy this and send it:": "คัดลอกข้อความนี้แล้วส่งไป:",
@@ -1171,7 +1169,6 @@
 "no answer": "ไม่มีการตอบกลับ",
 "no answer from {0} — the game may have ended or no longer exist": "ไม่มีคำตอบจาก {0} — เกมอาจจบแล้วหรือไม่มีอยู่แล้ว",
 "no answer from Gobana": "Gobana ไม่ตอบสนอง",
-"no answer yet — check the username and password": "ยังไม่มีการตอบกลับ — ตรวจสอบชื่อผู้ใช้และรหัสผ่าน",
 "No bot games": "ไม่มีเกมกับบอต",
 "No bot list on": "ไม่มีรายชื่อบอตบน",
 "No bot list on {0}.": "ไม่มีรายชื่อบอตบน {0}",
@@ -3401,5 +3398,9 @@
 "Another Gobana is already running on this computer: in another account, or with another data folder.": "มี Gobana อื่นทำงานอยู่แล้วในคอมพิวเตอร์เครื่องนี้ ในบัญชีอื่นหรือใช้โฟลเดอร์ข้อมูลอื่น",
 "Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana เริ่มไม่ได้ เพราะไฟล์โปรแกรมหายไปหนึ่งไฟล์ โปรดติดตั้ง Gobana อีกครั้ง ข้อมูลเข้าสู่ระบบและเกมของคุณจะยังอยู่เหมือนเดิม",
 "{0} takes at most {1} characters in one message.": "{0} รับได้ไม่เกิน {1} ตัวอักษรต่อหนึ่งข้อความ",
-"Tygem didn't answer": "Tygem ไม่ตอบสนอง"
+"Tygem didn't answer": "Tygem ไม่ตอบสนอง",
+"Code from the other device": "รหัสจากอีกเครื่องหนึ่ง",
+"{0} hasn't answered yet: Gobana keeps trying": "{0} ยังไม่ตอบ: Gobana จะลองต่อไป",
+"Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "เมื่อบันทึกการเข้าสู่ระบบแล้ว: เกมของคุณ และรับเกมใหม่ขณะที่สถานะเป็นพร้อมเล่น (ดูสวิตช์ด้านบน)",
+"Closed a review you hadn't used for a while ({0}) to make room": "ปิดการรีวิวที่ไม่ได้ใช้มาสักพัก ({0}) เพื่อให้มีที่ว่าง"
 }

@@ -688,15 +688,22 @@ async function saveLogin(k,remove,btn){
     if(!r.ok||!d.ok) throw new Error(d.error||("HTTP "+r.status));
     formDone("p_"+k); if(k==="playgo") formDone("pg_tok");
     const back=()=>loadSaved();                                // redraws Me if the person is still on it
-    if(remove){ toast(`${LABEL[k]} login removed ✓`,"ok"); setTimeout(back,1500); return; }
+    if(remove){ delete S.signTry[k]; toast(`${LABEL[k]} login removed ✓`,"ok"); setTimeout(()=>{ back(); if(S.profiles) loadProfiles(false); },1500); return; }
     if(SOON.has(k)){ toast(`${LABEL[k]} login saved ✓ — Gobana will use it once the ${LABEL[k]} connection is ready`,"ok",7000); back(); return; }
     toast(d.mode==="play"?`Saved ✓ — ${LABEL[k]} switched from Watch to Play, signing in to ${LABEL[k]}…`:`Saved ✓ — signing in to ${LABEL[k]}…`,"wait",0);
-    const ok=await waitSignIn(k,25000);
+    const no=S.signTry[k]={}, ok=await waitSignIn(k,25000);
     if(ok) toast(`Signed in to ${LABEL[k]} as ${srvState(k)[1]} ✓`,"ok",5000);
-    else { const st=S.status?.servers?.[k]; toast(`${LABEL[k]} didn't sign in: ${tr(st?.error||(st?.refused&&st.note)||"no answer yet — check the username and password")}`,"bad",9000); }
+    else { const st=S.status?.servers?.[k], why=st?.error||(st?.refused&&st.note);
+      if(why) toast(`${LABEL[k]} didn't sign in: ${tr(why)}`,"bad",9000); else toast(trT("{0} hasn't answered yet: Gobana keeps trying",LABEL[k]),"wait",9000);
+      if(!st?.refused) signLater(k,no); }
     back();
   }catch(e){ toast(remove?`Removing failed: ${e.message}`:`Saving failed: ${e.message}`,"bad",7000); btn.disabled=false; btn.textContent=lbl; }
 }
+/** No answer in time: how it ends is said when it's known (for ten minutes, unless the login is changed again) */
+async function signLater(k,no){
+  for(const end=mono()+600000; mono()<end; ){ await new Promise(r=>setTimeout(r,1000)); if(S.signTry[k]!==no) return;
+    if(srvState(k)[0]==="ok"){ toast(`Signed in to ${LABEL[k]} as ${srvState(k)[1]} ✓`,"ok",5000); return; }
+    const st=S.status?.servers?.[k]; if(st?.refused){ toast(`${LABEL[k]} didn't sign in: ${tr(st.error||st.note||"")}`,"bad",9000); return; } } }
 /** Signed in (true), or refused or no answer in time (false). The status says "refused" only for the login just saved;
  *  "signed in" may still be the last one's for a moment. */
 async function waitSignIn(k,ms){
@@ -708,7 +715,7 @@ async function waitSignIn(k,ms){
   return false;
 }
 let savedSrv="ogs"; try{ savedSrv=localStorage.getItem("cg_srv")||"ogs"; }catch(e){}
-const S = {view:null, status:null, games:new Map(), seeks:new Map(), bots:new Map(), game:null, tab:"games", pending:new Map(), sel:null, srv:LABEL[savedSrv]?savedSrv:"ogs",
+const S = {view:null, status:null, signTry:{}, games:new Map(), seeks:new Map(), bots:new Map(), game:null, tab:"games", pending:new Map(), sel:null, srv:LABEL[savedSrv]?savedSrv:"ogs",
   playMode:(()=>{try{return localStorage.getItem("cg_pm")||"people"}catch(e){return "people"}})()};
 let ws, reqId = 0; const waiting = new Map();
 
@@ -1197,7 +1204,7 @@ function serverCard(c){
     const awayBox=away?`<div class="sub">${esc(c.label)} allows one sign-in at a time, so this device stepped aside.<span>${o.retrying?" Gobana tries again by itself in a few minutes.":""}</span> <button class="b" data-useit="${k}" style="min-height:36px;padding:3px 12px;margin-left:4px">Use it here</button></div>`:"";
     const modes=`<div><div class="sub" style="margin-bottom:4px">Connection</div><div class="seg" role="radiogroup" aria-label="${esc(c.label)}" style="grid-template-columns:repeat(3,minmax(0,1fr))">${["play","watch","hidden"].map(md=>
         `<button data-smode="${esc(k)}" data-m="${md}" role="radio" aria-checked="${c.mode===md}" class="${c.mode===md?"on":""}"${can[md]?"":` disabled title="${md==="watch"?`${esc(c.label)} needs an account even to watch`:`Gobana only watches on ${esc(c.label)}`}"`}>${MODE_LABEL[md]}</button>`).join("")}</div>
-      <div class="sub" style="margin-top:4px">${c.mode==="play"?"Signed in with your login: your games, and taking new ones while you're Active (see the switch at the top).":c.mode==="watch"?(guest?"Signed out: you watch as a guest and nobody can challenge you here.":`Signed out. ${esc(c.label)} has no guests, so nothing shows until you sign in.`):"Gobana doesn't connect to it."}</div></div>`;
+      <div class="sub" style="margin-top:4px">${c.mode==="play"&&S.saved&&!hasLogin(k)&&st!=="ok"?"Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).":c.mode==="play"?"Signed in with your login: your games, and taking new ones while you're Active (see the switch at the top).":c.mode==="watch"?(guest?"Signed out: you watch as a guest and nobody can challenge you here.":`Signed out. ${esc(c.label)} has no guests, so nothing shows until you sign in.`):"Gobana doesn't connect to it."}</div></div>`;
     const login=c.play===false||c.mode==="hidden"?"":`<div><div class="sub" style="margin-bottom:4px"><span>Login</span> · ${sv.saved?`<span>Saved:</span> <b>${esc(sv.username)}</b>`:"<span>None saved</span>"} · <span>Kept only on this device; the password is never shown again</span></div>
       <div class="grid2"><label class="f">${k==="playgo"?"Email or username":k==="littlegolem"?"Email":"Username"}<input id="u_${k}" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(sv.username||"")}"></label>
       <label class="f">Password<input id="p_${k}" type="password" autocomplete="current-password" placeholder="${sv.saved?"unchanged":""}"></label></div>${k==="igs"?`<div class="sub" style="margin-top:4px">IGS's connection isn't encrypted: use a password you don't use anywhere else.</div>`:""}
@@ -1578,7 +1585,7 @@ function copyCard(){
     <div id="cpout"></div><div class="actions"><button class="b pri" id="cpstart">${app?"Make copy code":"Show copy code"}</button></div>
     <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px"><b>Receive from another device</b>
     <div class="sub" style="margin-top:4px">On the device that has your logins, open Gobana → Me → Copy to another device. ${app?"Then scan its code here, or paste it.":"Then paste its code here."} If it shows a passphrase, type it too. Logins you've saved here for the same servers are replaced.</div>
-    <label class="f" style="margin-top:6px">Copy code<input id="cpcode" autocomplete="off" spellcheck="false" placeholder="Paste the code from the other device"></label>
+    <label class="f" style="margin-top:6px">Code from the other device<input id="cpcode" autocomplete="off" spellcheck="false" placeholder="Paste the code from the other device"></label>
     <label class="f" id="cppassf" hidden>Passphrase<input id="cppass" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH JKMN"></label>
     <div class="actions">${app?`<button class="b pri" id="cpscan">Scan code</button>`:""}<button class="b${app?"":" pri"}" id="cprecv">Receive</button></div><div class="sub" id="cpres"></div></div></div>`;
 }
@@ -4177,8 +4184,8 @@ const gameAiSrc=g=>({name:sgfName(g.server,g.id,g.black?.name,g.white?.name),tex
 const RV={list:[],cur:null,tool:"play",sub:null,est:false};
 function rvStored(){ try{ const v=JSON.parse(localStorage.getItem("cg_reviews")||"null"); if(v&&Array.isArray(v.list)) return {cur:v.cur,list:v.list.filter(r=>r&&r.root&&r.W&&r.H&&Array.isArray(r.path))}; }catch(e){} return null; }
 /* Two windows share the saved reviews: each keeps what the other added, changed or closed since this one last read or
-   wrote them (rvKnown: what each review was then, less the place you're at in it). Changed in both: this window's. */
-const rvJson=r=>JSON.stringify({...r,path:0});
+   wrote them (rvKnown: what each review was then, less the place you're at in it and when it was last used). Changed in both: this window's. */
+const rvJson=r=>JSON.stringify({...r,path:0,used:0});
 let rvKnown=new Map();
 { const v=rvStored(); if(v){ RV.list=v.list; RV.cur=v.cur; rvKnown=new Map(RV.list.map(r=>[r.id,rvJson(r)])); } }
 function rvMerge(){
@@ -4186,20 +4193,21 @@ function rvMerge(){
   for(const r of RV.list.slice()){ const k=rvKnown.get(r.id); if(k===undefined||rvJson(r)!==k) continue;       // new or changed here
     const t=theirs.get(r.id);
     if(!t){ if(r.id!==RV.cur){ RV.list.splice(RV.list.indexOf(r),1); rvKnown.delete(r.id); changed=true; } continue; }
+    const used=Math.max(r.used||0,t.used||0); if(used) r.used=used;
     const tj=rvJson(t); if(tj===k) continue;
-    const path=r.path, ms=rvMoves(r,path); for(const p of Object.keys(r)) delete r[p]; Object.assign(r,t); r.path=(!r.local&&rvFind(r,path,ms))||t.path;   // (a game played here: its place is its moves)
+    const path=r.path, ms=rvMoves(r,path); for(const p of Object.keys(r)) delete r[p]; Object.assign(r,t); if(used) r.used=used; r.path=(!r.local&&rvFind(r,path,ms))||t.path;   // (a game played here: its place is its moves)
     rvKnown.set(r.id,tj); changed=true; }
   for(const [id,t] of theirs) if(!rvKnown.has(id)&&!RV.list.some(r=>r.id===id)){ RV.list.push(t); rvKnown.set(id,rvJson(t)); changed=true; }
   if(changed) RV.list.sort((a,b)=>(a.created||0)-(b.created||0));
   rvCut();
   return changed;
 }
-/** Twelve reviews at most: the oldest goes, and it says so */
-function rvCut(){ while(RV.list.length>12){ const old=RV.list.splice(rvOldest(),1)[0]; toast(`Closed the oldest review (${rvTitle(old)}) to make room`,"wait",5000); } }
+/** Twelve reviews at most: one goes (rvOldest), and it says so */
+function rvCut(added){ while(RV.list.length>12){ const old=RV.list.splice(rvOldest(added),1)[0]; toast(trT("Closed a review you hadn't used for a while ({0}) to make room",rvTitle(old)),"wait",7000); } }
 window.addEventListener("storage",e=>{ if(e.key==="cg_reviews"&&rvMerge()&&S.tab==="review"&&!S.game&&(RV.mode||"reviews")==="reviews"&&(document.activeElement?.id==="rvcm"||!/TEXTAREA|INPUT/.test(document.activeElement?.tagName||""))) rvNews(); });
 let rvSaveT=0;
 function rvSave(){ clearTimeout(rvSaveT); rvSaveT=setTimeout(rvSaveNow,300); }
-function rvSaveNow(){ rvSaveT=0; rvMerge(); try{ localStorage.setItem("cg_reviews",JSON.stringify({list:RV.list,cur:RV.cur})); rvKnown=new Map(RV.list.map(r=>[r.id,rvJson(r)])); }catch(e){ toast("Couldn't keep this review on this device (storage full?)","bad",6000); } }
+function rvSaveNow(){ rvSaveT=0; const at=RV.list.find(r=>r.id===RV.cur); if(at) at.used=Date.now(); rvMerge(); try{ localStorage.setItem("cg_reviews",JSON.stringify({list:RV.list,cur:RV.cur})); rvKnown=new Map(RV.list.map(r=>[r.id,rvJson(r)])); }catch(e){ toast("Couldn't keep this review on this device (storage full?)","bad",6000); } }
 // the page closes, reloads or goes to the background (a phone may end it there): what was just written is kept
 function rvSaveLast(){ if(rvSaveT){ clearTimeout(rvSaveT); rvSaveNow(); } }
 window.addEventListener("pagehide",rvSaveLast);
@@ -4240,12 +4248,25 @@ function newReview(o){
 const PNAMES=new Set(["Black","White","You","Friend","Practice bot"]);
 const pName=n=>PNAMES.has(n)?tr(n):n;
 function rvTitle(rv){ const s=x=>String(pName(x)||"?").slice(0,12); return (rv.title||"").slice(0,24)||`${s(rv.black.name)} – ${s(rv.white.name)}`; }
-/** The review to close when there are too many: the oldest, not the one shown nor a Wi-Fi game still going */
-function rvOldest(){ const l=RV.list, i=l.findIndex(r=>r.id!==RV.cur&&!(r.local&&r.local.gid&&!r.local.over)); return i>=0?i:l.findIndex(r=>r.id!==RV.cur); }
+/** What somebody wrote or tried in a review, as one number: variations, notes and marks */
+function rvSig(rv){ let h=0; const add=s=>{ for(let i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))|0; }, todo=[rv.root];
+  while(todo.length){ const n=todo.pop(); if(n!==rv.root&&!n.main) add(n.c+":"+n.m); if(n.cm) add("C"+n.cm); for(const k in n.mk||{}) add("M"+k+n.mk[k]); for(const c of n.ch) todo.push(c); }
+  return h; }
+/** Is there something of the person's own in it, that opening the game or the file again wouldn't bring back? */
+const rvOwn=rv=>rvSig(rv)!==(rv.sig||0)||!rv.src?.server&&!rv.src?.file&&rv.root.ch.length>0;
+/** The review to close when there are too many: not the one shown, the one just added, nor a Wi-Fi game still going. One
+ *  with nothing of the person's own first, then the one not used for the longest time (one used in the last ten minutes
+ *  only when there's no other: it may be open in another window). */
+function rvOldest(added){ const l=RV.list, now=Date.now(), used=r=>r.used||r.created||0;
+  const can=l.filter(r=>r.id!==RV.cur&&r.id!==added&&!(r.local&&r.local.gid&&!r.local.over)), late=r=>now-used(r)<600000?1:0;
+  if(!can.length) return l.findIndex(r=>r.id!==RV.cur);
+  const own=new Map(can.map(r=>[r,rvOwn(r)?1:0]));
+  return l.indexOf(can.reduce((a,b)=>(late(b)-late(a)||own.get(b)-own.get(a)||used(b)-used(a))<0?b:a)); }
 /** keep: the one on screen stays there */
 function rvAdd(rv,keep){
+  rv.used=Date.now(); rv.sig=rvSig(rv);
   RV.list.push(rv); if(!keep||!RV.cur) RV.cur=rv.id;
-  rvCut(); rvSave();
+  rvCut(rv.id); rvSave();
 }
 /* the game's moves as the main line; new moves of a live game are added as they come */
 function rvSync(rv,g){
@@ -4740,7 +4761,8 @@ const PZ={level:"all",list:null,coll:null,puz:null,rv:null,tree:null,node:null,s
 const pzStore=()=>{ try{ return JSON.parse(localStorage.getItem("cg_pz")||"{}"); }catch(e){ return {}; } };
 const pzSave=v=>{ try{ localStorage.setItem("cg_pz",JSON.stringify(v)); }catch(e){} };
 const pzRank=r=>r==null?"":r>=30?`${r-29}d`:`${30-r}k`;
-function pzStreak(){ const s=pzStore(); return s.streak||0; }
+/** Days in a row: over when neither today nor yesterday had one */
+function pzStreak(){ const s=pzStore(), d=new Date(); return s.lastDay===dayKey(d)||s.lastDay===dayKey(new Date(d.getFullYear(),d.getMonth(),d.getDate()-1,12))?s.streak||0:0; }
 function pzSolved(id){
   const s=pzStore(); s.solved=s.solved||{}; const first=!s.solved[id]; s.solved[id]=Date.now();
   const d=new Date(), today=dayKey(d), yest=dayKey(new Date(d.getFullYear(),d.getMonth(),d.getDate()-1,12));   // (the days here, not UTC's)
@@ -6251,7 +6273,7 @@ const pms=()=>pmsAll().filter(pmHere);
 function savePms(v){ const n={}, keep=[]; for(const m of [...v].reverse()){ const a=(m.acct??"")+"|"+m.server; if((n[a]=(n[a]||0)+1)<=400) keep.push(m); }
   keep.reverse();
   try{ localStorage.setItem("cg_pms",JSON.stringify(keep)); PMM.v=null; }
-  catch(e){ if(!PMM.v) setTimeout(()=>toast("Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.","bad",12000),2500); PMM.v=keep; } }
+  catch(e){ if(!PMM.v) setTimeout(()=>toast("Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.","bad",12000),2500); PMM.v=keep; PMM.full=true; } }
 function pmUnread(){ return pms().filter(m=>!m.mine&&!m.read).length; }
 /* The Players tab's dot: messages that came in since the tab was last open (gobana-reports#33). Opening the tab marks
    them seen, so the dot goes; a conversation keeps its "n new" until it's opened. (Unread messages in a conversation
@@ -6320,7 +6342,18 @@ function pmOther(was,now){
   if(k&&conv(was)!==conv(now)) pmShow(k,n);
   pmBadge(); if(S.tab==="players") renderPlayersTab();
 }
-window.addEventListener("storage",e=>{ if(e.key==="cg_pms") pmOther(e.oldValue,e.newValue); });
+/** Storage full: this window goes by its own list (PMM.v). What another one added, changed or removed is taken over into it,
+ *  and kept if there's room again. */
+const pmKey=m=>m.lid?"l"+m.lid:JSON.stringify([m.acct||"",m.server,String(m.with).toLowerCase(),!!m.mine,m.id||m.at,m.text]);
+function pmTake(was,now){
+  const of=v=>{ try{ const l=JSON.parse(v||"[]"); return new Map((Array.isArray(l)?l:[]).filter(m=>m&&typeof m==="object").map(m=>[pmKey(m),m])); }catch(e){ return new Map(); } };
+  const a=of(was), b=of(now), out=[], had=new Set();
+  for(const m of PMM.v){ const k=pmKey(m), n=b.get(k); had.add(k); if(a.has(k)&&!n) continue; out.push(n?{...m,...n,...(m.read||n.read?{read:true}:{}),...(m.seen||n.seen?{seen:true}:{})}:m); }
+  for(const [k,m] of b) if(!had.has(k)&&!a.has(k)) out.push(m);
+  savePms(out.filter(m=>!pmWasCleared(m,m.with))); }
+window.addEventListener("storage",e=>{
+  if(e.key==="cg_pms"){ if(PMM.v) pmTake(e.oldValue,e.newValue); pmOther(e.oldValue,e.newValue); }
+  else if(e.key==="cg_pms_cleared"&&PMM.full){ const all=pmsAll(), v=all.filter(m=>!pmWasCleared(m,m.with)); if(v.length<all.length){ savePms(v); pmOther("",JSON.stringify(all)); } } });
 /* mailbox messages now stored on this device: the server can drop them from its mailbox (KGS keeps a full one from taking more) */
 function mailboxDone(server,ids){ ids=(ids||[]).filter(x=>typeof x==="string"&&x); if(ids.length) call("mailbox_done",{server,ids}).catch(()=>{}); }
 function onPm(m){

@@ -494,7 +494,6 @@
 "Close the review “": "Закрыть разбор «",
 "Close the review “{0}”? Its variations and notes go with it (save it as SGF first to keep them).": "Закрыть разбор «{0}»? Его варианты и заметки удалятся вместе с ним (чтобы сохранить их, сначала сохрани разбор в SGF).",
 "Closed the oldest review (": "Закрыт самый старый разбор (",
-"Closed the oldest review ({0}) to make room": "Самый старый разбор ({0}) закрыт, чтобы освободить место",
 "Club": "Клуб",
 "Club details saved ✓ Members get them at the next meeting": "Данные клуба сохранены ✓ Участники получат их на следующей встрече",
 "club game": "клубная партия",
@@ -553,7 +552,6 @@
 "Copied: {0}. Signing in now.": "Скопировано: {0}. Выполняется вход.",
 "Copied: paste it into a message ✓": "Скопировано: вставь в сообщение ✓",
 "Copy": "Копировать",
-"Copy code": "Копировать код",
 "Copy code as text": "Копировать код как текст",
 "Copy code ready ✓": "Код для копирования готов ✓",
 "Copy this and send it:": "Скопируй это и отправь:",
@@ -1171,7 +1169,6 @@
 "no answer": "нет ответа",
 "no answer from {0} — the game may have ended or no longer exist": "нет ответа от {0} — возможно, партия закончилась или больше не существует",
 "no answer from Gobana": "нет ответа от Gobana",
-"no answer yet — check the username and password": "пока нет ответа — проверь имя пользователя и пароль",
 "No bot games": "Нет партий с ботами",
 "No bot list on": "Нет списка ботов на",
 "No bot list on {0}.": "На {0} нет списка ботов.",
@@ -3401,5 +3398,9 @@
 "Another Gobana is already running on this computer: in another account, or with another data folder.": "На этом компьютере уже запущена другая Gobana: в другой учётной записи или с другой папкой данных.",
 "Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana не может запуститься: не хватает одного из файлов программы. Установи Gobana ещё раз: логины и партии останутся как есть.",
 "{0} takes at most {1} characters in one message.": "{0} принимает не более {1} символов в одном сообщении.",
-"Tygem didn't answer": "Tygem не ответил"
+"Tygem didn't answer": "Tygem не ответил",
+"Code from the other device": "Код с другого устройства",
+"{0} hasn't answered yet: Gobana keeps trying": "{0} пока не ответил: Gobana продолжает попытки",
+"Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "Когда сохранишь вход: твои партии и приём новых, пока ты в режиме «Активен» (переключатель сверху).",
+"Closed a review you hadn't used for a while ({0}) to make room": "Разбор, который давно не открывался ({0}), закрыт, чтобы освободить место"
 }

@@ -494,7 +494,6 @@
 "Close the review “": "要關閉覆盤「",
 "Close the review “{0}”? Its variations and notes go with it (save it as SGF first to keep them).": "要關閉覆盤「{0}」嗎？其中的變化圖和筆記也會一併移除（如要保留，請先儲存為 SGF）。",
 "Closed the oldest review (": "已關閉最舊的覆盤（",
-"Closed the oldest review ({0}) to make room": "已關閉最舊的覆盤（{0}）以騰出空間",
 "Club": "棋社",
 "Club details saved ✓ Members get them at the next meeting": "棋社資料已儲存 ✓ 成員會在下次聚會時收到",
 "club game": "棋社對局",
@@ -553,7 +552,6 @@
 "Copied: {0}. Signing in now.": "已複製：{0}。正在登入。",
 "Copied: paste it into a message ✓": "已複製：貼到訊息中即可 ✓",
 "Copy": "複製",
-"Copy code": "複製代碼",
 "Copy code as text": "以文字複製代碼",
 "Copy code ready ✓": "複製用代碼已就緒 ✓",
 "Copy this and send it:": "複製以下內容並傳送：",
@@ -1171,7 +1169,6 @@
 "no answer": "沒有回應",
 "no answer from {0} — the game may have ended or no longer exist": "{0} 沒有回應 — 對局可能已經結束或不存在了",
 "no answer from Gobana": "Gobana 沒有回應",
-"no answer yet — check the username and password": "尚無回應 — 請檢查使用者名稱和密碼",
 "No bot games": "沒有機器人對局",
 "No bot list on": "沒有機器人名單：",
 "No bot list on {0}.": "{0} 沒有機器人列表。",
@@ -3401,5 +3398,9 @@
 "Another Gobana is already running on this computer: in another account, or with another data folder.": "這台電腦上已有另一個 Gobana 在執行：屬於另一個帳戶，或使用另一個資料夾。",
 "Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana 無法啟動：缺少一個程式檔案。請重新安裝 Gobana：你的登入資訊和對局會保持原樣。",
 "{0} takes at most {1} characters in one message.": "{0} 每則訊息最多 {1} 個字元。",
-"Tygem didn't answer": "Tygem 沒有回應"
+"Tygem didn't answer": "Tygem 沒有回應",
+"Code from the other device": "另一台裝置上的代碼",
+"{0} hasn't answered yet: Gobana keeps trying": "{0} 尚未回應：Gobana 會繼續嘗試",
+"Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "儲存登入資料後：顯示你的對局，並在你處於活躍狀態時接受新對局（見頂部開關）。",
+"Closed a review you hadn't used for a while ({0}) to make room": "已關閉一段時間未使用的覆盤（{0}）以騰出空間"
 }

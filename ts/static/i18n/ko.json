@@ -494,7 +494,6 @@
 "Close the review “": "복기를 닫을까: “",
 "Close the review “{0}”? Its variations and notes go with it (save it as SGF first to keep them).": "“{0}” 복기를 닫을까요? 변화도와 메모도 함께 사라져요 (남기려면 먼저 SGF로 저장하세요).",
 "Closed the oldest review (": "가장 오래된 복기를 닫았어요 (",
-"Closed the oldest review ({0}) to make room": "공간을 확보하려고 가장 오래된 복기({0})를 닫았어요",
 "Club": "동호회",
 "Club details saved ✓ Members get them at the next meeting": "동호회 정보 저장됨 ✓ 회원들은 다음 모임 때 받아요",
 "club game": "동호회 대국",
@@ -553,7 +552,6 @@
 "Copied: {0}. Signing in now.": "복사됨: {0}. 지금 로그인해요.",
 "Copied: paste it into a message ✓": "복사됨: 메시지에 붙여넣으세요 ✓",
 "Copy": "복사",
-"Copy code": "코드 복사",
 "Copy code as text": "코드를 텍스트로 복사",
 "Copy code ready ✓": "복사 코드 준비됨 ✓",
 "Copy this and send it:": "이것을 복사해서 보내세요:",
@@ -1171,7 +1169,6 @@
 "no answer": "응답 없음",
 "no answer from {0} — the game may have ended or no longer exist": "{0}에서 응답이 없어요 — 대국이 끝났거나 더 이상 없을 수 있어요",
 "no answer from Gobana": "Gobana에서 응답이 없어요",
-"no answer yet — check the username and password": "아직 응답이 없어요 — 사용자 이름과 비밀번호를 확인하세요",
 "No bot games": "봇 대국 없음",
 "No bot list on": "봇 목록 없음:",
 "No bot list on {0}.": "{0}에는 봇 목록이 없어요.",
@@ -3401,5 +3398,9 @@
 "Another Gobana is already running on this computer: in another account, or with another data folder.": "이 컴퓨터에서 다른 Gobana가 이미 실행 중이에요. 다른 계정이거나 다른 데이터 폴더를 쓰는 것이에요.",
 "Gobana can't start: one of its program files is missing. Install Gobana again: your logins and games stay as they are.": "Gobana를 시작할 수 없어요. 프로그램 파일 하나가 없어요. Gobana를 다시 설치하세요. 로그인 정보와 대국은 그대로 남아요.",
 "{0} takes at most {1} characters in one message.": "{0}에서는 한 메시지에 최대 {1}자까지 보낼 수 있습니다.",
-"Tygem didn't answer": "Tygem이 응답하지 않았습니다"
+"Tygem didn't answer": "Tygem이 응답하지 않았습니다",
+"Code from the other device": "다른 기기의 코드",
+"{0} hasn't answered yet: Gobana keeps trying": "{0}에서 아직 응답이 없습니다. Gobana가 계속 시도합니다",
+"Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "로그인을 저장하면 내 대국이 표시되고, 활동 중일 때는 새 대국도 받아요 (상단 스위치 참고).",
+"Closed a review you hadn't used for a while ({0}) to make room": "공간을 확보하려고 한동안 쓰지 않은 복기({0})를 닫았어요"
 }
