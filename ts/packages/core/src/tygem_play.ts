@@ -39,6 +39,10 @@ const ROOM_CMDS = new Set([56, 57, 61, 69, 70, 97, 101, 102, 103, 104, 105, 106,
 /** where the room number sits in the body: first, except the settings packets (after both players' ids) */
 const roomAt = (cmd: number) => (cmd === 69 || cmd === 70 ? 32 : 0);
 
+/** How long a sign-in may take: twice as long after each one that wasn't answered, four times at most. A Tygem that's only slow
+ *  still lets us in that way, and one that's silent is given up. */
+export const signInLimit = (ms: number, unanswered: number) => ms * Math.min(4, 2 ** unanswered);
+
 /** A second connection to one working server, for rooms on it. Signs in with the room server's login key. */
 class WorkerLink {
   ws: WebSocketConn | null = null;
@@ -1523,8 +1527,9 @@ export class PlaySession {
     this.ws.sendBinary(addCrc(cat(be([4 + body.length, 2], [19, 1], [cmd, 1]), body), this.key));
   }
 
-  /** how long Tygem may take to answer the sign-in (and as long again for our own details) */
+  /** how long Tygem may take to answer the sign-in (and as long again for our own details); longer after unanswered ones */
   signInMs = 10_000;
+  private unanswered = 0;
   private answered = false;
   async run() {
     this.running = true;
@@ -1550,13 +1555,15 @@ export class PlaySession {
         }
       });
       this.answered = false;
-      const asked = steady();
+      const asked = steady(), most = signInLimit(this.signInMs, this.unanswered);
       await this.send(P.LOGIN_REQ, loginBody(cred[0], cred[1]));
       // a sign-in that's never answered (the network went again just then) ends here, so the next try can begin
       limit = setInterval(() => {
         const waited = steady() - asked;
         if (this.ws !== ws || this.me) { if (limit) clearInterval(limit); return; }
-        if (waited < (this.answered ? 2 : 1) * this.signInMs) return;
+        if (waited < (this.answered ? 2 : 1) * most) return;
+        if (limit) clearInterval(limit);
+        this.unanswered++;
         this.error = "Tygem didn't sign you in";
         ws.close();
       }, Math.max(5, Math.min(1000, this.signInMs / 4)));
@@ -1574,6 +1581,8 @@ export class PlaySession {
     } finally {
       if (this.idleTimer) clearInterval(this.idleTimer);
       if (limit) clearInterval(limit);
+      const wasIn = this.me !== null;
+      if (wasIn) this.unanswered = 0;
       this.ws = null; this.me = null; this.running = false;
       this.ready?.reject(new Error(this.error || "Tygem closed the connection"));
       for (const l of this.links.values()) l.close();     // the game servers' connections belong to this sign-in
@@ -1587,7 +1596,8 @@ export class PlaySession {
         else { await g.markDropped(); dropped++; }
       }
       if (dropped && !this.closing) {
-        await this.notice(`Lost the connection to Tygem during your game — reconnecting. Tygem keeps the game for ${HALT_SECONDS / 60} minutes`).catch(() => {});
+        // (a try to get back in that failed isn't another loss: said once until we're back)
+        if (wasIn) await this.notice(`Lost the connection to Tygem during your game — reconnecting. Tygem keeps the game for ${HALT_SECONDS / 60} minutes`).catch(() => {});
         void this.reconnect();
       }
       await this.o.hub.broadcast(this.o.seeksMsg());

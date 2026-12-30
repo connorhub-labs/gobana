@@ -4,7 +4,7 @@
  * Guests log in with id "+". Joining a room streams the game so far as move packets, then live moves.
  * Playing people (tygem_play) and games against Tygem's AI (tygem_ai) plug in through `play` and `ai`.
  */
-import { decTime, fmtG, fmtResult, HumanGame, PlaySession, TYGEM_CAPS, tygemHandicapPoints, type PlayOwner } from "./tygem_play";
+import { decTime, fmtG, fmtResult, HumanGame, PlaySession, signInLimit, TYGEM_CAPS, tygemHandicapPoints, type PlayOwner } from "./tygem_play";
 import { steady, steadyS } from "./clock";
 import type { Adapter, Hub } from "./hub";
 import type { WebSocketConn } from "./platform";
@@ -432,8 +432,9 @@ export class Tygem implements Adapter {
   }
 
   // ---------- connection ----------
-  /** how long Tygem may take to answer the sign-in */
+  /** how long Tygem may take to answer the sign-in; longer after unanswered ones (signInLimit) */
   signInMs = 10_000;
+  private unanswered = 0;
   async run() {
     let backoff = 5;
     while (!this.stopped) {
@@ -456,7 +457,7 @@ export class Tygem implements Adapter {
           }
         });
         // (connected, but never answered: given up like a refused connection, and tried again)
-        limit = setTimeout(() => { if (this.ws === ws && !this.connected) { silent = true; ws.close(); } }, this.signInMs);
+        limit = setTimeout(() => { if (this.ws === ws && !this.connected) { silent = true; this.unanswered++; ws.close(); } }, signInLimit(this.signInMs, this.unanswered));
         await this.send(PK.LOGIN_REQ, loginBody("+", ""));   // guest: see status()
         refresher = setInterval(() => { if (this.connected) this.freshList().catch(() => {}); }, 60000);
         await closed;
@@ -493,7 +494,7 @@ export class Tygem implements Adapter {
       }
       this.key = u32le(d, 8);
       this.guest = true; this.user = null;
-      this.connected = true; this.error = null;
+      this.connected = true; this.error = null; this.unanswered = 0;
       this.hub.platform.log.info(`Tygem ${this.roomLabel} connected (guest, for watching)`);
       await this.hub.broadcast(this.hub.status());
       for (const room of [...this.watching]) void this.watchAgain(room);
