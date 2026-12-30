@@ -177,6 +177,8 @@ export async function stopRunning(o = { ask: askToStop, up: running, item: manag
     if (r.managed) o.unload();             // (its login item may be gone already, with the manager still ending it: wait all the same)
     let up = true;
     for (let i = 0; i < 20 && (up = await o.up()); i++) await pause();
+    // (the login item's copy took over so fast that nothing was seen in between: asked too)
+    if (up && !r.managed && !again && o.item()) continue;
     if (up) return false;
     if (r.managed || again || !o.item()) return true;
     for (const end = Date.now() + o.waitMs; !(up = await o.up()) && Date.now() < end;) await pause();
