@@ -60,7 +60,7 @@ test("a line put together from a name or a label and one of our texts is transla
 });
 
 test("every text with values in it, filled in, comes out as its own translation, in every language", () => {
-  const values = [["rival7", "kestrel9", "7", "42"], ["7", "42", "3", "19"], ["OGS", "rival7", "KGS", "9"], ["Fox", "IGS", "5", "2"]], wrong: string[] = [];
+  const values = [["rival7", "kestrel9", "7", "42"], ["Black", "White", "7", "42"], ["7", "42", "3", "19"], ["OGS", "rival7", "KGS", "9"], ["Fox", "IGS", "5", "2"]], wrong: string[] = [];
   const holes = (s: string) => [...new Set(s.match(/\{\d\}/g) || [])].sort().join(), bare = (s: string) => s.replace(/\{\d\}/g, "").length;
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), low = (s: string) => s[0].toLowerCase() + s.slice(1);
   for (const l of LANGS) {
@@ -100,6 +100,7 @@ test("a player whose name is a word of the page keeps it in every message; a sig
     for (const s of lines) for (const n of ["Black", "Won", "Pass", "rated", "live", "Fox"]) {
       const out = x.tr(s.replace("{0}", n)); assert.ok(out.includes(n), `${l}: ${s} ${n} → ${out}`); }
     // the page's own words for somebody are translated, and so are colours and servers
+    for (const [en, w] of [["Black", x.trPiece("Black")], ["White", x.trPiece("White")]]) { const out = x.tr(`Reported to the club: ${en} won.`); assert.ok(out.includes(w) && !out.includes(en), `${l}: ${out}`); }
     assert.ok(!x.tr("Your opponent asks to undo their last move").includes("opponent"), l);
     assert.ok(!/Black/.test(x.tr("Black to play")), l); assert.ok(x.tr("Watching on Fox").includes("野狐"), l);
     for (const s of ["Watching on KGS", "Taking games on KGS", "Watching everywhere", "Active: taking games", "Challenging Kestrel"]) for (const sign of ["…", " ✓"]) {

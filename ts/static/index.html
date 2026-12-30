@@ -404,7 +404,7 @@ const I18N_NOT=/(^|[^a-z’'])(not|never|no longer|cannot|[a-z]+n['’]t)$/i;
 /* The values that are a person's name (or a club's), told by the words around them: a player called "Black", "Won" or "Fox"
    keeps the name. ("Your opponent" and "Friend" are the page's own words for somebody.) */
 const NAME_NEXT=/^(?:'s (?:game|move|lobby|app|offer|connection dropped)\b| (?:challenges you|declined|said no|invites you|wants|offers|asks|asked|has asked|agreed|allowed|also accepted|accepted|accepts|cancelled|joined|left\b(?! to )|is back|is hosting|is invited|is online now|is already one|is on your|from your friends|withdrew|answered (?:your|with)|isn't on (?:IGS|\{)|isn't online|isn't taking messages|plays it|didn't (?:agree|start|answer|accept|share)|hasn't answered the count|\(you\)|\(B\)|\(W\)))/;
-const NAME_PREV=/(?:\b(?:Inviting|Challenging|Accepting|Added|Asked|add|[Cc]hallenge sent to|sent again to|(?:[Cc]hallenge|[Ii]nvitation) to|(?<!sent, )waiting for|inviting|[Hh]osted by|made by|against|vs|game with|conversation with|full for|called|did you mean|[Cc]lub:|[Yy]our game:|Black team|White team) |· by |\b(?:Black|White) \()$/;
+const NAME_PREV=/(?:\b(?:Inviting|Challenging|Accepting|Added|Asked|add|[Cc]hallenge sent to|sent again to|(?:[Cc]hallenge|[Ii]nvitation) to|(?<!sent, )waiting for|inviting|[Hh]osted by|made by|against|vs|game with|conversation with|full for|called|did you mean|(?<!to the )[Cc]lub:|[Yy]our game:|Black team|White team) |· by |\b(?:Black|White) \()$/;
 const OWN_WHO=/^(your|the) |^Friend$/i;
 function trPattern(core,label="",dot=false){
   if(core.length>1000) return undefined;            // (none of ours is near as long, and trying them all on such a line takes seconds)
