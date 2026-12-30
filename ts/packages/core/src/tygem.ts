@@ -260,6 +260,15 @@ export function parseMatch(d: Uint8Array): Json {
   return m;
 }
 
+/** Do others play in this room than before? By the names the room itself gave (or the list's), whoever has which colour; never
+ *  because of capitals, or a name that's missing or couldn't be read. */
+export function otherPlayers(was: Json, is: Json): boolean {
+  const names = (g: Json) => (g.match ? [g.match.s_nick, g.match.r_nick] : [g.info?.black_nick, g.info?.white_nick])
+    .map((n) => String(n ?? "").normalize("NFKC").trim().toLowerCase()).sort();
+  const a = names(was), b = names(is);
+  return [...a, ...b].every((n) => n && !n.includes("\ufffd")) && a.join("\n") !== b.join("\n");
+}
+
 /** Splits a binary WebSocket stream into packets (one message may hold several, or half of one). */
 export class PacketSplitter {
   private buf = new Uint8Array();
@@ -933,13 +942,16 @@ export class Tygem implements Adapter {
     }
     if (op === "bots") return this.bots();
     if (op === "challenge_bot") return this.challengeAi(m);
-    if (!this.connected) throw new Error(this.error || "Tygem is not connected");
+    if (!this.connected && op !== "close") throw new Error(this.error || "Tygem is not connected");
     if (op === "watchlist") return this.watchlist(m);
     if (op === "open") return this.open(pyInt(m.game_id));
     if (op === "close") {
       const room = pyInt(m.game_id);
       this.watching.delete(room);
       this.games.delete(room);
+      // (an open still waiting for this room's answer is over; the next one asks for itself)
+      this.joinWait.get(room)?.reject(new Error("the game closed"));
+      this.joinWait.delete(room);
       try { await this.send(PK.UNJOIN_REQ, be([room, 2], [0, 1], [0, 1])); } catch { /* gone */ }
       return null;
     }
@@ -1001,7 +1013,12 @@ export class Tygem implements Adapter {
     const old = this.games.get(room);
     if (!old || old.loaded || old.phase === "finished") return;
     try {
-      const game = await this.open(room);
+      const game = await this.open(room), g = this.games.get(room);
+      if (g && otherPlayers(old, g)) {                    // (that game ended, and its room has the next one)
+        await this.act("close", { game_id: room });
+        await this.hub.gone(this.name, "Tygem", this.gid(room));
+        return;
+      }
       await this.hub.broadcast({ ev: "game", server: this.name, game });
     } catch (e) {
       this.hub.platform.log.info(`Tygem room ${room}: not joined again: ${errText(e)}`);
@@ -1010,25 +1027,30 @@ export class Tygem implements Adapter {
         await this.hub.gone(this.name, "Tygem", this.gid(room));
         return;
       }
-      if (old && !this.games.has(room)) this.games.set(room, old);        // (the page still shows it)
+      if (this.watching.has(room) && !this.games.has(room)) this.games.set(room, old);        // (the page still shows it)
     }
   }
 
+  /** rooms being joined, until their board is there */
+  private opening = new Map<number, { entry: Json; board: Promise<Json> }>();
   async open(room: number): Promise<Json> {
-    const had = this.games.get(room);
+    const had = this.games.get(room), on = this.opening.get(room);
     if (had && had.loaded) { this.watching.add(room); return this.norm(room); }
-    let entry: Json, fut: Deferred<number>;
-    const pending = this.joinWait.get(room);
-    if (pending && !pending.done) { entry = this.games.get(room); fut = pending; }   // another open is joining: wait with it
-    else {
-      const info = this.list.find((g) => g.room === room) || {};
-      if (tygemPrediction(info)) throw new Error(PREDICTION_ROOM);
-      entry = { info, size: info.board || 19, moves: new Map(), loaded: false, phase: "play" };
-      this.games.set(room, entry);
-      fut = new Deferred<number>();
-      this.joinWait.set(room, fut);
-      await this.send(PK.JOIN_REQ, cat(be([room, 2], [0, 1], [0, 1]), new Uint8Array(12)));
-    }
+    if (on && had && on.entry === had) return on.board;                  // another open is joining: wait with it
+    const board = this.join(room), mine = { entry: this.games.get(room), board };
+    this.opening.set(room, mine);
+    try { return await board; }
+    finally { if (this.opening.get(room) === mine) this.opening.delete(room); }
+  }
+
+  private async join(room: number): Promise<Json> {
+    const info = this.list.find((g) => g.room === room) || {};
+    if (tygemPrediction(info)) throw new Error(PREDICTION_ROOM);
+    const entry: Json = { info, size: info.board || 19, moves: new Map(), loaded: false, phase: "play" };
+    this.games.set(room, entry);
+    const fut = new Deferred<number>(), ws = this.ws;
+    this.joinWait.set(room, fut);
+    await this.send(PK.JOIN_REQ, cat(be([room, 2], [0, 1], [0, 1]), new Uint8Array(12)));
     const dropMine = () => { if (this.games.get(room) === entry) this.games.delete(room); };   // never another open's board
     let bok: number;
     try { bok = await withTimeout(fut.promise, 10000, "timeout"); }
@@ -1040,7 +1062,8 @@ export class Tygem implements Adapter {
     if (bok !== 1) { dropMine(); throw new Error("Tygem: " + (JOIN_ERRORS[bok] ?? `couldn't open that game (code ${bok})`)); }
     await sleep(this.loadWaitMs);            // the game so far streams in as move packets
     const g = this.games.get(room);
-    if (!g) throw new Error("the game closed");
+    if (!g || g !== entry) throw new Error("the game closed");      // (left meanwhile; opened again, that open has its own board)
+    if (this.ws !== ws) { dropMine(); throw new Error("Tygem disconnected"); }      // (the new connection hasn't joined it)
     // a result-prediction room (its notice says so), or a room that sent no game at all: say so, don't show a board
     // that never moves (round 32: a placeholder stayed at move 48 for 20 minutes; another opened with no moves)
     const leave = async (why: string) => {

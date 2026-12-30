@@ -976,7 +976,7 @@ export class PlayGo implements Adapter {
   // ---------- actions ----------
   async act(op: string, m: Json): Promise<Json> {
     // not connected (a dropped network): reconnect now and wait a little, rather than failing an action at once
-    if (!this.connected && op !== "watchlist" && !(await this.waitConnected()))
+    if (!this.connected && op !== "watchlist" && op !== "close" && !(await this.waitConnected()))
       throw new Error(this.error && !/^connection:/.test(this.error) ? this.error : "PlayGo is reconnecting — try again in a moment");
     if (["move", "pass", "resign", "challenge_bot", "create_seek", "cancel_seek", "accept_score", "accept_seek", "decline_invite",
          "undo_request", "undo_accept", "undo_decline", "pause", "resume", "cancel_game", "force_count", "emote"].includes(op) && !this.user)

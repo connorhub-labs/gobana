@@ -617,13 +617,18 @@ export class IGS implements Adapter {
         await this.hub.broadcast(this.hub.status());
         for (const g of [...this.watching]) if (!this.mine.has(g)) {
           // ('observe' alone sends only what's played from now on)
+          const was = this.games.get(g), names = was?.white && was.black ? { white: was.white, black: was.black } : undefined;
           const no = this.errOf(await this.cmd(`observe ${g}`));
-          if (no === null) { if (this.games.has(g)) await this.fetchInfo(g); }
-          else if (/^There is no such game/i.test(no) && this.watching.has(g) && !this.mine.has(g)) {
-            // it ended while we were away: IGS says so, and never how
-            const was = this.games.get(g);
+          let over = false;
+          if (no === null) {
+            if (!this.watching.has(g) && !this.mine.has(g)) await this.cmd(`unobserve ${g}`);              // (left meanwhile)
+            else if (this.games.has(g)) over = !(await this.fetchInfo(g, names)) && this.watching.has(g);
+          } else over = /^There is no such game/i.test(no) && this.watching.has(g);
+          if (over && !this.mine.has(g)) {
+            // it ended while we were away (its number may be another game's by now): IGS doesn't say how
             this.watching.delete(g); this.games.delete(g);
             if (was?.phase !== "finished") await this.hub.gone(this.name, "IGS", g);
+            if (no === null) await this.cmd(`unobserve ${g}`);
           }
         }
         // our games: still going (picked up again), adjourned (Resume), or over while we were away
@@ -1494,7 +1499,8 @@ export class IGS implements Adapter {
     this.refreshOverview();
   }
 
-  async fetchInfo(gid: number) {
+  /** The game's details and moves from IGS. `was`: its players before a drop; false when others play under that number now. */
+  async fetchInfo(gid: number, was?: { white: string; black: string }): Promise<boolean> {
     const own = this.mine.has(gid);
     let e: Json = null;
     // a game that has only just been created may not be in the list yet: look again (without its size and
@@ -1507,12 +1513,14 @@ export class IGS implements Adapter {
     if (e && own && g0?.white && g0.black && (e.white !== g0.white || e.black !== g0.black)) {
       // that number is someone else's game now (IGS reuses them): ours is over or adjourned
       if (g0.phase !== "finished") await this.verify(gid);
-      return;
+      return true;
     }
     if (e) this.info.set(gid, e);
     const before = [...(this.games.get(gid)?.moves.keys() ?? [])];
     const listed = movesListed(await this.cmd(`moves ${gid}`), gid);
     const g = this.games.get(gid);
+    if (was && g?.white && g.black && !this.mine.has(gid)
+        && (g.white.toLowerCase() !== was.white.toLowerCase() || g.black.toLowerCase() !== was.black.toLowerCase())) return false;
     if (g) {
       // IGS's own list counts: a move of ours that isn't in it was undone while we were away
       if (listed) for (const n of before) if (!listed.has(n)) g.moves.delete(n);
@@ -1521,6 +1529,7 @@ export class IGS implements Adapter {
       await this.pushGame(gid);
     }
     this.refreshOverview();
+    return true;
   }
 
   /** IGS sets handicap, komi and colours from the ranks when they differ (its handicap and komi commands are off):
@@ -1770,6 +1779,11 @@ export class IGS implements Adapter {
     if (this.elsewhere && ["move", "pass", "resign", "mark_dead", "accept_score", "create_seek", "accept_seek", "automatch_start"].includes(op)) {
       await this.takeBack();                             // (somebody plays here: that's this device in use)
       throw new Error("IGS was in use on another device: signing in here now — try again in a moment");
+    }
+    if (!this.connected && op === "close") {        // (nothing to tell IGS: it only isn't observed again)
+      const gid = pyInt(m.game_id);
+      if (!this.mine.has(gid)) { this.watching.delete(gid); this.games.delete(gid); }
+      return null;
     }
     if (!this.connected) throw new Error(this.error || "IGS is not connected");
     if (["move", "pass", "resign", "mark_dead", "accept_score", "accept_seek", "create_seek", "automatch_start"].includes(op) && this.guest)
