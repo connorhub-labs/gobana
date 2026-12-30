@@ -258,7 +258,7 @@ export class OGS implements Adapter {
   /** a private-message history being loaded (chat/pm/load): the player and what came in so far */
   private pmLoad: { id: number; got: Json[]; last: number } | null = null;
   /** direct challenges we sent, by game id: who to, for "declined" */
-  private sentTo = new Map<number, { cid: Json; who: string }>();
+  private sentTo = new Map<number, { cid: Json; who: string; to?: number }>();
   private notesSeen = new Set<string>();
   private idOf = new Map<string, number>();
   private infoOf = new Map<string, Json>();
@@ -1789,6 +1789,13 @@ export class OGS implements Adapter {
         }
         this.invites.delete(cid);
         this.deleteNotification(inv?.id);
+        // both asked each other: with theirs accepted, a live challenge of ours to that player would become a second game
+        const from = pyInt((inv?.user || {}).id, 0), ours = from ? [...this.sentTo].filter(([, s]) => s.to === from && this.keepalive.has(s.cid)) : [];
+        for (const [g, s] of ours) {
+          this.sentTo.delete(g);
+          this.hub.platform.log.info(`OGS withdrawing our own challenge ${s.cid} to the same player`);
+          void this.act("cancel_seek", { challenge_id: s.cid, direct: true }).catch((e) => this.hub.platform.log.info(`OGS withdrawing ${s.cid}: ${errText(e)}`));
+        }
         void this.refreshOverview(1000);
         return { game_id: (r || {}).game || (r || {}).game_id || null };
       }
@@ -1797,10 +1804,11 @@ export class OGS implements Adapter {
         if (!this.user) throw new Error("Sign in to OGS first");
         const body = challengeBody(m);
         const opp = String(m.opponent ?? "").trim();
-        let path = op === "create_seek" ? "/api/v1/challenges" : `/api/v1/players/${need("bot_id")}/challenge`;
+        let path = op === "create_seek" ? "/api/v1/challenges" : `/api/v1/players/${need("bot_id")}/challenge`, to: number | undefined;
         if (op === "create_seek" && opp) {
           const pid = m.opponent_id ? pyInt(m.opponent_id) : await this.playerId(opp);
           if (this.user && pid === this.user.id) throw new Error("That's you");
+          to = pid;
           path = `/api/v1/players/${pid}/challenge`;
         }
         const r = await this.rest("POST", path, body);
@@ -1810,7 +1818,7 @@ export class OGS implements Adapter {
         if (cid && path.includes("/players/")) {
           this.direct.add(cid);
           const bot = Object.values<Json>(this.bots || {}).find((b) => isObj(b) && String(b.id) === String(m.bot_id));
-          if (g) this.sentTo.set(pyInt(g), { cid, who: opp || String(bot?.username ?? "") });
+          if (g) this.sentTo.set(pyInt(g), { cid, who: opp || String(bot?.username ?? ""), to });
         }
         if (cid && body.game.time_control_parameters.speed !== "correspondence") this.waitForChallenge(cid, g);
         void this.refreshOverview(2000);
