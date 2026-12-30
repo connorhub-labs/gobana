@@ -325,8 +325,8 @@ export class LittleGolem implements Adapter {
       }
       // a wrong email or password: Little Golem answers 500 {"name":"fault","message":"sql: no rows in result set"} — a
       // refusal, not a hiccup. Trying it again (every start, every minute, from every copy) only gets the home address
-      // rate limited, so it waits for the login to be changed.
-      if (/sql: no rows in result set/i.test(r.text) || (r.status >= 400 && r.status < 500 && r.status !== 429)) {
+      // rate limited, so it waits for the login to be changed. (403, 404 and the like say nothing about the password)
+      if (/sql: no rows in result set/i.test(r.text) || r.status === 400 || r.status === 401) {
         this.refused = key;
         this.connected = false; this.user = null;
         this.error = "Little Golem didn't accept the email or password — check the saved login (Me → Servers)";
@@ -334,12 +334,15 @@ export class LittleGolem implements Adapter {
         await this.hub.broadcast(this.hub.status());
         return false;
       }
-      // "too many requests" (it comes as a 500 too): trying again now only makes it worse, so back off for minutes
-      if (r.status === 429 || /too many requests/i.test(r.text)) {
+      // "too many requests" (it comes as a 500 too): trying again now only makes it worse, so back off for minutes; the
+      // same when it turns us away (403, 404…)
+      const limiting = r.status === 429 || /too many requests/i.test(r.text);
+      if (limiting || (r.status >= 400 && r.status < 500)) {
         this.limitStep = Math.min(this.limitStep + 1, LIMIT_BACKOFF_MIN.length);
         this.limitedUntil = steady() + LIMIT_BACKOFF_MIN[this.limitStep - 1] * 60_000;
         this.connected = false; this.user = null;
-        this.error = "Little Golem is limiting sign-ins right now — trying again in a few minutes";
+        this.error = limiting ? "Little Golem is limiting sign-ins right now — trying again in a few minutes"
+          : "Little Golem isn't answering sign-ins right now — trying again in a few minutes";
         await this.hub.broadcast(this.hub.status());
         return false;
       }

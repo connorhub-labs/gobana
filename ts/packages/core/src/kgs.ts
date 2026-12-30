@@ -13,6 +13,8 @@ import { chatFits, Deferred, errText, isObj, isPage, LOGIN_HELD, MARKS_CHANGED, 
 export const KGS_URL = "https://www.gokgs.com/json/access";
 /** KGS's answers to joining a channel that can't be joined (the JSON protocol's names; any that never come are harmless). */
 const KGS_JOIN_REFUSED = new Set(["JOIN_DENIED", "CHANNEL_NO_SUCH", "CHANNEL_NONEXISTANT", "UNJOIN", "CLOSE", "PRIVATE_KEEP_OUT"]);
+// i18n: the page shows this, and knows by it that the game isn't there (gameGone)
+const KGS_NOT_THERE = "That game isn't on KGS any more — it may have ended or been adjourned";
 /** How long opening a game may take before the page is told it didn't work. */
 export const KGS_OPEN_MS = 12000;
 /** KGS's answers that refuse a CHALLENGE_CREATE (CANT_PLAY_TWICE: a game of yours is open already, an adjourned one too) */
@@ -920,12 +922,19 @@ export class KGS implements Adapter {
 
   /** how long after a join request that didn't go out the next tries come */
   rejoinRetryMs = [1000, 3000, 8000, 20000];
+  /** a join request KGS hasn't answered by then may be sent again (a tap on the game, KGS naming it) */
+  rejoinWaitMs = 20000;
   /** Join one of our (or an open) game's channel again. A request that fails is sent again while this session lasts. */
   private async rejoinGame(ch: number): Promise<void> {
     if (this.rejoining.has(ch)) return;
     this.rejoining.add(ch);
     const s = this.session;
-    const ask = () => this.post({ type: "JOIN_REQUEST", channelId: ch }).then(() => true, (e) => {
+    const asked = () => {
+      const t = setTimeout(() => { if (this.session === s && !this.games.has(ch)) this.rejoining.delete(ch); }, this.rejoinWaitMs);
+      (t as { unref?: () => void }).unref?.();
+      return true;
+    };
+    const ask = () => this.post({ type: "JOIN_REQUEST", channelId: ch }).then(asked, (e) => {
       this.hub.platform.log.warn(`KGS joining game ${ch} again: ${errText(e)}`); return false; });
     if (await ask()) return;
     void (async () => {
@@ -952,9 +961,18 @@ export class KGS implements Adapter {
     for (const e of this.expects) if (!e.d.done && e.match(m)) e.d.resolve(m);
     if (cid !== null && this.joinWait.has(cid) && KGS_JOIN_REFUSED.has(ty)) {
       // asked to open a game KGS doesn't have (any more): tell the page instead of leaving it loading
-      this.joinWait.get(cid)!.reject(new Error("That game isn't on KGS any more — it may have ended or been adjourned"));
+      this.joinWait.get(cid)!.reject(new Error(KGS_NOT_THERE));
       this.joinWait.delete(cid);
       this.watching.delete(cid);
+    }
+    if (cid !== null && this.rejoining.has(cid) && !this.games.has(cid) && KGS_JOIN_REFUSED.has(ty)) {
+      // a game that was open before the connection dropped isn't there any more: the page hears it (never who won: KGS
+      // didn't say). KGS naming it again (GAME_NOTIFY, the active list) joins it again
+      this.hub.platform.log.info(`KGS game ${cid} isn't there any more (${ty})`);
+      this.rejoining.delete(cid);
+      this.watching.delete(cid);
+      await this.hub.broadcast({ ev: "gone", server: this.name, game_id: cid, text: KGS_NOT_THERE });
+      this.refreshOverview();
     }
     if (this.pendingAccept.has(cid) || ty.startsWith("CHALLENGE") || ["GAME_NOTIFY", "JOIN_COMPLETE", "PRIVATE_KEEP_OUT"].includes(ty))
       this.hub.platform.log.info(`KGS ${ty} ${JSON.stringify(m).slice(0, 700)}`);
@@ -1367,10 +1385,9 @@ export class KGS implements Adapter {
     for (const g of games) {
       const cid = g.channelId;
       if (!cid || g.over || this.games.has(cid) || this.rejoining.has(cid) || !this.meRole(g.players)) continue;
-      this.rejoining.add(cid);
       this.watching.add(cid);
       this.hub.platform.log.info(`KGS rejoining our game ${cid}`);
-      await this.post({ type: "JOIN_REQUEST", channelId: cid });
+      await this.rejoinGame(cid);
     }
   }
 
@@ -1488,6 +1505,11 @@ export class KGS implements Adapter {
     const rules = this.rules(cid);
     const side = (c: Json) => {
       c = c || {};
+      // Canadian overtime: time is what's left for stonesLeft moves; before it, the page rolls into it when the main time runs out
+      if (rules.timeSystem === "canadian" && rules.byoYomiTime > 0) {
+        if (c.stonesLeft > 0) return { main: c.time ?? 0, periods: 0, period_time: rules.byoYomiTime, moves_left: c.stonesLeft };
+        if (c.time > 0) return { main: c.time, periods: 1, period_time: rules.byoYomiTime, moves_left: null, stones: rules.byoYomiStones ?? 25 };
+      }
       let per = c.periodsLeft ?? null;
       // KGS sends periodsLeft 0 (or nothing) while main time lasts; in byo-yomi it counts down from the full number
       if ((per === null || per === 0) && rules.timeSystem === "byo_yomi" && (c.time ?? 0) > 0) per = rules.byoYomiPeriods ?? 0;
@@ -1496,6 +1518,8 @@ export class KGS implements Adapter {
       // "No time limit" (round 36)
       if (rules.timeSystem && rules.timeSystem !== "none" && (c.time ?? 0) <= 0 && !per)
         return { main: 0, periods: 0, period_time: rules.byoYomiTime ?? 0, out: true };
+      // in byo-yomi time is what's left of the running period, and periodsLeft counts that one too: 1 is the last one
+      if (c.periodsLeft > 0 && (c.time ?? 0) <= pt) return { main: c.time ?? 0, periods: c.periodsLeft - 1, period_time: pt, byo: true };
       return { main: c.time ?? 0, periods: per || 0, period_time: pt };
     };
     const cl = g.state.clocks || {};
@@ -1703,10 +1727,7 @@ export class KGS implements Adapter {
   private async joined(gid: number) {
     if (this.games.has(gid)) return;
     this.watching.add(gid);
-    if (!this.rejoining.has(gid)) {
-      this.rejoining.add(gid);
-      await this.post({ type: "JOIN_REQUEST", channelId: gid });
-    }
+    await this.rejoinGame(gid);
     throw new Error("Getting the game back from KGS after the reconnect — try again in a moment");
   }
 

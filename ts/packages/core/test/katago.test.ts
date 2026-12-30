@@ -383,10 +383,11 @@ test("KataGo can't read a network that is there: Download appears, asks on mobil
   // nor does a network that couldn't be opened just then, or a reason that isn't known: it can be tried again
   const N = NETWORKS.main.name, says = (why: string) => `exit code 1: Uncaught exception: Error loading or parsing model file ${why}`;
   for (const why of [`${N}: Could not open file ${N} - does not exist or invalid permissions?`, `${N}: The process cannot access the file because it is being used by another process`,
-    `${N}: std::bad_alloc while parsing`, `${N}: basic_ios::clear`, `${N}`, "/home/x/parser/a very long pa"]) c.cantRead(says(why), ["main", "human"]);
+    `${N}: std::bad_alloc while parsing`, `${N}: basic_ios::clear`, `${N}: Error while ungzipping file, Z_MEM_ERROR. Invalid file? File: ${N}`, `${N}`, "/home/x/parser/a very long pa"]) c.cantRead(says(why), ["main", "human"]);
   await c.refreshHave(); assert.deepEqual(c.have, { main: true, human: true, program: true });
   for (const why of [`${N}: Error while ungzipping file. Invalid file? File: ${N}`, `${N}: conv1: model failed to parse weights`, `/data/user/0/files/${N}: Could not parse`]) {
-    c.cantRead(says(why), ["main", "human"]); await c.refreshHave(); assert.deepEqual(c.have, { main: false, human: true, program: true }, why); (c as any).bad.clear(); }
+    c.cantRead(says(why), ["main", "human"]); await c.refreshHave(); assert.deepEqual(c.have, { main: false, human: true, program: true }, why); (c as any).bad.clear();
+    c.cantRead(says(why).replace("exit code 1: Uncaught exception", "stopped by SIGABRT: what()"), ["main", "human"]); await c.refreshHave(); assert.equal(c.have.main, false, "Mac and Linux: " + why); (c as any).bad.clear(); }
 });
 
 test("bad settings are refused, and a resigning computer loses", async () => {

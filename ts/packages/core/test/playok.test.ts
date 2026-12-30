@@ -64,6 +64,8 @@ test("PlayOK play: sign in, open a table and invite, start, moves, undo, countin
   let g = a.normMine();
   assert.deepEqual([g.me, g.black.name, g.white.name, g.phase, g.clock.to_move, g.clock.black.main, g.ranked, g.width],
                    ["black", "acorn1", "xylophone", "play", "black", 300, false, 9]);
+  // (the byo-yomi comes after it: the page goes on with it when the main time runs out during a turn)
+  assert.deepEqual(g.clock.black, { main: 300, periods: 1, period_time: 60, moves_left: null, stones: 25 });
   const gid = g.id;                                                  // table + start time (round 29: table numbers come back)
   assert.match(gid, /^164-[0-9a-z]+$/);
   assert.deepEqual(a.overview.map((o: any) => [o.id, o.opponent, o.my_turn]), [[gid, "xylophone", true]]);

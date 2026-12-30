@@ -64,6 +64,13 @@ export async function unpack(tgz: Uint8Array, folder: string): Promise<void> {
   }
 }
 
+/** Why KataGo ended: its exit code or the signal (an error it doesn't catch ends it with SIGABRT on Mac and Linux), and the
+ *  last line of its own that names a fault, without the folder `dir` */
+export function endedBy(code: number | null, sig: string | null, err: string, dir: string): string {
+  const last = err.trim().split(/\r?\n/).filter((l) => /error|exception|fail|could not/i.test(l)).pop()?.replaceAll(dir + sep, "").trim();
+  return (sig ? `stopped by ${sig}` : `exit code ${code}`) + (last ? `: ${last.slice(0, 300)}` : "");
+}
+
 export function nodeEngine(home: string): Engine | undefined {
   const own = process.env.GOBANA_KATAGO;
   const target = own ? "bundled" : katago.engineTarget(process.platform, process.arch);
@@ -195,8 +202,7 @@ export function nodeEngine(home: string): Engine | undefined {
       p.once("error", (e) => void refused(e).then(fire));
       p.once("exit", (code, sig) => {
         if (/version .GLIBC\w*_[\d.]+. not found/.test(err)) return fire(LINUX_OLD);
-        const last = err.trim().split(/\r?\n/).filter((l) => /error|exception|fail|could not/i.test(l)).pop()?.replaceAll(dir + sep, "");
-        fire(sig ? `stopped by ${sig}` : `exit code ${code}${last ? `: ${last.slice(0, 200)}` : ""}`);
+        fire(endedBy(code, sig, err, dir));
       });
       p.stdin.on("error", () => { /* it went away: exit says why */ });
       const rl = createInterface({ input: p.stdout });

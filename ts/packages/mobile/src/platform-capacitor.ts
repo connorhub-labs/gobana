@@ -192,9 +192,9 @@ export function capacitorPlatform(version: string, log: ReturnType<typeof memory
       },
     },
     ws: {
-      async connect(url, headers): Promise<WebSocketConn> {
+      async connect(url, headers, opts): Promise<WebSocketConn> {
         await listen();
-        const { id } = await ConnorNet.wsConnect({ url, headers: headers ?? {} });
+        const { id } = await ConnorNet.wsConnect({ url, headers: headers ?? {}, timeoutMs: opts?.timeoutMs ?? 20000 });
         let onText: (t: string) => void = () => {}, onBin: (d: Uint8Array) => void = () => {};
         const closers: ((r: string) => void)[] = [];
         let closed = false;

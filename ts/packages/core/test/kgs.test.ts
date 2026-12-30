@@ -182,7 +182,19 @@ test("KGS clock: periodsLeft 0 during main time still shows all the byo-yomi per
   (k as any).toMove = () => "white";
   const c = k.clock(1);
   assert.deepEqual(c.white, { main: 41.5, periods: 5, period_time: 10 });
-  assert.deepEqual(c.black, { main: 7, periods: 3, period_time: 10 });
+  // in byo-yomi periodsLeft counts the period that is running: two more after this one
+  assert.deepEqual(c.black, { main: 7, periods: 2, period_time: 10, byo: true });
+});
+
+test("KGS clock: the last byo-yomi period has none after it, for both players", () => {
+  const k = new KGS(new Hub(fakePlatform([]).platform));
+  const rules = { timeSystem: "byo_yomi", mainTime: 60, byoYomiTime: 30, byoYomiPeriods: 5 };
+  (k as any).games.set(1, { tree: { find: () => rules }, summary: {}, state: { clocks: {
+    white: { periodsLeft: 1, time: 30, running: true }, black: { periodsLeft: 1, time: 12.5 } } } });
+  (k as any).toMove = () => "white";
+  const c = k.clock(1);
+  assert.deepEqual(c.white, { main: 30, periods: 0, period_time: 30, byo: true });
+  assert.deepEqual(c.black, { main: 12.5, periods: 0, period_time: 30, byo: true });
 });
 
 test("KGS: after signing in again, our unfinished games in the active list are joined, so they're back on Home", async () => {
@@ -438,6 +450,29 @@ test("KGS: signing in again after a dropped connection joins every open game aga
   // KGS points us at a game of ours we haven't joined
   await k.onMessage({ type: "GAME_NOTIFY", game: { channelId: 950 } });
   assert.ok(posted.some((m) => m.type === "JOIN_REQUEST" && m.channelId === 950));
+});
+
+test("KGS: a game that is gone after a reconnect says so once, and comes back when KGS names it again", async () => {
+  const f = fakePlatform([]), hub = new Hub(f.platform), k = new KGS(hub), posted: any[] = [], page = fakeClient();
+  hub.clients.add(page); (k as any).post = async (msg: any) => { posted.push(msg); };
+  const join = structuredClone(fx.in.find((m: any) => m.type === "GAME_JOIN")), id = join.channelId;
+  const joins = () => posted.filter((m) => m.type === "JOIN_REQUEST" && m.channelId === id).length;
+  k.watching.add(id); k.rejoinWaitMs = 40;
+  await k.onMessage({ type: "LOGIN_SUCCESS", you: { name: "chris", rank: "5k" }, rooms: [] });
+  assert.equal(joins(), 1);
+  // no answer says nothing about the game: it isn't over, and a tap asks for it again
+  await new Promise((r) => setTimeout(r, 80));
+  assert.ok(!page.got.some((m) => m.ev === "gone")); assert.ok(k.watching.has(id));
+  await assert.rejects(k.act("move", { game_id: id, x: 3, y: 3 }), /Getting the game back/); assert.equal(joins(), 2);
+  await k.onMessage({ type: "CLOSE", channelId: id });
+  assert.deepEqual(page.got.filter((m) => m.ev === "gone").map((m) => [m.game_id, /isn't on KGS any more/.test(m.text), "winner" in m]), [[id, true, false]]);
+  assert.ok(!k.watching.has(id)); assert.ok(!k.rejoining.has(id));
+  // it comes back: joined, shown and playable
+  await k.onMessage({ type: "GAME_NOTIFY", game: { channelId: id } }); assert.equal(joins(), 3);
+  await k.onMessage(join); assert.equal(page.got.filter((m) => m.ev === "game").at(-1).game.id, id);
+  await k.act("move", { game_id: id, x: 3, y: 3 }); assert.ok(posted.some((m) => m.type === "GAME_MOVE"));
+  // KGS closing the channel of a game we're in (it's over, everybody left) is no news
+  page.got.length = 0; await k.onMessage({ type: "CLOSE", channelId: id }); assert.ok(!page.got.some((m) => m.ev === "gone"));
 });
 
 test("KGS: opening a game KGS no longer has fails clearly instead of loading for ever", async () => {

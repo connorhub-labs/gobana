@@ -415,10 +415,10 @@ export class Computer implements Adapter {
    *  file <name>:", also when the file couldn't be opened just then; without a reason that's about the contents, the file
    *  counts as good and can be tried again. (One of the wrong size is noticed when Gobana looks which files are there.) */
   cantRead(why: string, used: ("main" | "human")[]): void {
-    if (!/^exit code/.test(why)) return;
+    if (!/^(exit code|stopped by SIGABRT)/.test(why)) return;
     for (const n of used.map((k) => NETWORKS[k].name)) {
       const at = why.indexOf(n), said = at < 0 ? "" : why.slice(at + n.length);
-      if (/pars|zip|zlib|corrupt|unexpected|expected|invalid|sha-?256/i.test(said) && !/(not|unable to|failed to|error) open|permission|denied|(not|n't) access|being used|busy|memory|alloc/i.test(said)) this.bad.add(n);
+      if (/pars|zip|zlib|corrupt|unexpected|expected|invalid|sha-?256/i.test(said) && !/(not|unable to|failed to|error) open|permission|denied|(not|n't) access|being used|busy|memory|z_mem|alloc/i.test(said)) this.bad.add(n);
     }
   }
 

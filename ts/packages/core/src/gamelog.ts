@@ -341,7 +341,7 @@ export class StorageGameLog implements GameLog {
   }
 
   // ---- completed games, read back from the logs ----
-  /** left.more: there are logs older than these that weren't looked at */
+  /** left.more: there's a finished game older than these */
   async history(limit = 300, left?: { more: boolean }): Promise<Json[]> {
     await this.flush();
     const files: [number, string][] = [];
@@ -353,6 +353,7 @@ export class StorageGameLog implements GameLog {
     files.sort((a, b) => b[0] - a[0]);
     const out: Json[] = [];
     for (const [mt, n] of files) {
+      if (out.length >= limit && !left) break;
       let c = this.hcache.get(n);
       if (!c || c[0] !== mt) {
         try {
@@ -366,8 +367,10 @@ export class StorageGameLog implements GameLog {
       // (a game IGS restarted under a new number isn't a completed game: it goes on under that one)
       // (nor is a PlayOK table that closed before its first move)
       if (s && s.phase === "finished" && s.color && s.outcome !== "continued"
-          && !(s.moves === 0 && !s.winner && /closed before the game started/.test(String(s.outcome)))) out.push({ ...s, log: n });   // (log: which file: two games can share an id)
-      if (out.length >= limit) { if (left) left.more = files[files.length - 1][1] !== n; break; }
+          && !(s.moves === 0 && !s.winner && /closed before the game started/.test(String(s.outcome)))) {
+        if (out.length >= limit) { left!.more = true; break; }
+        out.push({ ...s, log: n });   // (log: which file: two games can share an id)
+      }
     }
     return out;
   }

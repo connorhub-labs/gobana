@@ -28,7 +28,9 @@ main{padding:12px;max-width:760px;margin:0 auto}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
 .row{display:flex;align-items:center;gap:10px}
 .grow{flex:1;min-width:0}
-.gc .grow b{overflow-wrap:anywhere}
+.gc .grow b,.rbanner,.rvtab button,.card>b,.card .grow>b{overflow-wrap:anywhere}
+/* a name in Hebrew or Arabic letters stays apart from what stands beside it ("4k" was split around it) */
+b,.sub,.pill,.cl{unicode-bidi:isolate}
 /* a settings row (Me): the text keeps at least 10em; when the controls don't fit beside it they go below it, full width */
 .srow{flex-wrap:wrap;gap:8px 10px}
 .srow>.grow{flex:999 1 10em;min-width:min(10em,100%)}
@@ -250,6 +252,13 @@ body.ingame #idlebar{display:none}
 }
 @supports (height:100dvh){ @media (orientation:landscape) and (max-height:560px){
   body.ingame #game{grid-template-columns:min(calc(100dvh - 16px),58vw) minmax(0,1fr)} } }
+/* the boards of Study and of games on this device: in a wide window no higher than fits between the header and the menu, with
+   the buttons under it. On a phone turned sideways those two scroll away with the page, so the board can have the whole height */
+@media (orientation:landscape) and (min-width:500px){ #rvboard svg{max-height:max(400px,calc(100vh - 210px))} }
+@media (orientation:landscape) and (min-width:500px) and (max-height:560px){
+  #rvboard svg{max-height:max(280px,calc(100vh - 16px))}
+  body:not(.ingame):has(main>section:not([hidden]) #rvboard) :is(header,nav#tabs){position:static}
+}
 </style>
 </head>
 <body>
@@ -763,7 +772,8 @@ function submit(label, op, args={}, okMsg){
 /* A button that turns into its opposite in the same place (Start automatch, Stop searching): the second tap of a double tap would
    undo the first. One within 0.6 s of the tap before it, on either of the two, isn't taken. */
 const TAPS=new Map();
-function tooSoon(key){ const now=mono(); if(now-(TAPS.get(key)??-1e9)<600) return true; TAPS.set(key,now); return false; }
+function tooSoon(key){ const now=mono(), was=TAPS.get(key)??-1e9; TAPS.set(key,now); return now-was<600; }
+const tapFailed=key=>()=>{ TAPS.delete(key); };      // (it did nothing: the next tap is a first one again)
 async function submitOnce(label, op, args, okMsg){
   const L=tr(label);                                   // "Playing D4" → its own piece, then put in the sentences below
   toast(L+"…","wait",0);
@@ -803,7 +813,16 @@ function connect(){
 /* the game on screen, asked for again: many servers only answer with it (KGS, DGS, the computer), so the answer is shown
    like a game the server sent */
 function reopened(g){
-  call("open",{server:g.server,game_id:g.id}).then(n=>{ if(n&&n.id!=null&&n.server) onEvent({ev:"game",server:n.server,game:n}); }).catch(()=>{});
+  call("open",{server:g.server,game_id:g.id}).then(n=>{ if(n&&n.id!=null&&n.server) onEvent({ev:"game",server:n.server,game:n}); })
+    .catch(e=>{ if(/^That game isn't on KGS any more/.test(e.message)) onEvent({ev:"gone",server:g.server,game_id:g.id,text:e.message}); });
+}
+/** The server doesn't have the open game any more, and didn't say how it ended: it stops here, with what is known. If it
+ *  comes back, the server's next "game" opens it again. (An adjourned one keeps its Resume.) */
+function gameGone(m){
+  const g=S.game; if(g.archived||g.gone||g.phase==="finished") return;
+  toast(tr(m.text),"wait",9000); if(g.clock&&g.clock.adjourned) return;
+  moveForget(gameKey(m.server,m.game_id)); turnClear(m.server,m.game_id); if(g.me) markHistStale();
+  g.phase="finished"; g.winner=null; g.outcome=null; g.gone=m.text; S.sel=null; renderGame();
 }
 function askAgain(){ const g=S.game; if(g&&g.offline) openGame(g.server,g.id); else if(g&&!g.archived&&!g.failed) reopened(g); }
 /* phones can leave a socket half-dead after sleep or a network change (no close event): check it, and redial if it doesn't answer */
@@ -1023,6 +1042,7 @@ function onEvent(m){
       else { const k=gameKey(m.server,m.game_id), p=S.pending.get(k); if(p&&p.x===m.x&&p.y===m.y) moveForget(k); } break;   // (your move in a game you've left meanwhile)
     case "clock": if(isCur(m,m.game_id)){ S.game.clock=m.clock; S.clockT=mono(); renderPlayers(); renderActions(); } break;
     case "phase": rvOnPhase(m); if(m.phase==="finished"){ markHistStale(); turnClear(m.server,m.game_id); } if(isCur(m,m.game_id)){ if(m.phase==="finished"&&S.game.phase!=="finished"){ play("end"); endedNow(S.game); } S.game.phase=m.phase; S.game.accepted=false; renderGame(); askAgain(); } break;   // (counting ended or began: an accept was for the last one)
+    case "gone": if(isCur(m,m.game_id)) gameGone(m); break;
     case "removed": if(isCur(m,m.game_id)){
         // a changed set of dead stones undoes an accept (IGS, OGS and KGS want it again)
         if(typeof m.accepted==="boolean") S.game.accepted=m.accepted;
@@ -1726,8 +1746,9 @@ const histDraw=()=>{ if(S.gtab==="done"&&S.tab==="games"&&!S.game) renderGames()
 /** The game log has more than its newest 300 games: all of them, read after those are shown (there may be thousands) */
 function histRest(){
   const d=S.hist; if(S.histOld||!d||!d.more) return;
-  S.histOld=call("history",{all:true,again:true}).then(a=>{ if(S.hist===d) S.hist=a; return S.hist!==a; },()=>false)
-    .then(late=>{ S.histOld=null; if(late) histRest(); histDraw(); });              // (late: the list was read anew meanwhile)
+  S.histOld=call("history",{all:true,again:true}).then(a=>{ if(S.hist===d) S.hist=a; return S.hist!==a; },
+      e=>{ if(S.histAsk) toast("Couldn't load finished games: "+e.message,"bad",6000); return false; })            // (asked for with Show older)
+    .then(late=>{ S.histOld=null; S.histAsk=false; if(late) histRest(); histDraw(); });              // (late: the list was read anew meanwhile)
 }
 function renderHistory(el){
   const d=S.hist, n=d?d.games.length:0, show=Math.min(n,S.histN||300), older=!!d&&(show<n||!!d.more); let h=gamesTabs();
@@ -1743,7 +1764,7 @@ function renderHistory(el){
   const wait=!!S.histOld&&show>=n;
   if(older) h+=`<div class="actions"><button class="b" id="holder"${wait?" disabled":""}>${wait?"Loading…":"Show older"}</button></div>`;
   el.innerHTML=h; bindGamesTabs(el);
-  if($("#holder")) $("#holder").onclick=()=>{ S.histN=show+300; histRest(); renderGames(); };
+  if($("#holder")) $("#holder").onclick=()=>{ S.histN=show+300; S.histAsk=!!d.more; histRest(); renderGames(); };
   $("#hrefresh").onclick=()=>loadHistory(true);
   el.querySelectorAll("[data-hg]").forEach(c=>c.onclick=()=>openArchived(c.dataset.hs, c.dataset.hg, c.dataset.hl));
   if(((!d && !S.histFailed) || S.histStale) && !S.histLoading){ S.histStale=false; loadHistory(false); }
@@ -2406,12 +2427,13 @@ async function amSizeOk(k){
 function wireAutomatch(k){
   const b=$("#am_go"), card=$("#amcard"), upd=$("#am_upd"); if(!b) return;
   const on=()=>!!S.status?.servers?.[k]?.automatch;
+  const failed=tapFailed("automatch "+k);
   b.onclick=async()=>{ if(tooSoon("automatch "+k)) return;
-    if(on()) return submit("Stopping automatch","automatch_stop",{},"Automatch stopped ✓").catch(()=>{});
+    if(on()) return submit("Stopping automatch","automatch_stop",{},"Automatch stopped ✓").catch(failed);
     if(!await amSizeOk(k)) return;
     const o=amVals(k);
     try{ localStorage.setItem("cg_am_"+k,JSON.stringify(o)); }catch(e){}
-    submit("Starting automatch","automatch_start",o,`Searching ✓ — the game opens here when ${LABEL[k]} finds someone`).catch(()=>{});
+    submit("Starting automatch","automatch_start",o,`Searching ✓ — the game opens here when ${LABEL[k]} finds someone`).catch(failed);
   };
   if(!upd||!card) return;
   // searching, and a setting changed: Update search replaces the running search with one with the new settings
@@ -3080,11 +3102,15 @@ $("#back").onclick=()=>closeGame(false);
    changes of the address use replaceState, which isn't heard here). With a dialog open the game waits till it's closed. */
 function openLink(start){
   const at=location.hash||"", h=/^#([a-z]+)\/([\w:.-]+)$/i.exec(at); if(!h) return;
+  h[1]=h[1].toLowerCase();
+  // (no such server, or one that isn't on: said, and the address is the open game's again)
+  const no=()=>{ const g=S.game; toast(trT("Couldn't open the game: {0}",at.slice(1,60)),"bad",7000); history.replaceState(null,"",g&&!g.archived?"#"+g.server+"/"+g.id:location.pathname); };
+  const known=()=>!S.status||Object.prototype.hasOwnProperty.call(LABEL,h[1]);
   const id=isNaN(+h[2])?h[2]:String(+h[2]);
   const go=n=>{ if(location.hash!==at||(S.game&&(start||(S.game.server===h[1]&&String(S.game.id)===id)))) return;
     if(!start&&topDialog()) return void setTimeout(()=>go(n),500);
     if(S.status&&S.status.servers&&Object.prototype.hasOwnProperty.call(S.status.servers,h[1])){ if(S.game) closeGame(true); openGame(h[1],h[2]); }
-    else if(n<20) setTimeout(()=>go(n+1),500); };   // wait for status: Tygem only if it's on
+    else if(known()&&n<20) setTimeout(()=>go(n+1),500); else no(); };   // wait for status: Tygem only if it's on
   setTimeout(()=>go(0),start?700:0);
 }
 /* ---------- a watched game kept open in the background (gobana-reports#41) ----------
@@ -3114,6 +3140,7 @@ function bgEv(m){
       g._clockT=0; break; }
     case "clock": g.clock=m.clock; if(g.clock) g.clock._recv=mono(); g._clockT=mono(); break;
     case "phase": g.phase=m.phase; break;
+    case "gone": g.phase="finished"; g.gone=m.text; break;
     case "removed": g.removed=m.removed; break;
     case "chat": { const c=g.chat||(g.chat=[]); if(m.line&&!c.some(x=>!x.pending&&sameChatLine(x,m.line))) c.push(m.line); break; }
     default: return;
@@ -3747,7 +3774,7 @@ function renderActions(){
   let h="";
   renderNext();                      // (Next game: on or off as the stone, the move being sent and whose game it is change — #70)
   // a finished game says so over the board, which colour and player won (gobana-reports#16)
-  const gr=$("#gresult"), res=g.phase==="finished"?gameResult(g.winner,{black:g.black?.name,white:g.white?.name},g.outcome,g.me):null;
+  const gr=$("#gresult"), res=g.phase==="finished"&&!g.gone?gameResult(g.winner,{black:g.black?.name,white:g.white?.name},g.outcome,g.me):null;
   if(gr){ gr.hidden=!res; gr.innerHTML=res?resultBanner(res):""; }
   if(g.phase==="play" && g.setup_handicap && g.me){
     const k=(S.hsel&&S.hsel.gid===g.id)?S.hsel.length:0;
@@ -3804,6 +3831,8 @@ function renderActions(){
       +(g.me&&g.accepted?`<div class="sub"><b>${esc(trT("You accepted — waiting for {0}",(g.me==="black"?g.white:g.black)?.name||tr("your opponent")))}</b>${g.server==="igs"||g.server==="ogs"?" "+esc(tr("Changing a stone now means accepting again.")):""}</div>`
         :g.me&&g.agree_by?`<div class="sub" id="agreeleft" data-by="${+g.agree_by}"></div>`:"");
     if(g.me){ h+=`<button class="b pri" id="a-acc" ${g.accepted?"disabled":""}>${g.accepted?"Accepted ✓":"Accept score"}</button>`+(g.server==="ogs"||g.server==="tygem"?`<button class="b" id="a-rej">${g.server==="tygem"?"Don't accept — keep playing":"Resume play"}</button>`:(g.caps||{}).keep_playing?`<button class="b" id="a-rej">Keep playing</button>`:""); }
+  } else if(g.gone){
+    stt.innerHTML=`<b>${esc(tr(g.gone))}</b>`;
   } else if(g.phase==="finished"){
     // (with no winner the result reads as its own sentence: "Game over. Cancelled")
     const tail=res.col?res.line:g.outcome?capFirst(tr(outcomeWord(g.outcome))):"";
@@ -4838,7 +4867,7 @@ function renderLocalGame(el,chips,rv){
   const L=rv.local, pos=rvPos(rv), node=pos.node||rv.root, c=rvToPlay(rv,node);
   const est=L.over&&!L.resigned&&!L.left?localScore(rv):null;
   const turn=L.over?"":L.kind==="two"?`${c===1?"Black":"White"} to play`:c===L.me?`Your move (${c===1?"Black":"White"})`:L.kind==="bot"?"The bot is thinking…":esc(trT("{0}'s move",pName((L.me===1?rv.white:rv.black).name)));
-  el.innerHTML=chips+`<div class="card" style="padding:10px 12px"><b>${esc(pName(rv.black.name))} <span data-noi18n>${trT("(B)")}</span> – ${esc(pName(rv.white.name))} <span data-noi18n>${trT("(W)")}</span></b>
+  el.innerHTML=chips+`<div class="card" style="padding:10px 12px"><b><bdi>${esc(pName(rv.black.name))}</bdi> <span data-noi18n>${trT("(B)")}</span> – <bdi>${esc(pName(rv.white.name))}</bdi> <span data-noi18n>${trT("(W)")}</span></b>
       <div class="sub">${L.kind==="two"?"Two players, one device":L.kind==="bot"?"Practice bot":(L.club?"Club game on Wi-Fi":"Wi-Fi game")+(L.over&&!netLinked(rv)?"":netLinked(rv)?` · ${trT("connected")}`:" · reconnecting…")} · <span>komi ${esc(rv.komi)}</span> · <span>move ${pos.n}</span> · <span>captures B ${pos.caps[1]} W ${pos.caps[2]}</span></div>
       ${L.over?"":`<div style="margin-top:6px;font-weight:600">${turn}</div>`}</div>
     ${L.over?resultBanner(localResult(rv))+(est?`<div class="sub" style="margin:-4px 2px 8px">Counted here: tap stones to mark them dead or alive.</div>`:""):""}
@@ -5923,10 +5952,10 @@ function bindLocal(){
     submit("Joining","lan_join",{ip:m[1],port:+m[2]},"Joined ✓").then(s=>{LANS.st=s;renderLocal();clubsReload();}).catch(()=>{}); });
   on("lleave",async()=>{ if(!await askConfirm("Leave the lobby?","Leave")) return; submit("Leaving","lan_leave",{},"Left the lobby").then(s=>{LANS.st=s;renderLocal();}).catch(()=>{}); });
   const swap=(key,yes,no,f,g)=>{ on(yes,()=>tooSoon(key)||f()); on(no,()=>tooSoon(key)||g()); };
-  swap("match","lmatch","lunmatch",()=>submit("Looking for a match","lan_match",{size:+$("#lsize").value},"Looking ✓ You'll be paired with the next person who asks").catch(()=>{}),
-    ()=>submit("Stopping","lan_unmatch",{},"Stopped looking").catch(()=>{}));
-  swap("offer","lseek","lunseek",()=>submit("Posting your offer","lan_seek",{size:+$("#lsize").value,color:$("#lcolor").value},"Offer posted ✓").catch(()=>{}),
-    ()=>submit("Withdrawing","lan_unseek",{},"Offer withdrawn").catch(()=>{}));
+  swap("match","lmatch","lunmatch",()=>submit("Looking for a match","lan_match",{size:+$("#lsize").value},"Looking ✓ You'll be paired with the next person who asks").catch(tapFailed("match")),
+    ()=>submit("Stopping","lan_unmatch",{},"Stopped looking").catch(tapFailed("match")));
+  swap("offer","lseek","lunseek",()=>submit("Posting your offer","lan_seek",{size:+$("#lsize").value,color:$("#lcolor").value},"Offer posted ✓").catch(tapFailed("offer")),
+    ()=>submit("Withdrawing","lan_unseek",{},"Offer withdrawn").catch(tapFailed("offer")));
   qa("[data-lacc]",b=>submit("Accepting","lan_accept",{seek:b.dataset.lacc},"Accepted ✓ Starting the game").catch(()=>{}));
   qa("[data-lopen]",b=>{ const rv=RV.list.find(r=>r.local?.gid===b.dataset.lopen); if(rv){ RV.cur=rv.id; RV.mode="reviews"; showTab("review"); } });
   const send=()=>{ const i=$("#lmsg"), t=(i.value||"").trim(); if(!t) return; i.value=""; lsend(t); };
@@ -6593,6 +6622,7 @@ function askConfirm(text,yes="Yes",no="Cancel"){
   const p=askBox("askdlg","Confirm",`<div style="margin:2px 0 14px;white-space:pre-line">${esc(text)}</div>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="b" data-a="0">${esc(no)}</button><button class="b pri" data-a="1">${esc(yes)}</button></div>`,'[data-a="1"]');
   const el=$("#askdlg"); el.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>el._fin(b.dataset.a==="1"));
+  el.addEventListener("keydown",e=>{ if(e.repeat&&(e.key==="Enter"||e.key===" ")) e.preventDefault(); });   // (the key that opened it, still held down, is no answer)
   return p.then(v=>v===true); }
 /** A question about the game on screen (resign, pass, …): it belongs to that game, so it goes away (as a no) when another
  *  game comes up, this one ends or goes to scoring, or (move: true) a move is played meanwhile. */
@@ -6820,7 +6850,7 @@ function renderReviewInner(head){
   }
   rvLiveSub(rv);
   if(rv.src&&rv.src.mine&&rv.src.live){
-    el.innerHTML=chips+`<div class="card"><b data-noi18n>${esc(pName(rv.black.name,rv))} – ${esc(pName(rv.white.name,rv))}</b><div class="sub" style="margin:6px 0 10px">This is your own game and it's still going (move ${esc(rv.src.n??"")}). Its review, game record and AI analysis open when the game is over.</div>
+    el.innerHTML=chips+`<div class="card"><b data-noi18n><bdi>${esc(pName(rv.black.name,rv))}</bdi> – <bdi>${esc(pName(rv.white.name,rv))}</bdi></b><div class="sub" style="margin:6px 0 10px">This is your own game and it's still going (move ${esc(rv.src.n??"")}). Its review, game record and AI analysis open when the game is over.</div>
       <div class="actions"><button class="b pri" id="rvback">Return to game</button></div></div>`;
     rvBind(null);
     $("#rvback").onclick=()=>{ rvUnsub(); const {server,id}=rv.src; openGame(server,id); };
@@ -6837,7 +6867,7 @@ function renderReviewInner(head){
     src.file?`From ${esc(src.file)}${src.sgfRE?" · "+esc(trT("result {0}",src.sgfRE)):""}`:"Your own board";
   const inMain=(()=>{ let n=rv.root; for(const i of rv.path){ n=n.ch[i]; if(!n||!n.main) return false; } return true; })();
   const kids=node.ch.length>1?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><span class="sub">Next:</span>${node.ch.map((c,i)=>`<button class="b" data-rvk="${i}" style="min-height:36px;padding:3px 10px">${String.fromCharCode(65+i)}${c.main?" · game":""}</button>`).join("")}</div>`:"";
-  el.innerHTML=chips+`<div class="card" style="padding:10px 12px"><div class="row" style="gap:8px;align-items:flex-start"><div class="grow"><b data-noi18n>${esc(pName(rv.black.name,rv))}${rv.black.rank?` <span class="sub">${esc(rankShow(rv.black.rank))}</span>`:""} <span data-noi18n>${trT("(B)")}</span> – ${esc(pName(rv.white.name,rv))}${rv.white.rank?` <span class="sub">${esc(rankShow(rv.white.rank))}</span>`:""} <span data-noi18n>${trT("(W)")}</span></b>
+  el.innerHTML=chips+`<div class="card" style="padding:10px 12px"><div class="row" style="gap:8px;align-items:flex-start"><div class="grow"><b data-noi18n><bdi>${esc(pName(rv.black.name,rv))}</bdi>${rv.black.rank?` <span class="sub">${esc(rankShow(rv.black.rank))}</span>`:""} <span data-noi18n>${trT("(B)")}</span> – <bdi>${esc(pName(rv.white.name,rv))}</bdi>${rv.white.rank?` <span class="sub">${esc(rankShow(rv.white.rank))}</span>`:""} <span data-noi18n>${trT("(W)")}</span></b>
       <div class="sub">${src.server?esc(LABEL[src.server]||src.server)+" · ":""}${live}${rv.komi!=null?" · "+esc(trT("komi {0}",rv.komi)):""}</div></div>
       ${src.server?`<button class="b pri" id="rvback">Return to game</button>`:""}</div></div>
     <div id="rvboard">${rvBoardSvg(rv,pos,est)}</div>

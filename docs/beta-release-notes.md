@@ -1,8 +1,8 @@
 <!--
 Template for a beta's release notes (ts/tools/publish-beta.sh <run id> <n> <this file, filled in>).
 This is beta 3's text. Copy it, fill in the parts in [brackets], delete this comment; for the next beta change the number
-and What's new (one line per change a tester will notice). Keep it short and plain. Updating from an earlier beta: 1, 2 and
-4 go once nobody can still be on beta 2.
+and What's new (one line per change a tester will notice). Keep it short and plain. Updating from an earlier beta: 1, 2, 4
+and 5 go once nobody can still be on beta 2.
 The app shows only the lines starting with "- " (or "* ") before it installs, so use those for What's new only:
 the rest stays numbered or plain lines. Left a platform out with --without? Delete its install steps.
 -->
@@ -33,7 +33,8 @@ when they do.
 Download the file for your device under *Assets* below. Already have Gobana? This installs over it and keeps your
 logins; after that Gobana updates to each new beta (Me → Updates → Channel: Beta). It needs Windows 10 (64-bit), macOS 11,
 Android 8, or anything newer; or a 64-bit Linux from about 2019 on: Ubuntu 20.04, Debian 10 or another system at least
-as new (glibc 2.28), but not Alpine. The downloads aren't signed by
+as new (glibc 2.28), but not Alpine. On Linux the computer player needs Ubuntu 22.04, Debian 12 or another system at
+least as new (glibc 2.35). The downloads aren't signed by
 Apple or Microsoft yet, so the first time your device asks whether to trust them:
 
 **Windows:** open **Gobana-Setup.exe**. If you see "Windows protected your PC", click **More info**, then
@@ -63,6 +64,8 @@ Then add your logins under **Me → Servers** (tap a server, then **Save a login
 3. **Android on mobile data:** a new version waits for Wi-Fi, or tap **Download and install** in Me → Updates.
 4. **A computer with beta 2 set to Stable** isn't offered this version: choose **Beta** under Me → Updates → Channel, or
    download it below. From this version on, Stable gets the new betas too.
+5. **Linux without systemd, installed over beta 2 while it's running:** beta 2 keeps running, and it's the one that
+   opens. Restart the computer once, then start Gobana. From this version on the installer stops the running copy itself.
 
 ## Report a bug
 

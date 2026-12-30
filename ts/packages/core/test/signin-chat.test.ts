@@ -4,7 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Hub } from "../src/hub";
 import { Tygem } from "../src/tygem";
-import { PlaySession, signInLimit, type PlayOwner } from "../src/tygem_play";
+import { OPENING, PlaySession, signInLimit, type PlayOwner } from "../src/tygem_play";
+import { AIGame } from "../src/tygem_ai";
 import { PlayGo } from "../src/playgo";
 import { OGS } from "../src/ogs";
 import { StorageGameLog } from "../src/gamelog";
@@ -77,6 +78,16 @@ test("Tygem: a sign-in may take longer after each one that wasn't answered: 10, 
   t = new Tygem(new Hub(f.platform)); t.signInMs = 100; void t.run();
   try { for (let i = 0; i < 300 && !t.connected; i++) { t.kick.set(); await wait(10); } assert.equal(t.connected, true); assert.deepEqual([b.opened.length, b.most()], [3, 1]); }
   finally { t.stopped = true; t.ws?.close(); t.kick.set(); }
+});
+
+test("Tygem: the device lets an opening take longer than Gobana's own longest limit for it", async () => {
+  assert.ok(OPENING.timeoutMs > signInLimit(10_000, 9));
+  const asked: any[] = [], ws = { connect: async (_u: string, _h: any, o: any) => { asked.push(o?.timeoutMs); throw new Error("refused"); } };
+  const f = fakePlatform([]); (f.platform as any).ws = ws; const hub = new Hub(f.platform);
+  const p = new PlaySession({ hub, name: "tygem", readCred: async () => ["x", "y"], setAccount() {}, seeksMsg: () => ({ ev: "seeks" }), refreshOverview: async () => {}, normHuman: () => ({}), notice: async () => {} } as any);
+  await assert.rejects(p.ensure()); await p.close();
+  await assert.rejects((AIGame.prototype as any).connect.call({ o: { hub, readCred: async () => ["x", "y"] } }));
+  assert.deepEqual(asked, [OPENING.timeoutMs, OPENING.timeoutMs]);
 });
 
 test("Tygem: opening the connection may take longer after each one that didn't open in time; one that opens later is closed, and there's never a second sign-in", async () => {

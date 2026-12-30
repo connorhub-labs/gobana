@@ -63,7 +63,7 @@ test("the toast and the banner say the same", () => {
 
 test("where it shows: over the board in a game, in Study's result line and on a local game", () => {
   assert.ok(PAGE.includes('<div id="gresult" hidden></div>\r\n    <div class="pl" id="ptop">') || PAGE.includes('<div id="gresult" hidden></div>\n    <div class="pl" id="ptop">'), "the banner sits above the board");
-  assert.match(fnSrc("renderActions"), /res=g\.phase==="finished"\?gameResult\(g\.winner,\{black:g\.black\?\.name,white:g\.white\?\.name\},g\.outcome,g\.me\):null;\s*if\(gr\)\{ gr\.hidden=!res;/);
+  assert.match(fnSrc("renderActions"), /res=g\.phase==="finished"&&!g\.gone\?gameResult\(g\.winner,\{black:g\.black\?\.name,white:g\.white\?\.name\},g\.outcome,g\.me\):null;\s*if\(gr\)\{ gr\.hidden=!res;/);
   assert.match(fnSrc("renderReviewInner"), /gameResult\(src\.winner,\{black:rv\.black\.name,white:rv\.white\.name\},src\.outcome,src\.me\)/);
   assert.match(fnSrc("renderLocalGame"), /resultBanner\(localResult\(rv\)\)/);
   assert.match(fnSrc("localResult"), /gameResult\(winner,\{black:rv\.black\.name,white:rv\.white\.name\},outcome,L\.kind==="two"\?null:L\.me===1\?"black":"white"\)/);

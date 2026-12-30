@@ -9,7 +9,7 @@ export interface NetEvent { id: string; type: "text" | "binary" | "data" | "clos
 export interface ConnorNetPlugin {
   httpRequest(o: { method: string; url: string; headers: Record<string, string>; body?: string; timeoutMs: number }):
     Promise<{ status: number; url: string; headers: Record<string, string>; setCookies: string[]; text: string }>;
-  wsConnect(o: { url: string; headers: Record<string, string> }): Promise<{ id: string }>;
+  wsConnect(o: { url: string; headers: Record<string, string>; timeoutMs: number }): Promise<{ id: string }>;
   wsSend(o: { id: string; text?: string; b64?: string }): Promise<void>;
   wsClose(o: { id: string }): Promise<void>;
   tcpConnect(o: { host: string; port: number; tls: boolean; timeoutMs: number }): Promise<{ id: string }>;

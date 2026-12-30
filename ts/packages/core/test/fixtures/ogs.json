@@ -730,12 +730,12 @@
    "clock": {
     "to_move": "black",
     "black": {
-     "main": 600,
+     "main": 60,
      "periods": 0,
      "period_time": 0
     },
     "white": {
-     "main": 590,
+     "main": 60,
      "periods": 0,
      "period_time": 0
     },
@@ -860,12 +860,12 @@
    "clock": {
     "to_move": "black",
     "black": {
-     "main": 600,
+     "main": 60,
      "periods": 0,
      "period_time": 0
     },
     "white": {
-     "main": 590,
+     "main": 60,
      "periods": 0,
      "period_time": 0
     },
