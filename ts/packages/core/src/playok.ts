@@ -45,7 +45,7 @@ import type { WebSocketConn } from "./platform";
 import { HttpSession } from "./session";
 import { resultCode } from "./sgf";
 import { redact } from "./gamelog";
-import { chatFits, errText, isObj, Signal, sleep, stamp, type Json } from "./util";
+import { chatFits, errText, isObj, Signal, sleep, stamp, type Json, withTimeout } from "./util";
 
 const PAGE = "https://www.playok.com/en/go/";
 const now = steadyS;
@@ -479,7 +479,7 @@ export class PlayOK implements Adapter {
     if (this.my) { ws.send(pokFrame([72, this.my.t])); void this.checkTable(this.my, ws).catch(() => {}); }   // back to our table (PlayOK keeps the seat)
     else {
       for (const t of this.watching.keys()) ws.send(pokFrame([72, t]));     // back to the tables being watched
-      if (this.hasLogin) void this.findOurGame(ws).catch((e) => this.hub.platform.log.warn(`PlayOK: ${errText(e)}`));
+      if (this.hasLogin) this.looking = this.findOurGame(ws).catch((e) => this.hub.platform.log.warn(`PlayOK: ${errText(e)}`));
     }
     await this.hub.broadcast(this.hub.status());
   }
@@ -488,22 +488,33 @@ export class PlayOK implements Adapter {
    *  a private table isn't listed, but our own log of the unfinished game has its number. We ask for that table as after
    *  a drop, and it's ours again only when PlayOK's own flags say that we're seated there and the game is on. */
   private back: { t: number; got: { i: number[]; line: string }[]; seated: boolean; flagsAt: number; joined: boolean } | null = null;
+  /** the whole of that search on the newest connection, with the wait for PlayOK's list before it */
   private looking: Promise<void> | null = null;
-  /** how long a table may take to say whether our game is on there, and how long the list may take */
+  /** the table being asked now; our own unfinished games from the last hours, by the log */
+  private asking: Promise<void> | null = null;
+  private unfinished: Promise<{ id: string; game: Json }[]> = Promise.resolve([]);
+  /** Another table is wanted: only once it's known whether our game from before a restart is still on (asked for sooner, the
+   *  new table would leave it). With none in the log there's nothing to wait for. */
+  private async looked() {
+    const wait = (await this.unfinished).length ? this.looking : this.asking;
+    if (wait) await withTimeout(wait, this.backWaitMs * 3).catch(() => {});
+  }
+  /** how long PlayOK's list may take, and a table to say whether our game is on there (twice as long when nothing comes at all) */
   backWaitMs = 8000;
   private async findOurGame(ws: WebSocketConn) {
     const here = () => !this.stopped && this.ws === ws && !this.my && !this.wantTable && !this.openingLog;
+    const nowS = Date.now() / 1000, all = this.hub.gamelog.unfinished?.(this.name).catch(() => []) ?? Promise.resolve([]);
+    this.unfinished = all.then((l) => l.filter((u) => u.t !== null && nowS - u.t < 3 * 3600));
     for (const t0 = steady(); !(this.user && this.listed); await sleep(50)) if (!here() || steady() - t0 > this.backWaitMs) break;
     if (!here() || !this.user) return;
-    const me = this.user.username.toLowerCase(), nowS = Date.now() / 1000;
-    const logged = ((await this.hub.gamelog.unfinished?.(this.name).catch(() => [])) ?? []).filter((u) => u.t !== null && nowS - u.t < 3 * 3600);
+    const me = this.user.username.toLowerCase(), logged = await this.unfinished;
     const listed = [...this.tables].filter(([, tb]) => tb.black && tb.white && [tb.black, tb.white].some((n) => n.toLowerCase() === me)).map(([t]) => t);
     const ours = logged.filter((u) => [u.game.black?.name, u.game.white?.name].some((n) => String(n ?? "").toLowerCase() === me));
     for (const t of new Set([...listed, ...ours.slice(0, 3).map((u) => pokTable(u.id))])) {
       if (!here()) return;
       if (!Number.isInteger(t)) continue;
-      this.looking = this.askTable(t, ws, ours.filter((u) => pokTable(u.id) === t));
-      try { await this.looking; } finally { this.looking = null; this.back = null; }
+      const asking = this.asking = this.askTable(t, ws, ours.filter((u) => pokTable(u.id) === t));
+      try { await asking; } finally { if (this.asking === asking) { this.asking = null; this.back = null; } }
     }
   }
 
@@ -513,7 +524,7 @@ export class PlayOK implements Adapter {
     this.ws!.send(pokFrame([72, t]));
     for (const t0 = steady(); this.ws === ws && !this.stopped && !this.my; await sleep(50)) {
       const wait = steady() - t0;
-      if (b.seated ? (has(90) && has(91)) || steady() - b.flagsAt > 1500 : wait > (b.flagsAt ? Math.min(3000, this.backWaitMs) : this.backWaitMs)) break;
+      if (b.seated ? (has(90) && has(91)) || steady() - b.flagsAt > 1500 : wait > (b.flagsAt ? Math.min(3000, this.backWaitMs) : this.backWaitMs * (b.got.length ? 1 : 2))) break;
     }
     if (this.ws !== ws || this.stopped || this.my) return;
     if (!b.seated) {                                       // a finished game, somebody else's, or no such table
@@ -1181,10 +1192,13 @@ export class PlayOK implements Adapter {
   }
 
   private async playActs(op: string, m: Json): Promise<Json> {
-    if (!this.user) throw new Error("Save a PlayOK login first (Me → Servers)");
+    if (!this.user) {
+      const refused = this.connected && !this.hasLogin && this.error;
+      throw new Error(!(await this.hub.loginFor(this.name)) ? "Save a PlayOK login first (Me → Servers)" : refused || `${this.label} isn't connected yet — try again in a moment`);
+    }
     switch (op) {
       case "create_seek": {
-        await this.looking;                                // (our game from before a restart may still be on)
+        await this.looked();
         if (this.my && (this.my.z & 1) && this.my.seat >= 0) throw new Error("You're already playing at a PlayOK table");
         if (this.my) await this.leaveTable();
         const size = [9, 13, 19].includes(Number(m.size)) ? Number(m.size) : 19;
@@ -1235,7 +1249,7 @@ export class PlayOK implements Adapter {
       case "accept_seek": {
         const t = inviteTable(m.challenge_id);
         if (!Number.isInteger(t)) throw new Error("no such table");
-        await this.looking;
+        await this.looked();
         if (this.my && this.my.t !== t) {
           if ((this.my.z & 1) && this.my.seat >= 0) throw new Error("You're already playing at a PlayOK table");
           await this.leaveTable();
