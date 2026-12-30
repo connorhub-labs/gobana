@@ -84,7 +84,7 @@ test("the app: handed over on leaving the screen, Android only; WorkManager with
   const main = readFileSync(join(APP, "src", "main.ts"), "utf8").replace(/\r\n/g, "\n");
   assert.ok(main.includes('if (Capacitor.getPlatform() === "android")\n  (window as any).GobanaTurnsBackground'));
   assert.ok(main.includes("if (!isActive) void syncTurns(true);"));
-  assert.ok(main.includes("backgroundChecks(hub.adapters.values())"));
+  assert.ok(main.includes("turnHandover(hub, prefs.known, () => ConnorNet.turnSaved()"));
   const w = JAVA("TurnCheckWorker.java"), plugin = JAVA("ConnorNetPlugin.java"), act = JAVA("MainActivity.java");
   assert.ok(plugin.includes("public void turnWatch(PluginCall call)") && plugin.includes("TurnCheckWorker.configure("));
   assert.ok(act.includes("TurnCheckWorker.onScreen = true") && act.includes("TurnCheckWorker.onScreen = false"));

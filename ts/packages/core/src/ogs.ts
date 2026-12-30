@@ -1,5 +1,5 @@
 /** OGS (online-go.com): REST + its WebSocket. */
-import type { Adapter, BackgroundCheck, Hub } from "./hub";
+import { accountOf, type Adapter, type BackgroundCheck, type Hub } from "./hub";
 import { steady } from "./clock";
 // i18n: a game's result in Completed
 export const ANNULLED = "Annulled";
@@ -284,6 +284,7 @@ export class OGS implements Adapter {
   /** challenges we sent to one player (or bot): withdrawn under /me/challenges */
   private direct = new Set<Json>();
   private loginGen = 0;
+  turns = { as: "", listed: false };
   private tok: string | null = null;
   private stopped = false;
   private loginChanged = false;     // relogin(): reconnect now, without the backoff wait
@@ -355,6 +356,7 @@ export class OGS implements Adapter {
     if ((cred || tok) && u.id && !u.anonymous) {
       this.jwt = cfg.user_jwt || "";
       this.user = { id: u.id, username: u.username, ranking: u.ranking };
+      this.turns = { as: cred ? accountOf(cred[0]) : accountOf(u.username, true), listed: false };
       if (this.lastUid !== null && this.lastUid !== u.id) this.forgetAccount();
       this.lastUid = u.id;
       if (tok && !cred) {                    // kept with the sign-in, so a problem report leaves the name out (report.ts)
@@ -1390,6 +1392,7 @@ export class OGS implements Adapter {
     for (const [gid, at] of [...this.closedAt]) if (asked > at) this.closedAt.delete(gid);
     this.ovRaw = ov.active_games || [];
     await this.showOverview();
+    if (gen === this.loginGen) this.turns.listed = true;
     const ids: Json[] = [];
     for (const e of this.ovRaw) for (const c of ["black", "white"]) ids.push(((e.json || {}).players || {})[c]?.id);
     void this.askRanks(ids);

@@ -793,6 +793,10 @@ public class ConnorNetPlugin extends Plugin {
         call.resolve();
     }
 
+    /** What the "Your move" check has now: {checks, known} (a server that isn't signed in just now keeps its own). */
+    @PluginMethod
+    public void turnSaved(PluginCall call) { call.resolve(TurnCheckWorker.saved(getContext())); }
+
     /** gobana-reports#45: the "Your move" check with Gobana closed: {on, checks, title, against, known} (TurnCheckWorker). */
     @PluginMethod
     public void turnWatch(PluginCall call) {

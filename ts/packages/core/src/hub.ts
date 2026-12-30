@@ -53,11 +53,13 @@ export interface Adapter {
   /** gobana-reports#45: how the phone can ask this server "whose move is it?" with Gobana closed (Android's background
    *  check, TurnCheckWorker): one HTTP GET with this sign-in's headers, read by `kind`. null when signed out. */
   backgroundCheck?(): BackgroundCheck | null;
+  /** The login it signed in with last (accountOf), and whether that account's list of games has come since. */
+  turns?: { as: string; listed: boolean };
 }
 
 /** One background turn check (see Adapter.backgroundCheck). Kept on the device only, in the app's private storage. */
 export interface BackgroundCheck { server: string; label: string; kind: "ogs" | "dgs" | "lg"; url: string;
-  headers: Record<string, string>; me: Json }
+  headers: Record<string, string>; me: Json; account?: string }
 
 /** Every signed-in server's background check (the phone app hands them to Android when Gobana leaves the screen). */
 export function backgroundChecks(adapters: Iterable<Adapter>): BackgroundCheck[] {
@@ -66,6 +68,44 @@ export function backgroundChecks(adapters: Iterable<Adapter>): BackgroundCheck[]
     try { const c = a.backgroundCheck?.(); if (c && c.url) out.push(c); } catch { /* that server sits this one out */ }
   }
   return out;
+}
+
+/** Whose login that is, to tell one account's background check from another's. */
+export const accountOf = (user: unknown, oauth = false): string => (oauth ? "oauth:" : "") + String(user ?? "").trim().toLowerCase();
+
+/** The login a server would sign in with now: "" when none is saved, null when that can't be read just now. */
+async function savedAccount(hub: Hub, name: string): Promise<string | null> {
+  const cred = await hub.loginFor(name);
+  if (cred) return accountOf(cred[0]);
+  if (hub.modes[name] === "watch") return "";
+  if (hub.store.held.has(name)) return null;
+  const o = name === "ogs" ? await hub.store.readOauth() : null;
+  return o?.access_token ? accountOf(o.username, true) : "";
+}
+
+/**
+ * What the phone app hands to Android's background check: the checks, and the games already known to wait. A server with
+ * a saved login that isn't signed in just now (no connection yet, say) keeps the check Android has from before (`saved`),
+ * and until its list of games has come, the games known then. No saved login, or another account's: nothing is kept.
+ */
+export async function turnHandover(hub: Hub, known: string[], saved: () => Promise<{ checks?: Json[]; known?: string[] } | null>):
+    Promise<{ checks: BackgroundCheck[]; known: string[] }> {
+  const checks: BackgroundCheck[] = [], from = (server: string) => (k: string) => k.startsWith(server + ":");
+  let old: { checks?: Json[]; known?: string[] } | null | undefined;
+  for (const a of hub.adapters.values()) {
+    if (!a.backgroundCheck) continue;
+    const account = await savedAccount(hub, a.name);
+    if (account === "") { known = known.filter((k) => !from(a.name)(k)); continue; }
+    const now = backgroundChecks([a])[0], mine = now && (account === null || a.turns?.as === account) ? now : null;
+    if (mine) checks.push({ ...mine, account: a.turns?.as });
+    if (mine && a.turns?.listed) continue;
+    old ??= (await saved().catch(() => null)) ?? {};
+    const was = (old.checks ?? []).find((c) => c?.server === a.name && c.account && (account === null || c.account === account));
+    if (was && !mine) checks.push(was as BackgroundCheck);
+    known = known.filter((k) => !from(a.name)(k));
+    if (was) known.push(...(old.known ?? []).filter(from(a.name)));
+  }
+  return { checks, known };
 }
 
 /** One open page (a browser tab over /ws, or the phone app's own page). */

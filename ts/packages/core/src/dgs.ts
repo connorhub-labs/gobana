@@ -6,7 +6,7 @@
  * Needs an account. The quick suite can't post game offers or invitations: those go through DGS's own web forms.
  */
 import { steady } from "./clock";
-import { CANCELLED, type Adapter, type BackgroundCheck, type Hub } from "./hub";
+import { CANCELLED, accountOf, type Adapter, type BackgroundCheck, type Hub } from "./hub";
 import { checkHeaders, HttpSession, parseJson } from "./session";
 import { nodes, resultCode, toSnapshot } from "./sgf";
 import { errText, isObj, localShort, LOGIN_HELD, MARKS_CHANGED, playerIdArg, pyInt, qs, same, Signal, sleep, stripTags, unescapeHtml, type Json } from "./util";
@@ -415,6 +415,7 @@ export class DGS implements Adapter {
   private openInvites = new Set<number>();
   private kick = new Signal();
   private loginGen = 0;
+  turns = { as: "", listed: false };
   private stopped = false;
   private watchTimer: ReturnType<typeof setInterval> | null = null;
   private allTotal: [number, number, number] | null = null;
@@ -515,6 +516,7 @@ export class DGS implements Adapter {
       return false;
     }
     this.user = { id: cred[0], username: cred[0] }; this.error = null; this.connected = true;
+    this.turns = { as: accountOf(cred[0]), listed: false };
     return true;
   }
 
@@ -613,6 +615,7 @@ export class DGS implements Adapter {
       this.overview = games;
       await this.hub.broadcast({ ev: "games", server: this.name, games });
     }
+    if (gen === this.loginGen) this.turns.listed = true;
     if (!this.quotaLow()) await this.checkInvites().catch((e) => this.hub.platform.log.info(`DGS invitations: ${errText(e)}`));
   }
 
