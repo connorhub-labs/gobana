@@ -177,7 +177,7 @@ public class KataGoPlugin extends Plugin {
         try {
             File exe = program();
             if (!exe.isFile()) throw new IOException("this build of Gobana has no computer player");
-            File d = dir();
+            final File d = dir();
             String config = call.getString("config", "");
             File cfg = new File(d, "gobana-" + Integer.toHexString(config.hashCode()) + ".cfg");
             try (Writer w = new OutputStreamWriter(new FileOutputStream(cfg), StandardCharsets.UTF_8)) { w.write(config); }
@@ -216,7 +216,8 @@ public class KataGoPlugin extends Plugin {
                 synchronized (pr.err) {
                     for (String l : pr.err.toString().split("\n")) if (l.matches("(?i).*(error|exception|fail|could not).*")) last = l;
                 }
-                if (last != null) why += ": " + (last.length() > 200 ? last.substring(0, 200) : last);
+                // (without the folder: the words after it say what's wrong)
+                if (last != null) { last = last.replace(d.getAbsolutePath() + "/", ""); why += ": " + (last.length() > 300 ? last.substring(0, 300) : last); }
                 procs.remove(id);
                 JSObject e = new JSObject();
                 e.put("id", id);

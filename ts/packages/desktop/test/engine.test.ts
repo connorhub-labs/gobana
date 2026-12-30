@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { nodeEngine, untar } from "../src/engine-node";
+import { endedBy, nodeEngine, untar } from "../src/engine-node";
 
 const sha = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
 
@@ -19,6 +19,15 @@ function withFetch(files: Record<string, Uint8Array | string>, fn: () => Promise
   }) as typeof fetch;
   return fn().finally(() => { globalThis.fetch = real; });
 }
+
+test("KataGo's last words come with a signal too, without the folder, and long enough to say what's wrong", () => {
+  const dir = join("somewhere", "katago"), net = "kata1-b10c128-s1141046784-d204142634.bin.gz", f = join(dir, net);
+  const said = `libc++abi: terminating due to uncaught exception of type StringError: Error loading or parsing model file ${f}: Error while ungzipping file, Z_MEM_ERROR. Invalid file? File: ${f}\n`;
+  const why = endedBy(null, "SIGABRT", "Loading model\n" + said, dir);
+  assert.ok(why.startsWith(`stopped by SIGABRT: libc++abi: `) && why.includes(`model file ${net}: Error while ungzipping file, Z_MEM_ERROR.`), why);
+  assert.equal(endedBy(1, null, "Uncaught exception: bad\r\n", dir), "exit code 1: Uncaught exception: bad");
+  assert.deepEqual([endedBy(null, "SIGKILL", "", dir), endedBy(0, null, "bye", dir)], ["stopped by SIGKILL", "exit code 0"]);
+});
 
 test("the engine program and a network are downloaded, checked and kept", async () => {
   const work = mkdtempSync(join(tmpdir(), "cgkg-"));
