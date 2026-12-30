@@ -79,7 +79,8 @@ curl -fsSL https://github.com/connorhub-labs/gobana/releases/latest/download/get
 ```
 
 Gobana starts now and when you log in, and appears in your app menu. On a Raspberry Pi with no one logged in, run
-`sudo loginctl enable-linger $USER` once so it also starts at boot. To remove it, run `gobana uninstall`.
+`sudo loginctl enable-linger $USER` once so it also starts at boot. The computer player needs Ubuntu 22.04, Debian 12 or
+another system at least as new (glibc 2.35); everything else works on older ones too. To remove it, run `gobana uninstall`.
 
 ### Android
 
@@ -151,7 +152,9 @@ one (`gobana stop` there) or log that account out. To use both at once, give you
 
 - **Windows:** run `setx GOBANA_PORT 8111` in a Command Prompt, log out and in again, and open Gobana as usual.
 - **Mac:** run `GOBANA_PORT=8111 gobana autostart on` in the Terminal, and open Gobana from its icon in the menu bar.
-- **Linux:** add `export GOBANA_PORT=8111` to `~/.profile`, log out and in again, and run `gobana autostart on`.
+  In the Terminal, put `GOBANA_PORT=8111` in front of other `gobana` commands as well (`GOBANA_PORT=8111 gobana status`).
+  After installing Gobana.pkg again, run the `autostart on` line once more.
+- **Linux:** add `export GOBANA_PORT=8111` to `~/.profile` (to `~/.bash_profile` if you have that file, as on Fedora), log out and in again, and run `gobana autostart on`.
 
 While the other account's Gobana runs, `http://localhost:8101` in a browser is its page, not yours: open yours from its icon.
 
@@ -234,7 +237,8 @@ also open an issue here.
   this computer by default and refuses requests that arrive through public tunnels and proxies (Cloudflare Tunnel,
   ngrok, or an nginx/Caddy proxy passing a public client address). On your phone, use the app.
 - **Copy to another device** is the one way logins leave a device, and only when you start it: an encrypted, one-time
-  copy that expires in 5 minutes, served only to your home network.
+  copy. A computer's expires after 5 minutes and is served only to your home network. The phone app's is a code (text or
+  QR code) that expires after 15 minutes and goes where you send it; it can't be read without the passphrase on your screen.
 - It only accepts its own page: other websites open in your browser can't talk to it. It also only answers to names a
   website can't take over (localhost, IP addresses, `.local` names, this computer's name), which
   stops "DNS rebinding" tricks.

@@ -88,7 +88,7 @@ and uninstalls it, builds KataGo for each platform, and builds the APK and the i
 - Everything runs on the phone; no computer needed. Logins stay in the app's private storage.
 - In the background, Android keeps games connected with a notification; iOS gives the app about 30 seconds, then the
   connection drops and comes back when you reopen it.
-- Updates come from the store (or a new APK); OGS's OAuth sign-in returns to the app through `com.gobana.app://`.
+- The Android app updates itself from the releases on GitHub (`core/src/appupdate.ts`); OGS's OAuth sign-in returns to the app through `com.gobana.app://`.
 
 Keep the rules in CLAUDE.md here too: no password-less exposure to the internet, the page only accepts its own origin,
-logins never leave the device, experimental servers stay opt-in, no automated play.
+logins never leave the device except through Copy to another device, experimental servers stay opt-in, no automated play.
