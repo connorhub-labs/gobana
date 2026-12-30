@@ -14,6 +14,15 @@ test("versions and release notes read as the fixtures say", () => {
   for (const [a, b, want] of fx.notes) assert.deepEqual(notesBetween(fx.changelog, a, b), want, `${a}..${b}`);
 });
 
+test("another channel chosen during a check: what that check finds isn't shown for the new channel", async () => {
+  const f = fakePlatform([(r) => (r.url === `${RAW}/pyproject.toml` ? { text: 'version = "9.10.0"\n' } : undefined)]), hub = new Hub(f.platform), real = f.platform.http.request;
+  (f.platform as any).kind = "desktop"; let go = () => {}; const wait = new Promise<void>((r) => { go = r; });
+  f.platform.http.request = async (r) => { await wait; return real(r); };
+  await setDesktopChannel(hub, "stable"); const check = checkUpdate(hub); await new Promise((r) => setTimeout(r, 20));
+  await setDesktopChannel(hub, "beta"); go(); await check;
+  assert.deepEqual([hub.update.channel, hub.update.latest, hub.update.available, hub.update.error ?? null], ["beta", null, false, null]);
+});
+
 test("the check reads main's version and notes", async () => {
   const f = fakePlatform([
     (r) => (r.url === `${RAW}/pyproject.toml` ? { text: 'version = "9.10.0"\n' } : undefined),

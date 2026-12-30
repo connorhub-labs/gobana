@@ -138,6 +138,9 @@ export async function checkUpdate(hub: Hub, raw: string | CheckOptions = RAW): P
   };
   const allowLocal = /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(list);
   // the releases with the computer app, and what each offers (read in parallel; one that can't be read is skipped)
+  let ch: Awaited<ReturnType<typeof desktopChannel>> | null = null;
+  /** what this check found, unless another channel was chosen meanwhile (that one is being checked itself) */
+  const put = (found: Json) => { if (!ch || u.channel === ch.channel) Object.assign(u, found); };
   let unread = "";                                    // why one of them couldn't be read: "up to date" isn't known then
   const offers = async (stable = false): Promise<AppOffer[]> => {
     let all: Json;
@@ -156,7 +159,7 @@ export async function checkUpdate(hub: Hub, raw: string | CheckOptions = RAW): P
   };
   try {
     const desktop = hub.platform.kind === "desktop";
-    const ch = desktop ? await desktopChannel(hub) : null;
+    ch = desktop ? await desktopChannel(hub) : null;
     const mine = installedBuild(hub);
     if (ch) Object.assign(u, { channel: ch.channel, channel_chosen: ch.chosen, build: hub.platform.build ?? null });
     if (ch?.channel === "beta") {
@@ -164,7 +167,7 @@ export async function checkUpdate(hub: Hub, raw: string | CheckOptions = RAW): P
       const available = !!best && best.build > mine;
       if (!available && unread) throw new Error(unread);
       // nothing newer (or no release with the computer app yet): up to date, not an error
-      Object.assign(u, { latest: best?.version ?? null, latest_build: best?.build ?? null, tag: available ? best!.tag : null,
+      put({ latest: best?.version ?? null, latest_build: best?.build ?? null, tag: available ? best!.tag : null,
                          error: null, checked: Math.floor(Date.now() / 1000), available, notes: available ? best!.notes : [] });
       if (available) hub.platform.log.info(`update available (beta): ${hub.platform.build?.name || hub.platform.version} (${mine}) -> ${best!.version} (${best!.build}, ${best!.tag})`);
     } else {
@@ -187,18 +190,18 @@ export async function checkUpdate(hub: Hub, raw: string | CheckOptions = RAW): P
         const next = (await offers(true))[0] ?? null;
         if (!next && unread) throw new Error(unread);        // (as on Beta: "up to date" isn't known then)
         if (next && defaultChannel(next.tag) === "beta" && next.build > mine) {
-          Object.assign(u, { latest: next.version, latest_build: next.build, tag: next.tag, error: null, checked: Math.floor(Date.now() / 1000), available: true, notes: next.notes });
+          put({ latest: next.version, latest_build: next.build, tag: next.tag, error: null, checked: Math.floor(Date.now() / 1000), available: true, notes: next.notes });
           hub.platform.log.info(`update available: ${current} (${mine}) -> ${next.version} (${next.build}, ${next.tag})`);
           await hub.broadcast(hub.status());
           return;
         }
       }
-      Object.assign(u, { latest, error: null, checked: Math.floor(Date.now() / 1000), available, tag: null, latest_build: null,
+      put({ latest, error: null, checked: Math.floor(Date.now() / 1000), available, tag: null, latest_build: null,
                          notes: notesBetween(notes, hub.platform.version, latest, 12, defaultChannel(hub.platform.build?.name || "") === "beta") });
       if (u.available) hub.platform.log.info(`update available: ${current} -> ${latest}`);
     }
   } catch (e) {
-    Object.assign(u, { error: netOdd(e) ?? `couldn't check (${errText(e).slice(0, 60)})`, checked: Math.floor(Date.now() / 1000) });
+    put({ error: netOdd(e) ?? `couldn't check (${errText(e).slice(0, 60)})`, checked: Math.floor(Date.now() / 1000) });
   }
   await hub.broadcast(hub.status());
 }
