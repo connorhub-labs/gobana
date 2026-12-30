@@ -1370,19 +1370,25 @@ async function appUpd(what,body,label,okMsg){
     toast(typeof okMsg==="function"?okMsg(r.app):tr(okMsg),"ok"); updDot(); if(S.tab==="profile"&&!S.game) meDraw(); return r.app; }
   catch(x){ toast(trT("{0} failed: {1}",tr(label),tr(x.message)),"bad",7000); if(S.tab==="profile"&&!S.game) meDraw(); return null; }
 }
+/** What a tap on Install did: "started" only when something was */
+function auStarted(a){
+  if(a.status==="failed") throw new Error(a.error||"failed");
+  return a.status==="needs_permission"?tr("First allow Gobana to install apps (Android asks once), then tap Install."):a.status==="ready"&&a.waiting?trT("Waiting: {0}",tr(a.waiting))
+    :a.status==="up_to_date"?tr("You're up to date ✓"):a.status==="nothing"?tr("Checked ✓ Nothing on this channel yet"):tr("Update started ✓");
+}
 /* on mobile data a new version waits for a yes, like the computer player's download */
 function appMeteredAsk(){
   const el=sheet("aumetered","On mobile data",`<b>You're on mobile data</b>
     <div style="margin:8px 0 14px">The new version is a big download. On mobile data that uses your data allowance and can cost money.</div>
     <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="b" id="am_wait">Wait for Wi-Fi</button><button class="b pri" id="am_go">Download anyway</button></div>`);
   el.querySelector("#am_wait").onclick=()=>el.remove();
-  el.querySelector("#am_go").onclick=()=>{ el.remove(); appUpd("install",{metered_ok:true},"Starting the update","Update started ✓"); };
+  el.querySelector("#am_go").onclick=()=>{ el.remove(); appUpd("install",{metered_ok:true},"Starting the update",auStarted); };
   setTimeout(()=>el.querySelector("#am_go")?.focus(),0);
 }
 function bindAppUpdate(){
   const chk=$("#auChk"), inst=$("#auInst"), allow=$("#auAllow"), auto=$("#auAuto");
   if(chk) chk.onclick=()=>{ chk.disabled=true; appUpd("check",{},"Checking for updates",a=>a.status==="failed"?trT("Couldn't check: {0}",tr(a.error||"")):a.status==="nothing"?tr("Checked ✓ Nothing on this channel yet"):a.offer&&a.offer.versionCode>(a.installed?.code||0)?trT("Version {0} is available ✓",a.offer.version):tr("You're up to date ✓")); };
-  if(inst) inst.onclick=()=>{ inst.disabled=true; appUpd("install",{},"Starting the update",a=>a.status==="ready"&&a.waiting?trT("Waiting: {0}",tr(a.waiting)):tr("Update started ✓")); };
+  if(inst) inst.onclick=()=>{ inst.disabled=true; appUpd("install",{},"Starting the update",auStarted); };
   if(allow) allow.onclick=()=>appUpd("allow",{},"Opening Android's settings","Turn on Allow from this source, then come back ✓");
   if(auto) auto.onclick=()=>{ const on=!auto.classList.contains("on"); auto.disabled=true;
     appUpd("settings",{auto:on},on?"Turning on automatic updates":"Turning off automatic updates",on?"Automatic updates on ✓":"Automatic updates off ✓"); };
@@ -1403,7 +1409,7 @@ function appUpdNotices(){
     const perm=a.status==="needs_permission";
     const el=sheet("auReady","Gobana update ready",`<b>Gobana update ready: tap to install</b><div class="sub" style="margin-top:6px">${perm?"First allow Gobana to install apps (Android asks once), then tap Install.":`Version ${esc(a.offer?.version||"")} is downloaded. Android asks you to confirm.`}</div>
       <div class="actions">${perm?`<button class="b" id="auRAllow">Allow</button>`:""}<button class="b pri" id="auRInst">Install</button><button class="b" id="auRLater">Later</button></div>`);
-    el.querySelector("#auRInst").onclick=()=>{ el.remove(); appUpd("install",{},"Starting the update","Update started ✓"); };
+    el.querySelector("#auRInst").onclick=()=>{ el.remove(); appUpd("install",{},"Starting the update",auStarted); };
     const al=el.querySelector("#auRAllow"); if(al) al.onclick=()=>appUpd("allow",{},"Opening Android's settings","Turn on Allow from this source, then come back ✓");
     el.querySelector("#auRLater").onclick=()=>el.remove();
     a.banner=false; seen("banner");

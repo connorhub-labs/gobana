@@ -21,6 +21,6 @@ public class UpdateReceiver extends BroadcastReceiver {
             AppUpdatePlugin.post(c, 2, title, text,c.getPackageManager().getLaunchIntentForPackage(c.getPackageName()));
             return;
         }
-        if (AppUpdatePlugin.ACTION_STATUS.equals(i.getAction())) AppUpdatePlugin.result(i);
+        if (AppUpdatePlugin.ACTION_STATUS.equals(i.getAction())) AppUpdatePlugin.result(c, i);
     }
 }
