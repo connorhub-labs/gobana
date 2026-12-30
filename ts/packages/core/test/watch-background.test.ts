@@ -27,7 +27,7 @@ function load() {
     submit: async (label: string, op: string, a: any, ok: string) => { toasts.push([label + "â€¦", "wait"]); const d = await ctx.call(op, a); toasts.push([ok, "ok"]); return d; },
     showTab: (t: string) => { tabs.push(t); ctx.S.tab = t; ctx.closeGame(true); },
     renderGame: () => { rendered++; }, chatDraftSave() {}, chatDraftLoad() {}, setGlinks() {}, gtoolsRows() {}, clearPlayers() {}, turnClear() {}, srvState: () => ["ok"],
-    history: { replaceState() {} }, location: { pathname: "/" }, window: { scrollTo() {} }, setTimeout,
+    history: { replaceState() {} }, location: { pathname: "/" }, window: { scrollTo() {}, addEventListener() {} }, setTimeout,
     document: { querySelectorAll: () => [], body: { classList: { add() {}, remove() {} } } }, console,
   };
   vm.createContext(ctx);
