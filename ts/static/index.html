@@ -1064,17 +1064,17 @@ function onEvent(m){
         if(i>=0) c[i]=m.line; else c.push(m.line); renderChat(); if(!m.line.mine) play("stone"); }
       else if(m.line && !m.line.mine && !bgOne) toast(`${LABEL[m.server]} · ${m.line.user}: ${chatText(m.line)}`,"info",6000);
       break;
-    case "undo": if(isCur(m,m.game_id)){ const was=S.game.undo; S.game.undo=m.undo; renderUndo();
+    case "undo": if(isCur(m,m.game_id)){ const was=S.game.undo; S.game.undo=m.undo; renderActions();
         if(m.undo&&m.undo.state==="asked"&&m.undo.role!==S.game.me) toast(`${m.undo.by||"Your opponent"} asks to undo their last move`,"wait",8000);
         else if(!m.undo&&was&&was.role===S.game.me&&was.state==="asked") m.accepted?toast("Undo accepted ✓","ok",4000):toast(m.timed_out?"No answer in time — your undo request ran out":m.declined?"Undo declined":"Undo request closed","wait",4000); }
       else if(m.undo&&m.undo.state==="asked"&&!bgOne) toast(`${LABEL[m.server]}: ${m.undo.by||"your opponent"} asks for an undo — open the game to answer`,"wait",8000);
       break;
-    case "draw": if(isCur(m,m.game_id)){ const was=S.game.draw; S.game.draw=m.draw; renderDraw();
+    case "draw": if(isCur(m,m.game_id)){ const was=S.game.draw; S.game.draw=m.draw; renderActions();
         if(m.draw&&m.draw.state==="asked"&&m.draw.role!==S.game.me) toast(`${m.draw.by||"Your opponent"} offers a draw`,"wait",8000);
         else if(!m.draw&&was&&was.role===S.game.me&&was.state==="asked") toast(m.timed_out?"No answer in time — your draw offer ran out":m.declined?"Draw offer declined":"Draw offer closed","wait",4000); }
       else if(m.draw&&m.draw.state==="asked"&&!bgOne) toast(`${LABEL[m.server]}: ${m.draw.by||"your opponent"} offers a draw — open the game to answer`,"wait",8000);
       break;
-    case "count": if(isCur(m,m.game_id)){ S.game.count=m.count; renderCount();
+    case "count": if(isCur(m,m.game_id)){ S.game.count=m.count; renderActions();
         if(m.count&&m.count.state==="asked"&&m.count.role!==S.game.me) toast(`${m.count.by||"Your opponent"} asks to count the game`,"wait",8000);
         else if(m.count&&m.count.state==="result") toast(m.count.text||"Fox's count is ready","wait",8000); }
       else if(m.count&&(m.count.state==="asked"||m.count.state==="result")&&!bgOne) toast(`${LABEL[m.server]}: counting in one of your games — open it to answer`,"wait",8000);
@@ -3849,7 +3849,9 @@ function renderActions(){
   // (a game against the computer that isn't saved says so to the end)
   if(g.phase!=="play"&&g.server==="computer"&&!g.archived&&g.status_note) stt.innerHTML+=`<div class="sub">${esc(trT(g.status_note,...(g.status_vars||[])))}</div>`;
   // (the same buttons: left in place, or a press just as the clock updates would hit nothing)
-  if(a._h!==h||!a.firstChild){ a.innerHTML=h; a._h=h; } a.classList.toggle("g2", g.phase==="play" && !!g.me);
+  if(a._h!==h||!a.firstChild){ const at=document.activeElement, on=at&&at.id&&a.contains(at)?at.id:""; a.innerHTML=h; a._h=h;
+    if(on) document.getElementById(on)?.focus({preventScroll:true}); }                  // (the keyboard stays on its button)
+  a.classList.toggle("g2", g.phase==="play" && !!g.me);
   // two equal columns; an odd one out at the end takes the whole row instead of leaving a gap (gobana-reports#55)
   if(a.classList.contains("g2")){ const bs=[...a.children].filter(e=>e.matches("button.b:not(.quiet)")&&!e.style.gridColumn); if(bs.length%2) bs[bs.length-1].style.gridColumn="1/-1"; }
   const on=(id,f)=>{const e=$("#"+id); if(e) e.onclick=f};
