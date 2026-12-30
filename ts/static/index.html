@@ -1790,7 +1790,7 @@ function renderHistory(el){
   el.innerHTML=h; bindGamesTabs(el);
   if($("#holder")) $("#holder").onclick=()=>{ S.histN=show+300; S.histAsk=!!d.more; histRest(); renderGames(); };
   $("#hrefresh").onclick=()=>loadHistory(true);
-  el.querySelectorAll("[data-hg]").forEach(c=>c.onclick=()=>openArchived(c.dataset.hs, c.dataset.hg, c.dataset.hl));
+  el.querySelectorAll("[data-hg]").forEach(c=>c.onclick=()=>{ S.histAt=window.scrollY; openArchived(c.dataset.hs, c.dataset.hg, c.dataset.hl); });
   if(((!d && !S.histFailed) || S.histStale) && !S.histLoading){ S.histStale=false; loadHistory(false); }
 }
 /* a game of mine just ended: the Completed list is out of date. Servers can take a moment to file
@@ -3119,7 +3119,7 @@ function closeGame(silent,keep){
   $("#game").style.display="none"; $("#tabs").style.display=""; document.body.classList.remove("ingame"); history.replaceState(null,"",location.pathname);
   if(keep) bgKeep(was);                       // (still subscribed: see "a watched game kept open" below)
   else if(!archived) call("close",{server,game_id:id}).catch(()=>{});
-  if(!silent) showTab(S.tab);
+  if(!silent){ showTab(S.tab); if(archived&&S.tab==="games"&&S.gtab==="done") window.scrollTo(0,S.histAt||0); }
 }
 $("#back").onclick=()=>closeGame(false);
 /* A link to a game (#ogs/123): the page started with it, or it was typed or clicked while the page is open (Gobana's own
@@ -3469,7 +3469,7 @@ function renderGame(){
   eb.hidden=!estOk; eb.textContent=tr(estOn?"Hide estimate":"Estimate score"); eb.classList.toggle("pri",estOn); eb.setAttribute("aria-pressed",String(estOn));
   gtoolsRows();
   if($("#gai")) $("#gai").onclick=e=>{ e.preventDefault(); if(ready(S.game)&&!myActive(S.game)) aiAnalyze(gameAiSrc(S.game)); };
-  if($("#gpic")) $("#gpic").onclick=e=>{ e.preventDefault(); const sv=bzWhole(document.querySelector("#boardwrap svg")); saveBoardPicture(sv,`${(LABEL[g.server]||g.server).replace(/[^A-Za-z0-9]+/g,"")}-${g.id}-move${(g.moves||[]).length}.png`,"save"); };
+  if($("#gpic")) $("#gpic").onclick=e=>{ e.preventDefault(); const sv=bzWhole(document.querySelector("#boardwrap svg")); saveBoardPicture(sv,`${(LABEL[g.server]||g.server).replace(/[^A-Za-z0-9]+/g,"")}-${g.id}-move${S.view??(g.moves||[]).length}.png`,"save"); };
   if($("#gnotes")) $("#gnotes").onclick=e=>{ e.preventDefault(); if(ready(S.game)) showGameNotes(S.game); };
   if($("#gsgf")) $("#gsgf").onclick=e=>{ e.preventDefault(); saveSgf(S.game,"save"); };
   if($("#gshare")) $("#gshare").onclick=e=>{ e.preventDefault(); saveSgf(S.game,"share"); };
@@ -4788,6 +4788,7 @@ async function boardPng(svg){
   const cs=getComputedStyle(document.documentElement), v=k=>cs.getPropertyValue(k).trim();
   let src=new XMLSerializer().serializeToString(svg).replace(/var\(--(wood2?|accent|warn|bad|text|panel|line)\)/g,(m,k)=>v("--"+k)||"#dcb36b");
   if(!/xmlns=/.test(src)) src=src.replace("<svg","<svg xmlns=\"http://www.w3.org/2000/svg\"");
+  if(!LOOK.coords) src=src.replace(/<text[^>]* fill="#5a4320"[^>]*>[^<]*<\/text>/g,"");
   if(LOOK.stones==="flat") src=src.replace(/url\(#r?gk\)/g,"#151515").replace(/url\(#r?gw\)/g,"#f4f4f0");
   const vb=svg.viewBox.baseVal, scale=Math.min(3,1600/Math.max(vb.width,1)), w=Math.round(vb.width*scale), h=Math.round(vb.height*scale);
   src=src.replace("<svg",`<svg width="${w}" height="${h}"`);
@@ -7260,7 +7261,9 @@ function renderPlayers(){
     const n=el.querySelector(".n"), tap=p.name&&g.me!==color&&INFO_SERVERS.has(g.server);
     // (rengo: the player of each team to move now; on your team it may be a team mate)
     const mine=g.me===color&&g.server!=="computer"?(g.rengo&&g.me_id!=null&&p.id!=g.me_id?tr("your team"):"you"):"";   // (against the computer the name already says You)
-    n.innerHTML=`<span class="dot ${dot}"></span>${tap?`<span style="text-decoration:underline dotted;cursor:pointer" title="Player">${esc(p.name)}</span>`:esc(p.name)} <span class="sub">${esc(rankShow(p.rank))}</span>${mine?` <span class="sub">· ${mine}</span>`:""}`;
+    // (a name as its player wrote it, also "Home" or "Pass"; a game without names has only Black and White, and those are translated)
+    const name=!p.name||g.server==="computer"||(p.id==null&&/^(Black|White|You)$/.test(p.name))?esc(p.name):`<bdi data-noi18n>${esc(p.name)}</bdi>`;
+    n.innerHTML=`<span class="dot ${dot}"></span>${tap?`<span style="text-decoration:underline dotted;cursor:pointer" title="Player">${name}</span>`:name} <span class="sub">${esc(rankShow(p.rank))}</span>${mine?` <span class="sub">· ${mine}</span>`:""}`;
     n.onclick=tap?()=>playerInfo(g.server,p.name,p.id):null;
     const [txt,low]=clockText(cl,color); const c=el.querySelector(".c");
     c.textContent=[txt+(stopped?" · "+tr("paused"):""),st.caps[ci]?trT("{0} cap",st.caps[ci]):""].filter(Boolean).join("  · "); c.classList.toggle("low",low&&!stopped);
