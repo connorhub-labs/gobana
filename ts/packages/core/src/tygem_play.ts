@@ -43,12 +43,22 @@ const roomAt = (cmd: number) => (cmd === 69 || cmd === 70 ? 32 : 0);
  *  still lets us in that way, and one that's silent is given up. */
 export const signInLimit = (ms: number, unanswered: number) => ms * Math.min(4, 2 ** unanswered);
 
+/** A connection to Tygem that opens within `ms` (signInLimit). One that opens later, or after `gaveUp`, is closed at once. */
+export async function openWithin(open: Promise<WebSocketConn>, ms: number, why: string, late: () => void, gaveUp?: Promise<never>): Promise<WebSocketConn> {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, no) => { t = setTimeout(() => { late(); no(new Error(why)); }, ms); });
+  try { return await Promise.race([open, limit, ...(gaveUp ? [gaveUp] : [])]); }
+  catch (e) { void open.then((ws) => ws.close(), () => {}); throw e; }
+  finally { clearTimeout(t); }
+}
+
 /** A second connection to one working server, for rooms on it. Signs in with the room server's login key. */
 class WorkerLink {
   ws: WebSocketConn | null = null;
   key = 0;
   ready: Deferred<void> | null = null;
   private pending: [number, Uint8Array][] = [];
+  private slow = 0;
   constructor(private s: PlaySession, public idx: number, public url: string) {}
 
   async start() {
@@ -57,7 +67,7 @@ class WorkerLink {
     this.key = 0;
     const ready = this.ready;
     try {
-      const ws = await withTimeout(this.s.platformWs(this.url), 10000, "Tygem's game server didn't answer");
+      const ws = await openWithin(this.s.platformWs(this.url), signInLimit(10000, this.slow), "Tygem's game server didn't answer", () => this.slow++);
       this.ws = ws;
       const split = new PacketSplitter();
       let queue: Promise<void> = Promise.resolve();
@@ -1465,6 +1475,7 @@ export class PlaySession {
     this.gen++; this.switching = true;
     try {
       if (this.online) await this.closeRequests(RSP.SETUP).catch(() => {});
+      this.opening?.reject(new Error(LOGIN_CHANGED));
       this.ws?.close();
       for (let i = 0; i < 60 && this.running; i++) await sleep(50);
       this.ws = null; this.me = null; this.running = false; this.signedAs = null;
@@ -1541,7 +1552,10 @@ export class PlaySession {
     this.ws.sendBinary(addCrc(cat(be([4 + body.length, 2], [19, 1], [cmd, 1]), body), this.key));
   }
 
-  /** how long Tygem may take to answer the sign-in (and as long again for our own details); longer after unanswered ones */
+  /** a connection being opened: rejected when it isn't wanted any more */
+  private opening: Deferred<never> | null = null;
+  /** how long opening the connection may take, and Tygem's answer to the sign-in (and as long again for our own details);
+   *  longer after unanswered ones */
   signInMs = 10_000;
   private unanswered = 0;
   private answered = false;
@@ -1553,7 +1567,9 @@ export class PlaySession {
     let limit: ReturnType<typeof setInterval> | null = null;
     try {
       if (!cred) throw new Error("Save your Tygem login first (Me → Servers)");
-      const ws = await withTimeout(this.o.hub.platform.ws.connect(this.o.playUrl?.() ?? PLAY_URL, { Origin: "http://localhost" }), 10000, "Tygem didn't answer");
+      const opening = this.opening = new Deferred<never>();
+      const ws = await openWithin(this.platformWs(this.o.playUrl?.() ?? PLAY_URL), signInLimit(this.signInMs, this.unanswered), "Tygem didn't answer", () => this.unanswered++, opening.promise)
+        .finally(() => { this.opening = null; });
       if (!ws.onBinary || !ws.sendBinary) throw new Error("this device can't send binary WebSocket messages");
       if (gen !== this.gen || this.closing) { ws.close(); throw new Error(LOGIN_CHANGED); }
       this.ws = ws; this.key = 0;
@@ -1591,7 +1607,7 @@ export class PlaySession {
     } catch (e) {
       this.error = errText(e);
       this.log(`Tygem play session: ${this.error}`);
-      if (!this.ws) await this.o.refreshServers?.().catch(() => false);   // (never connected: the server may have moved)
+      if (!this.ws && gen === this.gen && !this.closing) await this.o.refreshServers?.().catch(() => false);   // (never connected: the server may have moved)
     } finally {
       if (this.idleTimer) clearInterval(this.idleTimer);
       if (limit) clearInterval(limit);
@@ -1622,6 +1638,7 @@ export class PlaySession {
     this.closing = true;
     // requests to us still open: answered before we go, so the other side isn't left waiting on them
     if (this.online) await this.closeRequests(RSP.SETUP).catch(() => {});
+    this.opening?.reject(new Error(LOGIN_CHANGED));
     this.ws?.close();
   }
 

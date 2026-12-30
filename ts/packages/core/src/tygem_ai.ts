@@ -4,10 +4,11 @@
  * and sends the result (GAME_DONE_IND, 114) at the end.
  */
 import type { WebSocketConn } from "./platform";
-import { steadyS } from "./clock";
+import { steady, steadyS } from "./clock";
 import type { Hub } from "./hub";
 import { cat, utf8 } from "./bytes";
 import { addCrc, be, loginBody, PacketSplitter, pongValue, u32 } from "./tygem";
+import { openWithin, signInLimit } from "./tygem_play";
 import { Deferred, errText, Mutex, sleep, withTimeout, type Json } from "./util";
 
 export const AI_URL = "ws://121.189.9.18:12430";
@@ -174,6 +175,8 @@ export class AIGame {
   }
 
   // ---------- connection ----------
+  /** tries in a row whose connection didn't open in time (signInLimit) */
+  private static slow = 0;
   private async send(cmd: number, body: Uint8Array = new Uint8Array()) {
     if (!this.ws?.sendBinary) throw new Error("Tygem's AI server isn't connected");
     this.ws.sendBinary(addCrc(cat(be([4 + body.length, 2], [19, 1], [cmd, 1]), body), this.key));
@@ -182,8 +185,9 @@ export class AIGame {
   async connect() {
     const cred = await this.o.readCred();
     if (!cred) throw new Error("Save your Tygem login first (Me → Servers)");
-    const ws = await withTimeout(this.o.hub.platform.ws.connect(AI_URL, { Origin: "http://localhost" }), 10000, "Tygem's AI server didn't answer");
+    const t0 = steady(), ws = await openWithin(this.o.hub.platform.ws.connect(AI_URL, { Origin: "http://localhost" }), signInLimit(10000, AIGame.slow), "Tygem's AI server didn't answer", () => AIGame.slow++);
     if (!ws.onBinary || !ws.sendBinary) throw new Error("this device can't send binary WebSocket messages");
+    if (steady() - t0 < 10000) AIGame.slow = 0;
     this.ws = ws;
     this.loginWait = new Deferred<[number, number]>();
     const split = new PacketSplitter();
