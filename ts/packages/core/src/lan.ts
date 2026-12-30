@@ -133,6 +133,8 @@ export class LanLobby {
   private lastChat = new Map<string, number[]>();
   /** host: direct challenges between members, waiting for an answer */
   private challenges = new Map<string, { from: string; to: string; name: string; size: number; color: "black" | "white" | "auto"; at: number }>();
+  /** ...and those that ended because their two people began a game */
+  private matched = new Set<string>();
   /** ...and how long: then the challenger hears there was no answer */
   challengeMs = 120_000;
   /** every device: the open challenges to it (by id) and its own (by whom it challenged). Only the host has them all, so they
@@ -316,7 +318,7 @@ export class LanLobby {
   }
   /** We left, or the lobby has another host, who knows nothing of the challenges that were open: whoever asked hears it */
   private challengesOff(tell: boolean): void {
-    this.challenges.clear();
+    this.challenges.clear(); this.matched.clear();
     for (const id of [...this.asked.keys()]) this.challengeDone(id);
     const now = steady(), names = [...this.asking.values()].filter((a) => now - a.at < this.challengeMs).map((a) => a.name);
     this.asking.clear();
@@ -505,6 +507,7 @@ export class LanLobby {
       }
       case "answer": {
         const c = this.challenges.get(String(x.id));
+        if (this.matched.has(String(x.id))) return;           // (they said yes to each other: their game has begun)
         if (!c || c.to !== pid) { if (x.yes) this.notice(pid, "That challenge isn't open any more"); return; }
         this.challenges.delete(String(x.id));
         if (!x.yes) return this.notice(c.from, `${mem.name} said no to your game`);
@@ -519,6 +522,8 @@ export class LanLobby {
   }
 
   private makeMatch(size: number, black: string, white: string): void {
+    // (what these two still asked each other is settled by this game)
+    for (const [id, c] of this.challenges) if ((c.from === black && c.to === white) || (c.from === white && c.to === black)) { this.challenges.delete(id); this.matched.add(id); }
     const L = this.lobby!; const name = (p: string) => L.members.find((m) => m.pid === p)?.name || "Player";
     const info: GameInfo = { gid: rid(), club: L.club?.id, at: Date.now(), size, komi: komiFor(size), black, white, blackName: name(black), whiteName: name(white) };
     for (const p of [black, white]) {
@@ -759,6 +764,7 @@ export class LanLobby {
     this.want = { seek: null, match: null };
     const peer = info.black === this.me.pid ? info.white : info.black;
     this.asking.delete(peer);
+    for (const [id, a] of [...this.asked]) if (a.from === peer) this.challengeDone(id);
     this.games.set(info.gid, { info, peer, addr: null, line: null, ended: false, tries: 0, closing: null });
     this.records.set(info.gid, { info, peer, moves: [], resigned: 0, at: Date.now() });
     if (this.records.size > 30) for (const k of this.records.keys()) if (!this.games.has(k)) { this.records.delete(k); break; }
