@@ -760,6 +760,11 @@ function submit(label, op, args={}, okMsg){
   const p=submitOnce(label,op,args,okMsg).finally(()=>{ if(SUBMITS.get(key)===p) SUBMITS.delete(key); });
   SUBMITS.set(key,p); return p;
 }
+/* A button that turns into its opposite in the same place (Start automatch, Stop searching): the second tap of a double tap would
+   undo the first. swapped notes, each time the button is drawn, when its meaning changed; a tap within 0.6 s of that isn't meant for it. */
+const SWAP=new Map();
+function swapped(key,on){ const w=SWAP.get(key); if(!w||w.on!==on) SWAP.set(key,{on,at:w?mono():-1e9}); }
+const tooSoon=key=>mono()-SWAP.get(key).at<600;
 async function submitOnce(label, op, args, okMsg){
   const L=tr(label);                                   // "Playing D4" → its own piece, then put in the sentences below
   toast(L+"…","wait",0);
@@ -2390,8 +2395,8 @@ async function amSizeOk(k){
 }
 function wireAutomatch(k){
   const b=$("#am_go"), card=$("#amcard"), upd=$("#am_upd"); if(!b) return;
-  const on=()=>!!S.status?.servers?.[k]?.automatch;
-  b.onclick=async()=>{
+  const on=()=>!!S.status?.servers?.[k]?.automatch; swapped("automatch "+k,on());
+  b.onclick=async()=>{ if(tooSoon("automatch "+k)) return;
     if(on()) return submit("Stopping automatch","automatch_stop",{},"Automatch stopped ✓").catch(()=>{});
     if(!await amSizeOk(k)) return;
     const o=amVals(k);
@@ -5896,10 +5901,11 @@ function bindLocal(){
   on("laddrgo",()=>{ const m=/^\s*(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})\s*$/.exec($("#laddr").value||""); if(!m) return toast("Type the address the host shows, like 192.168.1.20:40123","wait",4000);
     submit("Joining","lan_join",{ip:m[1],port:+m[2]},"Joined ✓").then(s=>{LANS.st=s;renderLocal();clubsReload();}).catch(()=>{}); });
   on("lleave",async()=>{ if(!await askConfirm("Leave the lobby?","Leave")) return; submit("Leaving","lan_leave",{},"Left the lobby").then(s=>{LANS.st=s;renderLocal();}).catch(()=>{}); });
-  on("lmatch",()=>submit("Looking for a match","lan_match",{size:+$("#lsize").value},"Looking ✓ You'll be paired with the next person who asks").catch(()=>{}));
-  on("lunmatch",()=>submit("Stopping","lan_unmatch",{},"Stopped looking").catch(()=>{}));
-  on("lseek",()=>submit("Posting your offer","lan_seek",{size:+$("#lsize").value,color:$("#lcolor").value},"Offer posted ✓").catch(()=>{}));
-  on("lunseek",()=>submit("Withdrawing","lan_unseek",{},"Offer withdrawn").catch(()=>{}));
+  const swap=(key,yes,no,f,g)=>{ const up=!!$("#"+no); if(!up&&!$("#"+yes)) return; swapped(key,up); on(yes,()=>tooSoon(key)||f()); on(no,()=>tooSoon(key)||g()); };
+  swap("match","lmatch","lunmatch",()=>submit("Looking for a match","lan_match",{size:+$("#lsize").value},"Looking ✓ You'll be paired with the next person who asks").catch(()=>{}),
+    ()=>submit("Stopping","lan_unmatch",{},"Stopped looking").catch(()=>{}));
+  swap("offer","lseek","lunseek",()=>submit("Posting your offer","lan_seek",{size:+$("#lsize").value,color:$("#lcolor").value},"Offer posted ✓").catch(()=>{}),
+    ()=>submit("Withdrawing","lan_unseek",{},"Offer withdrawn").catch(()=>{}));
   qa("[data-lacc]",b=>submit("Accepting","lan_accept",{seek:b.dataset.lacc},"Accepted ✓ Starting the game").catch(()=>{}));
   qa("[data-lopen]",b=>{ const rv=RV.list.find(r=>r.local?.gid===b.dataset.lopen); if(rv){ RV.cur=rv.id; RV.mode="reviews"; showTab("review"); } });
   const send=()=>{ const i=$("#lmsg"), t=(i.value||"").trim(); if(!t) return; i.value=""; lsend(t); };
