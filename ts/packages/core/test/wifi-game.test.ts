@@ -172,6 +172,25 @@ test("Club game: an older Gobana on the other side, whose answer can't change: o
   } finally { await g.stop(); }
 });
 
+test("Club game: the question goes on while the other device can't be reached, and ends when the game is gone", async () => {
+  const g = await clubGame(25);
+  try {
+    g.A.drop(); await until(() => !g.la.games.get(g.gid)?.line); const G = (g.la as any).games.get(g.gid);
+    // given up after half an hour, their answer already here: ours counts; without it, it can't any more
+    const s = (g.la as any).resultOf(g.gid); G.ended = true; await assert.rejects(g.tap(g.A, "black"), /^Error: That game isn't here any more$/); assert.equal(s.mine, undefined);
+    const body = { gid: g.gid, club: g.id, size: 9, komi: G.info.komi, black: G.info.black, white: G.info.white, winner: "black", at: G.info.at, moves: 0 };
+    s.theirs = { body, sig: await g.B.hub.clubs!.me.sign(body) }; assert.equal((await g.tap(g.A, "black") as any).recorded, true);
+  } finally { await g.stop(); }
+});
+test("the page: only the answer that the game is gone ends \"Who won?\"", async () => {
+  let why = ""; const rv: any = { id: "x", local: { gid: "g1", club: "c" } }, asked: string[] = [];
+  const c = run(["netRv", "rvNow", "reportClubResult"], { rvSave() {}, netShown() {}, reviewSgf: () => "(;)", call: async (_o: string, a: any) => { asked.push(a.winner); throw new Error(why); } }); c.RV.list = [rv];
+  const tap = async () => { c.reportClubResult(rv, "black"); for (let i = 0; i < 9; i++) await Promise.resolve(); };
+  why = "no answer from Gobana"; await tap(); assert.deepEqual([rv.local.reported, rv.local.gone], [null, undefined]); assert.match(c.toasts.at(-1), /^Couldn't report the result: no answer/);
+  why = "That game isn't here any more"; await tap(); assert.deepEqual([rv.local.reported, rv.local.gone], [null, true]); assert.equal(c.toasts.at(-1), "This result can't be counted any more");
+  await tap(); assert.equal(asked.length, 2, "not asked again");
+});
+
 test("Wi-Fi game: an older Gobana on the other side: its page answers the question for its position, and gets ours", async () => {
   const net = new FakeNet(), g = await start(net, 5);
   try {

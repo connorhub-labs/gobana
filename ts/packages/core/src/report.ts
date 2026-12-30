@@ -85,7 +85,7 @@ const HELD = "<[A-Za-z][A-Za-z ]{0,29}>";
 const held = (v: string) => new RegExp(`^${HELD}$`).test(v);
 
 /** An email address (the relay, worker/report.js, has the same line). A version (ws@8.18.0) or a picture (icon@2x.png) isn't one. */
-export const EMAIL = /(?<![\p{L}\p{N}\p{M}_.+%!#'&\/~-])[\p{L}\p{N}\p{M}_.+%!#'&\/~-]+@(?:[\p{L}\p{N}\p{M}_-]+\.)+(?!(?:png|jpe?g|gif|svg|webp|js|ts|css|json)(?![\p{L}\p{N}]))(?:xn--[a-z0-9-]+|[\p{L}\p{M}]{2,})/giu;
+export const EMAIL = /(?<![\p{L}\p{N}\p{M}_.+%!#'&\/~-])[\p{L}\p{N}\p{M}_.+%!#'&\/~-]+(?:@|%40|＠)(?:[\p{L}\p{N}\p{M}_-]+\.)+(?!(?:png|jpe?g|gif|svg|webp|js|ts|css|json)(?![\p{L}\p{N}]))(?:xn--[a-z0-9-]+|[\p{L}\p{M}]{2,})/giu;
 
 /** Strip what a bug report must not contain: saved logins and tokens, passwords, home folder paths, emails, account
  *  names, IP addresses, and @mentions (which would ping people on GitHub). */

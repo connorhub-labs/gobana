@@ -3410,5 +3410,16 @@
 "Closed a review you hadn't used for a while ({0}) to make room": "Se ha cerrado una revisión que no usabas desde hace tiempo ({0}) para hacer sitio",
 "Annulled": "Anulada",
 "the download was damaged (its checksum didn't match): try again": "la descarga estaba dañada (la suma de comprobación no coincidía): inténtalo de nuevo",
-"couldn't keep the file": "no se pudo guardar el archivo"
+"couldn't keep the file": "no se pudo guardar el archivo",
+"All reviews": "Todos los análisis",
+"All reviews ({0})": "Todos los análisis ({0})",
+"Select all": "Seleccionar todo",
+"Close selected": "Cerrar los seleccionados",
+"Close reviews": "Cerrar análisis",
+"Reviews closed": "Análisis cerrados",
+"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "¿Cerrar los análisis seleccionados? Al menos uno tiene notas o variantes tuyas, o es una partida jugada en este dispositivo. Esos no se pueden volver a abrir (guárdalos antes como SGF para conservarlos).",
+"This result can't be counted any more": "Este resultado ya no se puede contar",
+"The newest {0} finished games": "Las {0} partidas terminadas más recientes",
+"The newest {0} of {1} finished games": "Las {0} más recientes de {1} partidas terminadas",
+"Show older": "Mostrar anteriores"
 }

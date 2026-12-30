@@ -3410,5 +3410,16 @@
 "Closed a review you hadn't used for a while ({0}) to make room": "ปิดการรีวิวที่ไม่ได้ใช้มาสักพัก ({0}) เพื่อให้มีที่ว่าง",
 "Annulled": "ผลถูกยกเลิก",
 "the download was damaged (its checksum didn't match): try again": "ไฟล์ที่ดาวน์โหลดเสียหาย (ค่าตรวจสอบไม่ตรงกัน): ลองอีกครั้ง",
-"couldn't keep the file": "บันทึกไฟล์ไม่สำเร็จ"
+"couldn't keep the file": "บันทึกไฟล์ไม่สำเร็จ",
+"All reviews": "การทบทวนทั้งหมด",
+"All reviews ({0})": "การทบทวนทั้งหมด ({0})",
+"Select all": "เลือกทั้งหมด",
+"Close selected": "ปิดที่เลือก",
+"Close reviews": "ปิดการทบทวน",
+"Reviews closed": "ปิดการทบทวนแล้ว",
+"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "ปิดการทบทวนที่เลือกไหม มีอย่างน้อยหนึ่งรายการที่มีบันทึกหรือรูปแปรของคุณ หรือเป็นเกมที่เล่นบนอุปกรณ์นี้ รายการเหล่านั้นจะเปิดอีกไม่ได้ (บันทึกเป็น SGF ก่อนหากต้องการเก็บไว้)",
+"This result can't be counted any more": "นับผลนี้ไม่ได้แล้ว",
+"The newest {0} finished games": "เกมที่จบล่าสุด {0} เกม",
+"The newest {0} of {1} finished games": "เกมที่จบล่าสุด {0} จาก {1} เกม",
+"Show older": "แสดงเกมเก่ากว่า"
 }

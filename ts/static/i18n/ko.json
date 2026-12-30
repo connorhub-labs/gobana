@@ -3410,5 +3410,16 @@
 "Closed a review you hadn't used for a while ({0}) to make room": "공간을 확보하려고 한동안 쓰지 않은 복기({0})를 닫았어요",
 "Annulled": "무효 처리됨",
 "the download was damaged (its checksum didn't match): try again": "내려받은 파일이 손상되었습니다(체크섬이 일치하지 않음). 다시 시도하세요",
-"couldn't keep the file": "파일을 저장하지 못했습니다"
+"couldn't keep the file": "파일을 저장하지 못했습니다",
+"All reviews": "모든 복기",
+"All reviews ({0})": "모든 복기 ({0})",
+"Select all": "모두 선택",
+"Close selected": "선택한 항목 닫기",
+"Close reviews": "복기 닫기",
+"Reviews closed": "복기를 닫았어요",
+"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "선택한 복기를 닫을까요? 직접 쓴 메모나 변화도가 있거나 이 기기에서 둔 대국이 포함되어 있어요. 이런 복기는 다시 열 수 없어요 (남겨 두려면 먼저 SGF로 저장하세요).",
+"This result can't be counted any more": "이 결과는 더 이상 반영할 수 없어요",
+"The newest {0} finished games": "최근에 끝난 대국 {0}개",
+"The newest {0} of {1} finished games": "끝난 대국 {1}개 중 최근 {0}개",
+"Show older": "이전 대국 더 보기"
 }

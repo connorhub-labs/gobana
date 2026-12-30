@@ -3410,5 +3410,16 @@
 "Closed a review you hadn't used for a while ({0}) to make room": "已关闭一段时间未使用的复盘（{0}）以腾出空间",
 "Annulled": "已作废",
 "the download was damaged (its checksum didn't match): try again": "下载的文件已损坏（校验和不匹配）：请重试",
-"couldn't keep the file": "无法保存文件"
+"couldn't keep the file": "无法保存文件",
+"All reviews": "全部复盘",
+"All reviews ({0})": "全部复盘 ({0})",
+"Select all": "全选",
+"Close selected": "关闭所选",
+"Close reviews": "关闭复盘",
+"Reviews closed": "复盘已关闭",
+"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "关闭所选复盘？其中至少有一个包含你自己的笔记或变化图，或是在本设备上下的棋局。这些无法再次打开（想保留请先存为 SGF）。",
+"This result can't be counted any more": "这个结果已无法计入",
+"The newest {0} finished games": "最近结束的 {0} 局",
+"The newest {0} of {1} finished games": "已结束的 {1} 局中最近的 {0} 局",
+"Show older": "显示更早的"
 }

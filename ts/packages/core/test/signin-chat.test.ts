@@ -9,7 +9,7 @@ import { PlayGo } from "../src/playgo";
 import { OGS } from "../src/ogs";
 import { StorageGameLog } from "../src/gamelog";
 import { CHAT_MAX, chatFits } from "../src/util";
-import { fakePlatform } from "./fake";
+import { fakePlatform, until } from "./fake";
 import { run } from "./page";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -77,6 +77,16 @@ test("Tygem: a sign-in may take longer after each one that wasn't answered: 10, 
   t = new Tygem(new Hub(f.platform)); t.signInMs = 100; void t.run();
   try { for (let i = 0; i < 300 && !t.connected; i++) { t.kick.set(); await wait(10); } assert.equal(t.connected, true); assert.deepEqual([b.opened.length, b.most()], [3, 1]); }
   finally { t.stopped = true; t.ws?.close(); t.kick.set(); }
+});
+
+test("Tygem: opening the connection may take longer after each one that didn't open in time; one that opens later is closed, and there's never a second sign-in", async () => {
+  const make = (openMs: number) => { const s = silent(), log = { begun: 0 }, o = { hub: { gamelog: { writeActions() {} }, platform: { ws: { connect: async () => { log.begun++; await wait(openMs); return s.connect(); } }, log: { info() {}, error() {} } }, broadcast: async () => {} } as any,
+    name: "tygem", readCred: async () => ["x", "y"], setAccount() {}, seeksMsg: () => ({ ev: "seeks" }), refreshOverview: async () => {}, normHuman: () => ({}), notice: async () => {} } as any, p = new PlaySession(o) as any; p.signInMs = 100; return { s, log, p, open: () => s.opened.filter((w: any) => !w.closed).length }; };
+  { const { s, log, p, open } = make(250); for (let i = 0; i < 2; i++) await assert.rejects(p.ensure(), /Tygem didn't answer/);   // 100 ms, then 200 ms
+    const e = p.ensure(); await until(() => p.ws); assert.equal(log.begun, 3); await until(() => s.opened.length === 3); assert.equal(open(), 1, "only the one in use"); p.me = {}; p.ready.resolve(true); await e; await p.close(); await until(() => !p.running); assert.equal(open(), 0); }
+  { const { s, log, p, open } = make(80); const first = p.ensure(); first.catch(() => {}); await until(() => log.begun === 1); await p.signOut(); assert.equal(p.running, false); await assert.rejects(first, /login changed/);
+    const e = p.ensure(); await until(() => p.ws && s.opened.length === 2); assert.equal(open(), 1, "the last login's connection, opened after the change"); assert.equal(s.opened[0].closed, true); p.me = {}; p.ready.resolve(true); await e; await p.close(); }
+  { const { s, p, open } = make(80); const e = p.ensure(); e.catch(() => {}); await wait(10); await p.close(); await until(() => !p.running); await until(() => s.opened.length === 1); await wait(5); assert.equal(open(), 0, "stopped while it was opening"); }
 });
 
 test("chat: a text that fits goes as it is, a longer one is refused with the limit; the page's field has the same limits", () => {

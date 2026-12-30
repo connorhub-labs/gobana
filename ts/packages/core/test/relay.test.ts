@@ -49,10 +49,10 @@ test("the relay and the app: one pattern for addresses", async () => {
   assert.ok(SRC.includes(`.replace(${EMAIL}, "<email>")`));
   const cut = (s: string) => s.replace(EMAIL, "<email>");
   for (const a of ["ann@example.org", "ann.b+go@mail.example.co.uk", "o'neil@example.org", "ann%x@example.org", "ann!x@example.org", "ann#1@example.org", "ann/x@example.org", "jürgen@example.org", "анна@example.org", "小明@example.org", "ann@exämple.org",
-    "ann@例え.テスト", "ann@xn--r8jz45g.xn--zckzah", "x".repeat(70) + "@example.org", "ann@" + "sub.".repeat(20) + "example.org"]) assert.equal(cut(`to ${a}, or <${a}>.`), "to <email>, or <<email>>.", a);
+    "ann@例え.テスト", "ann@xn--r8jz45g.xn--zckzah", "x".repeat(70) + "@example.org", "ann%40example.org", "ann＠example.org", "ann@" + "sub.".repeat(20) + "example.org"]) assert.equal(cut(`to ${a}, or <${a}>.`), "to <email>, or <<email>>.", a);
   assert.equal(cut("ann@example.org,bob@example.org_x"), "<email>,<email>_x");
-  for (const k of ["npm i ws@8.18.0", "ogs@2.0 loaded", "icon@2x.png", "user@host", "game 5 @ G7", "5@3.2 komi", "version 1.0.0-beta.2@abc"]) assert.equal(cut(k), k);
-  const t = performance.now(); cut("a".repeat(200000)); cut("a.".repeat(100000) + "@"); cut("a@" + "b.".repeat(100000)); cut("a@".repeat(100000)); assert.ok(performance.now() - t < 1500);
+  for (const k of ["npm i ws@8.18.0", "ogs@2.0 loaded", "icon@2x.png", "user@host", "game 5 @ G7", "5@3.2 komi", "version 1.0.0-beta.2@abc", "user%40host", "50%40 of it.org"]) assert.equal(cut(k), k);
+  const t = performance.now(); cut("a".repeat(200000)); cut("a.".repeat(100000) + "@"); cut("a@" + "b.".repeat(100000)); cut("a@".repeat(100000)); cut("a%40".repeat(50000)); cut("a%40" + "b.".repeat(100000)); assert.ok(performance.now() - t < 1500);
   const r = relay(); await r.send(report({ body: "## Gobana diagnostics\nанна@example.org ws@8.18.0" })); assert.match(r.filed[0].body, /\n<email> ws@/);
 });
 

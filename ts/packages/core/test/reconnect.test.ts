@@ -95,7 +95,7 @@ async function silentGo(o: { pong: boolean; again: boolean }) {
 test("PlayGo: a silent line is noticed: by the pings it used to answer, or by what PlayGo's own record says", async () => {
   { const x = await silentGo({ pong: true, again: false }); try {
     for (let i = 0; i < 3; i++) { x.p.line.pingAt = steady(); await x.p.send({ action: "ping" }); await sleep(20); }
-    assert.ok(x.p.line.answers >= 2); x.f.sockets[0].silent = true; await until(() => x.conns() === 2, 3000); await until(() => x.p.connected); } finally { await x.p.stop(); } }
+    assert.ok(x.p.line.answers >= 2); x.p.line.pingAt = steady(); x.f.sockets[0].silent = true; await until(() => x.conns() === 2, 3000); await until(() => x.p.connected); } finally { await x.p.stop(); } }
   { const x = await silentGo({ pong: false, again: false }); try {
     await sleep(500); assert.equal(x.conns(), 1, "a long think, and PlayGo answers neither pings nor a second question"); assert.ok(x.rec.asked >= 2);
     x.f.sockets[0].silent = true; x.rec.moves = 3; await until(() => x.conns() === 2 && x.p.games.get("g1").moves.length === 3, 3000);
@@ -109,6 +109,15 @@ test("PlayGo: a silent line is noticed: by the pings it used to answer, or by wh
     x.rec.mute = true; x.rec.moves = 3; x.p.games.get("g1").moves.pop(); await sleep(1300); assert.ok(x.conns() >= 2 && x.conns() <= 4, String(x.conns())); } finally { await x.p.stop(); } }
   { const x = await silentGo({ pong: false, again: false }); try {  // neither the line nor the record answers: tried again, less and less often
     x.rec.fail = true; await sleep(1200); assert.ok(x.conns() >= 2 && x.conns() <= 6, String(x.conns())); } finally { await x.p.stop(); } }
+});
+
+test("PlayGo: news without a game's id, or a message now and then, isn't an answer to a ping", async () => {
+  for (const [msg, every] of [[{ type: "turn", turn: 1 }, 1], [{ type: "online", n: 5 }, 2]] as [any, number][]) { const x = await silentGo({ pong: false, again: true }); try {
+    await x.p.stop(); x.p.pingMs = 20; x.p.stopped = false; await x.p.start(); await until(() => x.conns() === 2 && x.p.connected); const s: any = x.f.sockets[1], send = s.send; let n = 0;
+    s.send = (t: string) => { send.call(s, t); if (/"ping"/.test(t) && n++ % every === 0 && n < 12) setTimeout(() => s.push(msg), 1); };
+    await until(() => n > 12); assert.ok(x.p.line.answers < 2, JSON.stringify([msg, x.p.line])); } finally { await x.p.stop(); } }
+  const y = await silentGo({ pong: true, again: false }); try {   // a line that really answers, and then dies: the pings it doesn't answer any more don't count against that
+    await y.p.stop(); y.p.pingMs = 40; y.p.stopped = false; await y.p.start(); await until(() => y.p.line.answers >= 2); y.f.sockets[1].silent = true; await until(() => y.conns() === 3, 3000); } finally { await y.p.stop(); }
 });
 
 test("PlayOK: a connection that never brings anything is given up, and that's said until one does", async () => {

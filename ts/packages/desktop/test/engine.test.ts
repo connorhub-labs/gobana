@@ -109,6 +109,13 @@ test("a network shorter than it was downloaded counts as missing; one from an ea
   assert.equal(readFileSync(net, "utf8") + readFileSync(net + ".size", "utf8"), "network bytes13");
 });
 
+test("a network whose size can't be noted is there all the same", async () => {
+  const home = mkdtempSync(join(tmpdir(), "cgke-")), e = nodeEngine(home)!, fsp = (require("node:fs") as typeof import("node:fs")).promises, real = fsp.writeFile;
+  (fsp as any).writeFile = async (p: any, ...a: any[]) => { if (/\.size$/.test(String(p))) throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" }); return (real as any)(p, ...a); };
+  try { await withFetch({ "https://x/n": "network bytes" }, () => e.download({ name: "net.bin.gz", url: "https://x/n", sha256: sha("network bytes") }, () => {})); } finally { fsp.writeFile = real; }
+  assert.equal((await e.have(["net.bin.gz"]))["net.bin.gz"], true);
+});
+
 test("a scanner has the fresh download open while it's put in its place: waited for", async () => {
   const home = mkdtempSync(join(tmpdir(), "cgke-")), e = nodeEngine(home)!, fsp = (require("node:fs") as typeof import("node:fs")).promises, real = fsp.rename; let n = 4;
   (fsp as any).rename = async (a: string, b: string) => { if (n-- > 0) throw Object.assign(new Error("held"), { code: ["EPERM", "EACCES", "EBUSY"][n % 3] }); return real(a, b); };

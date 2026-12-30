@@ -89,7 +89,7 @@ export interface GameLog {
   /** A line in the actions log that isn't tied to one game (e.g. Fox matchmaking pushes). */
   writeActions(fields: Json): void;
   onAction(req: Json, ok: boolean, res: Json, err: string | null, ms: number): void;
-  history(): Promise<Json[]>;
+  history(limit?: number, left?: { more: boolean }): Promise<Json[]>;
   snapshot(server: Json, gameId: Json, log?: Json): Promise<Json>;
   /** the last frames sent / received for a game, secrets taken out (the page's Connection log) */
   frames?(server: Json, gameId: Json, limit?: number): Promise<Json[]>;
@@ -609,7 +609,7 @@ export class Hub {
         }
         res = { taken };
       } else if (op === "history") {
-        res = await this.mergedHistory();
+        res = await this.mergedHistory({ all: Boolean(req.all), again: Boolean(req.again) });
       } else if (op === "profiles") {
         res = await this.mergedProfiles();
       } else if (op === "connection_log") {
@@ -771,19 +771,24 @@ export class Hub {
     return res;
   }
 
-  async mergedHistory(): Promise<Json> {
-    const out: Json[] = [], fromServer = new Set<string>(), errors: Json = {}, serverRows: Record<string, Json[]> = {};
-    await Promise.all([...this.adapters].filter(([, a]) => a.history).map(async ([name, a]) => {
-      try {
-        const games = await withTimeout(a.history!(), 20000);
-        fromServer.add(name);
-        for (const g of games) g.source = "server";
-        serverRows[name] = games;
-        out.push(...games);
-      } catch (e) { errors[name] = errText(e); }
-    }));
+  private histKept: { at: number; rows: Record<string, Json[]>; errors: Json } | null = null;
+  /** Finished games: the servers' lists and the newest 300 of the game log (more: it has older ones), or with `all` every one in
+   *  it. `again`: asked right after the first, so the servers' answers to that one are used. */
+  async mergedHistory(o: { all?: boolean; again?: boolean } = {}): Promise<Json> {
+    const out: Json[] = [], fromServer = new Set<string>(), serverRows: Record<string, Json[]> = {}, left = { more: false };
+    let got = o.again && this.histKept && steady() - this.histKept.at < 60000 ? this.histKept : null;
+    if (!got) {
+      const g = got = { at: 0, rows: {} as Record<string, Json[]>, errors: {} as Json };
+      await Promise.all([...this.adapters].filter(([, a]) => a.history).map(async ([name, a]) => {
+        try { g.rows[name] = await withTimeout(a.history!(), 20000); } catch (e) { g.errors[name] = errText(e); }
+      }));
+      g.at = steady();
+    }
+    this.histKept = o.all ? null : got;
+    const errors = got.errors;
+    for (const [name, games] of Object.entries(got.rows)) { fromServer.add(name); serverRows[name] = games.map((g) => ({ ...g, source: "server" })); out.push(...serverRows[name]); }
     const seen = new Set<string>(), check: Record<string, Json[]> = {};
-    for (const g of await this.gamelog.history()) {
+    for (const g of await this.gamelog.history(o.all ? Infinity : undefined, left)) {
       const srv = g.server;
       // (a second log of the same game: a data folder that two computers share, or a copy a syncing program made)
       const key = UNIQUE_IDS.has(srv) ? `${srv}|${g.id}` : `${srv}|${g.id}|${g.started_t ?? g.log}`;
@@ -816,7 +821,7 @@ export class Hub {
       else if (g.source === "log" && typeof g.t === "number") g.ended = localTime(new Date(g.t * 1000).toISOString()) ?? g.ended;
     }
     out.sort((a, b) => (a.ended || "") < (b.ended || "") ? 1 : (a.ended || "") > (b.ended || "") ? -1 : 0);
-    return { games: out, errors, from_server: [...fromServer].sort() };
+    return { games: out, errors, from_server: [...fromServer].sort(), ...(left.more ? { more: true } : {}), ...(o.all ? { all: true } : {}) };
   }
 
   /** A server's watch list: [how many games it has going, the games fetched, its recently finished ones when it lists

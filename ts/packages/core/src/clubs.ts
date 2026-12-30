@@ -12,7 +12,7 @@
  */
 import type { Hub } from "./hub";
 import { keepDamaged, readData } from "./store";
-import { errText, isObj, type Json } from "./util";
+import { errText, isObj, Mutex, type Json } from "./util";
 
 const enc = new TextEncoder();
 const b64u = (b: Uint8Array) => { let s = ""; for (const x of b) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
@@ -113,8 +113,17 @@ export class Clubs {
     this.loaded = all;
   }
   private async save(d: ClubDoc): Promise<void> { await this.hub.platform.storage.set(`clubs/${d.id}`, JSON.stringify(d)); }
-  /** Save this device's own change; one that couldn't be saved (a full disk) is taken back, so it isn't shown and can be made again. */
-  private async saveOr(d: ClubDoc, back: () => void): Promise<void> { try { await this.save(d); } catch (e) { back(); throw e; } }
+  private locks = new Map<string, Mutex>();
+  /** One change to a club at a time, its save included: a change that's taken back must not have been saved with another one. */
+  private one<T>(id: string, change: () => Promise<T>): Promise<T> {
+    let l = this.locks.get(id); if (!l) this.locks.set(id, l = new Mutex());
+    return l.run(change);
+  }
+  /** This device's own change to a club; one that couldn't be saved (a full disk) is taken back, so it isn't shown and can be made again. */
+  private async change(d: ClubDoc, make: () => Promise<void> | void): Promise<void> {
+    const was = { info: d.info, keys: { ...d.keys }, members: { ...d.members }, posts: { ...d.posts }, results: Object.fromEntries(Object.entries(d.results).map(([k, r]) => [k, { ...r }])) };
+    try { await make(); await this.save(d); } catch (e) { Object.assign(d, was); throw e; }
+  }
 
   // ---------- making and changing a club ----------
   async create(o: Json): Promise<ClubDoc> {
@@ -137,32 +146,32 @@ export class Clubs {
     return { name: clean(o.name, 40), discord, sheet, note: clean(o.note, 300), organizers: orgs, v };
   }
   async update(id: string, o: Json): Promise<ClubDoc> {
-    const d = this.need(id);
-    if (d.founder !== this.me.pub) throw new Error("Only the club's founder can change its details");
-    const cur = d.info.body;
-    const merged = { name: o.name ?? cur.name, discord: o.discord ?? cur.discord, sheet: o.sheet ?? cur.sheet, note: o.note ?? cur.note };
-    const orgs = Array.isArray(o.organizers) ? [this.me.pid, ...o.organizers] : cur.organizers;
-    const info = this.readInfo(merged, orgs, cur.v + 1);
-    if (!info.name) throw new Error("Give the club a name");
-    const was = d.info, neu = { body: info, by: this.me.pid, sig: await this.me.sign({ club: id, ...info }) };
-    d.info = neu;
-    await this.saveOr(d, () => { if (d.info === neu) d.info = was; });
-    return d;
+    return this.one(id, async () => {
+      const d = this.need(id);
+      if (d.founder !== this.me.pub) throw new Error("Only the club's founder can change its details");
+      const cur = d.info.body;
+      const merged = { name: o.name ?? cur.name, discord: o.discord ?? cur.discord, sheet: o.sheet ?? cur.sheet, note: o.note ?? cur.note };
+      const orgs = Array.isArray(o.organizers) ? [this.me.pid, ...o.organizers] : cur.organizers;
+      const info = this.readInfo(merged, orgs, cur.v + 1);
+      if (!info.name) throw new Error("Give the club a name");
+      const neu = { body: info, by: this.me.pid, sig: await this.me.sign({ club: id, ...info }) };
+      await this.change(d, () => { d.info = neu; });
+      return d;
+    });
   }
   async post(id: string, o: Json): Promise<ClubDoc> {
-    const d = this.need(id);
-    if (!d.info.body.organizers.includes(this.me.pid)) throw new Error("Only the club's organizers can post announcements and meetings");
-    // o.post names the post to change (not o.id: that's the page's request id)
-    const pid = typeof o.post === "string" && d.posts[o.post] ? o.post : Math.random().toString(36).slice(2, 12);
-    const body: PostBody = { id: pid, club: id, kind: o.kind === "meeting" ? "meeting" : "news", text: clean(o.text, 600),
-                             when: clean(o.when, 40) || undefined, where: clean(o.where, 80) || undefined, at: this.after(d.posts[pid]?.body.at), gone: o.gone ? true : undefined };
-    if (!body.text && !body.gone) throw new Error("Write something first");
-    d.keys[this.me.pid] = this.me.pub;
-    const neu = { body: JSON.parse(JSON.stringify(body)), by: this.me.pid, sig: await this.me.sign(JSON.parse(JSON.stringify(body))) }, was = d.posts[pid];
-    d.posts[pid] = neu;
-    await this.trim(d);
-    await this.saveOr(d, () => { if (d.posts[pid] === neu) { if (was) d.posts[pid] = was; else delete d.posts[pid]; } });
-    return d;
+    return this.one(id, async () => {
+      const d = this.need(id);
+      if (!d.info.body.organizers.includes(this.me.pid)) throw new Error("Only the club's organizers can post announcements and meetings");
+      // o.post names the post to change (not o.id: that's the page's request id)
+      const pid = typeof o.post === "string" && d.posts[o.post] ? o.post : Math.random().toString(36).slice(2, 12);
+      const body: PostBody = { id: pid, club: id, kind: o.kind === "meeting" ? "meeting" : "news", text: clean(o.text, 600),
+                               when: clean(o.when, 40) || undefined, where: clean(o.where, 80) || undefined, at: this.after(d.posts[pid]?.body.at), gone: o.gone ? true : undefined };
+      if (!body.text && !body.gone) throw new Error("Write something first");
+      const neu = { body: JSON.parse(JSON.stringify(body)), by: this.me.pid, sig: await this.me.sign(JSON.parse(JSON.stringify(body))) };
+      await this.change(d, () => { d.keys[this.me.pid] = this.me.pub; d.posts[pid] = neu; return this.trim(d); });
+      return d;
+    });
   }
   /** The time for a change to something signed: now, or just after the time it had (a clock that ran ahead then, here or on
    *  another device): the newest time wins everywhere, so the change must have it */
@@ -175,18 +184,19 @@ export class Clubs {
   }
   async join(doc: unknown, name: string, ids: Record<string, string>, ranks: Record<string, string> = {}): Promise<ClubDoc | null> {
     await this.load();
-    const d = await this.merge(doc);
+    // (our own copy isn't merged into itself: a change being made to it just then may still be taken back)
+    const d = doc instanceof Object && [...this.clubs.values()].includes(doc as ClubDoc) ? doc as ClubDoc : await this.merge(doc);
     if (!d) return null;
-    const mine = d.members[this.me.pid]?.body;
-    if (name && (!mine || mine.name !== name || canon(mine.ids) !== canon(ids) || canon(mine.ranks || {}) !== canon(ranks))) {
-      d.keys[this.me.pid] = this.me.pub;
-      const neu = await this.memberEntry(d.id, name, ids, ranks), was = d.members[this.me.pid];
-      d.members[this.me.pid] = neu;
-      await this.saveOr(d, () => { if (d.members[this.me.pid] === neu) { if (was) d.members[this.me.pid] = was; else delete d.members[this.me.pid]; } });
-    }
-    return d;
+    return this.one(d.id, async () => {
+      const mine = d.members[this.me.pid]?.body;
+      if (name && (!mine || mine.name !== name || canon(mine.ids) !== canon(ids) || canon(mine.ranks || {}) !== canon(ranks))) {
+        const neu = await this.memberEntry(d.id, name, ids, ranks);
+        await this.change(d, () => { d.keys[this.me.pid] = this.me.pub; d.members[this.me.pid] = neu; });
+      }
+      return d;
+    });
   }
-  async forget(id: string): Promise<void> { this.clubs.delete(id); await this.hub.platform.storage.remove(`clubs/${id}`); }
+  async forget(id: string): Promise<void> { return this.one(id, async () => { this.clubs.delete(id); await this.hub.platform.storage.remove(`clubs/${id}`); }); }
   need(id: string): ClubDoc { const d = this.clubs.get(String(id)); if (!d) throw new Error("You aren't in that club"); return d; }
 
   // ---------- checking and merging copies ----------
@@ -232,21 +242,23 @@ export class Clubs {
   async merge(raw: unknown): Promise<ClubDoc | null> {
     const inc = await this.check(raw);
     if (!inc) return null;
-    const cur = this.clubs.get(inc.id);
-    if (!cur) { await this.trim(inc); this.clubs.set(inc.id, inc); await this.save(inc); return inc; }
-    let changed = false;
-    if (inc.info.body.v > cur.info.body.v) { cur.info = inc.info; changed = true; }
-    Object.assign(cur.keys, inc.keys);
-    for (const [k, m] of Object.entries(inc.members)) if (!cur.members[k] || cur.members[k].body.at < m.body.at) { cur.members[k] = m; changed = true; }
-    for (const [k, p] of Object.entries(inc.posts)) if (!cur.posts[k] || cur.posts[k].body.at < p.body.at) { cur.posts[k] = p; changed = true; }
-    for (const [k, x] of Object.entries(inc.results)) {
-      if (!cur.results[k]) { cur.results[k] = x; changed = true; }
-      else if (!cur.results[k].sgf && x.sgf) { cur.results[k].sgf = x.sgf; changed = true; }
-    }
-    // posts by people who are no longer organizers stop counting
-    for (const [k, p] of Object.entries(cur.posts)) if (!cur.info.body.organizers.includes(p.by)) { delete cur.posts[k]; changed = true; }
-    if (changed) { await this.trim(cur); await this.save(cur); }
-    return cur;
+    return this.one(inc.id, async () => {
+      const cur = this.clubs.get(inc.id);
+      if (!cur) { await this.trim(inc); this.clubs.set(inc.id, inc); await this.save(inc); return inc; }
+      let changed = false;
+      if (inc.info.body.v > cur.info.body.v) { cur.info = inc.info; changed = true; }
+      Object.assign(cur.keys, inc.keys);
+      for (const [k, m] of Object.entries(inc.members)) if (!cur.members[k] || cur.members[k].body.at < m.body.at) { cur.members[k] = m; changed = true; }
+      for (const [k, p] of Object.entries(inc.posts)) if (!cur.posts[k] || cur.posts[k].body.at < p.body.at) { cur.posts[k] = p; changed = true; }
+      for (const [k, x] of Object.entries(inc.results)) {
+        if (!cur.results[k]) { cur.results[k] = x; changed = true; }
+        else if (!cur.results[k].sgf && x.sgf) { cur.results[k].sgf = x.sgf; changed = true; }
+      }
+      // posts by people who are no longer organizers stop counting
+      for (const [k, p] of Object.entries(cur.posts)) if (!cur.info.body.organizers.includes(p.by)) { delete cur.posts[k]; changed = true; }
+      if (changed) { await this.trim(cur); await this.save(cur); }
+      return cur;
+    });
   }
 
   private async trim(d: ClubDoc): Promise<void> {

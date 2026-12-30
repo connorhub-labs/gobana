@@ -147,7 +147,7 @@ html,body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 [hidden]{display:none!important}
 .grid2>*{min-width:0}.grid2 input,.grid2 select{width:100%;min-width:0}
 #srvbar{flex-wrap:wrap;overflow:visible}
-.rvtabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center}.rvtab{display:inline-flex;align-items:center;background:#232931;border:1px solid #333c48;border-radius:99px;overflow:hidden}
+.rvtabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center}.rvtabs .b{min-height:40px}.rvtab{display:inline-flex;align-items:center;background:#232931;border:1px solid #333c48;border-radius:99px;overflow:hidden}
 .rvtab button{background:none;border:0;color:var(--dim);font:inherit;font-size:14px;padding:7px 4px 7px 12px;min-height:38px}.rvtab button+button{padding:7px 12px 7px 6px}
 .rvtab.on{background:#1f3a33;border-color:var(--accent)}.rvtab.on button{color:var(--text)}#rvboard svg{width:100%;height:auto;display:block}
 .mcard{padding:0}.mhead{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:12px 14px;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -404,7 +404,7 @@ const I18N_NOT=/(^|[^a-z’'])(not|never|no longer|cannot|[a-z]+n['’]t)$/i;
 /* The values that are a person's name (or a club's), told by the words around them: a player called "Black", "Won" or "Fox"
    keeps the name. ("Your opponent" and "Friend" are the page's own words for somebody.) */
 const NAME_NEXT=/^(?:'s (?:game|move|lobby|app|offer|connection dropped)\b| (?:challenges you|declined|said no|invites you|wants|offers|asks|asked|has asked|agreed|allowed|also accepted|accepted|accepts|cancelled|joined|left\b(?! to )|is back|is hosting|is invited|is online now|is already one|is on your|from your friends|withdrew|answered (?:your|with)|isn't on (?:IGS|\{)|isn't online|isn't taking messages|plays it|didn't (?:agree|start|answer|accept|share)|hasn't answered the count|\(you\)|\(B\)|\(W\)))/;
-const NAME_PREV=/(?:\b(?:Inviting|Challenging|Accepting|Added|Asked|add|[Cc]hallenge sent to|sent again to|(?:[Cc]hallenge|[Ii]nvitation) to|(?<!sent, )waiting for|inviting|[Hh]osted by|made by|against|vs|game with|conversation with|full for|called|did you mean|[Cc]lub:|[Yy]our game:|Black team|White team) |· by |\b(?:Black|White) \()$/;
+const NAME_PREV=/(?:\b(?:Inviting|Challenging|Accepting|Added|Asked|add|[Cc]hallenge sent to|sent again to|(?:[Cc]hallenge|[Ii]nvitation) to|(?<!sent, )waiting for|inviting|[Hh]osted by|made by|against|vs|game with|conversation with|full for|called|did you mean|(?<!to the )[Cc]lub:|[Yy]our game:|Black team|White team) |· by |\b(?:Black|White) \()$/;
 const OWN_WHO=/^(your|the) |^Friend$/i;
 function trPattern(core,label="",dot=false){
   if(core.length>1000) return undefined;            // (none of ours is near as long, and trying them all on such a line takes seconds)
@@ -760,6 +760,10 @@ function submit(label, op, args={}, okMsg){
   const p=submitOnce(label,op,args,okMsg).finally(()=>{ if(SUBMITS.get(key)===p) SUBMITS.delete(key); });
   SUBMITS.set(key,p); return p;
 }
+/* A button that turns into its opposite in the same place (Start automatch, Stop searching): the second tap of a double tap would
+   undo the first. One within 0.6 s of the tap before it, on either of the two, isn't taken. */
+const TAPS=new Map();
+function tooSoon(key){ const now=mono(); if(now-(TAPS.get(key)??-1e9)<600) return true; TAPS.set(key,now); return false; }
 async function submitOnce(label, op, args, okMsg){
   const L=tr(label);                                   // "Playing D4" → its own piece, then put in the sentences below
   toast(L+"…","wait",0);
@@ -1284,7 +1288,7 @@ const APP_CHANNELS=[["stable","Stable","For everyone: finished releases."],
   ["beta","Beta","For beta testers: new versions before they're released, and each release."],
   ["testing","Testing","For the developer: test builds. Only works on the developer's home network."]];
 const APP_CHANNEL_NAME={stable:"Switching to the Stable channel",beta:"Switching to the Beta channel",testing:"Switching to the Testing channel"};
-const appWhen=t=>t?new Date(t*1000).toLocaleString([],{dateStyle:"short",timeStyle:"short"}):"";
+const appWhen=t=>t?new Date(t*1000).toLocaleString(uiLoc(),{dateStyle:"short",timeStyle:"short"}):"";
 function appCard(a){
   const o=a.offer, v=o?o.version:"", newer=!!o&&o.versionCode>(a.installed?.code||0);
   let line="", btn="";
@@ -1713,22 +1717,33 @@ function fmtWhen(s){ if(!s) return ""; const d=new Date(s.replace(" ","T")); if(
   return same? `today ${tm}` : d.toLocaleDateString(loc, {month:"short",day:"numeric",year:d.getFullYear()===today.getFullYear()?undefined:"numeric"})+" "+tm; }
 async function loadHistory(loud){
   S.histLoading=true; if(S.gtab==="done"&&S.tab==="games"&&!S.game) renderGames();
-  try{ const d = loud ? await submit("Loading finished games","history",{},"Finished games loaded ✓") : await call("history"); S.hist=d; S.histFailed=null; }
+  const all=S.hist&&S.hist.all?{all:true}:{};
+  try{ const d = loud ? await submit("Loading finished games","history",all,"Finished games loaded ✓") : await call("history",all); S.hist=d; S.histFailed=null; if(d.more) histRest(); }
   catch(e){ S.histFailed=e.message||"failed"; if(!loud) toast("Couldn't load finished games: "+e.message,"bad",6000); }
   S.histLoading=false; if(S.gtab==="done"&&S.tab==="games"&&!S.game) renderGames();
 }
+const histDraw=()=>{ if(S.gtab==="done"&&S.tab==="games"&&!S.game) renderGames(); };
+/** The game log has more than its newest 300 games: all of them, read after those are shown (there may be thousands) */
+function histRest(){
+  const d=S.hist; if(S.histOld||!d||!d.more) return;
+  S.histOld=call("history",{all:true,again:true}).then(a=>{ if(S.hist===d) S.hist=a; return S.hist!==a; },()=>false)
+    .then(late=>{ S.histOld=null; if(late) histRest(); histDraw(); });              // (late: the list was read anew meanwhile)
+}
 function renderHistory(el){
-  const d=S.hist; let h=gamesTabs();
-  h+=`<div class="row" style="margin-bottom:6px"><div class="grow sub">${d?(d.games.length===1?"1 finished game":`${d.games.length} finished games`):S.histLoading?"Loading…":""}</div><button class="b" id="hrefresh">Refresh</button></div>`;
+  const d=S.hist, n=d?d.games.length:0, show=Math.min(n,S.histN||300), older=!!d&&(show<n||!!d.more); let h=gamesTabs();
+  h+=`<div class="row" style="margin-bottom:6px"><div class="grow sub">${older?esc(d.more?trT("The newest {0} finished games",show):trT("The newest {0} of {1} finished games",show,n)):d?(d.games.length===1?"1 finished game":`${d.games.length} finished games`):S.histLoading?"Loading…":""}</div><button class="b" id="hrefresh">Refresh</button></div>`;
   if(d && Object.keys(d.errors||{}).length) h+=`<div class="card sub">Couldn't reach ${esc(srvList(Object.keys(d.errors).map(k=>LABEL[k]||k)))} — showing what Gobana logged instead.</div>`;
   if(!d){ h+=`<div class="empty">${S.histLoading?"Loading your finished games…":S.histFailed?`Couldn't load your finished games (${esc(tr(S.histFailed))}). Tap Refresh to try again.`:"No finished games loaded."}</div>`; }
   else if(!d.games.length) h+=`<div class="empty">No finished games yet.</div>`;
-  else for(const g of d.games){
+  else for(const g of d.games.slice(0,show)){
     const pill = g.result==="won"?`<span class="pill ok">Won</span>`:g.result==="lost"?`<span class="pill bad">Lost</span>`:`<span class="pill">Ended</span>`;
     h+=`<div class="card row" data-hs="${g.server}" data-hg="${esc(g.id)}" data-hl="${esc(g.log||"")}"><div class="grow"><div><span class="dot ${g.color==="white"?"w":"k"}"></span><b>${esc(g.opponent||"?")}</b> <span class="sub">${esc(rankShow(g.opponent_rank))}</span></div>
       <div class="sub">${esc(LABEL[g.server]||g.server)} · ${esc(g.size||"")}${g.outcome?" · "+esc(outcomeWord(g.outcome)):""}${g.ranked?" · ranked":""} · ${esc(fmtWhen(g.ended))}</div></div>${pill}</div>`;
   }
+  const wait=!!S.histOld&&show>=n;
+  if(older) h+=`<div class="actions"><button class="b" id="holder"${wait?" disabled":""}>${wait?"Loading…":"Show older"}</button></div>`;
   el.innerHTML=h; bindGamesTabs(el);
+  if($("#holder")) $("#holder").onclick=()=>{ S.histN=show+300; histRest(); renderGames(); };
   $("#hrefresh").onclick=()=>loadHistory(true);
   el.querySelectorAll("[data-hg]").forEach(c=>c.onclick=()=>openArchived(c.dataset.hs, c.dataset.hg, c.dataset.hl));
   if(((!d && !S.histFailed) || S.histStale) && !S.histLoading){ S.histStale=false; loadHistory(false); }
@@ -2391,7 +2406,7 @@ async function amSizeOk(k){
 function wireAutomatch(k){
   const b=$("#am_go"), card=$("#amcard"), upd=$("#am_upd"); if(!b) return;
   const on=()=>!!S.status?.servers?.[k]?.automatch;
-  b.onclick=async()=>{
+  b.onclick=async()=>{ if(tooSoon("automatch "+k)) return;
     if(on()) return submit("Stopping automatch","automatch_stop",{},"Automatch stopped ✓").catch(()=>{});
     if(!await amSizeOk(k)) return;
     const o=amVals(k);
@@ -3061,6 +3076,17 @@ function closeGame(silent,keep){
   if(!silent) showTab(S.tab);
 }
 $("#back").onclick=()=>closeGame(false);
+/* A link to a game (#ogs/123): the page started with it, or it was typed or clicked while the page is open (Gobana's own
+   changes of the address use replaceState, which isn't heard here). With a dialog open the game waits till it's closed. */
+function openLink(start){
+  const at=location.hash||"", h=/^#([a-z]+)\/([\w:.-]+)$/i.exec(at); if(!h) return;
+  const id=isNaN(+h[2])?h[2]:String(+h[2]);
+  const go=n=>{ if(location.hash!==at||(S.game&&(start||(S.game.server===h[1]&&String(S.game.id)===id)))) return;
+    if(!start&&topDialog()) return void setTimeout(()=>go(n),500);
+    if(S.status&&S.status.servers&&Object.prototype.hasOwnProperty.call(S.status.servers,h[1])){ if(S.game) closeGame(true); openGame(h[1],h[2]); }
+    else if(n<20) setTimeout(()=>go(n+1),500); };   // wait for status: Tygem only if it's on
+  setTimeout(()=>go(0),start?700:0);
+}
 /* ---------- a watched game kept open in the background (gobana-reports#41) ----------
    Home (the logo) from a game you're watching doesn't close it: Gobana stays subscribed on every server (the core's
    "close" is what unsubscribes, and it isn't sent), keeps its moves, clock and phase up to date here, and the Watch page
@@ -3606,6 +3632,25 @@ document.addEventListener("keydown",e=>{
   if(e.key==="ArrowLeft"){goMove(cur-1);e.preventDefault()} else if(e.key==="ArrowRight"){goMove(cur+1);e.preventDefault()}
   else if(e.key==="Home"){goMove(0)} else if(e.key==="End"){goMove(n)}
 });
+/* Such a card takes the keyboard when it opens: the card itself, not its first button (an Enter meant for the board must not say
+   yes to anything), and not from somebody who is typing. When the last one closes, the keyboard goes back to where it was. */
+const typesIn=e=>!!e&&e!==document.body&&e.matches("textarea,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])");
+let kbWas=null;                               // the last place outside a card that had it
+function kbReturn(){
+  let el=kbWas; if(!el) return;
+  if(!el.isConnected) el=el.id==="rsvg"?rbEl():el.id?document.getElementById(el.id):null;            // (drawn again meanwhile)
+  if(!el||el.disabled||!el.getClientRects().length) el=S.game?document.getElementById("boardwrap"):null;
+  if(!el||typesIn(el)&&matchMedia("(pointer:coarse)").matches) return;                               // (a phone's keyboard would come up)
+  if(el.id==="boardwrap") return kbBack();
+  RB.again=el.id==="rsvg"&&!RB.ptr; el.focus({preventScroll:true}); RB.again=false;
+}
+function kbCard(){
+  const d=topDialog(), a=document.activeElement;
+  if(!d){ if(!a||a===document.body) kbReturn(); }
+  else if(!d.contains(a)&&!typesIn(a)){ d.tabIndex=-1; d.style.outline="none"; d.focus({preventScroll:true}); }
+}
+document.addEventListener("focusin",e=>{ if(e.target.closest&&!e.target.closest("body > [role=dialog]")) kbWas=e.target; });
+new MutationObserver(l=>{ if(l.some(m=>[...m.addedNodes,...m.removedNodes].some(n=>n.getAttribute&&n.getAttribute("role")==="dialog"))) kbCard(); }).observe(document.body,{childList:true});
 /* OGS rengo (gobana-reports#44): the teams take turns, and within a team the players do; the clock names exactly who
    moves (rengo_turn). Your colour to move isn't enough: a team mate may be the one to play. */
 const rengoMine=g=>!g.rengo||!!(g.clock&&g.clock.rengo_turn);
@@ -4615,7 +4660,7 @@ function rbFocus(el,again){
 /** A board is about to be drawn: once it's on the page it has the keyboard, if the one before it had */
 function rbKeep(){
   if(!RB.had) return;
-  setTimeout(()=>{ const el=rbEl(), a=document.activeElement; if(!RB.had||!el||a&&a!==document.body&&a!==el) return; RB.again=true; if(a===el) rbFocus(el,true); else el.focus({preventScroll:true}); RB.again=false; },0);
+  setTimeout(()=>{ const el=rbEl(), a=document.activeElement, dlg=topDialog(); if(!RB.had||!el||a&&a!==document.body&&a!==el||dlg&&!dlg.contains(el)) return; RB.again=true; if(a===el) rbFocus(el,true); else el.focus({preventScroll:true}); RB.again=false; },0);
 }
 document.addEventListener("focusin",e=>{ if(e.target.id!=="rsvg"){ RB.had=RB.on=false; return; } if(!RB.ptr) rbFocus(e.target,RB.again||RB.had&&RB.el===e.target); });
 document.addEventListener("focusout",e=>{ if(e.target.id==="rsvg"){ RB.on=false; rbDraw(e.target); } });
@@ -4623,6 +4668,7 @@ document.addEventListener("pointerdown",e=>{ RB.ptr=true; RB.had=false; if(RB.on
 document.addEventListener("keydown",e=>{
   if(e.key==="Tab") RB.ptr=false;
   const el=e.target; if(!el||el.id!=="rsvg"||e.altKey||e.ctrlKey||e.metaKey||!rbAt(el)) return;
+  const dlg=topDialog(); if(dlg&&!dlg.contains(el)) return;                 // (the keys are the card's; one card has its own board)
   const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key], enter=e.key==="Enter"||e.key===" ";
   if(!enter&&!(d&&RB.on)) return;
   e.preventDefault(); e.stopPropagation(); if(enter&&e.repeat) return;
@@ -4797,7 +4843,7 @@ function renderLocalGame(el,chips,rv){
       ${L.over?"":`<div style="margin-top:6px;font-weight:600">${turn}</div>`}</div>
     ${L.over?resultBanner(localResult(rv))+(est?`<div class="sub" style="margin:-4px 2px 8px">Counted here: tap stones to mark them dead or alive.</div>`:""):""}
     <div id="rvboard">${rvBoardSvg(rv,pos,est)}</div>
-    ${L.over&&L.club&&!L.reported?`<div class="card" style="padding:10px 12px;border-color:var(--accent)"><b>Who won?</b><div class="sub">For the club ladder: it counts once your opponent's app says the same.</div>
+    ${L.over&&L.club&&L.gone&&!L.reported?`<div class="sub" style="margin:6px 2px">This result can't be counted any more</div>`:L.over&&L.club&&!L.reported?`<div class="card" style="padding:10px 12px;border-color:var(--accent)"><b>Who won?</b><div class="sub">For the club ladder: it counts once your opponent's app says the same.</div>
       <div class="actions"><button class="b${est&&est.lead>0?" pri":""}" data-lpres="black">Black won</button><button class="b${est&&est.lead<0?" pri":""}" data-lpres="white">White won</button></div></div>`:L.over&&L.reported?`<div class="sub" style="margin:6px 2px">Reported to the club: ${L.reported==="black"?"Black":"White"} won.</div>`:""}
     <div class="actions">${L.over?`<button class="b pri" id="lpagain">Play again</button><button class="b" id="lpreview">Review this game</button>`:
       `<button class="b" id="lppass">Pass</button>${L.kind!=="net"?`<button class="b" id="lpundo">Undo</button>`:""}<button class="b danger" id="lpres">Resign</button>`}
@@ -5339,7 +5385,7 @@ async function renderJoseki(el,head){
   const step=st=>{ if(!jHere()) return; if(st) JS.path.push(st); else JS.path.pop(); renderStudy(); };
   if(!el.querySelector("#jback")) el.innerHTML=head+`<div class="empty">Loading…</div>`;      // (just opened: the tab shows at once)
   const done=!JS.nodes[id]&&el.querySelector("#jback")?loadingSay():()=>{};      // (the position before is still on screen)
-  let n; try{ n=await jNode(id); }catch(e){ done(); if(!jHere()) return; el.innerHTML=head+`<div class="empty">Couldn't load the joseki dictionary: ${esc(e.message||e)}.<div style="margin-top:8px"><button class="b" id="jretry">Try again</button></div></div>`; if(!jHere()) return; $("#jretry").onclick=()=>renderStudy(); return; }
+  let n; try{ n=await jNode(id); }catch(e){ done(); if(!jHere()) return; el.innerHTML=head+`<div class="empty">Couldn't load the joseki dictionary: ${esc(e.message||e)}.<div style="margin-top:8px"><button class="b" id="jretry">Try again</button>${depth?` <button class="b" id="jleave">← Back</button>`:""}</div></div>`; if(!jHere()) return; $("#jretry").onclick=()=>renderStudy(); if(depth) $("#jleave").onclick=()=>step(); return; }
   done(); if(!jHere()) return;
   const rv=newReview({W:19,H:19}); let c=1, node=rv.root;
   for(const st of JS.path){ const p=jPt(st.placement); const ch={m:p||[-1,-1],c,ch:[],mk:{},cm:""}; node.ch.push(ch); node=ch; rv.path.push(0); c=3-c; }
@@ -5582,7 +5628,7 @@ function ratingSvg(rows){
   const W=320,H=120,p=26, ts=rows.map(r=>r.t), rs=rows.map(r=>r.rating), t0=Math.min(...ts), t1=Math.max(...ts), lo=Math.min(...rs)-20, hi=Math.max(...rs)+20;
   const X=t=>p+(W-p-6)*(t1===t0?1:(t-t0)/(t1-t0)), Y=r=>6+(H-24)*(1-(r-lo)/(hi-lo));
   const pts=rows.map(r=>`${X(r.t).toFixed(1)},${Y(r.rating).toFixed(1)}`).join(" "), last=rows[rows.length-1], first=rows[0];
-  const d=s=>new Date(s*1000).toLocaleDateString(undefined,{month:"short",year:"2-digit"});
+  const d=s=>new Date(s*1000).toLocaleDateString(uiLoc(),{month:"short",year:"2-digit"});
   const n=Math.round(last.rating), rk=rankShow(ogsRankOf(last.rating)), by=Math.round(last.rating-first.rating), from=d(first.t);
     return `<div class="sub">${by>=0?`Rating · ${rows.length} rated games · now ${n} (${rk}), up ${by} since ${from}`:`Rating · ${rows.length} rated games · now ${n} (${rk}), down ${-by} since ${from}`}</div>
     <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:520px;display:block" role="img" aria-label="Rating over time">
@@ -5602,7 +5648,7 @@ function eventsCard(){
 function eventsBody(){
   if(EV.err) return `<div class="sub" style="margin-top:8px">Couldn't load them: ${esc(EV.err)}</div>`;
   if(!EV.t||!EV.l) return `<div class="sub" style="margin-top:8px">Loading…</div>`;
-  const when=s=>s?new Date(s).toLocaleString(undefined,{weekday:"short",hour:"numeric",minute:"2-digit",month:"short",day:"numeric"}):"";
+  const when=s=>s?new Date(s).toLocaleString(uiLoc(),{weekday:"short",hour:"numeric",minute:"2-digit",month:"short",day:"numeric"}):"";
   const tl=EV.t.slice(0,15).map(t=>{ const tc=t.time_control_parameters||{}, sp=tc.speed||t.schedule?.time_control_parameters?.speed||"";
     return `<a class="row" href="https://online-go.com/tournament/${esc(t.id)}" target="_blank" rel="noopener" style="padding:7px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none"><div class="grow"><b>${esc(t.name)}</b><div class="sub">${esc([when(t.time_start),t.board_size?t.board_size+"×"+t.board_size:"",sp,String(t.tournament_type||"").replace(/^s_/,"").replace(/_/g," ")].filter(Boolean).join(" · "))}${t.player_count!=null?` · ${esc(t.player_count)} signed up`:""}</div></div><span class="sub">›</span></a>`; }).join("")||`<div class="sub">No upcoming tournaments listed.</div>`;
   const ll=EV.l.map(l=>`<a class="row" href="https://online-go.com/ladder/${esc(l.id)}" target="_blank" rel="noopener" style="padding:7px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none"><div class="grow"><b>${esc(l.name)}</b><div class="sub">${esc(l.size)} players${l.player_rank>0?` · you're #${esc(l.player_rank)}`:""}</div></div><span class="sub">›</span></a>`).join("");
@@ -5850,9 +5896,9 @@ function clubCard(c){
     if(t==="news") inner=(c.organizer?`<label class="f">Post to the club<textarea id="cpost" rows="2" maxlength="600" style="width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit" placeholder="An announcement, or a meeting's details"></textarea></label>
         <div class="grid2"><label class="f">Meeting when (optional)<input id="cwhen" maxlength="40" placeholder="Thu Dec 10, 7pm"></label><label class="f">Where (optional)<input id="cwhere" maxlength="80"></label></div>
         <div class="actions"><button class="b pri" id="cpostgo">Post</button></div><div class="sub">Members get it the next time they meet anyone who has it.</div>`:"")+
-      (c.posts.map(p=>`<div style="padding:8px 0;border-bottom:1px solid var(--line)">${p.kind==="meeting"?`<b>📅 ${esc(p.when||"Meeting")}</b>${p.where?` · ${esc(p.where)}`:""}<br>`:""}<span style="white-space:pre-wrap">${esc(p.text)}</span><div class="sub">${new Date(p.at).toLocaleDateString()}${c.organizer?` · <a href="#" data-cdel="${esc(p.id)}" style="color:var(--dim)">remove</a>`:""}</div></div>`).join("")||`<div class="sub">No announcements yet.</div>`);
+      (c.posts.map(p=>`<div style="padding:8px 0;border-bottom:1px solid var(--line)">${p.kind==="meeting"?`<b>📅 ${esc(p.when||"Meeting")}</b>${p.where?` · ${esc(p.where)}`:""}<br>`:""}<span style="white-space:pre-wrap">${esc(p.text)}</span><div class="sub">${new Date(p.at).toLocaleDateString(uiLoc())}${c.organizer?` · <a href="#" data-cdel="${esc(p.id)}" style="color:var(--dim)">remove</a>`:""}</div></div>`).join("")||`<div class="sub">No announcements yet.</div>`);
     else if(t==="ladder") inner=c.standings.length?`<div class="sub" style="margin-bottom:4px">From games played in the club's lobby; both players' apps confirm each result.</div>`+c.standings.map((s,i)=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b style="width:28px">${i+1}</b><div class="grow"><b>${esc(s.name)}</b> <span class="sub">${s.won}–${s.lost}</span></div><b>${s.rating}</b></div>`).join(""):`<div class="sub">No club games yet. Games played in the club's lobby count once both players' apps agree on the result.</div>`;
-    else if(t==="games") inner=c.results.length?c.results.map(r=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="grow">${esc(nm(r.black))} (B) – ${esc(nm(r.white))} (W) <span class="sub">${r.size}×${r.size} · ${r.winner==="black"?"Black":"White"} won · ${new Date(r.at).toLocaleDateString()}</span></div>${r.sgf?`<button class="b" data-csgf="${esc(r.gid)}" style="min-height:32px;padding:2px 10px">Review</button>`:""}</div>`).join(""):`<div class="sub">No club games yet.</div>`;
+    else if(t==="games") inner=c.results.length?c.results.map(r=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="grow">${esc(nm(r.black))} (B) – ${esc(nm(r.white))} (W) <span class="sub">${r.size}×${r.size} · ${r.winner==="black"?"Black":"White"} won · ${new Date(r.at).toLocaleDateString(uiLoc())}</span></div>${r.sgf?`<button class="b" data-csgf="${esc(r.gid)}" style="min-height:32px;padding:2px 10px">Review</button>`:""}</div>`).join(""):`<div class="sub">No club games yet.</div>`;
     else if(t==="members") inner=c.members.map(m=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="row" style="gap:8px"><b class="grow">${esc(m.name)}${c.organizers.includes(m.pid)?` <span class="sub">${trT("organizer")}</span>`:""}</b>
         ${c.mine&&m.pid!==c.founder?`<button class="b" data-corg="${esc(m.pid)}" style="min-height:32px;padding:2px 10px">${c.organizers.includes(m.pid)?"Not organizer":"Make organizer"}</button>`:""}</div><div>${idChips(m.ids)}</div></div>`).join("")||`<div class="sub">Members show here once they've joined the club's lobby.</div>`;
     else if(t==="sheet"){ const sd=c.sheet_data; inner=`<div class="sub" style="margin-bottom:6px">From the club's Google Sheet: for anyone who missed a meeting.</div><div class="actions"><button class="b" id="csheet">Refresh from the sheet</button></div>`+
@@ -5876,10 +5922,11 @@ function bindLocal(){
   on("laddrgo",()=>{ const m=/^\s*(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})\s*$/.exec($("#laddr").value||""); if(!m) return toast("Type the address the host shows, like 192.168.1.20:40123","wait",4000);
     submit("Joining","lan_join",{ip:m[1],port:+m[2]},"Joined ✓").then(s=>{LANS.st=s;renderLocal();clubsReload();}).catch(()=>{}); });
   on("lleave",async()=>{ if(!await askConfirm("Leave the lobby?","Leave")) return; submit("Leaving","lan_leave",{},"Left the lobby").then(s=>{LANS.st=s;renderLocal();}).catch(()=>{}); });
-  on("lmatch",()=>submit("Looking for a match","lan_match",{size:+$("#lsize").value},"Looking ✓ You'll be paired with the next person who asks").catch(()=>{}));
-  on("lunmatch",()=>submit("Stopping","lan_unmatch",{},"Stopped looking").catch(()=>{}));
-  on("lseek",()=>submit("Posting your offer","lan_seek",{size:+$("#lsize").value,color:$("#lcolor").value},"Offer posted ✓").catch(()=>{}));
-  on("lunseek",()=>submit("Withdrawing","lan_unseek",{},"Offer withdrawn").catch(()=>{}));
+  const swap=(key,yes,no,f,g)=>{ on(yes,()=>tooSoon(key)||f()); on(no,()=>tooSoon(key)||g()); };
+  swap("match","lmatch","lunmatch",()=>submit("Looking for a match","lan_match",{size:+$("#lsize").value},"Looking ✓ You'll be paired with the next person who asks").catch(()=>{}),
+    ()=>submit("Stopping","lan_unmatch",{},"Stopped looking").catch(()=>{}));
+  swap("offer","lseek","lunseek",()=>submit("Posting your offer","lan_seek",{size:+$("#lsize").value,color:$("#lcolor").value},"Offer posted ✓").catch(()=>{}),
+    ()=>submit("Withdrawing","lan_unseek",{},"Offer withdrawn").catch(()=>{}));
   qa("[data-lacc]",b=>submit("Accepting","lan_accept",{seek:b.dataset.lacc},"Accepted ✓ Starting the game").catch(()=>{}));
   qa("[data-lopen]",b=>{ const rv=RV.list.find(r=>r.local?.gid===b.dataset.lopen); if(rv){ RV.cur=rv.id; RV.mode="reviews"; showTab("review"); } });
   const send=()=>{ const i=$("#lmsg"), t=(i.value||"").trim(); if(!t) return; i.value=""; lsend(t); };
@@ -5980,10 +6027,11 @@ const netLinked=rv=>!!(rv.local?.gid&&ws&&ws.readyState===1&&(LANS.st?.games||[]
 function netSend(rv,o){ if(!rv.local?.gid) return; call("lan_game_send",{gid:rv.local.gid,msg:o}).catch(e=>toast("Couldn't reach your opponent: "+e.message,"bad",5000)); }
 /** A club game is over: both players say who won; it counts on the club ladder once both apps agree. */
 function reportClubResult(rv,winner){
-  const L=rv.local; if(!L?.club||!L.gid||L.reported) return;
+  const L=rv.local; if(!L?.club||!L.gid||L.reported||L.gone) return;
   L.reported=winner; rvSave();
   call("lan_result",{gid:L.gid,winner,sgf:reviewSgf(rv)}).then(r=>{ if(!r?.differs) toast(r&&r.recorded?"On the club ladder ✓":"Result sent: it counts once your opponent's app agrees","ok",5000); })
-    .catch(e=>{ const at=netRv(L.gid); if(at){ at.local.reported=null; rvSave(); netShown(); } toast("Couldn't report the result: "+e.message,"bad",6000); });
+    .catch(e=>{ const at=netRv(L.gid), gone=e.message==="That game isn't here any more";      // (Gobana started again, or the two were apart too long)
+      if(at){ at.local.reported=null; if(gone) at.local.gone=true; rvSave(); netShown(); } toast(gone?"This result can't be counted any more":"Couldn't report the result: "+e.message,"bad",6000); });
 }
 
 /* ---------- the organizer's Google Sheet: an Apps Script web app they deploy (no Gobana server) ---------- */
@@ -6110,7 +6158,7 @@ function overallBlock(kind){
   if(!o) return `<div style="margin-top:10px"><b>${title}</b> <span class="sub">${kind==="live"?"no live rank yet":"no correspondence rank yet (OGS correspondence or DGS games)"}</span></div>`;
   const learned=Object.entries(RK.bias[kind]||{}).filter(([,b])=>Math.abs(b)>=0.25);
   return `<div style="margin-top:10px"><div class="row" style="gap:10px;align-items:baseline"><b>${title}</b><b style="font-size:26px">${esc(rankShow(o.rank))}</b><span class="sub">give or take ${o.sd} stone${o.sd===1?"":"s"}</span></div>
-    ${o.parts.sort((a,b)=>b.weight-a.weight).map(x=>`<div class="row" style="gap:8px;padding:4px 0;border-top:1px solid var(--line)"><b style="min-width:84px">${esc(LABEL[x.server]||x.server)}</b><span class="grow">${esc(rankShow(x.rank))}${x.server!=="ogs"?` <span class="sub">≈ ${esc(rankShow(x.as_ogs))} on OGS</span>`:""}${x.games!=null?` <span class="sub">· ${esc(x.games)} games</span>`:""}</span><span class="sub">${x.weight}%</span></div>${myRanks()[x.key]?.last?`<div class="sub" style="margin:-2px 0 4px 92px">last seen ${esc(new Date(myRanks()[x.key].last).toLocaleDateString())} (signed out)</div>`:""}`).join("")}
+    ${o.parts.sort((a,b)=>b.weight-a.weight).map(x=>`<div class="row" style="gap:8px;padding:4px 0;border-top:1px solid var(--line)"><b style="min-width:84px">${esc(LABEL[x.server]||x.server)}</b><span class="grow">${esc(rankShow(x.rank))}${x.server!=="ogs"?` <span class="sub">≈ ${esc(rankShow(x.as_ogs))} on OGS</span>`:""}${x.games!=null?` <span class="sub">· ${esc(x.games)} games</span>`:""}</span><span class="sub">${x.weight}%</span></div>${myRanks()[x.key]?.last?`<div class="sub" style="margin:-2px 0 4px 92px">last seen ${esc(new Date(myRanks()[x.key].last).toLocaleDateString(uiLoc()))} (signed out)</div>`:""}`).join("")}
     ${learned.length?`<div class="sub">Gaps tuned from people you know: ${learned.map(([k,b])=>{ const L=esc(LABEL[k.replace(/\.c$/,"")]||k), sg=b>0?"+":"", v=b.toFixed(1), n=RK.seen[kind][k]; return n===1?`${L} ${sg}${v} (1 person)`:`${L} ${sg}${v} (${n} people)`; }).join(", ")}</div>`:""}</div>`;
 }
 function overallCard(){
@@ -6558,7 +6606,7 @@ function askText(label,value=""){
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="b" data-a="0">Cancel</button><button class="b pri" data-a="1">Save</button></div>`,"#askin");
   const el=$("#askdlg"), inp=el.querySelector("#askin");
   el.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>el._fin(b.dataset.a==="1"?inp.value:null));
-  inp.addEventListener("keydown",e=>{ if(isEnter(e)) el._fin(inp.value); });
+  inp.addEventListener("keydown",e=>{ if(isEnter(e)){ e.preventDefault(); el._fin(inp.value); } });
   return p; }
 /* for "copy this" when the clipboard isn't allowed: the text, selected, to copy by hand */
 function showCopy(label,text){
@@ -6707,10 +6755,60 @@ function pmHistory(k,name){
 function renderReview(){ RV.late=false; renderStudy(); }
 /** News for the review on screen: drawn at once, or once the note being written is done */
 function rvNews(){ if(S.tab!=="review"||S.game) return; if(document.activeElement?.id==="rvcm") RV.late=true; else renderReview(); }
+const rvUsed=r=>r.used||r.created||0;
+/** What tells reviews with the same name apart, by id: the date, and a number too when that's the same */
+function rvNotes(){
+  const out=new Map(), group=(l,key)=>{ const m=new Map(); for(const r of l){ const k=key(r); if(m.has(k)) m.get(k).push(r); else m.set(k,[r]); } return m; };
+  const day=r=>{ const d=new Date(r.created||0); return d.toLocaleDateString(uiLoc(),{month:"short",day:"numeric",...(d.getFullYear()===new Date().getFullYear()?{}:{year:"numeric"})}); };
+  for(const l of group(RV.list,rvTitle).values()) if(l.length>1) for(const [d,g] of group(l,day)) g.forEach((r,i)=>out.set(r.id," · "+d+(g.length>1?` (${i+1})`:"")));
+  return out;
+}
+/** The reviews that have a tab: all when there are no more than six, else the open one and the three used last. The others are behind All reviews. */
+function rvTabs(rv){ const l=RV.list; if(l.length<=6) return l;
+  const last=l.filter(r=>r!==rv).sort((a,b)=>rvUsed(b)-rvUsed(a)).slice(0,3); return l.filter(r=>r===rv||last.includes(r)); }
+/** The tabs take two lines at most: those that don't fit, the ones not used for longest first, are behind All reviews too */
+function rvFit(){
+  const box=$(".rvtabs"), all=$("#rvall"); if(!box||!all) return;
+  const tabs=[...box.querySelectorAll(".rvtab")], rest=tabs.filter(t=>!t.classList.contains("on")).sort((a,b)=>a.dataset.rvu-b.dataset.rvu);
+  const lines=()=>{ let n=0, end=-1; for(const c of box.children) if(!c.hidden){ const b=c.offsetTop+c.offsetHeight; if(c.offsetTop>=end){ n++; end=b; } else end=Math.max(end,b); } return n; };
+  tabs.forEach(t=>{ t.hidden=false; }); all.hidden=tabs.length>=RV.list.length;
+  while(rest.length&&lines()>2){ rest.shift().hidden=true; all.hidden=false; }
+}
+window.addEventListener("resize",()=>{ if(S.tab==="review"&&!S.game) rvFit(); });
+const rvGoing=r=>!!(r.local&&r.local.kind==="net"&&!r.local.over);          // a Wi-Fi game still on
+function rvDrop(ids){
+  RV.list=RV.list.filter(r=>!ids.includes(r.id)); if(ids.includes(RV.cur)) RV.cur=RV.list[RV.list.length-1]?.id||null; rvSave(); renderReview();
+  toast(ids.length>1?"Reviews closed":"Review closed","ok"); }
+async function rvClose(id){ const r=RV.list.find(x=>x.id===id); if(!r) return;
+  if(await askConfirm(rvGoing(r)?"This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.":`Close the review “${rvTitle(r)+(rvNotes().get(id)||"")}”? Its variations and notes go with it (save it as SGF first to keep them).`,rvGoing(r)?"Close":"Close review")) rvDrop([id]); }
+/** Every review, the newest first: open one, close one, or several at once */
+function rvAllDialog(){
+  const picked=new Set(), el=sheet("rvadlg","All reviews",`<div class="row" style="gap:8px"><b class="grow">All reviews</b><label class="row" style="gap:8px;min-height:44px"><input type="checkbox" id="rvaall" style="width:22px;height:22px;flex:none;margin:0"><span>Select all</span></label></div>
+    <div id="rvalist" style="max-height:58vh;overflow:auto"></div><div class="actions"><button class="b danger" id="rvagone" disabled>Close selected</button><button class="b" id="rvax">Done</button></div>`);
+  const list=el.querySelector("#rvalist"), all=el.querySelector("#rvaall"), gone=el.querySelector("#rvagone"), can=()=>RV.list.filter(r=>!rvGoing(r));
+  const count=()=>{ gone.disabled=!picked.size; all.checked=picked.size>0&&picked.size===can().length; };
+  const draw=()=>{ const notes=rvNotes(), at=list.scrollTop; for(const id of picked) if(!can().some(r=>r.id===id)) picked.delete(id);
+    list.innerHTML=RV.list.slice().reverse().map(r=>{ const n=notes.get(r.id)||"", name=esc(rvTitle(r)+n); return `<div class="row" style="gap:8px;padding:5px 0;border-bottom:1px solid var(--line)"><input type="checkbox" id="rva_${r.id}" data-rva="${r.id}" aria-label="${name}" style="width:22px;height:22px;flex:none;margin:0 4px"${picked.has(r.id)?" checked":""}${rvGoing(r)?" disabled":""}>
+      <button class="b${r.id===RV.cur?" pri":""}" data-rvo="${r.id}" style="flex:1;min-width:0;text-align:left;overflow-wrap:anywhere">${esc(rvTitle(r))}${n?`<span data-noi18n>${esc(n)}</span>`:""} <span data-noi18n style="font-weight:400;font-size:13px">· ${esc(trT("move {0}",mainMoves(r).length))}</span></button><button class="b" data-rvd="${r.id}" aria-label="Close ${name}">×</button></div>`; }).join("");
+    list.scrollTop=at; count(); };
+  const changed=()=>{ if(!el.isConnected) return; if(RV.list.length) draw(); else el.remove(); };
+  all.onchange=()=>{ picked.clear(); if(all.checked) for(const r of can()) picked.add(r.id); draw(); };
+  list.addEventListener("change",e=>{ const id=e.target.dataset.rva; if(!id) return; if(e.target.checked) picked.add(id); else picked.delete(id); count(); });
+  list.addEventListener("click",async e=>{ const b=e.target.closest("button"); if(!b) return;
+    if(b.dataset.rvd){ await rvClose(b.dataset.rvd); return changed(); }
+    if(!RV.list.some(r=>r.id===b.dataset.rvo)) return changed();            // (closed in another window)
+    RV.cur=b.dataset.rvo; RV.est=false; rvSave(); el.remove(); renderReview(); });
+  gone.onclick=async()=>{ const l=()=>can().filter(r=>picked.has(r.id));
+    if(l().some(rvOwn)&&!await askConfirm("Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).","Close reviews")) return;
+    const ids=l().map(r=>r.id); if(ids.length) rvDrop(ids); changed(); };
+  el.querySelector("#rvax").onclick=()=>el.remove(); draw();
+}
 function renderReviewInner(head){
   const el=$("#v-review"); if(!el) return;
   const rv=RV.cur==="__new"?null:(rvNow()||RV.list[RV.list.length-1]||null); if(rv) RV.cur=rv.id;
-  const chips=(head||"")+`<div class="rvtabs">${RV.list.map(r=>`<span class="rvtab${r===rv?" on":""}"><button data-rv="${r.id}">${esc(rvTitle(r))}${r.src&&r.src.live?' <span class="sd ok"></span>':""}</button><button data-rvx="${r.id}" aria-label="Close ${esc(rvTitle(r))}">×</button></span>`).join("")}
+  const notes=rvNotes(), tabs=rvTabs(rv);
+  const chips=(head||"")+`<div class="rvtabs">${tabs.map(r=>{ const n=notes.get(r.id)||""; return `<span class="rvtab${r===rv?" on":""}" data-rvu="${rvUsed(r)}"><button data-rv="${r.id}">${esc(rvTitle(r))}${n?`<span data-noi18n>${esc(n)}</span>`:""}${r.src&&r.src.live?' <span class="sd ok"></span>':""}</button><button data-rvx="${r.id}" aria-label="Close ${esc(rvTitle(r)+n)}">×</button></span>`; }).join("")}
+    <button class="b" id="rvall" data-noi18n${tabs.length<RV.list.length?"":" hidden"}>${esc(trT("All reviews ({0})",RV.list.length))}</button>
     <button class="b" id="rvnew">+ New</button></div>`;
   // a game on this device: its own board and buttons, and the tabs above it work as on any review (gobana-reports#17:
   // they were never bound here, so tapping another tab, × or + New did nothing)
@@ -6759,10 +6857,9 @@ function rvGo(rv,path){ while(!rvNode(rv,path)) path=path.slice(0,-1);         /
   rv.path=path; rvSave(); renderReview(); }
 function rvBind(rv,pos){
   document.querySelectorAll("[data-rv]").forEach(b=>b.onclick=()=>{ RV.cur=b.dataset.rv; RV.est=false; rvSave(); renderReview(); });
-  document.querySelectorAll("[data-rvx]").forEach(b=>b.onclick=async()=>{ const r=RV.list.find(x=>x.id===b.dataset.rvx); if(!r) return;
-    const on=r.local&&r.local.kind==="net"&&!r.local.over;          // (closing it doesn't end the game)
-    if(!await askConfirm(on?"This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.":`Close the review “${rvTitle(r)}”? Its variations and notes go with it (save it as SGF first to keep them).`,on?"Close":"Close review")) return;
-    RV.list=RV.list.filter(x=>x!==r); if(RV.cur===r.id) RV.cur=RV.list[RV.list.length-1]?.id||null; rvSave(); renderReview(); toast("Review closed","ok"); });
+  document.querySelectorAll("[data-rvx]").forEach(b=>b.onclick=()=>rvClose(b.dataset.rvx));
+  const all=$("#rvall"); if(all) all.onclick=rvAllDialog;
+  rvFit(); if(I18N.lang!=="en") requestAnimationFrame(rvFit);              // (the names are put in the page's language after this)
   const nw=$("#rvnew"); if(nw) nw.onclick=()=>{ RV.cur="__new"; RV.est=false; renderReview(); };
   document.querySelectorAll("[data-rvb]").forEach(b=>b.onclick=()=>{ const n=+b.dataset.rvb; rvAdd(newReview({W:n,H:n,komi:n===19?6.5:n===13?6.5:5.5,title:`Empty ${n}×${n}`})); renderReview(); });
   const op=$("#rvopen"), fi=$("#rvfile");
@@ -6988,10 +7085,7 @@ i18nStart(); connect(); showTab("games");
 fetch("/api/report/status",{cache:"no-store"}).then(r=>r.json()).then(d=>setReportMode(d&&d.testing===true)).catch(()=>{});   // the testing switch
 { const o=location.hash.match(/^#ogs-oauth=(\w+)/); if(o){ history.replaceState(null,"",location.pathname);
     setTimeout(()=>{ toast({ok:"Connected to OGS ✓ — signing in…",denied:"OGS sign-in was cancelled",expired:"That OGS sign-in took too long — try again",failed:"OGS didn't accept the sign-in — check the Client ID and Redirect URI"}[o[1]]||"OGS: "+o[1], o[1]==="ok"?"ok":"bad", 8000); showTab("profile"); },400); } }
-{ const h=location.hash.match(/^#([a-z]+)\/([\w:.-]+)$/i);
-  if(h){ const go=(n=0)=>{ if(S.game) return; const on=S.status&&S.status.servers&&Object.prototype.hasOwnProperty.call(S.status.servers,h[1]);
-      if(on) openGame(h[1],h[2]); else if(n<20) setTimeout(()=>go(n+1),500); };   // wait for status: Tygem only if it's on
-    setTimeout(go,700); } }
+openLink(true); window.addEventListener("hashchange",()=>openLink());
 </script>
 </body>
 </html>

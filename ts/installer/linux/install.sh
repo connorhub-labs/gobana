@@ -69,9 +69,9 @@ MX
 command -v update-mime-database >/dev/null 2>&1 && update-mime-database "$MIME" >/dev/null 2>&1 || true
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APPS" >/dev/null 2>&1 || true
 # a Python copy (uv tool) uses the same service name: `autostart on` below rewrites it to run this one
+# (a copy that's running would keep the port, and the old program would go on)
+"$BIN/gobana" stop >/dev/null 2>&1 || true
 if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
-    # (a copy started by hand would keep the port, and the old program would go on running)
-    "$BIN/gobana" stop >/dev/null 2>&1 || true
     "$BIN/gobana" autostart on
 else
     echo "No systemd user session here: start Gobana with: $BIN/gobana"

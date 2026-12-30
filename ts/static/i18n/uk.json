@@ -3410,5 +3410,16 @@
 "Closed a review you hadn't used for a while ({0}) to make room": "Розбір, який давно не відкривали ({0}), закрито, щоб звільнити місце",
 "Annulled": "Анульовано",
 "the download was damaged (its checksum didn't match): try again": "завантажений файл пошкоджено (контрольна сума не збіглася): спробуй ще раз",
-"couldn't keep the file": "не вдалося зберегти файл"
+"couldn't keep the file": "не вдалося зберегти файл",
+"All reviews": "Усі розбори",
+"All reviews ({0})": "Усі розбори ({0})",
+"Select all": "Вибрати все",
+"Close selected": "Закрити вибрані",
+"Close reviews": "Закрити розбори",
+"Reviews closed": "Розбори закрито",
+"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "Закрити вибрані розбори? Принаймні в одному є твої нотатки чи варіанти, або це партія, зіграна на цьому пристрої. Такі не можна буде відкрити знову (щоб зберегти їх, спершу збережи їх як SGF).",
+"This result can't be counted any more": "Цей результат уже не можна зарахувати",
+"The newest {0} finished games": "Останні завершені партії: {0}",
+"The newest {0} of {1} finished games": "Останні завершені партії: {0} з {1}",
+"Show older": "Показати старіші"
 }

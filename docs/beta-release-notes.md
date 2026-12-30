@@ -32,7 +32,8 @@ when they do.
 
 Download the file for your device under *Assets* below. Already have Gobana? This installs over it and keeps your
 logins; after that Gobana updates to each new beta (Me → Updates → Channel: Beta). It needs Windows 10 (64-bit), macOS 11,
-a 64-bit Linux or Android 8, or anything newer. The downloads aren't signed by
+Android 8, or anything newer; or a 64-bit Linux from about 2019 on: Ubuntu 20.04, Debian 10 or another system at least
+as new (glibc 2.28), but not Alpine. The downloads aren't signed by
 Apple or Microsoft yet, so the first time your device asks whether to trust them:
 
 **Windows:** open **Gobana-Setup.exe**. If you see "Windows protected your PC", click **More info**, then

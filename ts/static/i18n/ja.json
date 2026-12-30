@@ -3410,5 +3410,16 @@
 "Closed a review you hadn't used for a while ({0}) to make room": "空きを作るため、しばらく使っていない検討（{0}）を閉じました",
 "Annulled": "無効",
 "the download was damaged (its checksum didn't match): try again": "ダウンロードしたファイルが壊れていました（チェックサムが一致しません）。もう一度お試しください",
-"couldn't keep the file": "ファイルを保存できませんでした"
+"couldn't keep the file": "ファイルを保存できませんでした",
+"All reviews": "すべての検討",
+"All reviews ({0})": "すべての検討 ({0})",
+"Select all": "すべて選択",
+"Close selected": "選択したものを閉じる",
+"Close reviews": "検討を閉じる",
+"Reviews closed": "検討を閉じました",
+"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "選択した検討を閉じますか？自分のメモや変化図があるもの、またはこの端末で打った対局が含まれています。それらはもう開けません（残すには先に SGF で保存してください）。",
+"This result can't be counted any more": "この結果はもう記録できません",
+"The newest {0} finished games": "最近の終局した対局 {0} 局",
+"The newest {0} of {1} finished games": "終局した対局 {1} 局のうち最近の {0} 局",
+"Show older": "古いものを表示"
 }

@@ -45,7 +45,8 @@ Everything it needs is in the download, so installing takes a moment. Your login
 The downloads aren't signed by Apple or Microsoft yet, so the first time your device asks whether to trust them; the
 steps below show what to tap.
 
-It needs Windows 10 (64-bit), macOS 11, a 64-bit Linux or Android 8, or anything newer.
+It needs Windows 10 (64-bit), macOS 11, Android 8, or anything newer; or a 64-bit Linux from about 2019 on: Ubuntu 20.04,
+Debian 10 or another system at least as new (glibc 2.28), but not Alpine.
 
 ### Windows
 
@@ -82,8 +83,9 @@ curl -fsSL https://github.com/connorhub-labs/gobana/releases/latest/download/get
 
 Gobana starts now and when you log in, and appears in your app menu. On a Raspberry Pi with no one logged in, run
 `sudo loginctl enable-linger $USER` once so it also starts at boot. The computer player needs Ubuntu 22.04, Debian 12 or
-another system at least as new (glibc 2.35); everything else works on older ones too. To remove it, run
-`~/.local/bin/gobana uninstall` (just `gobana` is enough once you've logged out and in again, on most systems).
+another system at least as new (glibc 2.35); everything else needs Ubuntu 20.04, Debian 10 or another system at least
+as new (glibc 2.28; Alpine doesn't have it). To remove it, run `~/.local/bin/gobana uninstall` (just `gobana` is
+enough once you've logged out and in again, on most systems).
 
 ### Android
 

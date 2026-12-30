@@ -26,6 +26,17 @@ test("the log says since when the position stands, and the last clocks; not what
   assert.equal(await (await log("fox", "g1", text.replace(/"phase":"play"/g, '"phase":"finished"'))).gamelog.lastTurn!("fox", "g1", 150), null);
 });
 
+test("the log after several restarts in one turn: an empty board that was only waiting for the record isn't a position", async () => {
+  const six = [[1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 6]], blank = board([], { me: null, black: { name: "?" }, white: { name: "?" } });
+  const since = async (...l: [number, any][]) => { const w = await (await log("fox", "g1", l.map(([t, g]) => line(t, "ev" in g ? g : { ev: "game", game: g })).join(""))).gamelog.lastTurn!("fox", "g1", 900); return [w!.since, w!.moves.length]; };
+  const played: [number, any][] = [[90, blank], [91, board(six.slice(0, 5))], [100, { ev: "move", game_id: "g1", x: 6, y: 6 }]], again = (t: number): [number, any][] => [[t, blank], [t + 1, board(six)]];
+  assert.deepEqual(await since(...played, ...again(130)), [100, 6]); assert.deepEqual(await since(...played, ...again(130), ...again(170), ...again(200)), [100, 6]);
+  assert.deepEqual(await since(...played, [130, blank], ...again(170)), [100, 6], "one start that never read the game");
+  assert.deepEqual(await since(...played, [120, board(six.slice(0, 5))], [130, blank], [131, board(six.slice(0, 5))]), [120, 5], "just after a takeback");
+  assert.deepEqual(await since(...played, [130, blank], [131, board([...six, [7, 7]])]), [131, 7], "a move came while Gobana was closed");
+  assert.deepEqual(await since([90, blank], [91, board([[1, 1]])], [110, board([])], [120, board([[1, 1]])]), [120, 1], "taken back to an empty board, and played again");
+});
+
 test("Fox after a restart: the turn goes on from when the last move came", async () => {
   const at = Date.now() / 1000 - 60, hub = await log("fox", "g1", line(at, { ev: "game", game: board([[3, 3]]) })), fox = new Fox(hub) as any;
   const left = async (moves: number[][], main = 500) => {
