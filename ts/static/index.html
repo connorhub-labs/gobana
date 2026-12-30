@@ -4675,7 +4675,8 @@ function rvTreeSvg(rv){
       dots.push([x+1,cy,ch.c,p.join("."),ch.main,!!(ch.cm||Object.keys(ch.mk||{}).length)]); maxX=Math.max(maxX,x+1); walk(ch,p,x+1,cy); }); };
   walk(rv.root,[],0,0);
   const d=18, cur=rv.path.join(".");
-  let s=`<svg id="rtree" width="${(maxX+2)*d}" height="${(rows+1)*d+8}" style="display:block">`;
+  // (nothing for a screen reader: the buttons beside it do the same, with names)
+  let s=`<svg id="rtree" aria-hidden="true" width="${(maxX+2)*d}" height="${(rows+1)*d+8}" style="display:block">`;
   s+=`<circle cx="${d/2}" cy="${d/2+4}" r="5" fill="#556" data-p=""${cur===""?' stroke="var(--accent)" stroke-width="3"':""}/>`;
   for(const [x1,y1,x2,y2] of lines) s+=`<line x1="${x1*d+d/2}" y1="${y1*d+d/2+4}" x2="${x2*d+d/2}" y2="${y2*d+d/2+4}" stroke="#4a525d" stroke-width="1.5"/>`;
   for(const [x,y,c,p,main,note] of dots) s+=`<circle cx="${x*d+d/2}" cy="${y*d+d/2+4}" r="6" fill="${c===1?"#111":"#eee"}" stroke="${p===cur?"var(--accent)":main?"#777":"#9a7"}" stroke-width="${p===cur?3:1}" data-p="${p}"/>${note?`<circle cx="${x*d+d/2+5}" cy="${y*d+d/2-1}" r="2.5" fill="var(--warn)"/>`:""}`;
@@ -5659,7 +5660,7 @@ function turnAskTap(e){
   if(e.target.closest?.("input,textarea,select,#lknotify")||document.querySelector("[aria-modal=true]")) return;      // (typing, or a question is open)
   TURN.asked=true;
   try{ if(localStorage.getItem("cg_notask")==="1") return; localStorage.setItem("cg_notask","1"); }catch(e){}
-  if(!$("#toast").textContent) toast("Your browser asks whether Gobana may tell you when it's your move","wait",8000);
+  const t=$("#toast"); if(!t.textContent||t.className==="ok") toast("Your browser asks whether Gobana may tell you when it's your move","wait",8000);
   void noteAsk();
 }
 async function noteAsk(){ try{ await Notification.requestPermission(); }catch(e){} noteShow(); }

@@ -18,8 +18,9 @@ export function stashSgf(home: string, file: string): string {
     if (fstatSync(fd).size > MAX_SGF) throw new Error("that file is too big for a game record");
     bytes = readFileSync(fd);
   } finally { closeSync(fd); }
-  // (UTF-16 has a zero byte with every plain letter; the page finds out how the text is written: sgfText)
-  if (!/\(\s*;/.test(bytes.toString("latin1").replace(/\0/g, ""))) throw new Error("that isn't an SGF game record");
+  // (UTF-16 has a zero byte with every plain letter; the page finds out how the text is written: sgfText. An empty file, a
+  // download that broke off, goes to the page too: it says what's wrong, where a double click shows no terminal)
+  if (bytes.length && !/\(\s*;/.test(bytes.toString("latin1").replace(/\0/g, ""))) throw new Error("that isn't an SGF game record");
   const dir = join(home, "open");
   mkdirSync(dir, { recursive: true });
   // (ones never fetched, after a day: gone)

@@ -2,6 +2,8 @@
  *  game through an alert; pictures without coordinates; names as they were written; back to the same place in Completed. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import vm from "node:vm";
 import { PAGE, plain, run, src } from "./page";
 
@@ -96,6 +98,21 @@ test("nothing on Home or Play is wider than a small screen with large text: the 
 });
 
 // ---------- small ones ----------
+test("why the browser asks about notifications is said, also right after the games have loaded, but not over something that matters", () => {
+  const says = (text: string, cls: string) => { const t = { textContent: text, className: cls };
+    const c = run(["turnAskTap"], { TURN: {}, LOOK: {}, S: { games: new Map([["ogs", [{ phase: "play" }]]]) }, noteState: () => "ask", noteAsk() {}, $: () => t, document: { querySelector: () => null } });
+    c.turnAskTap({ isTrusted: true, target: {} }); return c.toasts.length; };
+  assert.deepEqual([says("", ""), says("Games loaded ✓", "ok"), says("The move wasn't sent", "bad"), says("Sending…", "wait")], [1, 1, 0, 0]);
+});
+
+test("the drawing of a review's moves isn't read out as a picture without a name", () => {
+  const c = run(["rvTreeSvg"], {}); assert.match(c.rvTreeSvg({ path: [], root: { ch: [] } }), /^<svg id="rtree" aria-hidden="true"/);
+});
+test("the phone hands an empty game record to the page, which says what's wrong with it", () => {
+  const main = readFileSync(join(__dirname, "..", "..", "..", "mobile", "src", "main.ts"), "utf8"), cond = /await ConnorNet\.takeSgf\(\);\s*if \((.*)\) return;/.exec(main)![1];
+  const drops = (r: any) => vm.runInNewContext(`!!(${cond})`, { r }); assert.equal(drops({ b64: "", name: "a.sgf" }), false); assert.equal(drops({ b64: "KDs=" }), false); assert.equal(drops({ error: "x" }), false); assert.equal(drops({}), true); assert.equal(drops(null), true);
+});
+
 test("back from a finished game: Completed is where it was; a tab opened anew starts at the top", () => {
   const go = (archived: boolean, silent: boolean) => { const at: number[] = [], el = { style: {} };
     const c = run(["closeGame"], { S: { game: { server: "ogs", id: 1, archived }, tab: "games", gtab: "done", histAt: 700 }, $: () => el, document: { body: { classList: { remove() {} } } }, history: { replaceState() {} }, location: { pathname: "/" }, chatDraftSave() {}, askCheck() {}, showTab() { at.push(0); }, scrollTo: (_: number, y: number) => at.push(y), call: async () => {} });

@@ -63,7 +63,7 @@ void takeShared();
 async function takeSgf(): Promise<void> {
   try {
     const r = await ConnorNet.takeSgf();
-    if (!r || (!r.b64 && !r.error)) return;
+    if (!r || (r.b64 == null && !r.error)) return;         // ("": an empty file, and the page says so)
     const w = window as any;
     if (typeof w.GobanaOpenSgf === "function") w.GobanaOpenSgf(r); else w.__cgSgf = r;
   } catch { /* not on this platform */ }
