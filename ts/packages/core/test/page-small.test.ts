@@ -90,7 +90,7 @@ test("a note written just before the page closes is kept", () => {
 });
 
 test("the board's look: saved is only said when it was", () => {
-  const c = run(["setLook"], { LOOK: {}, applyLook() {} });
+  const c = run(["LOOK_OWN", "lookRead", "setLook"], { LOOK: {}, applyLook() {} });
   c.setLook("board", "green", "Board look saved ✓"); c.setLook("voice", true); assert.deepEqual(c.toasts, ["Board look saved ✓"]);
   c.localStorage.setItem = () => { throw new Error("full"); };
   c.setLook("board", "gray", "Board look saved ✓"); assert.match(c.toasts.at(-1), /Couldn't keep this setting/);

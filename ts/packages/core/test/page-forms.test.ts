@@ -42,7 +42,7 @@ test("chat lines on their way stay when the game comes again", () => {
 
 test("somebody else's game: who asks for an undo, and nothing to answer", () => {
   const el: any = {}, b: any = {}, S: any = { game: { phase: "play", me: null, undo: { by: "xena", role: "white", state: "asked" } } };
-  const c = run(["renderUndo"], { S, esc: (s: string) => s, $: (s: string) => (s === "#gundo" ? el : (b[s] ??= {})) });
+  const c = run(["askCard", "renderUndo"], { S, document: {}, esc: (s: string) => s, $: (s: string) => (s === "#gundo" ? el : (b[s] ??= {})) });
   c.renderUndo(); assert.match(el.innerHTML, /xena asks to undo/); assert.doesNotMatch(el.innerHTML, /button/);
   S.game.undo = { by: null, role: null, state: "asked" }; c.renderUndo(); assert.equal(el.innerHTML, "");
   S.game.me = "black"; c.renderUndo(); assert.match(el.innerHTML, /Allow undo/); S.game.undo = { by: "me", role: "black", state: "asked" }; S.game.caps = { undo_cancel: true }; c.renderUndo(); assert.match(el.innerHTML, /You asked[^]*Withdraw/);

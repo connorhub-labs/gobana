@@ -17,7 +17,7 @@ function load() {
   const calls: any[] = [], toasts: any[] = [], tabs: string[] = [];
   let rendered = 0, opened = 0;
   const ctx: any = { mono: () => Date.now(), chipOff() {}, chipShow() {},
-    S: { game: null, tab: "games", view: null }, LABEL: { ogs: "OGS", igs: "IGS", playok: "PlayOK" },
+    S: { game: null, tab: "games", view: null }, RV: { sub: null }, LABEL: { ogs: "OGS", igs: "IGS", playok: "PlayOK" },
     $: (s: string) => el(s.slice(1)), esc: String, tr: (s: string) => s, rankShow: String,
     trT: (k: string, ...v: unknown[]) => k.replace(/\{(\d+)\}/g, (_, i) => String(v[+i] ?? "")),
     ready: (g: any) => !!(g && !g.loading && !g.failed),
@@ -31,7 +31,7 @@ function load() {
     document: { querySelectorAll: () => [], body: { classList: { add() {}, remove() {} } } }, console,
   };
   vm.createContext(ctx);
-  vm.runInContext(cut("function goHome(){", "$(\"#hhome\")") + cut("async function openGame(srv,id", "async function openArchived")
+  vm.runInContext(cut("function moveColor(g,i){", "/** A pass: every server") + cut("function goHome(){", "$(\"#hhome\")") + cut("async function openGame(srv,id", "async function openArchived")
     + cut("function closeGame(silent,keep){", "/* ---------- the phone's back button"), ctx);
   return { ctx, el, calls, toasts, tabs, get rendered() { return rendered; }, get opened() { return opened; } };
 }

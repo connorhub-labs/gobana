@@ -151,7 +151,7 @@ test("OGS: an undo asked for while Gobana was away is shown and can be answered;
   assert.equal((await game({ ...play, moves: [[1, 1], [2, 2], [3, 3], [4, 4]], undo_requested: 4, undo_requested_by: 8 })).undo.role, "white");
   // nobody named: no guess
   assert.equal((await game({ ...play, undo_requested: null })).undo, null); assert.equal((await game({ ...play, undo_requested: 2 })).undo.state, "unsure");
-  const el = { innerHTML: "" }, c = run(["renderUndo"], { S: { game: { phase: "play", me: "black", undo: { by: null, role: null, state: "unsure" } } }, $: () => el, esc: (s: string) => s });
+  const el = { innerHTML: "" }, c = run(["askCard", "renderUndo"], { document: {}, S: { game: { phase: "play", me: "black", undo: { by: null, role: null, state: "unsure" } } }, $: () => el, esc: (s: string) => s });
   c.renderUndo(); assert.match(el.innerHTML, /undo/); assert.doesNotMatch(el.innerHTML, /<button/);
 });
 

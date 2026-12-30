@@ -116,6 +116,7 @@ svg{display:block;width:100%;height:100%}
 .sd.ok{background:#5fd3a1}.sd.guest{background:#e0a84f}.sd.off{background:#a05050}
 #srv{white-space:normal;text-align:right;max-width:60vw}
 #hrep{white-space:nowrap;flex:none}
+header.tight #hrep span+span{display:none}header.wraps{flex-wrap:wrap}   /* (large text on a small screen: headFit) */
 #ginfo{margin:0 0 8px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:13px;line-height:1.45}
 #ginfo:empty{display:none}
 #gest{text-align:center;margin:10px 0 0}
@@ -265,7 +266,7 @@ body.ingame #idlebar{display:none}
 <header>
   <h1><button type="button" id="hhome" title="Home"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="8" cy="11" r="6.5" fill="#0e1013" stroke="#5c6672"/><circle cx="14" cy="11" r="6.5" fill="#f1f1ec"/></svg>Gobana</button></h1>
   <span id="srv" class="pill">connecting…</span>
-  <button class="b" id="hrep" hidden aria-label="Report a bug in Gobana" title="Report a bug in Gobana: sends a screenshot of this screen, what you write and its log to Gobana's developers"><span aria-hidden="true">🐞</span> Bug</button>
+  <button class="b" id="hrep" hidden aria-label="Report a bug in Gobana" title="Report a bug in Gobana: sends a screenshot of this screen, what you write and its log to Gobana's developers"><span aria-hidden="true">🐞</span> <span>Bug</span></button>
 </header>
 <nav id="tabs" aria-label="Main">
   <button data-t="games" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
@@ -585,6 +586,12 @@ function fitLabels(again){
 { let q=0, all=false; const soon=a=>{ all=all||a; if(!q) q=requestAnimationFrame(()=>{ q=0; const x=all; all=false; try{ fitLabels(x); }catch(e){} }); };
   new MutationObserver(()=>soon(false)).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["hidden","class"]});
   window.addEventListener("resize",()=>soon(true)); if(document.fonts) document.fonts.ready.then(()=>soon(true)); }
+/* The header's three parts with large text on a small screen: the bug button leaves out its word, and if that isn't enough they wrap */
+function headFit(){ const h=document.querySelector("header"), over=()=>h.scrollWidth>h.clientWidth+1;
+  h.classList.remove("tight","wraps"); if(over()){ h.classList.add("tight"); if(over()) h.classList.add("wraps"); } }
+{ let q=0; const soon=()=>{ if(!q) q=requestAnimationFrame(()=>{ q=0; headFit(); }); };
+  for(const e of document.querySelectorAll("#srv,#hrep")) new MutationObserver(soon).observe(e,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["hidden"]});
+  window.addEventListener("resize",soon); if(window.ResizeObserver) new ResizeObserver(soon).observe(document.getElementById("hhome")); }      // (its size follows the text's)
 /* ---------- sounds (made with Web Audio, no files): stone, pass, game start, game end ---------- */
 const SND={on:(()=>{try{return localStorage.getItem("cg_snd")!=="0"}catch(e){return true}})(),ctx:null,last:0};
 function sndCtx(){ if(!SND.ctx){ const C=window.AudioContext||window.webkitAudioContext; if(!C) return null; try{ SND.ctx=new C(); }catch(e){ return null; } }      // (no sound device: the move goes on)
@@ -1043,7 +1050,7 @@ function onEvent(m){
         else if(m.x<0){ try{ toast(passText(boardState(S.game).lastBy),"wait",4000); }catch(e){} }   // the other side passed (#64)
         else if(S.view!=null) toast("New move played — ▶| for the latest","wait");
         // some servers (OGS) send the clock update — already naming who's next — before the move itself
-        if(S.game.clock && S.game.clock.to_move && !(mono()-(S.clockT||0)<1500)){ S.game.clock.to_move = S.game.clock.to_move==="black"?"white":"black";
+        if(S.game.clock && S.game.clock.to_move===lastSide(S.game) && !(mono()-(S.clockT||0)<1500)){ S.game.clock.to_move = S.game.clock.to_move==="black"?"white":"black";
           if(S.game.rengo) S.game.clock.rengo_turn=false; }   // (rengo: who of the team plays next comes with the clock)
         S.clockT=0;
         renderGame(); }
@@ -3141,7 +3148,7 @@ const bgOk=g=>!!(ready(g)&&!g.archived&&!g.me&&g.phase!=="finished"&&Object.prot
 const bgSame=(srv,id)=>!!(S.bgw&&S.bgw.server===srv&&id!=null&&String(S.bgw.id)===String(id));
 function bgKeep(g){ if(S.bgw&&!bgSame(g.server,g.id)) bgDrop(); S.bgw=g; }
 /** Stop watching the kept game (quietly: another game to watch took its place) */
-function bgDrop(){ const g=S.bgw; if(!g) return; S.bgw=null; call("close",{server:g.server,game_id:g.id}).catch(()=>{}); drawBgw(); }
+function bgDrop(){ const g=S.bgw; if(!g) return; S.bgw=null; if(!(RV.sub&&RV.sub[0]===g.server&&String(RV.sub[1])===String(g.id))) call("close",{server:g.server,game_id:g.id}).catch(()=>{}); drawBgw(); }   // (its review on screen follows it)
 /** Its card's Close */
 async function bgClose(){ const g=S.bgw; if(!g) return;
   try{ await submit("Closing the game","close",{server:g.server,game_id:g.id},tr("Stopped watching ✓")); if(S.bgw===g) S.bgw=null; drawBgw(); }catch(e){} }
@@ -3153,7 +3160,7 @@ function bgEv(m){
     case "move": { const mv=g.moves||(g.moves=[]), lm=mv[mv.length-1];
       if(m.x>=0&&lm&&lm[0]===m.x&&lm[1]===m.y) return;               // a repeat of the last stone
       mv.push([m.x,m.y]);
-      if(g.clock&&g.clock.to_move&&!(mono()-(g._clockT||0)<1500)) g.clock.to_move=g.clock.to_move==="black"?"white":"black";
+      if(g.clock&&g.clock.to_move===lastSide(g)&&!(mono()-(g._clockT||0)<1500)) g.clock.to_move=g.clock.to_move==="black"?"white":"black";
       g._clockT=0; break; }
     case "clock": g.clock=m.clock; if(g.clock) g.clock._recv=mono(); g._clockT=mono(); break;
     case "phase": g.phase=m.phase; break;
@@ -3378,6 +3385,8 @@ function moveColor(g,i){
   const first=g.initial_player==="white"?2:1, h=g.free_handicap?(+g.handicap||0):0, k=h>1?Math.max(0,i-h+1):i;
   return k%2?3-first:first;
 }
+/** Who played the last move (a clock that names the other side already counts it) */
+const lastSide=g=>moveColor(g,g.moves.length-1)===2?"white":"black";
 /** A pass: every server reports it as a move with a negative point */
 const isPassMove=m=>!!m&&(m[0]<0||m[1]<0);
 /* Time that goes on evenly (ms), for clocks and waits: setting the device's clock doesn't move it. A browser's own counter
@@ -3786,6 +3795,22 @@ async function playMove(x,y){
     ()=>!here()||!seen()?null:pass?`Pass sent, waiting for ${L}…`:`Playing ${coord(g,x,y)} — sent, waiting for ${L}…`); }
   catch(e){ if(!e.lost){ if(here()) moveForget(k); unplace(); } }
 }
+/* The buttons under the board change as the game goes on (Ask for undo goes once it's asked, and the next one takes its place): a
+   tap within half a second of that was meant for the button that was there, and no other takes it. ROW.at: where they are now,
+   ROW.was: where they were until then. */
+const ROW={at:[],was:[]};
+const rowKey=b=>b.dataset.k||b.id;
+function rowSeen(){
+  const X=window.scrollX||0, Y=window.scrollY||0, t=mono();
+  const now=[...document.querySelectorAll("#gactions button,#gundo button,#gdraw button,#gcount button")].map(b=>{ const r=b.getBoundingClientRect(); return [rowKey(b),r.left+X,r.top+Y,r.right+X,r.bottom+Y]; });
+  if(now.length!==ROW.at.length||now.some((n,i)=>n.some((v,j)=>j?Math.abs(v-ROW.at[i][j])>1:v!==ROW.at[i][0]))){ ROW.was.push({t,b:ROW.at}); ROW.at=now; }
+  ROW.was=ROW.was.filter(w=>t-w.t<500);
+}
+function rowOther(b,x,y){ const t=mono(), k=rowKey(b);
+  return ROW.at.some(n=>n[0]===k)&&ROW.was.some(w=>t-w.t<500&&w.b.some(([was,l,o,r,u])=>was!==k&&x>=l&&x<=r&&y>=o&&y<=u)); }
+new MutationObserver(rowSeen).observe($("#game"),{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["hidden","class"]});
+// (detail 0: the keyboard, which stays on its own button)
+$("#game").addEventListener("click",e=>{ const b=e.detail&&e.target.closest&&e.target.closest("button"); if(b&&rowOther(b,e.pageX,e.pageY)){ e.stopPropagation(); e.preventDefault(); } },true);
 function renderActions(){
   const g=S.game, a=$("#gactions"), stt=$("#gstatus"); askCheck();
   let h="";
@@ -3841,7 +3866,7 @@ function renderActions(){
     stt.innerHTML=`<b>Counting.</b> <span>Dead stones are marked ✕; dots show whose territory each point is.</span> `+(!g.me?"":pc==="mark"?`<span>Your turn: tap your opponent's dead groups, then</span> <b>Done</b>. <b>Keep playing</b> <span>goes back to the game.</span>`
       :pc==="agree"?`<span>Your opponent marked the dead groups. Agree, or say no to go back to the game.</span>`:`<span>Waiting for your opponent.</span>`);
     if(g.me && pc==="mark") h+=`<button class="b pri" id="a-acc">Done</button><button class="b" id="a-rej">Keep playing</button>`;
-    if(g.me && pc==="agree") h+=`<button class="b pri" id="a-acc">Agree</button><button class="b" id="a-rej">No — keep playing</button>`;
+    if(g.me && pc==="agree") h+=`<button class="b pri" id="a-acc" data-k="agree">Agree</button><button class="b" id="a-rej" data-k="agree-no">No — keep playing</button>`;
   } else if(g.phase==="stone removal"){
     stt.innerHTML=`<b>Scoring.</b> <span>Dead stones are marked ✕; dots show whose territory each point is.</span>`+(g.me?" <span>"+(g.server==="computer"?`KataGo marked the stones it thinks are dead: tap a stone to change that, then Accept.`:g.server==="dgs"?`Tap a stone to change it: each change goes to your opponent, who accepts or changes it back. Accept when you agree.`:`Tap a stone to mark it dead or alive, then Accept.`)+"</span>":"")
       +(g.me&&g.score_note?`<div class="sub">${esc(g.score_note)}</div>`:"")
@@ -4432,7 +4457,7 @@ function openReviewFromGame(g){
   rv.path=[]; let n=rv.root; for(let i=0;i<upto;i++){ const j=n.ch.findIndex(c=>c.main); if(j<0) break; rv.path.push(j); n=n.ch[j]; }
   rvSave(); showTab("review");
 }
-function rvUnsub(){ if(RV.sub){ const [server,id]=RV.sub; RV.sub=null; call("close",{server,game_id:id}).catch(()=>{}); } }
+function rvUnsub(){ if(RV.sub){ const [server,id]=RV.sub; RV.sub=null; if(!bgSame(server,id)) call("close",{server,game_id:id}).catch(()=>{}); } }   // (kept open: it goes on)
 function rvLiveSub(rv){
   const want=rv&&rv.src&&rv.src.live?[rv.src.server,rv.src.id]:null;
   if(RV.sub&&(!want||RV.sub[0]!==want[0]||String(RV.sub[1])!==String(want[1]))) rvUnsub();
@@ -4637,16 +4662,23 @@ function rvTreeSvg(rv){
 const RV_TOOLS=[["play","Play"],["TR","△"],["SQ","□"],["CR","○"],["MA","✕"],["LB:A","A"],["LB:1","1"],["erase","Erase"]];
 /* ---------- board look: wood, stones, coordinates (kept on this device) ---------- */
 const LOOK={board:"wood",stones:"shell",coords:true,voice:true};
-try{ Object.assign(LOOK,JSON.parse(localStorage.getItem("cg_look")||"{}")); }catch(e){}
+/* read again before writing, or a window would put back what another one changed; what couldn't be stored holds for this window */
+const LOOK_OWN={};
+function lookRead(){ try{ Object.assign(LOOK,JSON.parse(localStorage.getItem("cg_look")||"{}")); }catch(e){} Object.assign(LOOK,LOOK_OWN); }
+lookRead();
 const BOARDS={wood:["Wood","#dcb36b","#c99a4e"],light:["Light kaya","#ebcd92","#d8b26f"],dark:["Dark wood","#b98a4a","#9b7038"],green:["Green","#86a982","#6f9369"],gray:["Gray","#b9bcc2","#a2a6ad"]};
 function applyLook(){
   const b=BOARDS[LOOK.board]||BOARDS.wood, r=document.documentElement.style;
   r.setProperty("--wood",b[1]); r.setProperty("--wood2",b[2]);
   document.body.classList.toggle("nocoords",!LOOK.coords); document.body.classList.toggle("flatstones",LOOK.stones==="flat");
 }
-function setLook(k,v,okMsg){ LOOK[k]=v; let kept=true; try{ localStorage.setItem("cg_look",JSON.stringify(LOOK)); }catch(e){ kept=false; } applyLook();
+function setLook(k,v,okMsg){ LOOK_OWN[k]=v; lookRead(); let kept=true; try{ localStorage.setItem("cg_look",JSON.stringify(LOOK)); for(const o in LOOK_OWN) delete LOOK_OWN[o]; }catch(e){ kept=false; } applyLook();
   if(!kept) toast("Couldn't keep this setting on this device (storage full?)","bad",6000); else if(okMsg) toast(okMsg,"ok"); }
 applyLook();
+/** Changed in another window: this one follows, and the settings on screen show it */
+window.addEventListener("storage",e=>{ if(e.key==="cg_look"){ lookRead(); applyLook(); } else if(e.key==="cg_snd"){ SND.on=e.newValue!=="0"; sndButton(); } else return;
+  const sel=(id,v)=>{ const s=$(id); if(s) s.value=v; }, sw=(id,on)=>{ const s=$(id); if(s){ s.classList.toggle("on",on); s.setAttribute("aria-checked",on); } };
+  sel("#lkboard",LOOK.board); sel("#lkstones",LOOK.stones==="flat"?"flat":"shell"); sw("#lkcoords",!!LOOK.coords); sw("#lkvoice",!!LOOK.voice); sw("#msnd",SND.on); noteShow(); });
 function lookCard(){
   let cur="auto"; try{ cur=localStorage.getItem("cg_lang")||"auto"; }catch(e){}
   return `<div class="row srow" style="margin-top:12px"><div class="grow"><b>Language</b><div class="sub">Automatic follows this device's language</div></div>
@@ -5555,6 +5587,24 @@ window.GobanaOpenGame=key=>{
   go();
 };
 if(window.__cgOpen){ const k=window.__cgOpen; window.__cgOpen=null; setTimeout(()=>window.GobanaOpenGame(k),700); }
+/** What this browser does with notifications: "ok", "ask" (it wasn't asked yet), "no" (it blocks them), "none" (it has none, or not for
+ *  a page that is neither on this computer nor on https). The app has its own way. */
+function noteState(){
+  if(window.GobanaNotify) return "ok";
+  if(!("Notification" in window)||window.isSecureContext===false) return "none";
+  return {granted:"ok",denied:"no"}[Notification.permission]||"ask";
+}
+/** A browser may only be asked at a tap: once, when there's a game of yours to hear about, and never with a running game on screen */
+function turnAskTap(e){
+  if(!e.isTrusted||TURN.asked||LOOK.notify===false||noteState()!=="ask"||(S.game&&S.game.phase!=="finished")) return;
+  if(![...S.games].some(([k,gs])=>k!=="computer"&&(gs||[]).some(g=>g.phase!=="finished"))) return;
+  if(e.target.closest?.("input,textarea,select,#lknotify")||document.querySelector("[aria-modal=true]")) return;      // (typing, or a question is open)
+  TURN.asked=true;
+  try{ if(localStorage.getItem("cg_notask")==="1") return; localStorage.setItem("cg_notask","1"); }catch(e){}
+  if(!$("#toast").textContent) toast("Your browser asks whether Gobana may tell you when it's your move","wait",8000);
+  void noteAsk();
+}
+async function noteAsk(){ try{ await Notification.requestPermission(); }catch(e){} noteShow(); }
 /** The app, alerts on: ask Android once for permission to post them, when there's a game of yours to hear about */
 function turnAskOnce(){
   if(TURN.asked||LOOK.notify===false||!window.GobanaNotifyPermission||document.hidden) return;
@@ -5608,13 +5658,24 @@ function turnClear(k,gid){
   try{ if(s.n) s.n.close(); else if(window.GobanaNotifyCancel) window.GobanaNotifyCancel(s.id).catch(()=>{}); }catch(e){}
 }
 function notifyRow(){
-  return `<div class="row srow" style="margin-top:12px"><div class="grow"><b>"Your move" alerts</b><div class="sub">A notification when it's your turn in a game you don't have open${window.GobanaTurnsBackground?" (with Gobana closed too: OGS, DGS and Little Golem games are checked about every 15 minutes)":window.GobanaNotify?" (works while Gobana is open or keeping your games connected)":""}</div></div>
-    <div class="ctl"><button class="sw${LOOK.notify!==false?" on":""}" id="lknotify" role="switch" aria-checked="${LOOK.notify!==false}" aria-label="Your move alerts"></button></div></div>`;
+  const st=noteState(), on=LOOK.notify!==false&&st==="ok";      // (on only when they can come)
+  return `<div class="row srow" id="lknrow" data-st="${st+on}" style="margin-top:12px"><div class="grow"><b>"Your move" alerts</b><div class="sub">A notification when it's your turn in a game you don't have open${window.GobanaTurnsBackground?" (with Gobana closed too: OGS, DGS and Little Golem games are checked about every 15 minutes)":window.GobanaNotify?" (works while Gobana is open or keeping your games connected)":""}</div>${st==="ok"?"":`<div class="sub" id="lknwhy" style="color:var(--warn)">${NOTE_WHY[st]}</div>`}</div>
+    <div class="ctl"><button class="sw${on?" on":""}" id="lknotify" role="switch" aria-checked="${on}" aria-label="Your move alerts"></button></div></div>`;
 }
+const NOTE_WHY={ask:"Off until your browser allows it: turn this on, and it asks you.",
+  no:"This browser blocks Gobana's notifications. Allow them in its settings for this page (the icon beside the address), then alerts come.",
+  none:"Notifications aren't available here: this browser has none, or Gobana isn't open on the computer it runs on."};
+/** The row as it is now: the permission may have changed in the browser's settings or in another window */
+function noteShow(){ const r=$("#lknrow"), st=noteState(); if(!r||r.dataset.st===st+(LOOK.notify!==false&&st==="ok")) return;
+  const at=document.activeElement?.id==="lknotify"; r.outerHTML=notifyRow(); bindNotify(); if(at) $("#lknotify").focus({preventScroll:true}); }
+document.addEventListener("click",turnAskTap);
+window.addEventListener("focus",noteShow); document.addEventListener("visibilitychange",noteShow);
+try{ navigator.permissions.query({name:"notifications"}).then(p=>{ p.onchange=noteShow; },()=>{}); }catch(e){}
 function bindNotify(){
   const b=$("#lknotify"); if(!b) return;
-  b.onclick=async()=>{ const on=LOOK.notify===false; setLook("notify",on); turnBackground();
-    if(on&&!window.GobanaNotify&&"Notification" in window&&Notification.permission==="default"){ try{ await Notification.requestPermission(); }catch(e){} }
+  b.onclick=async()=>{ const st=noteState(), on=LOOK.notify===false||st!=="ok"; if(on&&(st==="no"||st==="none")) return toast(NOTE_WHY[st],"wait",9000);
+    setLook("notify",on); turnBackground();
+    if(on&&st==="ask") return noteAsk();
     if(on&&window.GobanaNotify) window.GobanaNotify(999,"Alerts are on","Gobana will tell you when it's your move").catch(e=>toast(e&&e.code==="NO_PERMISSION"?"Allow notifications for Gobana, then turn this on again":"Couldn't show a notification: "+(e.message||e),"wait",6000));
     meDraw(); };
 }
@@ -5813,10 +5874,10 @@ if(window.__cgShared){ const r=window.__cgShared; window.__cgShared=null; setTim
 /* A .sgf file opened with Gobana (gobana-reports#36): the Android app hands it over ({b64: the file's bytes, name} or {error}); on a
    computer `gobana open file.sgf` opens the window at #open-sgf=<id> and the page fetches it once. Study shows it. */
 function openSgfIn(r){
-  if(!r||(!r.b64&&!r.text&&!r.error)) return;
+  if(!r||(r.b64==null&&r.text==null&&!r.error)) return;
   if(r.error) return toast(trT("Couldn't open that game record: {0}",tr(r.error)),"bad",8000);
   const name=String(r.name||"game.sgf");
-  try{ const v=sgfToReview(r.b64?sgfText(Uint8Array.from(atob(r.b64),c=>c.charCodeAt(0))):String(r.text),name), said=openedSgf(v,name); closeGame(true); RV.mode="reviews"; showTab("review"); rvAdd(v,false,said); renderReview(); }
+  try{ const v=sgfToReview(r.b64!=null?sgfText(Uint8Array.from(atob(r.b64),c=>c.charCodeAt(0))):String(r.text),name), said=openedSgf(v,name); closeGame(true); RV.mode="reviews"; showTab("review"); rvAdd(v,false,said); renderReview(); }
   catch(e){ toast(trT("Couldn't open that game record: {0}",e.message||e),"bad",8000); }
 }
 window.GobanaOpenSgf=openSgfIn;
@@ -6994,48 +7055,63 @@ function showEmote(m){
   el.appendChild(b); setTimeout(()=>b.remove(),4000);
   if(m.color!==g.me) play("stone");
 }
+/* The cards under the buttons (undo, draw, count): the same request's card stays as it is, or a press as the clock updates would hit
+   nothing, and the keyboard would lose its button. */
+function askCard(el,of,h){
+  if(el._of===of&&el._h===h&&(el.firstChild||!h)) return false;
+  const at=document.activeElement, on=at&&at.id&&el.contains(at)?at.id:"";
+  el.innerHTML=h; el._of=of; el._h=h; if(on) document.getElementById(on)?.focus({preventScroll:true});
+  return true;
+}
+/** An answer that failed: the card again, its buttons on */
+function askRedo(id,draw){ const el=$(id); if(el) el._h=null; draw(); }
 /* counting where the server counts (Fox): someone asks, then both accept the server's count */
 function renderCount(){
   const g=S.game, el=$("#gcount"); if(!el) return;
   const c=g&&!g.loading&&g.phase==="play"&&g.me?g.count:null;
-  if(!c){ el.innerHTML=""; return; }
-  const yesno=(yes,no)=>`<div class="actions" style="margin-top:8px"><button class="b pri" id="c-yes">${yes}</button><button class="b" id="c-no">${no}</button></div>`;
+  if(!c){ askCard(el,null,""); return; }
+  let h;
+  const yesno=(yes,no)=>`<div class="actions" style="margin-top:8px"><button class="b pri" id="c-yes" data-k="c-yes-${c.state==="asked"?"ask":"end"}">${yes}</button><button class="b" id="c-no">${no}</button></div>`;
   // (Tygem: the request can be withdrawn here; if their app doesn't answer, the server clears it and says so)
-  if(c.state==="asked" && c.role===g.me) el.innerHTML=`<div class="undo-ask"><span class="sub">You asked to count — waiting for your opponent.</span>${g.server==="tygem"?`<div class="actions" style="margin-top:8px"><button class="b" id="c-wd">Withdraw</button></div>`:""}</div>`;
-  else if(c.state==="asked") el.innerHTML=`<div class="undo-ask"><b>${esc(c.by||"Your opponent")} asks to count the game.</b> ${g.server==="fox"?"If you agree, Fox counts the board.":"If you agree, you both mark the dead stones and accept the score."}${yesno("Count now","Keep playing")}</div>`;
-  else if(c.state==="counting") el.innerHTML=`<div class="undo-ask sub">Counting…</div>`;
-  else if(c.state==="result" && c.accepted) el.innerHTML=`<div class="undo-ask sub"><b>${esc(c.text||"")}</b> — you accepted; waiting for your opponent.</div>`;
-  else el.innerHTML=`<div class="undo-ask"><b>${esc(c.text||"The count is ready")}.</b> Accept it to end the game, or keep playing.${yesno("Accept count","Keep playing")}</div>`;
-  if($("#c-wd")) $("#c-wd").onclick=()=>{ const b=$("#c-wd"); b.disabled=true; b.textContent=tr("Sending…"); gsubmit("Withdrawing the request","count_cancel",{},"Request withdrawn ✓").catch(()=>renderCount()); };
-  if($("#c-yes")){ $("#c-yes").onclick=()=>{ $("#c-yes").disabled=$("#c-no").disabled=true; gsubmit("Answering","count_accept",{},"Answered ✓").catch(()=>renderCount()); };
-    $("#c-no").onclick=()=>{ $("#c-yes").disabled=$("#c-no").disabled=true; gsubmit("Answering","count_decline",{},"Answered ✓ — play goes on").catch(()=>renderCount()); }; }
+  if(c.state==="asked" && c.role===g.me) h=`<div class="undo-ask"><span class="sub">You asked to count — waiting for your opponent.</span>${g.server==="tygem"?`<div class="actions" style="margin-top:8px"><button class="b" id="c-wd">Withdraw</button></div>`:""}</div>`;
+  else if(c.state==="asked") h=`<div class="undo-ask"><b>${esc(c.by||"Your opponent")} asks to count the game.</b> ${g.server==="fox"?"If you agree, Fox counts the board.":"If you agree, you both mark the dead stones and accept the score."}${yesno("Count now","Keep playing")}</div>`;
+  else if(c.state==="counting") h=`<div class="undo-ask sub">Counting…</div>`;
+  else if(c.state==="result" && c.accepted) h=`<div class="undo-ask sub"><b>${esc(c.text||"")}</b> — you accepted; waiting for your opponent.</div>`;
+  else h=`<div class="undo-ask"><b>${esc(c.text||"The count is ready")}.</b> Accept it to end the game, or keep playing.${yesno("Accept count","Keep playing")}</div>`;
+  if(!askCard(el,c,h)) return;
+  const redo=()=>askRedo("#gcount",renderCount);
+  if($("#c-wd")) $("#c-wd").onclick=()=>{ const b=$("#c-wd"); b.disabled=true; b.textContent=tr("Sending…"); gsubmit("Withdrawing the request","count_cancel",{},"Request withdrawn ✓").catch(redo); };
+  if($("#c-yes")){ $("#c-yes").onclick=()=>{ $("#c-yes").disabled=$("#c-no").disabled=true; gsubmit("Answering","count_accept",{},"Answered ✓").catch(redo); };
+    $("#c-no").onclick=()=>{ $("#c-yes").disabled=$("#c-no").disabled=true; gsubmit("Answering","count_decline",{},"Answered ✓ — play goes on").catch(redo); }; }
 }
 /* draw offer card, same shape as the undo card */
 function renderDraw(){
   const g=S.game, el=$("#gdraw"); if(!el) return;
   const d=g&&!g.loading&&g.phase==="play"?g.draw:null;
-  if(!d||d.state!=="asked"){ el.innerHTML=""; return; }
-  if(d.role===g.me){ el.innerHTML=`<div class="undo-ask sub">You offered a draw — waiting for your opponent.</div>`; return; }
-  el.innerHTML=`<div class="undo-ask"><b>${esc(d.by||"Your opponent")} offers a draw.</b>
-    <div class="actions" style="margin-top:8px"><button class="b pri" id="d-yes">Accept draw</button><button class="b" id="d-no">Decline</button></div></div>`;
-  $("#d-yes").onclick=()=>{ $("#d-yes").disabled=$("#d-no").disabled=true; gsubmit("Accepting the draw","draw_accept",{},"Draw accepted ✓").catch(()=>{ renderDraw(); }); };
-  $("#d-no").onclick=()=>{ $("#d-yes").disabled=$("#d-no").disabled=true; gsubmit("Declining the draw","draw_decline",{},"Draw declined ✓").catch(()=>{ renderDraw(); }); };
+  if(!d||d.state!=="asked"){ askCard(el,null,""); return; }
+  if(d.role===g.me){ askCard(el,d,`<div class="undo-ask sub">You offered a draw — waiting for your opponent.</div>`); return; }
+  const redo=()=>askRedo("#gdraw",renderDraw);
+  if(!askCard(el,d,`<div class="undo-ask"><b>${esc(d.by||"Your opponent")} offers a draw.</b>
+    <div class="actions" style="margin-top:8px"><button class="b pri" id="d-yes">Accept draw</button><button class="b" id="d-no">Decline</button></div></div>`)) return;
+  $("#d-yes").onclick=()=>{ $("#d-yes").disabled=$("#d-no").disabled=true; gsubmit("Accepting the draw","draw_accept",{},"Draw accepted ✓").catch(redo); };
+  $("#d-no").onclick=()=>{ $("#d-yes").disabled=$("#d-no").disabled=true; gsubmit("Declining the draw","draw_decline",{},"Draw declined ✓").catch(redo); };
 }
 /* undo request card: our own request waiting, or the opponent's request to answer */
 function renderUndo(){
   const g=S.game, el=$("#gundo"); if(!el) return;
   const u=g&&!g.loading&&g.phase==="play"?g.undo:null;
-  if(u&&u.state==="unsure"){ el.innerHTML=`<div class="undo-ask sub">An undo has been asked for, but the server doesn't say by whom. Playing on declines it.</div>`; return; }   // (seen after a reconnect)
-  if(!u||u.state!=="asked"){ el.innerHTML=""; return; }
+  const redo=()=>askRedo("#gundo",renderUndo);
+  if(u&&u.state==="unsure"){ askCard(el,u,`<div class="undo-ask sub">An undo has been asked for, but the server doesn't say by whom. Playing on declines it.</div>`); return; }   // (seen after a reconnect)
+  if(!u||u.state!=="asked"){ askCard(el,null,""); return; }
   // somebody else's game: who asked, and nothing to answer
-  if(!g.me){ el.innerHTML=u.by?`<div class="undo-ask sub">${esc(u.by)} asks to undo their last move.</div>`:""; return; }
-  if(u.role===g.me){ el.innerHTML=`<div class="undo-ask sub">You asked to undo your last move — waiting for your opponent.${(g.caps||{}).undo_cancel?` <button class="b" id="u-cancel">Withdraw</button>`:""}</div>`;
-    if($("#u-cancel")) $("#u-cancel").onclick=()=>{ $("#u-cancel").disabled=true; gsubmit("Withdrawing the undo request","undo_cancel",{},"Undo request withdrawn ✓").catch(()=>renderUndo()); };
+  if(!g.me){ askCard(el,u,u.by?`<div class="undo-ask sub">${esc(u.by)} asks to undo their last move.</div>`:""); return; }
+  if(u.role===g.me){ if(!askCard(el,u,`<div class="undo-ask sub">You asked to undo your last move — waiting for your opponent.${(g.caps||{}).undo_cancel?` <button class="b" id="u-cancel">Withdraw</button>`:""}</div>`)) return;
+    if($("#u-cancel")) $("#u-cancel").onclick=()=>{ $("#u-cancel").disabled=true; gsubmit("Withdrawing the undo request","undo_cancel",{},"Undo request withdrawn ✓").catch(redo); };
     return; }
-  el.innerHTML=`<div class="undo-ask"><b>${esc(u.by||"Your opponent")} asks to undo their last move.</b>
-    <div class="actions" style="margin-top:8px"><button class="b pri" id="u-yes">Allow undo</button><button class="b" id="u-no">Decline</button></div></div>`;
-  $("#u-yes").onclick=()=>{ $("#u-yes").disabled=$("#u-no").disabled=true; gsubmit("Allowing the undo","undo_accept",{},"Undo allowed ✓").catch(()=>{ renderUndo(); }); };
-  $("#u-no").onclick=()=>{ $("#u-yes").disabled=$("#u-no").disabled=true; gsubmit("Declining the undo","undo_decline",{},"Undo declined ✓").catch(()=>{ renderUndo(); }); };
+  if(!askCard(el,u,`<div class="undo-ask"><b>${esc(u.by||"Your opponent")} asks to undo their last move.</b>
+    <div class="actions" style="margin-top:8px"><button class="b pri" id="u-yes">Allow undo</button><button class="b" id="u-no">Decline</button></div></div>`)) return;
+  $("#u-yes").onclick=()=>{ $("#u-yes").disabled=$("#u-no").disabled=true; gsubmit("Allowing the undo","undo_accept",{},"Undo allowed ✓").catch(redo); };
+  $("#u-no").onclick=()=>{ $("#u-yes").disabled=$("#u-no").disabled=true; gsubmit("Declining the undo","undo_decline",{},"Undo declined ✓").catch(redo); };
 }
 /* chat under the board, where the server has game chat */
 function renderChat(){
