@@ -23,7 +23,7 @@ function fakeBox() {
     get: () => box._html,
     set: (v: string) => {
       box._html = v;
-      box.buttons = [...v.matchAll(/<button class="b[^"]*" data-(inv|ign)="(\d+)">([^<]*)<\/button>/g)]
+      box.buttons = [...v.matchAll(/<button class="b[^"]*" data-(inv|ign)="(\d+)"(?: data-ck="[^"]*")?>([^<]*)<\/button>/g)]
         .map((m) => ({ kind: m[1], dataset: { inv: m[2], ign: m[2] }, textContent: m[3], disabled: false, onclick: null as any }));
     },
   });
@@ -36,7 +36,7 @@ function page() {
   const boxes: Record<string, any> = { "#invites": fakeBox(), "#tinvites": fakeBox() };
   const calls: any[] = [];
   let answer: { resolve: (v: any) => void; reject: (e: Error) => void } | null = null;
-  const ctx: any = { mono: () => Date.now(), chipOff() {}, chipShow() {},
+  const ctx: any = { mono: () => Date.now(), chipOff() {}, chipShow() {}, tapSeen() {},
     S: { srv: "fox", invites: [] }, LABEL: { tygem: "Tygem", fox: "Fox" }, SPEED_WORD: {},
     $: (sel: string) => boxes[sel] ?? null,
     esc: (s: unknown) => String(s), tr: (s: string) => s, partsText: (s: string) => s,
@@ -45,7 +45,7 @@ function page() {
     openGame: () => {}, Date,
   };
   vm.createContext(ctx);
-  vm.runInContext(["invLeft", "renderInvites", "inviteCards"].map(pagePiece).join("\n") + "\nthis.api={renderInvites};", ctx);
+  vm.runInContext(["offerKey", "invLeft", "renderInvites", "inviteCards"].map(pagePiece).join("\n") + "\nthis.api={renderInvites};", ctx);
   return { ctx, boxes, calls, reply: (ok: boolean, v: any = null) => { const a = answer!; answer = null; if (ok) a.resolve(v); else a.reject(new Error("That request has expired")); } };
 }
 

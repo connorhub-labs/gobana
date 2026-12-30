@@ -26,7 +26,7 @@ function fakeBox() {
     get: () => box._html,
     set: (v: string) => {
       box._html = v;
-      box.buttons = [...v.matchAll(/<button class="b[^"]*" data-(oacc|odec)="(\d+)" ?(disabled)?>([^<]*)<\/button>/g)]
+      box.buttons = [...v.matchAll(/<button class="b[^"]*" data-(oacc|odec)="(\d+)"(?: data-ck="[^"]*")? ?(disabled)?>([^<]*)<\/button>/g)]
         .map((m) => ({ kind: m[1], dataset: { oacc: m[2], odec: m[2] }, disabled: !!m[3], textContent: m[4], onclick: null as any }));
     },
   });
@@ -39,7 +39,7 @@ function page() {
   const calls: any[] = [], opened: any[] = [];
   const answers: { resolve: (v: any) => void; reject: (e: Error) => void }[] = [];
   const store: Record<string, string> = {};
-  const ctx: any = { mono: () => Date.now(), chipOff() {}, chipShow() {},
+  const ctx: any = { mono: () => Date.now(), chipOff() {}, chipShow() {}, tapSeen() {},
     S: { srv: "ogs", invites: [], seeks: new Map(), offerSt: new Map(), offerHidden: new Set(), offerDone: new Map(), game: null, tab: "games", gtab: "active" },
     LABEL: { ogs: "OGS", igs: "IGS", fox: "Fox", tygem: "Tygem" }, SPEED_WORD: { live: "Live" },
     $: (sel: string) => boxes[sel] ?? null,

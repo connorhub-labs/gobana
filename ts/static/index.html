@@ -1835,7 +1835,7 @@ function renderGames(){
     <button data-go="play"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M17 7v6M14 10h6"/></svg>Find a game</button>
     <button data-go="bots"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/></svg>Play a bot</button>
     <button data-go="watch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Watch${live?" · "+live:""}</button></div>`;
-  el.innerHTML=h; bindGamesTabs(el);
+  tapSeen(); el.innerHTML=h; bindGamesTabs(el);
   el.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{ const t=b.dataset.go; if(t!=="watch"){ S.playMode=t==="bots"?"bots":"people"; } if(t==="watch") S.srv="all"; showTab(t); });
   $("#refresh").onclick=async()=>{ toast("Refreshing games…","wait",0);
     const r=await Promise.allSettled(LOGINS.filter(([k])=>srvState(k)[0]==="ok"&&(modeOf(k)==="play"||S.games.get(k)?.length)).map(([k])=>call("games",{server:k})));
@@ -2057,7 +2057,7 @@ function renderPlay(){
       <div class="actions"><button class="b pri" id="dgpost">Post offer</button></div></div>`;
   // without a login the forms can't be used: only what's needed shows (Little Golem's Waiting Room and ladders are public)
   const locked=S.playLocked=needsLogin(k); if(locked&&k!=="littlegolem") top="";
-  el.innerHTML=`<div id="tinvites"></div><div id="reqtop"></div>`+activeCard()+srvNote(k,true)+(k==="ogs"?eventsCard():"")+(locked?"":myRankCard(k))+top+(locked?"":pfNoteHTML(k))+`<h2>${k==="igs"||k==="tygem"?"Players & requests":k==="dgs"?"Game offers":(k==="playgo"||k==="fox")?"Your search":k==="playok"?"Tables waiting for an opponent":k==="littlegolem"?"Invitations you've sent":"Open games"} on ${l}</h2>
+  tapSeen(); el.innerHTML=`<div id="tinvites"></div><div id="reqtop"></div>`+activeCard()+srvNote(k,true)+(k==="ogs"?eventsCard():"")+(locked?"":myRankCard(k))+top+(locked?"":pfNoteHTML(k))+`<h2>${k==="igs"||k==="tygem"?"Players & requests":k==="dgs"?"Game offers":(k==="playgo"||k==="fox")?"Your search":k==="playok"?"Tables waiting for an opponent":k==="littlegolem"?"Invitations you've sent":"Open games"} on ${l}</h2>
       ${k==="igs"||k==="tygem"?igsFilterHTML():""}<div class="row" style="gap:8px;margin-bottom:8px${k==="igs"||k==="tygem"?";display:none":""}"><select id="fs" aria-label="Board size"><option value="all">All sizes</option>${SIZES.map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select>
       ${k==="ogs"||k==="kgs"?`<select id="fsp" aria-label="Speed"><option value="all">All speeds</option><option value="live">Live</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="correspondence">Correspondence</option></select>`:""}
       ${PULL.has(k)&&k!=="igs"?`<button class="b" id="sref">Refresh</button>`:""}</div>
@@ -2222,12 +2222,12 @@ function renderInvites(){
   inviteCards($("#tinvites"),S.invites.filter(i=>i._until||i.anywhere),k);
 }
 function inviteCards(box,list,k){
-  if(!box) return;
+  if(!box) return; tapSeen();
   if(!list.length){ box.innerHTML=""; return; }
   // (kind "settings": a Tygem host's game settings after you accepted their request — accepting them starts the game)
   box.innerHTML=list.map((i,n)=>`<div class="card"><b>${esc(i.kind==="settings"?trT("{0}'s game settings — accept to start the game",i.from):trT("{0} invites you to play",i.from))}</b>${i.server!==k?` <span class="pill">${esc(LABEL[i.server]||i.server)}</span>`:""}<div class="sub">${esc(partsText(i.text))}${SPEED_WORD[i.speed]?" · "+esc(tr(SPEED_WORD[i.speed])):""}</div>
     ${i._until?`<div class="sub"><b data-left="${n}">${esc(trT("{0} s left to answer",invLeft(i)))}</b></div>`:""}
-    <div class="actions"><button class="b pri" data-inv="${n}">Accept</button><button class="b" data-ign="${n}">${i._until?"Decline":"Ignore"}</button></div></div>`).join("");
+    <div class="actions"><button class="b pri" data-inv="${n}" data-ck="yes ${esc(offerKey(i.server,i.challenge_id))}">Accept</button><button class="b" data-ign="${n}" data-ck="no ${esc(offerKey(i.server,i.challenge_id))}">${i._until?"Decline":"Ignore"}</button></div></div>`).join("");
   const drop=i=>{ S.invites=S.invites.filter(x=>x!==i); renderInvites(); };
   const busy=(b,on)=>{ box.querySelectorAll("button").forEach(x=>x.disabled=on); if(on) b.textContent=tr("Sending…"); };
   box.querySelectorAll("[data-inv]").forEach(b=>b.onclick=async()=>{ const i=list[+b.dataset.inv], lbl=b.textContent; busy(b,true); i._busy=true;
@@ -2281,7 +2281,7 @@ function offerHTML(o,n,showSrv){
     :st.st==="fail"?trT(st.verb==="dec"?"Couldn't decline: {0}":"Couldn't accept: {0}",tr(st.err||"")):"";
   return `<b>${esc(offerTitle(o))}</b>${showSrv?` <span class="pill">${esc(LABEL[o.server]||o.server)}</span>`:""}${o.text?`<div class="sub">${esc(o.text)}</div>`:""}
     ${o.inv&&o.inv._until?`<div class="sub"><b data-oleft="${esc(o.key)}">${esc(trT("{0} s left to answer",invLeft(o.inv)))}</b></div>`:""}
-    <div class="actions"><button class="b pri" data-oacc="${n}" ${busy||done?"disabled":""}>${st.st==="acc"?tr("Sending…"):"Accept"}</button><button class="b" data-odec="${n}" ${busy||done?"disabled":""}>${st.st==="dec"?tr("Sending…"):"Decline"}</button></div>
+    <div class="actions"><button class="b pri" data-oacc="${n}" data-ck="yes ${esc(o.key)}" ${busy||done?"disabled":""}>${st.st==="acc"?tr("Sending…"):"Accept"}</button><button class="b" data-odec="${n}" data-ck="no ${esc(o.key)}" ${busy||done?"disabled":""}>${st.st==="dec"?tr("Sending…"):"Decline"}</button></div>
     ${line?`<div class="sub ${st.st==="fail"?"bad":""}" role="status" style="margin-top:6px">${esc(line)}</div>`:""}`;
 }
 /** Accept or Decline one offer; redraw() puts the cards up again as the answer goes */
@@ -2340,7 +2340,7 @@ function renderOffer(){
   const st=o&&S.offerSt.get(o.key);
   if(!o||(S.offerHidden.has(o.key)&&!st)){ el.hidden=true; el.innerHTML=""; return; }
   o.rematch=true;                     // (from the opponent of the game on screen: that's a rematch)
-  el.hidden=false;
+  tapSeen(); el.hidden=false;
   el.innerHTML=`<button class="x" id="goffx" aria-label="${esc(tr("Not now"))}" title="${esc(tr("Not now"))}">×</button>`+offerHTML(o,0,false);
   bindOffers(el,[o],renderOffer);
   $("#goffx").onclick=()=>{ S.offerHidden.add(o.key); renderOffer(); };
@@ -2499,7 +2499,7 @@ function myRankCard(k){
 }
 function myRank(){ const r=S.status?.servers?.ogs?.user?.ranking; return r==null?null:r; }
 function renderSeeks(){
-  const box=$("#seeklist"); if(!box) return; const k=S.srv;
+  const box=$("#seeklist"); if(!box||(box.childElementCount&&tapHeld())) return; const k=S.srv; tapSeen();
   const pl=k==="igs"||k==="tygem";
   // a request that has its invitation card (with the countdown) isn't listed a second time
   const carded=new Set((S.invites||[]).filter(i=>i.server===k).map(i=>String(i.challenge_id)));
@@ -3806,11 +3806,31 @@ function rowSeen(){
   if(now.length!==ROW.at.length||now.some((n,i)=>n.some((v,j)=>j?Math.abs(v-ROW.at[i][j])>1:v!==ROW.at[i][0]))){ ROW.was.push({t,b:ROW.at}); ROW.at=now; }
   ROW.was=ROW.was.filter(w=>t-w.t<500);
 }
+/** The button that was at that point (b: [key,left,top,right,bottom] of each) */
+const spotAt=(b,x,y)=>b.find(([,l,o,r,u])=>x>=l&&x<=r&&y>=o&&y<=u)?.[0];
 function rowOther(b,x,y){ const t=mono(), k=rowKey(b);
-  return ROW.at.some(n=>n[0]===k)&&ROW.was.some(w=>t-w.t<500&&w.b.some(([was,l,o,r,u])=>was!==k&&x>=l&&x<=r&&y>=o&&y<=u)); }
+  return ROW.at.some(n=>n[0]===k)&&ROW.was.some(w=>{ const was=t-w.t<500&&spotAt(w.b,x,y); return was&&was!==k; }); }
 new MutationObserver(rowSeen).observe($("#game"),{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["hidden","class"]});
 // (detail 0: the keyboard, which stays on its own button)
 $("#game").addEventListener("click",e=>{ const b=e.detail&&e.target.closest&&e.target.closest("button"); if(b&&rowOther(b,e.pageX,e.pageY)){ e.stopPropagation(); e.preventDefault(); } },true);
+/* Offers, requests and invitations come and go by themselves, and one tap starts a game: a tap counts only when that same button
+   was at that place for the last half second. tapSeen() is called before such a list is drawn anew and keeps where its buttons
+   were on the screen (once a frame: what was drawn and drawn over in between, nobody saw). While one is held down its list waits. */
+const SPOTS={was:[],busy:false,held:0,late:false};
+const TAP_BTN="[data-acc],[data-rjoin],[data-rleave],[data-reinv],[data-cancel],[data-inv],[data-ign],[data-oacc],[data-odec],[data-lacc]";
+const tapKey=b=>b.dataset.ck||JSON.stringify(b.dataset);
+function tapSeen(){
+  if(SPOTS.busy) return; SPOTS.busy=true; requestAnimationFrame(()=>{ SPOTS.busy=false; });
+  const t=mono(); SPOTS.was=SPOTS.was.filter(w=>t-w.t<500);
+  SPOTS.was.push({t,b:[...document.querySelectorAll(TAP_BTN)].map(b=>{ const r=b.getBoundingClientRect(); return [tapKey(b),r.left,r.top,r.right,r.bottom]; })});
+}
+function tapMoved(b,x,y){ const t=mono(), k=tapKey(b); return SPOTS.was.some(w=>t-w.t<500&&spotAt(w.b,x,y)!==k); }
+/** true: a button of the list is held down, and the list is drawn once it's let go */
+function tapHeld(){ if(!SPOTS.held||mono()-SPOTS.held>2000) return false; SPOTS.late=true; return true; }
+function tapUp(){ SPOTS.held=0; if(SPOTS.late){ SPOTS.late=false; setTimeout(()=>{ if(S.tab==="play"&&!S.game) renderSeeks(); },60); } }      // (after the click)
+document.addEventListener("click",e=>{ const b=e.detail&&e.target.closest&&e.target.closest(TAP_BTN); if(b&&tapMoved(b,e.clientX,e.clientY)){ e.stopPropagation(); e.preventDefault(); } },true);
+document.addEventListener("pointerdown",e=>{ SPOTS.held=e.target.closest&&e.target.closest(TAP_BTN)?mono():0; },true);
+document.addEventListener("pointerup",tapUp,true); document.addEventListener("pointercancel",tapUp,true);
 function renderActions(){
   const g=S.game, a=$("#gactions"), stt=$("#gstatus"); askCheck();
   let h="";
@@ -4919,7 +4939,11 @@ function botMove(rv,c){
   if(oppPassed){ const e=estimateScore(b,W,H,pos.caps,rv.komi,rv.rules); if((c===1?e.lead:-e.lead)>0&&bestS<25) return [-1,-1]; }
   return best;
 }
+/* Once such a game is over other buttons take the places of Pass and Resign, and who won can be said only once: taps in the first half second don't count */
+const LSTEP={k:"",t:0};
+const meant=f=>e=>{ if(!(e&&e.detail&&mono()-LSTEP.t<500)) f(); };
 function renderLocalGame(el,chips,rv){
+  const step=[rv.id,!!rv.local.over,rv.local.reported||""].join(); if(step!==LSTEP.k){ LSTEP.k=step; LSTEP.t=mono(); }
   const L=rv.local, pos=rvPos(rv), node=pos.node||rv.root, c=rvToPlay(rv,node);
   const est=L.over&&!L.resigned&&!L.left?localScore(rv):null;
   const turn=L.over?"":L.kind==="two"?`${c===1?"Black":"White"} to play`:c===L.me?`Your move (${c===1?"Black":"White"})`:L.kind==="bot"?"The bot is thinking…":esc(trT("{0}'s move",pName((L.me===1?rv.white:rv.black).name)));
@@ -4948,10 +4972,10 @@ function renderLocalGame(el,chips,rv){
   if(by("lpundo")) by("lpundo").onclick=()=>{ if(!rv.path.length) return; const steps=L.kind==="bot"&&rv.path.length>=2&&c===L.me?2:1;
     for(let i=0;i<steps;i++){ const par=rvNode(rv,rv.path.slice(0,-1)); par.ch.splice(rv.path[rv.path.length-1],1); rv.path=rv.path.slice(0,-1); } L.passes=lastPasses(rv); rvSave(); renderReview(); };
   if(by("lpres")) by("lpres").onclick=async()=>{ if(!await askConfirm("Resign this game?","Resign")||L.over||rvNow()!==rv) return; const loser=L.kind==="two"?c:L.me; L.resigned=loser; localEnd(rv,loser); rvSave(); renderReview(); };
-  if(by("lpagain")) by("lpagain").onclick=()=>{ if(L.kind==="net"){ S.playMode="local"; return showTab("local"); } startLocal(rv.W,L.kind,L.me); };
-  if(by("lpreview")) by("lpreview").onclick=()=>{ rv.src=Object.assign(rv.src||{},{sgfRE:rvResult(rv),date:rvDay(rv)}); rv.local=null; rv.title=(rv.title||"")+" (review)"; rvSave(); renderReview(); };
+  if(by("lpagain")) by("lpagain").onclick=meant(()=>{ if(L.kind==="net"){ S.playMode="local"; return showTab("local"); } startLocal(rv.W,L.kind,L.me); });
+  if(by("lpreview")) by("lpreview").onclick=meant(()=>{ rv.src=Object.assign(rv.src||{},{sgfRE:rvResult(rv),date:rvDay(rv)}); rv.local=null; rv.title=(rv.title||"")+" (review)"; rvSave(); renderReview(); });
   by("rvpic").onclick=()=>saveBoardPicture($("#rsvg"),`gobana-${rv.W}x${rv.H}-move${pos.n}.png`,"save");
-  el.querySelectorAll("[data-lpres]").forEach(b=>b.onclick=()=>{ reportClubResult(rv,b.dataset.lpres); renderReview(); });
+  el.querySelectorAll("[data-lpres]").forEach(b=>b.onclick=meant(()=>{ reportClubResult(rv,b.dataset.lpres); renderReview(); }));
   if(L.kind==="bot"&&!L.over&&c!==L.me) setTimeout(()=>botTurn(rv),400);
 }
 
@@ -5955,7 +5979,7 @@ function renderLocalNow(){
   if(!PROF.name){ el.innerHTML=head+`<div class="card"><b>Choose your lobby name</b><div class="sub" style="margin:4px 0 8px">It's how you show up in Wi-Fi lobbies and clubs.</div>
     <label class="f">Lobby name<input id="lname" maxlength="24" autocomplete="nickname"></label><div class="actions"><button class="b pri" id="lnamego">Save</button></div></div>`;
     $("#lnamego").onclick=()=>{ const n=($("#lname").value||"").trim(); if(!n) return toast("Type a name","wait",2000); saveProf({name:n.slice(0,24)}); toast("Saved ✓","ok"); renderLocal(); }; return; }
-  el.innerHTML=head+(L?lobbyHtml(st,L):lobbiesHtml(st))+clubsHtml();
+  tapSeen(); el.innerHTML=head+(L?lobbyHtml(st,L):lobbiesHtml(st))+clubsHtml();
   bindLocal();
   const ch=$("#lchat"); if(ch) ch.scrollTop=ch.scrollHeight;
 }
@@ -6680,13 +6704,16 @@ async function playerInfo(k,name,id){
     .then(()=>playerInfo(k,name,id)).catch(()=>{}));
 }
 
+/** A card that has just come up: for half a second a tap was meant for what was there before. Nothing on the card takes it, nor does
+ *  the dark area around it. (detail 0: the keyboard and screen readers, at once) */
+function newCard(el){ const t=mono(); el.addEventListener("click",e=>{ if(e.detail&&mono()-t<500){ e.stopImmediatePropagation(); e.preventDefault(); } },true); }
 /* ---------- a challenge on one server (or on the Wi-Fi), with that server's own way of sending it ---------- */
 function sheet(id,label,html){
   const old=$("#"+id); if(old) old.remove();
   const el=document.createElement("div"); el.id=id; el.setAttribute("role","dialog"); el.setAttribute("aria-modal","true"); el.setAttribute("aria-label",label);
   el.style.cssText="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center";
   el.innerHTML=`<div class="card" style="width:100%;max-width:520px;max-height:88vh;overflow:auto;margin:0 0 calc(env(safe-area-inset-bottom) + 8px);border-radius:14px 14px 0 0">${html}</div>`;
-  el.addEventListener("click",e=>{ if(e.target===el) el.remove(); });
+  newCard(el); el.addEventListener("click",e=>{ if(e.target===el) el.remove(); });
   if(typeof REPORT_ON!=="undefined"&&REPORT_ON&&!/^rep/.test(id)){             // testing: Report reaches this card too (the top bar is under it)
     const r=document.createElement("button"); r.className="b noshot"; r.innerHTML=`<span aria-hidden="true">🐞</span> ${esc(tr("Report a bug"))}`; r.title=tr("Report a bug in Gobana");
     r.style.cssText="position:absolute;top:calc(env(safe-area-inset-top) + 8px);right:calc(env(safe-area-inset-right) + 10px)";

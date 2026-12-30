@@ -30,7 +30,7 @@ function load() {
   } };
   els.seeklist = box;
   const calls: any[] = [], toasts: any[] = [];
-  const ctx: any = {
+  const ctx: any = { tapSeen() {}, tapHeld: () => false,
     S: { srv: "ogs", seeks: new Map(), invites: [] }, LABEL: { ogs: "OGS" }, SPEED_WORD: { live: "Live" }, RULES_WORD: { japanese: "Japanese" },
     playFilter: { size: "all", speed: "all" }, PULL: new Set(),
     $: (s: string) => els[s.slice(1)] ?? null, esc: String, tr: (s: string) => s, rankShow: String, tTime: String, myRank: () => 25,
