@@ -3391,5 +3391,7 @@
 "Play Fox's AI": "與野狐圍棋的 AI 對局",
 "Play PlayGo's AI": "與 PlayGo 的 AI 對局",
 "), up": "), +",
-"), down": "), −"
+"), down": "), −",
+"{0} is damaged or cut short. What could be read is open, up to move {1}.": "{0} 已損壞或不完整。已開啟能讀取的部分，到第 {1} 手。",
+"its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "棋盤為 {0}×{1}，而 Gobana 支援顯示 2×2 到 25×25 的棋盤"
 }

@@ -3391,5 +3391,7 @@
 "Play Fox's AI": "Chơi với AI của Fox",
 "Play PlayGo's AI": "Chơi với AI của PlayGo",
 "), up": "), +",
-"), down": "), −"
+"), down": "), −",
+"{0} is damaged or cut short. What could be read is open, up to move {1}.": "{0} bị hỏng hoặc bị cắt cụt. Đã mở phần đọc được, đến nước {1}.",
+"its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "bàn cờ là {0}×{1}, còn Gobana hiển thị bàn cờ từ 2×2 đến 25×25"
 }

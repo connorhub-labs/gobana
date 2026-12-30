@@ -3391,5 +3391,7 @@
 "Play Fox's AI": "Zagraj z AI serwera Fox",
 "Play PlayGo's AI": "Zagraj z AI serwera PlayGo",
 "), up": "), +",
-"), down": "), −"
+"), down": "), −",
+"{0} is damaged or cut short. What could be read is open, up to move {1}.": "Plik {0} jest uszkodzony lub niepełny. Otwarto to, co dało się odczytać, do ruchu {1}.",
+"its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "plansza ma {0}×{1}, a Gobana pokazuje plansze od 2×2 do 25×25"
 }

@@ -3804,17 +3804,21 @@ function renderEmotes(){
 const dayKey=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 function endedNow(g){ (S.endedNow=S.endedNow||new Set()).add(gameKey(g.server,g.id)); }
 /* ---------- the game record (SGF), for any server ---------- */
+/** A result as SGF writes it: "B+R", "W+3.5", "W+" (won, some other way), "0" (a draw), "Void" (no result); "" when it isn't known */
+function resultSgf(winner,outcome){
+  const o=String(outcome||"").trim().toLowerCase(), c=/^([bw])\+(.*)$/.exec(o), w=c?c[1].toUpperCase():winner==="black"?"B":winner==="white"?"W":"", how=c?c[2]:o, n=how.match(/[\d.]+/);
+  if(!w) return /^(draw|jigo)$/.test(o)?"0":o==="no result"?"V"+"oid":"";
+  return w+"+"+(/resign|^r$/.test(how)?"R":/time|^t$/.test(how)?"T":/forfeit|^f$/.test(how)?"F":n?n[0]:"");
+}
+/** The day a game was played: the server's or the game log's date; today for one going on, or that ended on this screen */
+function gameDay(g){ const dt=/\d{4}-\d\d-\d\d/.exec(String(g.date||g.ended||"")); return dt?dt[0]:!g.archived&&(g.phase!=="finished"||S.endedNow?.has(gameKey(g.server,g.id)))?dayKey():""; }
 function gameSgf(g){
   const v=x=>String(x??"").replace(/[\\\]]/g,c=>"\\"+c), pt=([x,y])=>x<0||y<0?"":String.fromCharCode(97+x)+String.fromCharCode(97+y);
   const p=[`GM[1]FF[4]CA[UTF-8]AP[Gobana]`, g.width===g.height?`SZ[${g.width}]`:`SZ[${g.width}:${g.height}]`];
   const add=(k,val)=>{ if(val!=null&&val!=="") p.push(`${k}[${v(val)}]`); };
   const rk=r=>r&&r!=="?"?r:""; add("PB",g.black?.name); add("BR",rk(g.black?.rank)); add("PW",g.white?.name); add("WR",rk(g.white?.rank));
   add("KM",g.komi); add("RU",g.rules); if(g.handicap) add("HA",g.handicap); add("PC",g.url||LABEL[g.server]); add("GN",g.name);
-  // the day it was played: the server's or the game log's date; today for one going on, or that ended on this screen
-  const dt=/\d{4}-\d\d-\d\d/.exec(String(g.date||g.ended||""));
-  if(dt) add("DT",dt[0]); else if(!g.archived&&(g.phase!=="finished"||S.endedNow?.has(gameKey(g.server,g.id)))) add("DT",dayKey());
-  if(g.phase==="finished"&&g.winner){ const w=g.winner==="black"?"B":"W", o=String(g.outcome||"").toLowerCase(), n=o.match(/[\d.]+/);
-    add("RE",w+"+"+(o.includes("resign")?"R":o.includes("time")?"T":o.includes("forfeit")?"F":n?n[0]:"")); }
+  add("DT",gameDay(g)); if(g.phase==="finished") add("RE",resultSgf(g.winner,g.outcome));
   const ab=(g.initial?.black||[]).map(pt).filter(Boolean), aw=(g.initial?.white||[]).map(pt).filter(Boolean);
   if(ab.length) p.push("AB"+ab.map(c=>`[${c}]`).join("")); if(aw.length) p.push("AW"+aw.map(c=>`[${c}]`).join(""));
   const moves=(g.moves||[]).map((m,i)=>`;${moveColor(g,i)===2?"W":"B"}[${pt(m)}]`);
@@ -4235,7 +4239,7 @@ function newReview(o){
 /** A player's name in a review; the stand-ins the page writes itself ("Black", "You") show in the page's language. */
 const PNAMES=new Set(["Black","White","You","Friend","Practice bot"]);
 const pName=n=>PNAMES.has(n)?tr(n):n;
-function rvTitle(rv){ const s=x=>String(pName(x)||"?").slice(0,12); return rv.title||`${s(rv.black.name)} – ${s(rv.white.name)}`; }
+function rvTitle(rv){ const s=x=>String(pName(x)||"?").slice(0,12); return (rv.title||"").slice(0,24)||`${s(rv.black.name)} – ${s(rv.white.name)}`; }
 /** The review to close when there are too many: the oldest, not the one shown nor a Wi-Fi game still going */
 function rvOldest(){ const l=RV.list, i=l.findIndex(r=>r.id!==RV.cur&&!(r.local&&r.local.gid&&!r.local.over)); return i>=0?i:l.findIndex(r=>r.id!==RV.cur); }
 /** keep: the one on screen stays there */
@@ -4251,6 +4255,7 @@ function rvSync(rv,g){
   const src=rv.src=rv.src||{}, gm=g.moves||[], path=[]; let n=rv.root, cut=-1;
   const stop=()=>{ Object.assign(src,{live:false,moved_on:true}); return false; };
   if(g.free_handicap!==undefined) src.free=g.free_handicap?+g.handicap||0:0;
+  if(g.handicap!==undefined) src.ha=+g.handicap||0;
   const who={initial_player:rv.firstColor===2?"white":"black",free_handicap:!!src.free,handicap:src.free||0};
   while(true){ const i=n.ch.findIndex(c=>c.main); if(i<0) break; const c=n.ch[i], want=gm[path.length];
     if(!want||want[0]!==c.m[0]||want[1]!==c.m[1]){ cut=i; break; }
@@ -4281,9 +4286,10 @@ function openReviewFromGame(g){
   if(!rv){
     rv=newReview({W:g.width,H:g.height,komi:g.komi??null,rules:g.rules||"",black:{name:g.black?.name||"Black",rank:g.black?.rank||""},
       white:{name:g.white?.name||"White",rank:g.white?.rank||""},initial:{black:(g.initial?.black||[]).map(p=>[p[0],p[1]]),white:(g.initial?.white||[]).map(p=>[p[0],p[1]])},
-      firstColor:g.initial_player==="white"?2:1, src:{server:g.server,id:g.id,archived:!!g.archived,url:g.url||"",date:g.date||g.ended||""}});
+      firstColor:g.initial_player==="white"?2:1, src:{server:g.server,id:g.id,archived:!!g.archived,url:g.url||""}});
     rvSync(rv,g); rvAdd(rv);
   } else { rvSync(rv,g); RV.cur=rv.id; }
+  rv.src.date=gameDay(g)||rv.src.date||""; rv.src.name=g.name||"";
   const upto=S.view==null?g.moves.length:S.view;           // start where you were looking
   rv.path=[]; let n=rv.root; for(let i=0;i<upto;i++){ const j=n.ch.findIndex(c=>c.main); if(j<0) break; rv.path.push(j); n=n.ch[j]; }
   rvSave(); showTab("review");
@@ -4318,23 +4324,33 @@ function rvOnPhase(m){
     hit=true; }
   if(hit){ rvSave(); rvNews(); }
 }
-/* SGF in: variations, setup stones, marks and comments */
+/* SGF in: variations, setup stones, marks and comments. A damaged file is read as far as it can be: signs that mean nothing
+   are passed over, and `odd` says that something was wrong with it */
 function parseSgf(s){
-  let i=0; const ws=()=>{ while(i<s.length&&/\s/.test(s[i])) i++; };
+  let i=0, odd=false; const ws=()=>{ while(i<s.length&&/\s/.test(s[i])) i++; };
+  const value=()=>{ i++; let v=""; while(i<s.length&&s[i]!=="]"){ if(s[i]==="\\"){ i++; const br=/^(\r\n|\n\r|\r|\n)/.exec(s.slice(i,i+2)); if(br){ i+=br[0].length; continue; } } v+=s[i++]||""; }
+    if(i>=s.length) odd=true; i++; return v; };
+  const node=()=>{ i++; const props={};
+    for(ws();i<s.length&&!/[;()]/.test(s[i]);ws()){
+      if(!/[A-Za-z]/.test(s[i])){ odd=true; if(s[i]==="[") value(); else i++; continue; }
+      let id=""; while(i<s.length&&/[A-Za-z0-9]/.test(s[i])) id+=s[i++]; id=id.replace(/[a-z]/g,""); ws(); const vals=[];
+      while(s[i]==="["){ vals.push(value()); ws(); }
+      if(!vals.length) odd=true; else if(id) (props[id]=props[id]||[]).push(...vals); }
+    return props; };
   function tree(depth){
     if(depth>2000) throw new Error("the file nests too deep");
-    i++; const seq=[]; ws();
-    while(s[i]===";"){ i++; const props={}; ws();
-      while(i<s.length&&/[A-Za-z]/.test(s[i])){ let id=""; while(i<s.length&&/[A-Za-z]/.test(s[i])) id+=s[i++]; id=id.replace(/[a-z]/g,""); ws(); const vals=[];
-        while(s[i]==="["){ i++; let v=""; while(i<s.length&&s[i]!=="]"){ if(s[i]==="\\"){ i++; const br=/^(\r\n|\n\r|\r|\n)/.exec(s.slice(i,i+2)); if(br){ i+=br[0].length; continue; } } v+=s[i++]||""; } i++; vals.push(v); ws(); }
-        (props[id]=props[id]||[]).push(...vals); }
-      seq.push(props); if(props.B&&props.W){ const k=Object.keys(props).filter(x=>x==="B"||x==="W")[1]; seq.push({[k]:props[k]}); delete props[k]; }   // (two moves in one node: one after the other)
-      ws(); }
-    const subs=[]; while(s[i]==="("){ subs.push(tree(depth+1)); ws(); }
-    if(s[i]===")") i++;
+    i++; const seq=[], subs=[];
+    while(true){ ws();
+      if(s[i]===";"){ const props=node(); if(subs.length){ odd=true; continue; }
+        seq.push(props); if(props.B&&props.W){ const k=Object.keys(props).filter(x=>x==="B"||x==="W")[1]; seq.push({[k]:props[k]}); delete props[k]; } }  // (two moves in one node: one after the other)
+      else if(s[i]==="(") subs.push(tree(depth+1));
+      else if(s[i]===")"){ i++; break; }
+      else { odd=true; if(i>=s.length) break; i++; } }
     return {seq,subs};
   }
-  const st=s.indexOf("("); if(st<0) throw new Error("this isn't an SGF file"); i=st; const t=tree(0);
+  const st=/^\s*<(!doctype|html|head|body|\?xml)/i.test(s)?-1:s.search(/\(\s*;/); if(st<0) throw new Error("this isn't an SGF file"); i=st; const t=tree(0);
+  const any=x=>x.seq.some(p=>Object.keys(p).length)||x.subs.some(any); if(!any(t)&&(odd||!/^\s*\(/.test(s))) throw new Error("this isn't an SGF file");
+  t.odd=odd;
   t.more=0; try{ for(ws();s[i]==="(";ws()){ if(tree(0).seq.length) t.more++; } }catch(e){}        // further games in the file
   return t;
 }
@@ -4356,19 +4372,26 @@ function sgfText(buf){
   return (ca&&!/^utf-?8$/i.test(ca)?read(ca,true)??read(ca):null)??read(own,true)??read("gb18030",true)??read("utf-8");
 }
 /** What to say once a record is open: which game it is when the file holds several */
-const openedSgf=(v,name)=>{ const n=v.more||0; delete v.more; return n?trT("Opened {0} ✓ The file holds {1} games: this is the first.",name,n+1):trT("Opened {0} ✓",name); };
+const openedSgf=(v,name)=>{ const n=v.more||0; delete v.more; if(v.src?.odd) return trT("{0} is damaged or cut short. What could be read is open, up to move {1}.",name,rvMain(v).length); return n?trT("Opened {0} ✓ The file holds {1} games: this is the first.",name,n+1):trT("Opened {0} ✓",name); };
+/** The first node's properties that a review has a place of its own for */
+const SGF_OWN=/^(GM|FF|CA|AP|SZ|GN|PB|BR|PW|WR|KM|RU|RE|DT|PL|AB|AW|AE|B|W|C|TR|SQ|CR|MA|LB)$/;
 function sgfToReview(text,fname){
   const t=parseSgf(text), p0=t.seq[0]||{}, one=(p,k)=>(p[k]||[""])[0]||"";
-  const sz=String(one(p0,"SZ")||"19").split(":"), W=Math.min(25,Math.max(2,+sz[0]||19)), H=Math.min(25,Math.max(2,+(sz[1]||sz[0])||19));
+  const [W,H]=(([a,b])=>[a,b??a])((String(one(p0,"SZ")).match(/\d+/g)||["19"]).map(Number));
+  if([W,H].some(n=>n<2||n>25)) throw new Error(trT("its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25",W,H));
+  // a first node with a move in it (some programs write that): the move, with its note and marks, is the next node
+  if(p0.B||p0.W){ const p={}; for(const k of ["B","W","C","TR","SQ","CR","MA","LB"]) if(p0[k]){ p[k]=p0[k]; delete p0[k]; } t.seq.splice(1,0,p); }
   const pt=v=>{ if(!v||v.length<2) return [-1,-1]; const x=v.charCodeAt(0)-97,y=v.charCodeAt(1)-97; return x>=0&&y>=0&&x<W&&y<H?[x,y]:[-1,-1]; };
   const pts=vs=>(vs||[]).flatMap(v=>{ if(v.includes(":")){ const [a,b]=v.split(":").map(pt); if(a[0]<0||b[0]<0) return []; const out=[];
       for(let x=Math.min(a[0],b[0]);x<=Math.max(a[0],b[0]);x++) for(let y=Math.min(a[1],b[1]);y<=Math.max(a[1],b[1]);y++) out.push([x,y]); return out; }
     const q=pt(v); return q[0]<0?[]:[q]; });
   const marks=p=>{ const mk={}; for(const k of ["TR","SQ","CR","MA"]) for(const q of pts(p[k])) mk[q.join(",")]=k;
-    for(const v of p.LB||[]){ const j=v.indexOf(":"), q=pt(v.slice(0,j)); if(j>0&&q[0]>=0) mk[q.join(",")]="LB:"+v.slice(j+1).slice(0,3); } return mk; };
-  const rv=newReview({W,H,title:one(p0,"GN").slice(0,24)||"",komi:sgfKomi(one(p0,"KM")),rules:one(p0,"RU"),
+    for(const v of p.LB||[]){ const j=v.indexOf(":"), q=pt(v.slice(0,j)); if(j>0&&q[0]>=0) mk[q.join(",")]="LB:"+v.slice(j+1); } return mk; };
+  const rv=newReview({W,H,title:one(p0,"GN"),komi:sgfKomi(one(p0,"KM")),rules:one(p0,"RU"),
     black:{name:one(p0,"PB")||"Black",rank:one(p0,"BR")},white:{name:one(p0,"PW")||"White",rank:one(p0,"WR")},
     initial:{black:pts(p0.AB),white:pts(p0.AW)},firstColor:one(p0,"PL").toUpperCase()==="W"?2:1,src:{file:fname||"",sgfRE:one(p0,"RE"),date:one(p0,"DT")}});
+  // (event, place, time, handicap, the text about the game …: kept as they are, for saving it again)
+  const more=Object.entries(p0).filter(([k,v])=>v.length&&/^[A-Z][A-Z0-9]*$/.test(k)&&!SGF_OWN.test(k)); if(more.length) rv.src.keep=more;
   if(t.more) rv.more=t.more;
   // (0 empty, 1 black, 2 white; in the order AE, AB, AW)
   const setup=p=>[...pts(p.AE).map(q=>[...q,0]),...pts(p.AB).map(q=>[...q,1]),...pts(p.AW).map(q=>[...q,2])], pl=p=>({W:2,B:1})[one(p,"PL").toUpperCase()[0]]||0;
@@ -4386,15 +4409,24 @@ function sgfToReview(text,fname){
         else if(st.length) cur.st=(cur.st||[]).concat(st);
         if(next){ if(cur===rv.root) rv.firstColor=next; else cur.pl=next; }
         if(p.C) cur.cm=(cur.cm?cur.cm+"\n":"")+p.C[0]; Object.assign(cur.mk,marks(p)); continue; }
+      // (a move that is no point of this board: the line ends before it, rather than going on wrong)
+      const at=mv[1].trim(), pass=!at||/^(tt|pass|--)$/i.test(at)&&!(at==="tt"&&(W>19||H>19));
+      if(!pass&&(at.length!==2||pt(at)[0]<0)){ t.odd=true; return; }
       if(++count>20000||++deep>LINE_MAX) throw new Error("the file has too many moves");
-      const n={m:pt(mv[1]),c:mv[0],ch:[],mk:marks(p),cm:one(p,"C")}; const st=setup(p); if(st.length) n.st=st; cur.ch.push(n); cur=n; }
+      const n={m:pass?[-1,-1]:pt(at),c:mv[0],ch:[],mk:marks(p),cm:one(p,"C")}; const st=setup(p); if(st.length) n.st=st; cur.ch.push(n); cur=n; }
     for(const sub of tr.subs) build(cur,sub,0,tr.subs.length>1,deep); };
-  build(rv.root,t,1,false,0);
+  build(rv.root,t,1,false,0); if(t.odd) rv.src.odd=true;
   // who begins, when the record doesn't say: whoever its first move is by; with only black stones set up, White
   if(!pl(p0)&&rv.firstColor===1){ const m1=rv.root.ch[0]; if(m1?m1.c===2&&!m1.set:rv.initial.black.length&&!rv.initial.white.length) rv.firstColor=2; }
   let n=rv.root; while(n.ch.length){ n.ch[0].main=true; n=n.ch[0]; }         // the file's first line counts as its main line
   return rv;
 }
+/** A review's result and day for its SGF: the game's own, the file's, or the count of a game on this device */
+function rvResult(rv){
+  const o=rv.src||{}, L=rv.local, e=L&&L.over&&!L.left&&!o.sgfRE?localScore(rv):null;
+  return e?(e.lead?(e.lead>0?"B+":"W+")+Math.abs(e.lead):"0"):o.sgfRE||(o.server&&(o.phase==="finished"||o.archived)?resultSgf(o.winner,o.outcome):"");
+}
+const rvDay=rv=>rv.src?.date||(rv.local?dayKey(new Date(rv.created)):"");
 /* SGF out, with every variation, mark and comment */
 function reviewSgf(rv){
   const v=x=>String(x??"").replace(/[\\\]]/g,c=>"\\"+c), pt=([x,y])=>x<0||y<0?"":String.fromCharCode(97+x)+String.fromCharCode(97+y);
@@ -4406,10 +4438,12 @@ function reviewSgf(rv){
     return l("AE",0)+l("AB",1)+l("AW",2)+(n.pl||n.set?(rvToPlay(rv,n)===2?"PL[W]":"PL[B]"):""); };
   const one=n=>(n.set?";"+put(n):`;${n.c===2?"W":"B"}[${pt(n.m||[-1,-1])}]`)+mk(n)+(n.cm?`C[${v(n.cm)}]`:"")+(!n.set&&n.st?";"+put(n):"");
   const seq=n=>{ let out="", cur=n; while(true){ out+=one(cur); if(cur.ch.length===1){ cur=cur.ch[0]; continue; } if(cur.ch.length>1) out+=cur.ch.map(c=>"("+seq(c)+")").join(""); return out; } };
+  const o=rv.src||{};
   const r=rv.root, add=(k,x)=>x!=null&&x!==""?`${k}[${v(x)}]`:"", list=(k,a)=>a&&a.length?k+a.map(p=>`[${pt(p)}]`).join(""):"";
   let head=`;GM[1]FF[4]CA[UTF-8]AP[Gobana]`+(rv.W===rv.H?`SZ[${rv.W}]`:`SZ[${rv.W}:${rv.H}]`)+add("GN",rv.title)+add("PB",rv.black.name)+add("BR",rv.black.rank)+
-    add("PW",rv.white.name)+add("WR",rv.white.rank)+add("KM",rv.komi)+add("RU",rv.rules)+add("PC",rv.src?.url||"")+add("RE",rv.src?.sgfRE||"")+add("DT",rv.src?.date||"")+
-    list("AB",rv.initial.black)+list("AW",rv.initial.white)+(rv.firstColor===2?"PL[W]":"")+mk(r)+(r.cm?`C[${v(r.cm)}]`:"");
+    add("PW",rv.white.name)+add("WR",rv.white.rank)+add("KM",rv.komi)+add("RU",rv.rules)+(o.server?add("HA",o.ha||"")+add("PC",o.url||LABEL[o.server])+(rv.title?"":add("GN",o.name)):"")+add("RE",rvResult(rv))+add("DT",rvDay(rv))+
+    (o.keep||[]).map(([k,a])=>k+a.map(x=>`[${v(x)}]`).join("")).join("")+
+    list("AB",rv.initial.black)+list("AW",rv.initial.white)+(rv.firstColor===2?"PL[W]":rv.initial.black.length&&!rv.initial.white.length?"PL[B]":"")+mk(r)+(r.cm?`C[${v(r.cm)}]`:"");
   const body=r.ch.length===1?seq(r.ch[0]):r.ch.map(c=>"("+seq(c)+")").join("");
   return `(${head}${body})\n`;
 }
@@ -4437,7 +4471,7 @@ function rvBoardSvg(rv,pos,est){
       : t==="SQ"?`<rect x="${cx-7}" y="${cy-7}" width="14" height="14" fill="none" stroke="${col}" stroke-width="2"/>`
       : t==="CR"?`<circle cx="${cx}" cy="${cy}" r="8" fill="none" stroke="${col}" stroke-width="2"/>`
       : t==="MA"?`<path d="M${cx-7} ${cy-7}L${cx+7} ${cy+7}M${cx+7} ${cy-7}L${cx-7} ${cy+7}" stroke="${col}" stroke-width="2.4"/>`
-      : t.startsWith("LB:")?`<text x="${cx}" y="${cy+5}" font-size="14" font-weight="700" text-anchor="middle" fill="${col}">${esc(t.slice(3))}</text>`:""; }
+      : t.startsWith("LB:")?`<text x="${cx}" y="${cy+5}" font-size="14" font-weight="700" text-anchor="middle" fill="${col}">${esc(t.slice(3,6))}</text>`:""; }
   if(node.ch.length>1) node.ch.forEach((ch,i)=>{ const [x,y]=ch.m||[-1,-1]; if(x>=0&&!pos.b[y][x]) s+=`<circle cx="${X(x)}" cy="${Y(y)}" r="9" fill="var(--accent)" opacity=".85"/><text x="${X(x)}" y="${Y(y)+4}" font-size="11" font-weight="700" text-anchor="middle" fill="#0c1a17">${String.fromCharCode(65+i)}</text>`; });
   return s+`<rect id="rhit" width="${vw}" height="${vh}" fill="transparent"/></svg>`;
 }
@@ -4695,7 +4729,7 @@ function renderLocalGame(el,chips,rv){
     for(let i=0;i<steps;i++){ const par=rvNode(rv,rv.path.slice(0,-1)); par.ch.splice(rv.path[rv.path.length-1],1); rv.path=rv.path.slice(0,-1); } L.passes=lastPasses(rv); rvSave(); renderReview(); };
   if(by("lpres")) by("lpres").onclick=async()=>{ if(!await askConfirm("Resign this game?","Resign")||L.over||rvNow()!==rv) return; const loser=L.kind==="two"?c:L.me; L.resigned=loser; localEnd(rv,loser); rvSave(); renderReview(); };
   if(by("lpagain")) by("lpagain").onclick=()=>{ if(L.kind==="net"){ S.playMode="local"; return showTab("local"); } startLocal(rv.W,L.kind,L.me); };
-  if(by("lpreview")) by("lpreview").onclick=()=>{ rv.local=null; rv.title=(rv.title||"")+" (review)"; rvSave(); renderReview(); };
+  if(by("lpreview")) by("lpreview").onclick=()=>{ rv.src=Object.assign(rv.src||{},{sgfRE:rvResult(rv),date:rvDay(rv)}); rv.local=null; rv.title=(rv.title||"")+" (review)"; rvSave(); renderReview(); };
   by("rvpic").onclick=()=>saveBoardPicture($("#rsvg"),`gobana-${rv.W}x${rv.H}-move${pos.n}.png`,"save");
   el.querySelectorAll("[data-lpres]").forEach(b=>b.onclick=()=>{ reportClubResult(rv,b.dataset.lpres); renderReview(); });
   if(L.kind==="bot"&&!L.over&&c!==L.me) setTimeout(()=>botTurn(rv),400);
@@ -5583,7 +5617,7 @@ function openSgfIn(r){
   if(!r||(!r.b64&&!r.text&&!r.error)) return;
   if(r.error) return toast(trT("Couldn't open that game record: {0}",tr(r.error)),"bad",8000);
   const name=String(r.name||"game.sgf");
-  try{ const v=sgfToReview(r.b64?sgfText(Uint8Array.from(atob(r.b64),c=>c.charCodeAt(0))):String(r.text),name), said=openedSgf(v,name); closeGame(true); RV.mode="reviews"; showTab("review"); rvAdd(v); renderReview(); toast(said,"ok",said.length>60?6000:2600); }
+  try{ const v=sgfToReview(r.b64?sgfText(Uint8Array.from(atob(r.b64),c=>c.charCodeAt(0))):String(r.text),name), said=openedSgf(v,name); closeGame(true); RV.mode="reviews"; showTab("review"); rvAdd(v); renderReview(); toast(said,v.src?.odd?"wait":"ok",said.length>60?6000:2600); }
   catch(e){ toast(trT("Couldn't open that game record: {0}",e.message||e),"bad",8000); }
 }
 window.GobanaOpenSgf=openSgfIn;
@@ -6603,7 +6637,7 @@ function renderReviewInner(head){
     <div class="sub" style="margin-top:10px">Moves and variations (tap to jump)</div><div id="rvtree" style="overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px">${rvTreeSvg(rv)}</div>
     <div class="actions"><button class="b pri" id="rvai">Analyze with AI</button><button class="b" id="rvsave">Save SGF</button>${canShare()?`<button class="b" id="rvshare">Share</button>`:""}<button class="b" id="rvopen">Open SGF</button><button class="b" id="rvpic">Picture</button></div><input type="file" id="rvfile" accept=".sgf,application/x-go-sgf,text/plain" hidden>`;
   rvBind(rv,pos);
-  $("#rvpic").onclick=()=>saveBoardPicture($("#rsvg"),`${(rv.title||`${rv.black.name} ${rv.white.name}`).replace(/[^A-Za-z0-9]+/g,"-")}-move${pos.n}.png`,"save");
+  $("#rvpic").onclick=()=>saveBoardPicture($("#rsvg"),`${(rv.title||`${rv.black.name} ${rv.white.name}`).slice(0,60).replace(/[^A-Za-z0-9]+/g,"-")}-move${pos.n}.png`,"save");
   const cur=$("#rtree [stroke-width='3']"), box=$("#rvtree"); if(cur&&box){ const cx=+cur.getAttribute("cx"); if(cx<box.scrollLeft+20||cx>box.scrollLeft+box.clientWidth-20) box.scrollLeft=Math.max(0,cx-box.clientWidth/2); }
 }
 function rvGo(rv,path){ while(!rvNode(rv,path)) path=path.slice(0,-1);         // (a move another window deleted meanwhile)
@@ -6618,7 +6652,7 @@ function rvBind(rv,pos){
   document.querySelectorAll("[data-rvb]").forEach(b=>b.onclick=()=>{ const n=+b.dataset.rvb; rvAdd(newReview({W:n,H:n,komi:n===19?6.5:n===13?6.5:5.5,title:`Empty ${n}×${n}`})); renderReview(); });
   const op=$("#rvopen"), fi=$("#rvfile");
   if(op&&fi){ op.onclick=()=>fi.click(); fi.onchange=async()=>{ const f=fi.files[0]; if(!f) return; toast(`Opening ${f.name}…`,"wait",0);
-    try{ if(f.size>2e6) throw new Error("that file is too big for a game record"); const v=sgfToReview(sgfText(await f.arrayBuffer()),f.name), said=openedSgf(v,f.name); rvAdd(v); toast(said,"ok",said.length>60?6000:2600); renderReview(); }
+    try{ if(f.size>2e6) throw new Error("that file is too big for a game record"); const v=sgfToReview(sgfText(await f.arrayBuffer()),f.name), said=openedSgf(v,f.name); rvAdd(v); toast(said,v.src?.odd?"wait":"ok",said.length>60?6000:2600); renderReview(); }
     catch(e){ toast("Couldn't open it: "+e.message,"bad",7000); } fi.value=""; }; }
   if(!rv) return;
   const node=pos.node||rv.root;

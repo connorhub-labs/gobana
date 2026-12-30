@@ -3391,5 +3391,7 @@
 "Play Fox's AI": "Hrát proti AI serveru Fox",
 "Play PlayGo's AI": "Hrát proti AI serveru PlayGo",
 "), up": "), +",
-"), down": "), −"
+"), down": "), −",
+"{0} is damaged or cut short. What could be read is open, up to move {1}.": "Soubor {0} je poškozený nebo neúplný. Otevřelo se, co šlo přečíst, do tahu {1}.",
+"its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "deska má {0}×{1} a Gobana zobrazuje desky od 2×2 do 25×25"
 }

@@ -3391,5 +3391,7 @@
 "Play Fox's AI": "เล่นกับ AI ของ Fox",
 "Play PlayGo's AI": "เล่นกับ AI ของ PlayGo",
 "), up": "), +",
-"), down": "), −"
+"), down": "), −",
+"{0} is damaged or cut short. What could be read is open, up to move {1}.": "{0} เสียหายหรือไม่ครบ เปิดเท่าที่อ่านได้ ถึงตาที่ {1}",
+"its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "กระดานมีขนาด {0}×{1} แต่ Gobana แสดงกระดานได้ตั้งแต่ 2×2 ถึง 25×25"
 }

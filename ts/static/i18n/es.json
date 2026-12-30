@@ -3391,5 +3391,7 @@
 "Play Fox's AI": "Jugar contra la IA de Fox",
 "Play PlayGo's AI": "Jugar contra la IA de PlayGo",
 "), up": "), +",
-"), down": "), −"
+"), down": "), −",
+"{0} is damaged or cut short. What could be read is open, up to move {1}.": "{0} está dañado o incompleto. Se ha abierto lo que se pudo leer, hasta la jugada {1}.",
+"its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "su tablero es de {0}×{1} y Gobana muestra tableros de 2×2 a 25×25"
 }

@@ -3391,5 +3391,7 @@
 "Play Fox's AI": "Грати з ШІ Fox",
 "Play PlayGo's AI": "Грати з ШІ PlayGo",
 "), up": "), +",
-"), down": "), −"
+"), down": "), −",
+"{0} is damaged or cut short. What could be read is open, up to move {1}.": "Файл {0} пошкоджений або неповний. Відкрито те, що вдалося прочитати, до ходу {1}.",
+"its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "дошка в ньому {0}×{1}, а Gobana показує дошки від 2×2 до 25×25"
 }

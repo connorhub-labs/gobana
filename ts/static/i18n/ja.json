@@ -3391,5 +3391,7 @@
 "Play Fox's AI": "野狐囲碁のAIと対局",
 "Play PlayGo's AI": "PlayGoのAIと対局",
 "), up": "), +",
-"), down": "), −"
+"), down": "), −",
+"{0} is damaged or cut short. What could be read is open, up to move {1}.": "{0}は壊れているか途中で切れています。読めた{1}手目までを開きました。",
+"its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "碁盤が {0}×{1} です。Gobana で表示できるのは 2×2 から 25×25 までです"
 }

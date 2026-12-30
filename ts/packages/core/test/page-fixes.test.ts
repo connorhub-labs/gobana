@@ -5,12 +5,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PAGE, plain, run } from "./page";
 
-const RVF = ["nb", "group", "isPassMove", "moveColor", "rvNode", "rvPos", "rvMain", "rvToPlay", "rvSync", "newReview", "parseSgf", "sgfKomi", "sgfText", "openedSgf", "sgfToReview", "reviewSgf"];
+const RVF = ["nb", "group", "isPassMove", "moveColor", "rvNode", "rvPos", "rvMain", "rvToPlay", "rvSync", "newReview", "parseSgf", "sgfKomi", "sgfText", "openedSgf", "SGF_OWN", "sgfToReview", "resultSgf", "gameDay", "dayKey", "gameKey", "rvResult", "rvDay", "reviewSgf"];
 const NEW = `function nr(g){ return newReview({W:9,H:9,black:{name:g.black.name},white:{name:g.white.name},firstColor:g.initial_player==="white"?2:1,src:{server:g.server,id:g.id}}); }`;
 const game = (o: object = {}) => ({ server: "ogs", id: 1, width: 9, height: 9, phase: "play", initial: { black: [], white: [] }, initial_player: "black", black: { name: "Ann" }, white: { name: "Bob" }, moves: [] as number[][], ...o });
 
 test("free handicap: the first stones are all Black's on the board, in the SGF and in a review", () => {
-  const c = run([...RVF, "boardState", "gameSgf", "dayKey", "gameKey"], {}, NEW);
+  const c = run([...RVF, "boardState", "gameSgf"], {}, NEW);
   const g = game({ free_handicap: true, handicap: 3, moves: [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4]] });
   assert.deepEqual([0, 1, 2, 3, 4].map((i) => c.moveColor(g, i)), [1, 1, 1, 2, 1]);
   const b = c.boardState(g);
@@ -86,7 +86,7 @@ test("SGF files from other programs: komi, stones set up later, several games, o
 });
 
 test("the record's date is the game's own", () => {
-  const c = run(["gameSgf", "moveColor", "dayKey", "gameKey"]);
+  const c = run(["gameSgf", "resultSgf", "gameDay", "moveColor", "dayKey", "gameKey"]);
   assert.match(c.gameSgf(game({ phase: "finished", archived: true, ended: "2024-03-01 10:00:00" })), /DT\[2024-03-01\]/);
   assert.match(c.gameSgf(game()), new RegExp(`DT\\[${c.dayKey()}\\]`));
   assert.doesNotMatch(c.gameSgf(game({ phase: "finished", archived: true })), /DT\[/);
@@ -127,4 +127,46 @@ test("passes in a row are counted after a take-back too, and the letters go past
   const line = (...m: number[][]) => { const root: any = { ch: [] }; let n = root; const path: number[] = []; for (const x of m) { const k = { m: x, ch: [] }; n.ch.push(k); n = k; path.push(0); } return { root, path }; };
   assert.equal(c.lastPasses(line([-1, -1])), 1); assert.equal(c.lastPasses(line([-1, -1], [3, 3])), 0); assert.equal(c.lastPasses(line([3, 3], [-1, -1], [-1, -1])), 2);
   assert.equal(c.coord({ height: 25 }, 24, 0), "Z25"); assert.equal(c.coord({ height: 19 }, 8, 0), "J19");
+});
+
+test("a review saved as SGF has the game's result, day, handicap and name", () => {
+  const c = run([...RVF, "gameSgf"], {}, NEW), done = { phase: "finished", ended: "2026-05-04 20:00:00", moves: [[4, 4], [2, 2]] };
+  const save = (o: object) => { const g = game({ ...done, ...o }), rv = c.nr(g); c.rvSync(rv, g); rv.src.date = c.gameDay(g); return [c.reviewSgf(rv), c.gameSgf(g)]; };
+  const ways: [string | null, string, string][] = [["black", "Resignation", "B+R"], ["white", "3.5 points", "W+3.5"], ["white", "W+Time", "W+T"], ["black", "B+Forfeit", "B+F"], ["black", "by disconnection", "B+"],
+    [null, "draw", "0"], [null, "No result", "Void"], [null, "Ended while Gobana was closed", ""]];
+  for (const [winner, outcome, re] of ways) for (const s of save({ winner, outcome })) { assert.equal(/RE\[(.*?)\]/.exec(s)?.[1] ?? "", re, outcome); assert.match(s, /DT\[2026-05-04\]/); }
+  const [hc] = save({ handicap: 2, initial_player: "white", initial: { black: [[2, 2], [6, 6]], white: [] } });
+  assert.match(hc, /HA\[2\]/);
+  assert.doesNotMatch(save({ phase: "play", winner: null, outcome: "" })[0], /RE\[|HA\[/);
+});
+
+test("what a file says about its game stays in it: event, place, time, text, long names, brackets and backslashes", () => {
+  const c = run(RVF), f = "(;GM[1]FF[4]SZ[9]GN[A rather long name for a game, all of it]EV[Spring \\[A\\] cup]RO[2 \\\\ 3]PC[Somewhere]TM[1800]OT[3x30 byo-yomi]HA[2]AB[cc][gg]GC[Two lines\nof text]KGSDE2[x][y]RE[B+R]DT[2026-01-02,03]C[start];W[ee]LB[ee:12345])";
+  const out = c.reviewSgf(c.sgfToReview(f, "x.sgf"));
+  for (const p of ["GN[A rather long name for a game, all of it]", "EV[Spring [A\\] cup]", "RO[2 \\\\ 3]", "PC[Somewhere]", "TM[1800]", "OT[3x30 byo-yomi]", "HA[2]", "GC[Two lines\nof text]", "KGSDE2[x][y]", "RE[B+R]", "DT[2026-01-02,03]", "LB[ee:12345]"]) assert.ok(out.includes(p), p);
+  assert.equal(c.reviewSgf(c.sgfToReview(out, "x.sgf")), out);
+  for (const k of ["SZ", "GN", "HA", "C", "AB"]) assert.equal(out.split(new RegExp(`(?<![A-Z])${k}\\[`)).length, 2, k);
+  // only black stones set up and Black to play: said in the file, and so again after opening it
+  const rv = c.newReview({ W: 9, H: 9, initial: { black: [[1, 1]], white: [] } });
+  assert.equal(c.sgfToReview(c.reviewSgf(rv), "").firstColor, 1);
+});
+
+test("SGF files with a first move in the first node, damaged ones, and files that are none", () => {
+  const c = run(RVF), open = (s: string) => { const rv = c.sgfToReview(s, "x.sgf"); return [c.rvMain(rv).length, rv.firstColor, c.openedSgf(rv, "x.sgf")]; };
+  const bad = (n: number) => `x.sgf is damaged or cut short. What could be read is open, up to move ${n}.`, good = "Opened x.sgf ✓";
+  assert.deepEqual(open("(;SZ[9]B[ee]C[first];W[cc];B[gg];W[dd])"), [4, 1, good]);
+  assert.deepEqual(open("(;SZ[9]AB[aa]W[ee](;B[cc])(;B[dd]))"), [2, 2, good]);
+  assert.equal(c.sgfToReview("(;SZ[9]B[ee]C[first];W[cc])", "").root.ch[0].cm, "first");
+  assert.deepEqual(open("(;SZ[9];B[ee];W[cc]KGSDE2[x];B[gg])"), [3, 1, good]);
+  assert.deepEqual(open("From a letter: (;SZ[9];B[ee] ; W [cc]\n;B[tt])\n\x1a"), [3, 1, good]);
+  assert.deepEqual(open("(;SZ[9];B[ee]*;W[cc];B[gg])"), [3, 1, bad(3)]);
+  assert.deepEqual(open("(;SZ[9];B[ee];W[cc];B[g"), [2, 1, bad(2)]);
+  assert.deepEqual(open("(;SZ[9];B[ee];W[cc"), [1 + 1, 1, bad(2)]);
+  assert.deepEqual(open("(;SZ[9];B[ee];W[cc];B[gg;W[dd];B[aa])"), [2, 1, bad(2)]);
+  assert.deepEqual(open("(;SZ[9];B[ee];W[pp];B[gg])"), [1, 1, bad(1)], "a point off the board is no pass");
+  assert.deepEqual(open("(;SZ[9];B[ee];W[cc](;B[gg])x(;B[aa]"), [3, 1, bad(3)]);
+  for (const s of ["", "hello", "<!DOCTYPE html><script>for(;;){a[i]}</script>", "\n<html>(;B[aa])</html>", "for(;;) { x(); }", "(B[aa])"]) assert.throws(() => open(s), /isn't an SGF file/, s);
+  assert.throws(() => open("(;SZ[38];B[aa])"), /38×38/); assert.throws(() => open("(;SZ[9:30])"), /9×30/); assert.throws(() => open("(;SZ[1])"), /1×1/);
+  assert.deepEqual([open("(;SZ[25];B[tt])")[0], open("(;)")[2], open("(;SZ[13:9])")[2]], [1, good, good]);
+  assert.throws(() => open("(;" + "(;".repeat(3000)), /nests too deep/);
 });
