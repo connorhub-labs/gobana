@@ -47,6 +47,15 @@ test("a number used eleven times in a day: the last game's file counts, not the 
   assert.equal((await g.history()).find((h) => h.log.includes(".11-")).started_t, 1011);
 });
 
+test("finished games: there are more only when an older one is finished too", async () => {
+  const f = fakePlatform([]), st = f.platform.storage, game = (id: number, phase: string) => JSON.stringify({ t: 1000 + id, iso: "2026-12-05 10:00:00", kind: "event", ev: "game", game: { server: "igs", id, me: "black", phase, winner: "black", moves: [[1, 1]], black: { name: "a" }, white: { name: "b" } } }) + "\n";
+  for (let id = 1; id <= 6; id++) await st.append(`gamelogs/20261205-igs-${id}.jsonl`, game(id, id <= 2 ? "play" : "finished"));     // (1 and 2, the oldest, never ended)
+  const g = await StorageGameLog.open(st, f.platform.log);
+  const ask = async (n: number) => { const left = { more: false }, r = await g.history(n, left); return [r.length, left.more]; };
+  assert.deepEqual([await ask(3), await ask(4), await ask(5), await ask(Infinity)], [[3, true], [4, false], [4, false], [4, false]]);
+  assert.equal((await g.history(3)).length, 3);
+});
+
 test("old Tygem login lines are scrubbed once", async () => {
   const f = fakePlatform([]);
   f.files.set("gamelogs/actions-202501.jsonl", '{"op": "tygem_out", "cmd": 165, "hex": "secret"}\n{"op": "x"}\n');
