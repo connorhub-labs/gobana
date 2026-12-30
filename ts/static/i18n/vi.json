@@ -3358,7 +3358,6 @@
 "Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "Một số tệp vẫn đang được sử dụng nên chưa thể cài đặt hay hoàn tác bản cập nhật. Hãy khởi động lại Gobana rồi thử lại",
 "The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "Đồng hồ của hai thiết bị lệch nhau hơn 15 phút: hãy kiểm tra ngày giờ trên cả hai rồi tạo mã mới",
 "That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "Mã sao chép này đã quá 15 phút: hãy tạo mã mới. Nếu mã vừa được tạo, hãy kiểm tra ngày giờ trên cả hai thiết bị",
-"Gobana tries again every few minutes.": "Gobana thử lại sau mỗi vài phút.",
 "OGS isn't answering properly ({0})": "OGS không phản hồi đúng cách ({0})",
 "OGS isn't answering properly (": "OGS không phản hồi đúng cách (",
 "KGS isn't answering properly ({0})": "KGS không phản hồi đúng cách ({0})",
@@ -3378,5 +3377,8 @@
 "is off: the lobby has a new host": "không còn hiệu lực: sảnh đã có chủ mới",
 "Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "Bộ nhớ của Gobana trên thiết bị này đã đầy: tin nhắn mới chỉ được giữ đến khi trang này đóng. Hãy xóa tin nhắn cũ để có chỗ trống.",
 "1 bot online now.": "Hiện có 1 bot trực tuyến.",
-"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "Kết nối với IGS không được mã hóa: hãy dùng mật khẩu bạn không dùng ở nơi nào khác."
+"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "Kết nối với IGS không được mã hóa: hãy dùng mật khẩu bạn không dùng ở nơi nào khác.",
+"Gobana tries again by itself in a few minutes.": "Gobana sẽ tự thử lại sau vài phút.",
+"IGS ended the connection (the network, or this login on another device) — signing in again": "IGS đã ngắt kết nối (do mạng, hoặc tài khoản này đang dùng trên thiết bị khác) — đang đăng nhập lại",
+"IGS was in use on another device: signing in here now — try again in a moment": "IGS đang được dùng trên thiết bị khác: đang đăng nhập tại đây — hãy thử lại sau giây lát"
 }

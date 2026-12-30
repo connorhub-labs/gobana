@@ -3358,7 +3358,6 @@
 "Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "使用中のファイルがあるため、更新の適用も取り消しもまだできていません。Gobana を再起動してから、もう一度お試しください",
 "The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "2 台の端末の時計が 15 分以上ずれています。両方の日付と時刻を確認してから、新しいコードを作成してください",
 "That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "このコピー用コードは15分以上前のものです。作り直してください。作ったばかりなら、両方の端末の日付と時刻を確認してください",
-"Gobana tries again every few minutes.": "Gobanaは数分ごとに再試行します。",
 "OGS isn't answering properly ({0})": "OGSが正しく応答していません（{0}）",
 "OGS isn't answering properly (": "OGSが正しく応答していません（",
 "KGS isn't answering properly ({0})": "KGSが正しく応答していません（{0}）",
@@ -3378,5 +3377,8 @@
 "is off: the lobby has a new host": "は取り消されました：ロビーのホストが替わりました",
 "Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "この端末のGobanaの保存領域がいっぱいです。新しいメッセージはこのページを閉じるまでしか残りません。古いメッセージを消して空きを作ってください。",
 "1 bot online now.": "現在1体のボットがオンラインです。",
-"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "IGSとの接続は暗号化されていません。ほかで使っていないパスワードを使ってください。"
+"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "IGSとの接続は暗号化されていません。ほかで使っていないパスワードを使ってください。",
+"Gobana tries again by itself in a few minutes.": "Gobanaは数分後に自動でもう一度試します。",
+"IGS ended the connection (the network, or this login on another device) — signing in again": "IGSが接続を切りました(ネットワーク、または他の端末での同じアカウントの使用)— もう一度サインインしています",
+"IGS was in use on another device: signing in here now — try again in a moment": "IGSは他の端末で使用中でした。いまこの端末でサインインしています — 少し待ってからもう一度お試しください"
 }

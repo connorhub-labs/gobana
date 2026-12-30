@@ -3358,7 +3358,6 @@
 "Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "Alguns arquivos ainda estão em uso, então a atualização ainda não pôde ser instalada nem desfeita. Reinicie o Gobana e tente de novo",
 "The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "Os relógios dos dois dispositivos diferem em mais de 15 minutos: confira a data e a hora nos dois e crie um novo código",
 "That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "Esse código de cópia tem mais de 15 minutos: crie um novo. Se ele for novo, confira a data e a hora nos dois dispositivos",
-"Gobana tries again every few minutes.": "O Gobana tenta de novo a cada poucos minutos.",
 "OGS isn't answering properly ({0})": "O OGS não está respondendo direito ({0})",
 "OGS isn't answering properly (": "O OGS não está respondendo direito (",
 "KGS isn't answering properly ({0})": "O KGS não está respondendo direito ({0})",
@@ -3378,5 +3377,8 @@
 "is off: the lobby has a new host": "não vale mais: o lobby tem outro anfitrião",
 "Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "O armazenamento do Gobana neste dispositivo está cheio: mensagens novas só ficam até esta página ser fechada. Apague mensagens antigas para liberar espaço.",
 "1 bot online now.": "1 bot online agora.",
-"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "A conexão com o IGS não é criptografada: use uma senha que você não usa em nenhum outro lugar."
+"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "A conexão com o IGS não é criptografada: use uma senha que você não usa em nenhum outro lugar.",
+"Gobana tries again by itself in a few minutes.": "O Gobana tentará de novo sozinho em alguns minutos.",
+"IGS ended the connection (the network, or this login on another device) — signing in again": "O IGS encerrou a conexão (a rede, ou esta conta em outro dispositivo) — entrando de novo",
+"IGS was in use on another device: signing in here now — try again in a moment": "O IGS estava em uso em outro dispositivo: entrando aqui agora — tente de novo em instantes"
 }

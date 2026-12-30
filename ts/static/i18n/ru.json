@@ -3358,7 +3358,6 @@
 "Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "Некоторые файлы ещё используются, поэтому обновление пока не удалось ни установить, ни отменить. Перезапусти Gobana и попробуй ещё раз",
 "The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "Часы двух устройств расходятся более чем на 15 минут: проверь дату и время на обоих и создай новый код",
 "That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "Этому коду копии больше 15 минут: создай новый. Если он новый, проверь дату и время на обоих устройствах",
-"Gobana tries again every few minutes.": "Gobana пробует снова каждые несколько минут.",
 "OGS isn't answering properly ({0})": "OGS отвечает некорректно ({0})",
 "OGS isn't answering properly (": "OGS отвечает некорректно (",
 "KGS isn't answering properly ({0})": "KGS отвечает некорректно ({0})",
@@ -3378,5 +3377,8 @@
 "is off: the lobby has a new host": "больше не действует: у лобби новый хост",
 "Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "Хранилище Gobana на этом устройстве заполнено: новые сообщения останутся только до закрытия этой страницы. Удали старые сообщения, чтобы освободить место.",
 "1 bot online now.": "Сейчас онлайн 1 бот.",
-"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "Соединение с IGS не шифруется: используй пароль, которого у тебя больше нигде нет."
+"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "Соединение с IGS не шифруется: используй пароль, которого у тебя больше нигде нет.",
+"Gobana tries again by itself in a few minutes.": "Gobana сама попробует снова через несколько минут.",
+"IGS ended the connection (the network, or this login on another device) — signing in again": "IGS разорвал соединение (сеть или этот же вход на другом устройстве) — выполняется повторный вход",
+"IGS was in use on another device: signing in here now — try again in a moment": "IGS использовался на другом устройстве: сейчас выполняется вход здесь — попробуйте ещё раз через мгновение"
 }

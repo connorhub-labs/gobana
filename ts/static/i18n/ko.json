@@ -3358,7 +3358,6 @@
 "Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "아직 사용 중인 파일이 있어서 업데이트를 적용하거나 되돌리지 못했어요. Gobana를 다시 시작한 뒤 다시 시도하세요",
 "The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "두 기기의 시계가 15분 넘게 차이 나요. 두 기기의 날짜와 시간을 확인한 뒤 새 코드를 만드세요",
 "That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "이 복사 코드는 15분이 지났어요. 새로 만드세요. 방금 만든 코드라면 두 기기의 날짜와 시간을 확인하세요",
-"Gobana tries again every few minutes.": "Gobana가 몇 분마다 다시 시도합니다.",
 "OGS isn't answering properly ({0})": "OGS가 제대로 응답하지 않아요 ({0})",
 "OGS isn't answering properly (": "OGS가 제대로 응답하지 않아요 (",
 "KGS isn't answering properly ({0})": "KGS가 제대로 응답하지 않아요 ({0})",
@@ -3378,5 +3377,8 @@
 "is off: the lobby has a new host": "취소됨: 로비 호스트가 바뀌었어요",
 "Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "이 기기의 Gobana 저장 공간이 가득 찼어요. 새 메시지는 이 페이지를 닫을 때까지만 남아 있어요. 오래된 메시지를 지워 공간을 만들어 주세요.",
 "1 bot online now.": "지금 봇 1개가 온라인이에요.",
-"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "IGS 연결은 암호화되지 않아요. 다른 곳에서 쓰지 않는 비밀번호를 쓰세요."
+"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "IGS 연결은 암호화되지 않아요. 다른 곳에서 쓰지 않는 비밀번호를 쓰세요.",
+"Gobana tries again by itself in a few minutes.": "Gobana가 몇 분 뒤에 자동으로 다시 시도합니다.",
+"IGS ended the connection (the network, or this login on another device) — signing in again": "IGS가 연결을 끊었습니다(네트워크 문제 또는 다른 기기에서 같은 계정 사용) — 다시 로그인하는 중",
+"IGS was in use on another device: signing in here now — try again in a moment": "IGS가 다른 기기에서 사용 중이었습니다. 지금 여기서 로그인하는 중입니다 — 잠시 후 다시 시도하세요"
 }

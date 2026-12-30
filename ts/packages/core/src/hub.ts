@@ -316,6 +316,12 @@ export class Hub {
    *  the device in use doesn't step aside for another. */
   foregroundAt = 0;
   inUse(): boolean { return steady() - this.foregroundAt < 600_000; }
+  /** When somebody last tapped or typed on a page here, and since when they have (without 10 minutes of nothing): a page can
+   *  also be on screen with nobody there. */
+  touchedAt = 0;
+  touchedFrom = 0;
+  touch(): void { const t = steady(); if (!this.touched()) this.touchedFrom = t; this.touchedAt = this.foregroundAt = t; }
+  touched(): boolean { return this.touchedAt > 0 && steady() - this.touchedAt < 600_000; }
   /** Does this device have a live game in progress on this server (being played or counted, not correspondence)? */
   liveGameOn(name: string): boolean {
     const a = this.adapters.get(name);
@@ -535,7 +541,7 @@ export class Hub {
     const t0 = Date.now();
     let res: Json = null, err: string | null = null, lost = false;
     const op = req?.op;
-    if (op === "move" || op === "pass" || op === "lan_game_send") this.lastPlayAt = steady();
+    if (op === "move" || op === "pass" || op === "lan_game_send") { this.lastPlayAt = steady(); this.touch(); }
     try {
       if (op === "clientlog") {
         this.gamelog.client(req.server, req.game_id, String(req.text ?? "").slice(0, 500), req.extra);
@@ -563,12 +569,12 @@ export class Hub {
         this.pmsKept = this.pmsKept.filter((m) => !got.has(m.keep));
       } else if (op === "visible") {
         // the page is still on screen: this device stays the one in use (IGS doesn't step aside while it is)
-        this.foregroundAt = steady();
+        if (req.touched) this.touch(); else this.foregroundAt = steady();
       } else if (op === "take_back") {
         // the page is on screen: this device is the one in use. It takes back accounts another device had: the one the
         // person asked for, or with live_only (the page coming to the front) only where a live game is in progress here;
         // elsewhere the other device keeps it and the page shows "in use on another device" with Use it here
-        this.foregroundAt = steady();
+        if (req.live_only) this.foregroundAt = steady(); else this.touch();
         const taken: string[] = [];
         for (const [n, a] of this.adapters) {
           if ((req.server === "all" || req.server === n) && a.takeBack && a.status().elsewhere

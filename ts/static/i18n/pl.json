@@ -3358,7 +3358,6 @@
 "Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "Niektóre pliki są nadal używane, więc aktualizacji nie udało się jeszcze zainstalować ani cofnąć. Uruchom Gobana ponownie i spróbuj jeszcze raz",
 "The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "Zegary obu urządzeń różnią się o ponad 15 minut: sprawdź datę i godzinę na obu, a potem utwórz nowy kod",
 "That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "Ten kod kopii ma ponad 15 minut: utwórz nowy. Jeśli jest nowy, sprawdź datę i godzinę na obu urządzeniach",
-"Gobana tries again every few minutes.": "Gobana próbuje ponownie co kilka minut.",
 "OGS isn't answering properly ({0})": "OGS nie odpowiada prawidłowo ({0})",
 "OGS isn't answering properly (": "OGS nie odpowiada prawidłowo (",
 "KGS isn't answering properly ({0})": "KGS nie odpowiada prawidłowo ({0})",
@@ -3378,5 +3377,8 @@
 "is off: the lobby has a new host": "jest nieaktualne: lobby ma nowego gospodarza",
 "Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "Pamięć aplikacji Gobana na tym urządzeniu jest pełna: nowe wiadomości zostaną tylko do zamknięcia tej strony. Usuń stare wiadomości, żeby zrobić miejsce.",
 "1 bot online now.": "1 bot jest teraz online.",
-"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "Połączenie z IGS nie jest szyfrowane: użyj hasła, którego nie używasz nigdzie indziej."
+"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "Połączenie z IGS nie jest szyfrowane: użyj hasła, którego nie używasz nigdzie indziej.",
+"Gobana tries again by itself in a few minutes.": "Gobana za kilka minut samo spróbuje ponownie.",
+"IGS ended the connection (the network, or this login on another device) — signing in again": "IGS zakończył połączenie (sieć albo to samo konto na innym urządzeniu) — trwa ponowne logowanie",
+"IGS was in use on another device: signing in here now — try again in a moment": "IGS był używany na innym urządzeniu: trwa logowanie tutaj — spróbuj ponownie za chwilę"
 }

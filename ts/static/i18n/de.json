@@ -3358,7 +3358,6 @@
 "Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "Einige Dateien sind noch in Benutzung, deshalb konnte das Update noch nicht eingespielt oder zurückgenommen werden. Starte Gobana neu und versuche es dann noch einmal",
 "The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "Die Uhren der beiden Geräte weichen um mehr als 15 Minuten voneinander ab: Prüfe auf beiden Datum und Uhrzeit und erstelle dann einen neuen Code",
 "That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "Dieser Kopiercode ist älter als 15 Minuten: Erstelle einen neuen. Ist er neu, prüfe Datum und Uhrzeit auf beiden Geräten",
-"Gobana tries again every few minutes.": "Gobana versucht es alle paar Minuten erneut.",
 "OGS isn't answering properly ({0})": "OGS antwortet nicht richtig ({0})",
 "OGS isn't answering properly (": "OGS antwortet nicht richtig (",
 "KGS isn't answering properly ({0})": "KGS antwortet nicht richtig ({0})",
@@ -3378,5 +3377,8 @@
 "is off: the lobby has a new host": "gilt nicht mehr: Die Lobby hat einen neuen Host",
 "Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "Der Speicher von Gobana auf diesem Gerät ist voll: Neue Nachrichten bleiben nur, bis diese Seite geschlossen wird. Lösche alte Nachrichten, um Platz zu schaffen.",
 "1 bot online now.": "1 Bot ist gerade online.",
-"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "Die Verbindung zu IGS ist nicht verschlüsselt: Nimm ein Passwort, das du sonst nirgends verwendest."
+"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "Die Verbindung zu IGS ist nicht verschlüsselt: Nimm ein Passwort, das du sonst nirgends verwendest.",
+"Gobana tries again by itself in a few minutes.": "Gobana versucht es in ein paar Minuten von selbst erneut.",
+"IGS ended the connection (the network, or this login on another device) — signing in again": "IGS hat die Verbindung beendet (das Netzwerk oder dieselbe Anmeldung auf einem anderen Gerät) – die Anmeldung läuft erneut",
+"IGS was in use on another device: signing in here now — try again in a moment": "IGS wurde auf einem anderen Gerät verwendet: Die Anmeldung läuft jetzt hier – versuche es gleich noch einmal"
 }

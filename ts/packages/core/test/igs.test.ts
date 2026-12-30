@@ -297,8 +297,8 @@ test("IGS: stepped aside with the page on screen, it says that it tries again, a
     assert.equal(g.status().retrying, true);
     await until(() => g.connected && f.conns.length === 2, 5000);
     assert.equal(g.status().elsewhere, undefined);
-    f.conns.at(-1)!.conn.close();                                  // thrown off again: aside at once, till the next try
-    await until(() => g.status().elsewhere === true, 1500);
+    f.conns.at(-1)!.conn.close();                                  // cut off again at once: aside, till the next try (the last)
+    await until(() => g.status().elsewhere === true, 1500); assert.equal(g.status().retrying, true);
     hub.foregroundAt = steady() - 3600_000; await until(() => g.status().retrying === undefined);
     const n = f.conns.length; await new Promise((r) => setTimeout(r, 700)); assert.equal(f.conns.length, n, "nobody needs it here: no tries");
   } finally { await g.stop(); }

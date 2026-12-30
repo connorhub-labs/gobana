@@ -3358,7 +3358,6 @@
 "Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "部分文件仍在使用中，更新暂时无法安装或撤销。请重新启动 Gobana 后再试",
 "The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "两台设备的时钟相差超过 15 分钟：请检查两台设备的日期和时间，然后重新生成复制码",
 "That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "这个复制码已超过 15 分钟：请重新生成。如果是刚生成的，请检查两台设备的日期和时间",
-"Gobana tries again every few minutes.": "Gobana 每隔几分钟会再试一次。",
 "OGS isn't answering properly ({0})": "OGS 响应异常（{0}）",
 "OGS isn't answering properly (": "OGS 响应异常（",
 "KGS isn't answering properly ({0})": "KGS 响应异常（{0}）",
@@ -3378,5 +3377,8 @@
 "is off: the lobby has a new host": "已失效：大厅换了房主",
 "Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "Gobana 在这台设备上的存储空间已满：新消息只保留到此页面关闭为止。请清除旧消息以腾出空间。",
 "1 bot online now.": "现在有 1 个机器人在线。",
-"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "IGS 的连接未加密：请使用在别处没用过的密码。"
+"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "IGS 的连接未加密：请使用在别处没用过的密码。",
+"Gobana tries again by itself in a few minutes.": "Gobana 会在几分钟后自动重试。",
+"IGS ended the connection (the network, or this login on another device) — signing in again": "IGS 断开了连接(网络问题,或该账号在其他设备上登录)— 正在重新登录",
+"IGS was in use on another device: signing in here now — try again in a moment": "IGS 正在其他设备上使用:现在正在此设备登录 — 请稍后再试"
 }

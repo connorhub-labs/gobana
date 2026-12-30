@@ -3358,7 +3358,6 @@
 "Some files are still in use, so the update couldn't be put in place or taken back yet. Restart Gobana, then try again": "ยังมีไฟล์ที่ถูกใช้งานอยู่ จึงยังติดตั้งหรือย้อนกลับการอัปเดตไม่ได้ เริ่ม Gobana ใหม่แล้วลองอีกครั้ง",
 "The clocks of the two devices differ by more than 15 minutes: check the date and time on both, then make a new code": "นาฬิกาของอุปกรณ์ทั้งสองต่างกันเกิน 15 นาที: ตรวจสอบวันที่และเวลาบนทั้งสองเครื่อง แล้วสร้างโค้ดใหม่",
 "That copy code is older than 15 minutes: make a new one. If it's new, check the date and time on both devices": "โค้ดคัดลอกนี้เก่ากว่า 15 นาทีแล้ว: สร้างใหม่ ถ้าเพิ่งสร้าง ให้ตรวจสอบวันที่และเวลาบนทั้งสองเครื่อง",
-"Gobana tries again every few minutes.": "Gobana จะลองใหม่ทุกสองสามนาที",
 "OGS isn't answering properly ({0})": "OGS ตอบกลับไม่ถูกต้อง ({0})",
 "OGS isn't answering properly (": "OGS ตอบกลับไม่ถูกต้อง (",
 "KGS isn't answering properly ({0})": "KGS ตอบกลับไม่ถูกต้อง ({0})",
@@ -3378,5 +3377,8 @@
 "is off: the lobby has a new host": "ถูกยกเลิก: ล็อบบี้มีเจ้าของใหม่",
 "Gobana's storage on this device is full: new messages are only kept until this page closes. Clear old messages to make room.": "พื้นที่เก็บข้อมูลของ Gobana ในเครื่องนี้เต็มแล้ว: ข้อความใหม่จะอยู่จนกว่าจะปิดหน้านี้เท่านั้น ล้างข้อความเก่าเพื่อให้มีที่ว่าง",
 "1 bot online now.": "ตอนนี้มีบอตออนไลน์ 1 ตัว",
-"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "การเชื่อมต่อกับ IGS ไม่ได้เข้ารหัส: ใช้รหัสผ่านที่คุณไม่ได้ใช้ที่อื่น"
+"IGS's connection isn't encrypted: use a password you don't use anywhere else.": "การเชื่อมต่อกับ IGS ไม่ได้เข้ารหัส: ใช้รหัสผ่านที่คุณไม่ได้ใช้ที่อื่น",
+"Gobana tries again by itself in a few minutes.": "Gobana จะลองใหม่เองในอีกไม่กี่นาที",
+"IGS ended the connection (the network, or this login on another device) — signing in again": "IGS ตัดการเชื่อมต่อ (เครือข่าย หรือบัญชีนี้ถูกใช้บนอุปกรณ์อื่น) — กำลังเข้าสู่ระบบอีกครั้ง",
+"IGS was in use on another device: signing in here now — try again in a moment": "IGS ถูกใช้งานบนอุปกรณ์อื่น: กำลังเข้าสู่ระบบที่นี่ — ลองอีกครั้งในอีกสักครู่"
 }
