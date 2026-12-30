@@ -3418,5 +3418,8 @@
 "Close reviews": "Zavřít rozbory",
 "Reviews closed": "Rozbory zavřeny",
 "Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "Zavřít vybrané rozbory? Aspoň jeden obsahuje tvoje poznámky nebo varianty, nebo je to partie hraná na tomto zařízení. Takové už nepůjde znovu otevřít (chceš-li si je nechat, ulož je nejdřív jako SGF).",
-"This result can't be counted any more": "Tento výsledek už nelze započítat"
+"This result can't be counted any more": "Tento výsledek už nelze započítat",
+"The newest {0} finished games": "Posledních {0} dohraných partií",
+"The newest {0} of {1} finished games": "Posledních {0} z {1} dohraných partií",
+"Show older": "Zobrazit starší"
 }

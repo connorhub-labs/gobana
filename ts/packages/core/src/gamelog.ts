@@ -341,7 +341,8 @@ export class StorageGameLog implements GameLog {
   }
 
   // ---- completed games, read back from the logs ----
-  async history(limit = 300): Promise<Json[]> {
+  /** left.more: there are logs older than these that weren't looked at */
+  async history(limit = 300, left?: { more: boolean }): Promise<Json[]> {
     await this.flush();
     const files: [number, string][] = [];
     for (const n of this.names) {
@@ -366,7 +367,7 @@ export class StorageGameLog implements GameLog {
       // (nor is a PlayOK table that closed before its first move)
       if (s && s.phase === "finished" && s.color && s.outcome !== "continued"
           && !(s.moves === 0 && !s.winner && /closed before the game started/.test(String(s.outcome)))) out.push({ ...s, log: n });   // (log: which file: two games can share an id)
-      if (out.length >= limit) break;
+      if (out.length >= limit) { if (left) left.more = files[files.length - 1][1] !== n; break; }
     }
     return out;
   }

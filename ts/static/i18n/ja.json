@@ -3418,5 +3418,8 @@
 "Close reviews": "検討を閉じる",
 "Reviews closed": "検討を閉じました",
 "Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "選択した検討を閉じますか？自分のメモや変化図があるもの、またはこの端末で打った対局が含まれています。それらはもう開けません（残すには先に SGF で保存してください）。",
-"This result can't be counted any more": "この結果はもう記録できません"
+"This result can't be counted any more": "この結果はもう記録できません",
+"The newest {0} finished games": "最近の終局した対局 {0} 局",
+"The newest {0} of {1} finished games": "終局した対局 {1} 局のうち最近の {0} 局",
+"Show older": "古いものを表示"
 }

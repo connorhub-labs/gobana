@@ -3418,5 +3418,8 @@
 "Close reviews": "關閉覆盤",
 "Reviews closed": "覆盤已關閉",
 "Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "關閉所選覆盤？其中至少有一個包含你自己的筆記或變化圖，或是在本裝置上下的棋局。這些無法再次開啟（想保留請先存為 SGF）。",
-"This result can't be counted any more": "這個結果已無法計入"
+"This result can't be counted any more": "這個結果已無法計入",
+"The newest {0} finished games": "最近結束的 {0} 局",
+"The newest {0} of {1} finished games": "已結束的 {1} 局中最近的 {0} 局",
+"Show older": "顯示更早的"
 }

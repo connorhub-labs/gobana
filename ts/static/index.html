@@ -1718,22 +1718,33 @@ function fmtWhen(s){ if(!s) return ""; const d=new Date(s.replace(" ","T")); if(
   return same? `today ${tm}` : d.toLocaleDateString(loc, {month:"short",day:"numeric",year:d.getFullYear()===today.getFullYear()?undefined:"numeric"})+" "+tm; }
 async function loadHistory(loud){
   S.histLoading=true; if(S.gtab==="done"&&S.tab==="games"&&!S.game) renderGames();
-  try{ const d = loud ? await submit("Loading finished games","history",{},"Finished games loaded ✓") : await call("history"); S.hist=d; S.histFailed=null; }
+  const all=S.hist&&S.hist.all?{all:true}:{};
+  try{ const d = loud ? await submit("Loading finished games","history",all,"Finished games loaded ✓") : await call("history",all); S.hist=d; S.histFailed=null; if(d.more) histRest(); }
   catch(e){ S.histFailed=e.message||"failed"; if(!loud) toast("Couldn't load finished games: "+e.message,"bad",6000); }
   S.histLoading=false; if(S.gtab==="done"&&S.tab==="games"&&!S.game) renderGames();
 }
+const histDraw=()=>{ if(S.gtab==="done"&&S.tab==="games"&&!S.game) renderGames(); };
+/** The game log has more than its newest 300 games: all of them, read after those are shown (there may be thousands) */
+function histRest(){
+  const d=S.hist; if(S.histOld||!d||!d.more) return;
+  S.histOld=call("history",{all:true,again:true}).then(a=>{ if(S.hist===d) S.hist=a; return S.hist!==a; },()=>false)
+    .then(late=>{ S.histOld=null; if(late) histRest(); histDraw(); });              // (late: the list was read anew meanwhile)
+}
 function renderHistory(el){
-  const d=S.hist; let h=gamesTabs();
-  h+=`<div class="row" style="margin-bottom:6px"><div class="grow sub">${d?(d.games.length===1?"1 finished game":`${d.games.length} finished games`):S.histLoading?"Loading…":""}</div><button class="b" id="hrefresh">Refresh</button></div>`;
+  const d=S.hist, n=d?d.games.length:0, show=Math.min(n,S.histN||300), older=!!d&&(show<n||!!d.more); let h=gamesTabs();
+  h+=`<div class="row" style="margin-bottom:6px"><div class="grow sub">${older?esc(d.more?trT("The newest {0} finished games",show):trT("The newest {0} of {1} finished games",show,n)):d?(d.games.length===1?"1 finished game":`${d.games.length} finished games`):S.histLoading?"Loading…":""}</div><button class="b" id="hrefresh">Refresh</button></div>`;
   if(d && Object.keys(d.errors||{}).length) h+=`<div class="card sub">Couldn't reach ${esc(srvList(Object.keys(d.errors).map(k=>LABEL[k]||k)))} — showing what Gobana logged instead.</div>`;
   if(!d){ h+=`<div class="empty">${S.histLoading?"Loading your finished games…":S.histFailed?`Couldn't load your finished games (${esc(tr(S.histFailed))}). Tap Refresh to try again.`:"No finished games loaded."}</div>`; }
   else if(!d.games.length) h+=`<div class="empty">No finished games yet.</div>`;
-  else for(const g of d.games){
+  else for(const g of d.games.slice(0,show)){
     const pill = g.result==="won"?`<span class="pill ok">Won</span>`:g.result==="lost"?`<span class="pill bad">Lost</span>`:`<span class="pill">Ended</span>`;
     h+=`<div class="card row" data-hs="${g.server}" data-hg="${esc(g.id)}" data-hl="${esc(g.log||"")}"><div class="grow"><div><span class="dot ${g.color==="white"?"w":"k"}"></span><b>${esc(g.opponent||"?")}</b> <span class="sub">${esc(rankShow(g.opponent_rank))}</span></div>
       <div class="sub">${esc(LABEL[g.server]||g.server)} · ${esc(g.size||"")}${g.outcome?" · "+esc(outcomeWord(g.outcome)):""}${g.ranked?" · ranked":""} · ${esc(fmtWhen(g.ended))}</div></div>${pill}</div>`;
   }
+  const wait=!!S.histOld&&show>=n;
+  if(older) h+=`<div class="actions"><button class="b" id="holder"${wait?" disabled":""}>${wait?"Loading…":"Show older"}</button></div>`;
   el.innerHTML=h; bindGamesTabs(el);
+  if($("#holder")) $("#holder").onclick=()=>{ S.histN=show+300; histRest(); renderGames(); };
   $("#hrefresh").onclick=()=>loadHistory(true);
   el.querySelectorAll("[data-hg]").forEach(c=>c.onclick=()=>openArchived(c.dataset.hs, c.dataset.hg, c.dataset.hl));
   if(((!d && !S.histFailed) || S.histStale) && !S.histLoading){ S.histStale=false; loadHistory(false); }

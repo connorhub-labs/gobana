@@ -3418,5 +3418,8 @@
 "Close reviews": "Fermer les analyses",
 "Reviews closed": "Analyses fermées",
 "Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "Fermer les analyses sélectionnées ? Au moins une contient tes notes ou variantes, ou est une partie jouée sur cet appareil. Celles-là ne pourront plus être rouvertes (enregistre-les d'abord en SGF pour les garder).",
-"This result can't be counted any more": "Ce résultat ne peut plus être compté"
+"This result can't be counted any more": "Ce résultat ne peut plus être compté",
+"The newest {0} finished games": "Les {0} parties terminées les plus récentes",
+"The newest {0} of {1} finished games": "Les {0} plus récentes sur {1} parties terminées",
+"Show older": "Afficher les plus anciennes"
 }

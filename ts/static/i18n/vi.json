@@ -3418,5 +3418,8 @@
 "Close reviews": "Đóng các bản xem lại",
 "Reviews closed": "Đã đóng các bản xem lại",
 "Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "Đóng các bản xem lại đã chọn? Ít nhất một bản có ghi chú hoặc biến của bạn, hoặc là ván chơi trên thiết bị này. Những bản đó không thể mở lại (hãy lưu thành SGF trước nếu muốn giữ).",
-"This result can't be counted any more": "Kết quả này không còn tính được nữa"
+"This result can't be counted any more": "Kết quả này không còn tính được nữa",
+"The newest {0} finished games": "{0} ván đã kết thúc mới nhất",
+"The newest {0} of {1} finished games": "{0} ván mới nhất trong {1} ván đã kết thúc",
+"Show older": "Hiện ván cũ hơn"
 }
