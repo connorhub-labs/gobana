@@ -420,7 +420,7 @@ export class LanLobby {
     this.members.set(m.pid, l); this.apart.delete(m.pid);
     l.onMsg = (x) => this.fromMember(m.pid, x);
     l.onClose = () => { if (this.members.get(m.pid) === l) this.memberGone(m.pid); };
-    const doc = this.lobby.club ? this.clubs.clubs.get(this.lobby.club.id) : undefined;
+    const cid = this.lobby.club?.id, doc = cid ? this.clubs.clubs.get(cid) ?? this.clubs.kept.get(cid) : undefined;
     l.send({ t: "welcome", state: this.lobby, chat: this.chat.slice(-CHAT_KEEP), club: doc });
     this.sendState();
   }
@@ -753,7 +753,7 @@ export class LanLobby {
       this.hostLine.send({ t: "leave" });
       this.closeSoon(this.hostLine); this.hostLine = null;
     }
-    this.lobby = null; this.role = null; this.chat = []; this.apart.clear(); this.challengesOff(false);
+    this.lobby = null; this.role = null; this.chat = []; this.apart.clear(); this.challengesOff(false); this.clubs.kept.clear();
     this.push();
   }
 

@@ -411,7 +411,7 @@ export class Hub {
       case "club_create": { const d = await c.create(r); await c.join(d, name, ids, ranks); return c.view(c.need(d.id)); }
       case "club_update": return c.view(await c.update(String(r.club), r));
       case "club_post": return c.view(await c.post(String(r.club), r));
-      case "club_forget": await c.forget(String(r.club)); return null;
+      case "club_forget": await c.forget(String(r.club), this.lan?.lobby?.club?.id === String(r.club)); return null;
       case "club_sheet": return c.sheetRead(String(r.club));
       case "club_sgf": return c.sgf(String(r.club), String(r.game));
     }
