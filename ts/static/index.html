@@ -4911,10 +4911,11 @@ function localEnd(rv,resigned){
   const L=rv.local; L.over=true;
   L.result=localResultText(rv);
   rv.src=Object.assign(rv.src||{},{sgfRE:resigned?(resigned===1?"W+R":"B+R"):""});
-  if(L.kind==="net"&&L.gid){ if(resigned&&L.me===resigned) netSend(rv,{t:"end",result:L.result,resigned}); if(resigned&&L.club) reportClubResult(rv,resigned===1?"white":"black");
+  if(L.kind==="net"&&L.gid){ const said=resigned&&L.me===resigned?netSend(rv,{t:"end",result:L.result,resigned}):Promise.resolve(true); if(resigned&&L.club) reportClubResult(rv,resigned===1?"white":"black");
     // both sides know the result now (a resignation is sent, two passes are on both boards): close the game's connection
-    // once the last message is through. A club game keeps it until both results are signed (the core closes it then).
-    if(!L.club){ const gid=L.gid; setTimeout(()=>call("lan_game_end",{gid}).catch(()=>{}),2000); } }
+    // once the last message is through (one that couldn't be sent: netState says it again). A club game keeps it until both
+    // results are signed (the core closes it then).
+    if(!L.club){ const gid=L.gid; said.then(ok=>ok&&setTimeout(()=>call("lan_game_end",{gid}).catch(()=>{}),2000)); } }
 }
 /** A finished game on this device in the words every game uses (#16): who resigned, or the count here. */
 function localResult(rv){
@@ -6225,6 +6226,7 @@ function netState(m){
     hit=true; rv.path=rv.path.slice(0,k); rvNode(rv).ch=[];
     for(const mv of want.slice(k)){ theirs=rvToPlay(rv,rvNode(rv))!==L.me; if(!localMove(rv,[+mv[0],+mv[1]])) break; }
     L.passes=lastPasses(rv); }
+  if(!gone&&m.going&&L.over&&L.resigned===L.me) localEnd(rv,L.me);      // (given up here while Gobana couldn't be reached: said again)
   if(gone&&!L.over){ hit=true; L.resigned=gone; localEnd(rv,gone); if(L.resigned!==L.me) toast(L.result,"ok",5000); }
   if(L.left&&!L.over){ L.over=true; L.result=localResultText(rv); toast(L.result,"wait",8000); }
   // who won, as this device has said it: another window's answer, or none any more (the two sides' answers differed)
@@ -6239,7 +6241,7 @@ function netShown(){ if(S.tab==="review"&&!S.game&&(RV.mode||"reviews")==="revie
 function lanAgain(){ const was=LANS.started; LANS.started=false; LANS.st=null; if(was) lanStart(); }
 function mainMoves(rv){ const out=[]; let n=rv.root; for(const i of rv.path){ n=n.ch[i]; if(!n) break; out.push(n.m); } return out; }
 const netLinked=rv=>!!(rv.local?.gid&&ws&&ws.readyState===1&&(LANS.st?.games||[]).find(g=>g.gid===rv.local.gid&&g.connected));
-function netSend(rv,o){ if(!rv.local?.gid) return; try{ turnWatch(); }catch(e){} call("lan_game_send",{gid:rv.local.gid,msg:o}).catch(e=>toast("Couldn't reach your opponent: "+e.message,"bad",5000)); }
+async function netSend(rv,o){ if(!rv.local?.gid) return false; try{ turnWatch(); }catch(e){} try{ await call("lan_game_send",{gid:rv.local.gid,msg:o}); return true; }catch(e){ toast("Couldn't reach your opponent: "+e.message,"bad",5000); return false; } }
 /** A club game is over: both players say who won; it counts on the club ladder once both apps agree. */
 function reportClubResult(rv,winner){
   const L=rv.local; if(!L?.club||!L.gid||L.reported||L.gone) return;
