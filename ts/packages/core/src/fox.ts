@@ -358,7 +358,7 @@ export class Fox implements Adapter {
         backoff = 5;
         this.hub.platform.log.info(`Fox connected as ${(this.user || {}).username || this.guest} (uid ${this.uid})`);
         await this.hub.broadcast(this.hub.status());
-        for (const gid of [...this.watching]) if (!this.mine.has(gid)) void this.enter(gid).catch(() => {});
+        for (const gid of [...this.watching]) if (!this.mine.has(gid)) void this.watchAgain(gid).catch(() => {});
         // our games from before the drop: this is a new session, so enter their rooms again and read the record
         // (moves played while we were away, or whose push went to the old session, would be missing otherwise)
         for (const gid of [...this.mine.keys()]) void this.rejoin(gid).catch(() => {});
@@ -1390,6 +1390,23 @@ export class Fox implements Adapter {
     const v: [number, number] = [pn(infos[0], 1), pn(infos[0], 2)];
     this.bsvr.set(gid, v);
     return v;
+  }
+
+  goneAskMs = 3000;
+  /** Connected again: back into a game being watched. One Fox doesn't list, asked twice, ended meanwhile: the page hears it. */
+  private async watchAgain(gid: string): Promise<void> {
+    const conn = this.conn, still = () => this.conn === conn && this.watching.has(gid) && !this.mine.has(gid);
+    for (let n = 1; still(); n++) {
+      this.bsvr.delete(gid);                                          // (asked anew: the server it was on may not have it now)
+      try { await this.enter(gid); return; }
+      catch (e) { if (errText(e) !== UNKNOWN_GAME) throw e; }
+      if (n === 2) break;
+      await sleep(this.goneAskMs);
+    }
+    if (!still()) return;
+    const was = this.games.get(gid);
+    this.watching.delete(gid); this.games.delete(gid);
+    if (was?.phase !== "finished") await this.hub.gone(this.name, "Fox", gid);
   }
 
   async enter(gid: string): Promise<Json> {

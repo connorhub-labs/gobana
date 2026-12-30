@@ -3423,5 +3423,6 @@
 "The newest {0} finished games": "Las {0} partidas terminadas más recientes",
 "The newest {0} of {1} finished games": "Las {0} más recientes de {1} partidas terminadas",
 "Show older": "Mostrar anteriores",
-"This browser is too old for Gobana. Update it, or open this page in another browser.": "Este navegador es demasiado antiguo para Gobana. Actualízalo o abre esta página en otro navegador."
+"This browser is too old for Gobana. Update it, or open this page in another browser.": "Este navegador es demasiado antiguo para Gobana. Actualízalo o abre esta página en otro navegador.",
+"That game isn't on {0} any more — it may have ended": "Esa partida ya no está en {0}: puede que haya terminado"
 }

@@ -3423,5 +3423,6 @@
 "The newest {0} finished games": "最近の終局した対局 {0} 局",
 "The newest {0} of {1} finished games": "終局した対局 {1} 局のうち最近の {0} 局",
 "Show older": "古いものを表示",
-"This browser is too old for Gobana. Update it, or open this page in another browser.": "このブラウザは古すぎてGobanaを使えません。更新するか、別のブラウザでこのページを開いてください。"
+"This browser is too old for Gobana. Update it, or open this page in another browser.": "このブラウザは古すぎてGobanaを使えません。更新するか、別のブラウザでこのページを開いてください。",
+"That game isn't on {0} any more — it may have ended": "その対局はもう{0}にありません。終了した可能性があります"
 }

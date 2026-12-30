@@ -617,7 +617,14 @@ export class IGS implements Adapter {
         await this.hub.broadcast(this.hub.status());
         for (const g of [...this.watching]) if (!this.mine.has(g)) {
           // ('observe' alone sends only what's played from now on)
-          if (this.errOf(await this.cmd(`observe ${g}`)) === null && this.games.has(g)) await this.fetchInfo(g);
+          const no = this.errOf(await this.cmd(`observe ${g}`));
+          if (no === null) { if (this.games.has(g)) await this.fetchInfo(g); }
+          else if (/^There is no such game/i.test(no) && this.watching.has(g) && !this.mine.has(g)) {
+            // it ended while we were away: IGS says so, and never how
+            const was = this.games.get(g);
+            this.watching.delete(g); this.games.delete(g);
+            if (was?.phase !== "finished") await this.hub.gone(this.name, "IGS", g);
+          }
         }
         // our games: still going (picked up again), adjourned (Resume), or over while we were away
         if (!this.guest) void this.afterSignIn().catch((e) => this.hub.platform.log.warn(`IGS: checking games after signing in: ${errText(e)}`));

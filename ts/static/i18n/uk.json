@@ -3423,5 +3423,6 @@
 "The newest {0} finished games": "Останні завершені партії: {0}",
 "The newest {0} of {1} finished games": "Останні завершені партії: {0} з {1}",
 "Show older": "Показати старіші",
-"This browser is too old for Gobana. Update it, or open this page in another browser.": "Цей браузер застарий для Gobana. Оновіть його або відкрийте цю сторінку в іншому браузері."
+"This browser is too old for Gobana. Update it, or open this page in another browser.": "Цей браузер застарий для Gobana. Оновіть його або відкрийте цю сторінку в іншому браузері.",
+"That game isn't on {0} any more — it may have ended": "Цієї партії більше немає на {0} — можливо, вона закінчилася"
 }

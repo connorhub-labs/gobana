@@ -815,11 +815,14 @@ function connect(){
   ws.onclose=()=>{ if(ws!==me) return; callsLost(); netShown(); $("#srv").textContent="Gobana offline – retrying"; $("#srv").className="pill bad"; clearTimeout(S.reT); S.reT=setTimeout(connect,2500)};
   ws.onopen=()=>{ for(const w of waiting.values()) if(w.text) me.send(w.text); askAgain(); lanAgain(); if(S.bgw) reopened(S.bgw); if(RV.sub){ const [server,id]=RV.sub; reopened({server,id}); } if(!document.hidden) takeBack(); loadMyPid(); };
 }
+/* what the other servers say to a game they don't have (any more) */
+const GONE_SAYS={"There is no such game.":"IGS","Fox doesn't know that game (it may have ended)":"Fox","Tygem: that game has ended":"Tygem"};
 /* the game on screen, asked for again: many servers only answer with it (KGS, DGS, the computer), so the answer is shown
    like a game the server sent */
 function reopened(g){
   call("open",{server:g.server,game_id:g.id}).then(n=>{ if(n&&n.id!=null&&n.server) onEvent({ev:"game",server:n.server,game:n}); })
-    .catch(e=>{ if(/^That game isn't on KGS any more/.test(e.message)) onEvent({ev:"gone",server:g.server,game_id:g.id,text:e.message}); });
+    .catch(e=>{ const at=/^That game isn't on KGS any more/.test(e.message)?"KGS":g.me||S.game?.me?null:GONE_SAYS[e.message];
+      if(at) onEvent({ev:"gone",server:g.server,game_id:g.id,text:at==="KGS"?e.message:"That game isn't on {0} any more — it may have ended".replace("{0}",at)}); });
 }
 /** The server doesn't have the open game any more, and didn't say how it ended: it stops here, with what is known. If it
  *  comes back, the server's next "game" opens it again. (An adjourned one keeps its Resume.) */
