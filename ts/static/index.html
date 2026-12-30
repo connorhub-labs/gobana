@@ -5890,6 +5890,8 @@ function netState(m){
     L.passes=lastPasses(rv); }
   if(gone&&!L.over){ hit=true; L.resigned=gone; localEnd(rv,gone); if(L.resigned!==L.me) toast(L.result,"ok",5000); }
   if(L.left&&!L.over){ L.over=true; L.result=localResultText(rv); toast(L.result,"wait",8000); }
+  // who won, as this device has said it: another window's answer, or none any more (the two sides' answers differed)
+  if(L.over&&m.said!==undefined&&(m.said||null)!==(L.reported||null)){ L.reported=m.said||null; hit=true; }
   if(!hit) return;
   rvSave(); netShown(); redrawHome();
   if(theirs) try{ if(SND.on) play(want[want.length-1][0]<0?"pass":"stone"); }catch(e){}
@@ -5905,7 +5907,8 @@ function netSend(rv,o){ if(!rv.local?.gid) return; call("lan_game_send",{gid:rv.
 function reportClubResult(rv,winner){
   const L=rv.local; if(!L?.club||!L.gid||L.reported) return;
   L.reported=winner; rvSave();
-  call("lan_result",{gid:L.gid,winner,sgf:reviewSgf(rv)}).then(r=>toast(r&&r.recorded?"On the club ladder ✓":"Result sent: it counts once your opponent's app agrees","ok",5000)).catch(e=>toast("Couldn't report the result: "+e.message,"bad",6000));
+  call("lan_result",{gid:L.gid,winner,sgf:reviewSgf(rv)}).then(r=>{ if(!r?.differs) toast(r&&r.recorded?"On the club ladder ✓":"Result sent: it counts once your opponent's app agrees","ok",5000); })
+    .catch(e=>{ const at=netRv(L.gid); if(at){ at.local.reported=null; rvSave(); netShown(); } toast("Couldn't report the result: "+e.message,"bad",6000); });
 }
 
 /* ---------- the organizer's Google Sheet: an Apps Script web app they deploy (no Gobana server) ---------- */

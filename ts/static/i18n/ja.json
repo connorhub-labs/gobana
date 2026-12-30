@@ -3402,6 +3402,7 @@
 "Tygem didn't answer": "Tygemから応答がありません",
 "Code from the other device": "もう一方の端末のコード",
 "PlayOK hasn't answered yet: Gobana keeps trying": "PlayOKからまだ応答がありません。Gobanaは接続を試し続けます",
+"You and your opponent said different things about who won this game: both choose again, and it counts once you agree": "この対局の勝者について、あなたと相手の答えが違います。二人とももう一度選んでください。一致すると記録されます",
 "{0} hasn't answered yet: Gobana keeps trying": "{0}からまだ応答がありません。Gobanaは接続を試し続けます",
 "Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "ログインを保存すると、自分の対局が表示され、「アクティブ」の間は新しい対局も受けられます（上のスイッチ）。",
 "Closed a review you hadn't used for a while ({0}) to make room": "空きを作るため、しばらく使っていない検討（{0}）を閉じました",

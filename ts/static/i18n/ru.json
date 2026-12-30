@@ -3402,6 +3402,7 @@
 "Tygem didn't answer": "Tygem не ответил",
 "Code from the other device": "Код с другого устройства",
 "PlayOK hasn't answered yet: Gobana keeps trying": "PlayOK пока не отвечает: Gobana продолжает попытки",
+"You and your opponent said different things about who won this game: both choose again, and it counts once you agree": "Ты и соперник указали разных победителей этой партии: выберите оба ещё раз, она будет засчитана, когда ответы совпадут",
 "{0} hasn't answered yet: Gobana keeps trying": "{0} пока не ответил: Gobana продолжает попытки",
 "Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "Когда сохранишь вход: твои партии и приём новых, пока ты в режиме «Активен» (переключатель сверху).",
 "Closed a review you hadn't used for a while ({0}) to make room": "Разбор, который давно не открывался ({0}), закрыт, чтобы освободить место",

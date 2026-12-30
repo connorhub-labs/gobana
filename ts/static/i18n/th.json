@@ -3402,6 +3402,7 @@
 "Tygem didn't answer": "Tygem ไม่ตอบสนอง",
 "Code from the other device": "รหัสจากอีกเครื่องหนึ่ง",
 "PlayOK hasn't answered yet: Gobana keeps trying": "PlayOK ยังไม่ตอบกลับ Gobana กำลังลองต่อไป",
+"You and your opponent said different things about who won this game: both choose again, and it counts once you agree": "คุณกับคู่แข่งตอบไม่ตรงกันว่าใครชนะเกมนี้ ให้ทั้งสองฝ่ายเลือกอีกครั้ง เกมจะนับเมื่อคำตอบตรงกัน",
 "{0} hasn't answered yet: Gobana keeps trying": "{0} ยังไม่ตอบ: Gobana จะลองต่อไป",
 "Once you save a login: your games, and taking new ones while you're Active (see the switch at the top).": "เมื่อบันทึกการเข้าสู่ระบบแล้ว: เกมของคุณ และรับเกมใหม่ขณะที่สถานะเป็นพร้อมเล่น (ดูสวิตช์ด้านบน)",
 "Closed a review you hadn't used for a while ({0}) to make room": "ปิดการรีวิวที่ไม่ได้ใช้มาสักพัก ({0}) เพื่อให้มีที่ว่าง",
