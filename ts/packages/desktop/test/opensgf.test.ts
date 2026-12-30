@@ -2,7 +2,7 @@
  * page fetches it (same origin only) for Study. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { request } from "node:http";
@@ -65,4 +65,7 @@ test("the installers register Gobana for .sgf files", () => {
   const sh = readFileSync(join(root, "linux", "install.sh"), "utf8");
   assert.match(sh, /Exec="\$BIN\/gobana" open %f/);
   assert.match(sh, /MimeType=application\/x-go-sgf;/);
+  // the installer knows `gobana stop`'s own words for a copy that can't be stopped
+  const cli = [2, 3].map((n) => join(__dirname, ...Array(n).fill(".."), "src", "cli.ts")).find((p) => existsSync(p))!;
+  assert.match(sh, /\*"Couldn't stop"\*\)/); assert.match(readFileSync(cli, "utf8"), /"Couldn't stop Gobana\./);
 });

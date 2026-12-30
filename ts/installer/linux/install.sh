@@ -70,11 +70,20 @@ command -v update-mime-database >/dev/null 2>&1 && update-mime-database "$MIME" 
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APPS" >/dev/null 2>&1 || true
 # a Python copy (uv tool) uses the same service name: `autostart on` below rewrites it to run this one
 # (a copy that's running would keep the port, and the old program would go on)
-"$BIN/gobana" stop >/dev/null 2>&1 || true
+LEFT=""; SAID="$("$BIN/gobana" stop 2>&1)" || LEFT="$SAID"
 if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+    LEFT=""      # (its service is started anew below, with the new files)
     "$BIN/gobana" autostart on
 else
     echo "No systemd user session here: start Gobana with: $BIN/gobana"
 fi
 case ":$PATH:" in *":$BIN:"*) ;; *) echo "In a terminal, type $BIN/gobana (on most systems just gobana, once you've logged out and in again)." ;; esac
-echo "Gobana $("$DEST/app/node" "$DEST/app/gobana.js" --version 2>/dev/null || true) is installed. Open http://localhost:${GOBANA_PORT:-8101} (or Gobana in your app menu)."
+VER="$("$DEST/app/node" "$DEST/app/gobana.js" --version 2>/dev/null || true)"
+case "$LEFT" in
+    *"Couldn't stop"*)      # (beta 2 and earlier can't be asked to stop)
+        echo "Gobana $VER is installed, but an older Gobana is still running, and it's the one that opens until it ends."
+        echo "Restart the computer, then start Gobana with: $BIN/gobana"
+        exit 0 ;;
+    ?*) echo "$LEFT" ;;
+esac
+echo "Gobana $VER is installed. Open http://localhost:${GOBANA_PORT:-8101} (or Gobana in your app menu)."
