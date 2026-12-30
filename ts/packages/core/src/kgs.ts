@@ -1488,6 +1488,11 @@ export class KGS implements Adapter {
     const rules = this.rules(cid);
     const side = (c: Json) => {
       c = c || {};
+      // Canadian overtime: time is what's left for stonesLeft moves; before it, the page rolls into it when the main time runs out
+      if (rules.timeSystem === "canadian" && rules.byoYomiTime > 0) {
+        if (c.stonesLeft > 0) return { main: c.time ?? 0, periods: 0, period_time: rules.byoYomiTime, moves_left: c.stonesLeft };
+        if (c.time > 0) return { main: c.time, periods: 1, period_time: rules.byoYomiTime, moves_left: null, stones: rules.byoYomiStones ?? 25 };
+      }
       let per = c.periodsLeft ?? null;
       // KGS sends periodsLeft 0 (or nothing) while main time lasts; in byo-yomi it counts down from the full number
       if ((per === null || per === 0) && rules.timeSystem === "byo_yomi" && (c.time ?? 0) > 0) per = rules.byoYomiPeriods ?? 0;

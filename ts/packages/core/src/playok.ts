@@ -1028,7 +1028,10 @@ export class PlayOK implements Adapter {
       const k = types.indexOf(2);
       const left = st ? st.stones[seatOf(c)] : -1;
       const main = v && k >= 0 ? Math.max(0, v[k]) : 0;
-      return left > 0 ? { main, moves_left: left } : { main };
+      if (left > 0) return { main, moves_left: left };
+      // still in the main time: the page goes on with the byo-yomi (25 stones in tm minutes) when it runs out during a turn
+      const tm = Number(m.opts.tm) || 0;
+      return !over && main > 0 && left < 0 && tm > 0 ? { main, periods: 1, period_time: tm * 60, moves_left: null, stones: 25 } : { main };
     };
     const toMove = st && st.turn >= 0 ? this.colorOf(st.turn) : null;
     const myTurn = me !== null && st !== null && st.turn === m.seat;

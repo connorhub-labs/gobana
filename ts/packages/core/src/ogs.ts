@@ -873,7 +873,7 @@ export class OGS implements Adapter {
         await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
       } else if (kind === "clock") {
         g.clock = data;
-        await this.hub.broadcast({ ev: "clock", server: this.name, game_id: gid, clock: this.normClock(data, OGS.rengoIds(g)) });
+        await this.hub.broadcast({ ev: "clock", server: this.name, game_id: gid, clock: this.normClock(data, OGS.rengoIds(g), g?.time_control) });
         await this.homeAgain(gid);          // (a move in an open game: whose turn on Home follows at once, #74)
       } else if (kind === "phase") {
         g.phase = data;
@@ -972,12 +972,21 @@ export class OGS implements Adapter {
 
   /** when each clock came in (ms) */
   private clockAt = new WeakMap<object, number>();
-  normClock(c: Json, teams: { black: number[]; white: number[] } | null = null): Json {
+  normClock(c: Json, teams: { black: number[]; white: number[] } | null = null, tc: Json = null): Json {
     if (!c) return null;
     const cur = c.current_player;
+    const sys = isObj(tc) ? tc.system || tc.time_control : null;
     const side = (t: Json) => {
+      // simple time: a whole per_move for each move, as OGS's own page counts it (it doesn't use the clock's number)
+      if (sys === "simple" && tc.per_move > 0) return { main: Number(tc.per_move), periods: 0, period_time: 0 };
       if (typeof t === "number") return { main: t, periods: 0, period_time: 0 };
       t = t || {};
+      // Canadian: thinking_time, then block_time for moves_left moves. The page rolls into it when the main time runs out
+      if (t.block_time != null || sys === "canadian") {
+        const per = Number(tc?.period_time ?? t.block_time ?? 0);
+        return t.thinking_time > 0 ? { main: t.thinking_time, periods: 1, period_time: per, moves_left: null, stones: tc?.stones_per_period ?? t.moves_left ?? null }
+          : { main: t.block_time ?? 0, periods: 0, period_time: per, moves_left: t.moves_left ?? null };
+      }
       return { main: t.thinking_time ?? 0, periods: t.periods ?? 0, period_time: t.period_time ?? 0,
                moves_left: t.moves_left ?? null };
     };
@@ -1036,7 +1045,7 @@ export class OGS implements Adapter {
       phase: g.phase ?? null, removed: decList(g.removed || ""),
       outcome: winner ? resultCode(winner, g.outcome ?? "") : (g.outcome ?? null),      // "W+Resign", "B+12.5"
       winner,
-      clock: this.normClock(g.clock, teams),
+      clock: this.normClock(g.clock, teams, tcp),
       speed: tcp.speed ?? null, time: tcStr(tcp),
       me,
       url: `${this.base}/game/${gid}`, can_mark: true,
