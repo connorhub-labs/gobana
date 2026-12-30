@@ -17,7 +17,7 @@ function windowOf(d: Dev, store: Map<string, string>) {
   const c = run(FNS, {
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } },
     setTimeout: (f: () => void, ms: number) => { if (ms < 1000) f(); return 1; },
-    S: { tab: "review" }, SND: { on: false }, LANS: { st: null }, ws: { readyState: 1 }, WebSocket: { OPEN: 1 }, play() {}, rkSoon() {}, updatePerson() {}, showTab() {}, renderReview() {},
+    S: { tab: "review" }, SND: { on: false }, LANS: { st: null }, ws: { readyState: 1 }, WebSocket: { OPEN: 1 }, play() {}, rkSoon() {}, updatePerson() {}, showTab() {}, renderReview() {}, turnClear() {}, turnWatch() {},
     localResultText: () => "over", reportClubResult() {},
     call: (op: string, args: object) => { const p = d.call(op, args); sends.push(p.catch(() => {})); return p; } },
     `{ const v=rvStored(); if(v){ RV.list=v.list; RV.cur=v.cur; rvKnown=new Map(RV.list.map(r=>[r.id,rvJson(r)])); } }`);

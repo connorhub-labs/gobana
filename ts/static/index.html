@@ -5562,15 +5562,39 @@ function renderStudy(){
 const TURN={seen:new Map(),ready:new Set()};
 /** gobana-reports#73: a game of yours whose score waits for your answer (accept it, or change the marks), not a stone */
 function scoreTurn(g){ return !!(g&&g.my_turn&&(g.score_turn||g.phase==="stone removal")); }
+/** The game this window shows ("ogs:123", "wifi:<id>"), or "" */
+function shownKey(){ if(document.hidden) return ""; if(S.game) return S.game.archived?"":S.game.server+":"+S.game.id;
+  const w=S.tab==="review"&&(RV.mode||"reviews")==="reviews"&&rvNow()?.local?.gid; return w?"wifi:"+w:""; }
+/* Several windows of Gobana on one computer: each tells the others every 2 s which game it shows while it's visible, and within half a second
+   when that changes; one that has news of a game another window shows asks, and is answered at once. SHOWN.at: window -> {g: game, t: the computer's time}. What's older than 5 s counts for nothing (a window that crashed). */
+const SHOWN={id:Math.random().toString(36).slice(2),at:new Map(),ch:null,wait:new Map()};
+function shownSay(gone){ const g=gone?"":shownKey(); if(!SHOWN.ch||(!g&&!SHOWN.said)) return; SHOWN.said=g; SHOWN.t=mono(); try{ SHOWN.ch.postMessage({w:SHOWN.id,g,t:Date.now()}); }catch(e){} }
+const shownNow=()=>{ if(shownKey()!==(SHOWN.said||"")) shownSay(); };
+function shownHeard(m){ if(!m||!m.w) return; if(m.ask) return shownSay(); if(m.g) SHOWN.at.set(m.w,m); else SHOWN.at.delete(m.w); if(SHOWN.wait.size) turnWatch(); }
+/** Another window shows this game: "yes" (it said so after the move had come), "wait" (it did a moment ago: 3 s to say it again), "" (no,
+ *  or in doubt: then the alert comes) */
+function shownElsewhere(key){
+  const t=Date.now(); let last=0; for(const [w,m] of SHOWN.at){ if(t-m.t>5000||t<m.t-1000) SHOWN.at.delete(w); else if(m.g===key) last=Math.max(last,m.t); }
+  const since=SHOWN.wait.get(key);
+  if(last&&since==null){ SHOWN.wait.set(key,t); setTimeout(turnWatch,3100); SHOWN.ch.postMessage({w:SHOWN.id,ask:1}); return "wait"; }
+  if(last&&last<since&&t-since<3000) return "wait";
+  SHOWN.wait.delete(key); return last&&last>=since?"yes":"";
+}
+if(typeof BroadcastChannel==="function"&&!window.GobanaNotify) try{ SHOWN.ch=new BroadcastChannel("gobana-shown"); SHOWN.ch.onmessage=e=>shownHeard(e.data);
+  setInterval(()=>{ if(mono()-(SHOWN.t||0)>1900) shownSay(); else shownNow(); },500); document.addEventListener("visibilitychange",()=>shownSay()); window.addEventListener("pagehide",()=>shownSay(true)); }catch(e){}
 function turnWatch(){
   // each game waiting for you, and for what: a move, or the score (a game going from one to the other is told again)
   const now=new Map();
   for(const [k,gs] of S.games){ if(!S.gamesLoaded?.has(k)) continue;
     for(const g of gs||[]) if(g.my_turn) now.set(k+":"+g.id,scoreTurn(g)?"score":"move"); }
+  // Wi-Fi games the same way (until Gobana has said which there are, what was known stays)
+  if(LANS.st) for(const rv of wifiGames()){ if(rvToPlay(rv,rvNode(rv))===rv.local.me) now.set("wifi:"+rv.local.gid,"move"); }
+  else for(const [key,kind] of TURN.seen) if(key.startsWith("wifi:")) now.set(key,kind);
+  const here=shownKey(), later=[]; shownNow();
   for(const [key,kind] of now){ if(TURN.seen.get(key)===kind) continue;
-    const [k,id]=[key.slice(0,key.indexOf(":")),key.slice(key.indexOf(":")+1)], g=(S.games.get(k)||[]).find(x=>String(x.id)===id);
-    const viewing=!document.hidden&&S.game&&S.game.server===k&&String(S.game.id)===id;
-    if(!TURN.ready.has(k)||viewing) continue;
+    const [k,id]=[key.slice(0,key.indexOf(":")),key.slice(key.indexOf(":")+1)], g=k==="wifi"?wifiTurn(id):(S.games.get(k)||[]).find(x=>String(x.id)===id);
+    if(!TURN.ready.has(k)||here===key) continue;
+    const other=shownElsewhere(key); if(other){ if(other==="wait") later.push(key); continue; }
     // on screen with another game open: a chip that opens this one (round 31: only the page title said so)
     const chip=!document.hidden&&S.game&&!S.game.archived;
     if(chip) turnChip(k,g);
@@ -5579,10 +5603,17 @@ function turnWatch(){
     if(LOOK.notify!==false) turnNotify(k,g,chip); }
   // no longer our move there (we played, here or elsewhere, or the game ended or left Home): its alert goes
   for(const key of TURN.shown.keys()) if(!now.has(key)){ const i=key.indexOf(":"); turnClear(key.slice(0,i),key.slice(i+1)); }
+  for(const key of [...SHOWN.wait.keys()]) if(!now.has(key)) SHOWN.wait.delete(key);
+  for(const key of later) now.delete(key);                 // (looked at again)
   TURN.seen=now; for(const k of S.games.keys()) if(S.gamesLoaded?.has(k)) TURN.ready.add(k);
+  if(LANS.st) TURN.ready.add("wifi");
   turnAskOnce();
   turnBackground();
 }
+/** A Wi-Fi game as Home's list has the servers' */
+function wifiTurn(gid){ const rv=netRv(gid); return rv&&{id:gid,speed:"live",opponent:(rv.local.me===1?rv.white:rv.black).name}; }
+/** From an alert to its game. The game on screen is left the way Next game leaves it */
+function goGame(k,id){ if(k==="wifi") return netOpen(String(id)); const g=S.game; if(g&&!(g.server===k&&String(g.id)===String(id))) closeGame(true); openGame(k,id); }
 /* gobana-reports#45: the app on Android checks for "your move" with Gobana closed too (about every 15 minutes, OGS, DGS
    and Little Golem): it gets the setting, the wording in this language and the games already waiting (no alert again). */
 function turnBackground(){
@@ -5593,21 +5624,21 @@ function turnBackground(){
 TURN.shown=new Map();
 function turnId(key){ let h=0; for(const ch of key) h=(h*31+ch.charCodeAt(0))|0; return 1000+Math.abs(h)%8000; }
 function turnNotify(k,g,chip){
-  const opp=g?.opponent?.name||g?.opponent||"", title=trT(scoreTurn(g)?"The score waits for you on {0}":"Your move on {0}",LABEL[k]||k), text=opp?trT("against {0}",typeof opp==="string"?opp:""):(g?.name||"");
+  const opp=g?.opponent?.name||g?.opponent||"", title=trT(scoreTurn(g)?"The score waits for you on {0}":"Your move on {0}",LABEL[k]||tr("Wi-Fi")), text=opp?trT("against {0}",typeof opp==="string"?opp:""):(g?.name||"");
   const key=k+":"+(g?.id??""), id=turnId(key);
   try{
     // the app: Android's notification; a tap opens this game (GobanaOpenGame). Turned off in Android: say so once.
     if(window.GobanaNotify){ window.GobanaNotify(id,title,text,g?k+"/"+g.id:undefined).then(()=>TURN.shown.set(key,{id}),e=>{
         if(e&&e.code==="NO_PERMISSION"&&!TURN.toldOff&&!document.hidden){ TURN.toldOff=true; toast("Notifications are off for Gobana: allow them in Android's settings to hear when it's your move","wait",8000); } });
       return; }
-    if("Notification" in window&&Notification.permission==="granted"&&document.hidden){ const n=new Notification(title,{body:text,tag:key}); n.onclick=()=>{ window.focus(); if(g) openGame(k,g.id); n.close(); }; TURN.shown.set(key,{id,n}); return; }
+    if("Notification" in window&&Notification.permission==="granted"&&document.hidden){ const n=new Notification(title,{body:text,tag:key}); n.onclick=()=>{ window.focus(); if(g) goGame(k,g.id); n.close(); }; TURN.shown.set(key,{id,n}); return; }
     if(!document.hidden&&!chip) toast(`${title}${text?" "+text:""}`,"wait",5000);
   }catch(e){}
 }
 /** A tapped "your move" notification (the app): open that game ("server/gameid") once the server is there */
 window.GobanaOpenGame=key=>{
   const m=/^([a-z]+)\/(.+)$/i.exec(String(key||"")); if(!m) return;
-  const go=(n=0)=>{ if(S.status?.servers?.[m[1]]){ const g=(S.games.get(m[1])||[]).find(x=>String(x.id)===m[2]); openGame(m[1],g?g.id:m[2]); } else if(n<20) setTimeout(()=>go(n+1),500); };
+  const go=(n=0)=>{ if(m[1]==="wifi"?netRv(m[2]):S.status?.servers?.[m[1]]){ const g=(S.games.get(m[1])||[]).find(x=>String(x.id)===m[2]); goGame(m[1],g?g.id:m[2]); } else if(n<20) setTimeout(()=>go(n+1),500); };
   go();
 };
 if(window.__cgOpen){ const k=window.__cgOpen; window.__cgOpen=null; setTimeout(()=>window.GobanaOpenGame(k),700); }
@@ -5648,8 +5679,8 @@ function turnChip(k,g){
   TURN.chipAt.set(key,t);
   const opp=typeof g.opponent==="string"?g.opponent:(g.opponent&&g.opponent.name)||"";
   const corr=g.speed==="correspondence";
-  const sc=scoreTurn(g);
-  goChip(key,opp?trT(sc?"The score waits for you on {0} vs {1}":"Your move on {0} vs {1}",LABEL[k]||k,opp):trT(sc?"The score waits for you on {0}":"Your move on {0}",LABEL[k]||k),()=>openGame(k,g.id),corr?8000:15000,{quiet:corr});
+  const sc=scoreTurn(g), on=LABEL[k]||tr("Wi-Fi");
+  goChip(key,opp?trT(sc?"The score waits for you on {0} vs {1}":"Your move on {0} vs {1}",on,opp):trT(sc?"The score waits for you on {0}":"Your move on {0}",on),()=>goGame(k,g.id),corr?8000:15000,{quiet:corr});
 }
 /* Lines with Open in them, each on screen for its while (ms), one after the other: a game that has started (start) comes
    before any "Your move", which never takes its place. still: is it still so when its turn comes? */
@@ -6103,7 +6134,7 @@ function lanEv(m){
   if(m.ev==="lan"){ const before=JSON.stringify((LANS.st?.lobby?.members||[]).map(x=>[x.pid,x.ranks])); LANS.st=m.state; const L=m.state?.lobby; lgot(L); if(WCH.length) wifiAsk();
     if(JSON.stringify((L?.members||[]).map(x=>[x.pid,x.ranks]))!==before) rkSoon();
     for(const mem of L?.members||[]) updatePerson({...mem,at:Date.now()},false);       // saved people met here: their latest usernames
-    if(S.tab==="local") renderLocal(); redrawHome();                                   // (Home lists the Wi-Fi games)
+    if(S.tab==="local") renderLocal(); redrawHome(); try{ turnWatch(); }catch(e){}     // (Home lists the Wi-Fi games)
     if(S.tab==="review") { const rv=rvNow(); if(rv?.local?.gid) renderReview(); }
     return; }
   if(m.ev==="lan_chat"){ if(S.tab!=="local") toast(`${m.msg.name}: ${m.msg.text}`.slice(0,120),"wait",4000); return; }
@@ -6126,7 +6157,7 @@ function lanEv(m){
 }
 /* A Wi-Fi game: Gobana itself keeps its moves (lan.ts), and every window shows those. The review's id comes from the
    game's, so two windows have the same one. */
-function netOpen(gid){ const rv=netRv(gid); if(!rv) return; chipOff("wifi:"+gid,true); RV.cur=rv.id; RV.mode="reviews"; showTab("review"); chipShow(); }
+function netOpen(gid){ const rv=netRv(gid); if(!rv) return; turnClear("wifi",gid); RV.cur=rv.id; RV.mode="reviews"; showTab("review"); chipShow(); }
 const netRv=gid=>[rvNow(),...RV.list].find(r=>r&&r.local&&r.local.gid===gid);
 function netReview(g){
   return newReview({id:"w"+g.gid,W:g.size,H:g.size,komi:g.komi,rules:"japanese",title:`${g.blackName} – ${g.whiteName}`.slice(0,30),
@@ -6153,7 +6184,7 @@ function netState(m){
   // who won, as this device has said it: another window's answer, or none any more (the two sides' answers differed)
   if(L.over&&m.said!==undefined&&(m.said||null)!==(L.reported||null)){ L.reported=m.said||null; hit=true; }
   if(!hit) return;
-  rvSave(); netShown(); redrawHome();
+  rvSave(); netShown(); redrawHome(); try{ turnWatch(); }catch(e){}
   if(theirs) try{ if(SND.on) play(want[want.length-1][0]<0?"pass":"stone"); }catch(e){}
 }
 /** The Wi-Fi game on screen, drawn again (its connection or its position changed) */
@@ -6162,7 +6193,7 @@ function netShown(){ if(S.tab==="review"&&!S.game&&(RV.mode||"reviews")==="revie
 function lanAgain(){ const was=LANS.started; LANS.started=false; LANS.st=null; if(was) lanStart(); }
 function mainMoves(rv){ const out=[]; let n=rv.root; for(const i of rv.path){ n=n.ch[i]; if(!n) break; out.push(n.m); } return out; }
 const netLinked=rv=>!!(rv.local?.gid&&ws&&ws.readyState===1&&(LANS.st?.games||[]).find(g=>g.gid===rv.local.gid&&g.connected));
-function netSend(rv,o){ if(!rv.local?.gid) return; call("lan_game_send",{gid:rv.local.gid,msg:o}).catch(e=>toast("Couldn't reach your opponent: "+e.message,"bad",5000)); }
+function netSend(rv,o){ if(!rv.local?.gid) return; try{ turnWatch(); }catch(e){} call("lan_game_send",{gid:rv.local.gid,msg:o}).catch(e=>toast("Couldn't reach your opponent: "+e.message,"bad",5000)); }
 /** A club game is over: both players say who won; it counts on the club ladder once both apps agree. */
 function reportClubResult(rv,winner){
   const L=rv.local; if(!L?.club||!L.gid||L.reported||L.gone) return;
