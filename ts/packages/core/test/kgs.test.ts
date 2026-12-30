@@ -475,6 +475,34 @@ test("KGS: a game that is gone after a reconnect says so once, and comes back wh
   page.got.length = 0; await k.onMessage({ type: "CLOSE", channelId: id }); assert.ok(!page.got.some((m) => m.ev === "gone"));
 });
 
+test("KGS: a watched game left and opened again at once is joined again; only a real refusal says it's gone", async () => {
+  const f = fakePlatform([]), hub = new Hub(f.platform), k = new KGS(hub), posted: any[] = [], page = fakeClient();
+  let hold: Promise<void> = Promise.resolve(), fail = false;
+  hub.clients.add(page);
+  (k as any).post = async (msg: any) => { await hold; if (fail && msg.type === "UNJOIN_REQUEST") throw new Error("read ECONNRESET"); posted.push(msg.type); };
+  const join = () => structuredClone(fx.in.find((m: any) => m.type === "GAME_JOIN")), id = join().channelId, nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  await k.onMessage({ type: "LOGIN_SUCCESS", you: { name: "somebody", rank: "5k" }, rooms: [] }); k.rejoinWaitMs = 60;
+  const opened = async () => { const p = k.act("open", { game_id: id }); await nap(5); await k.onMessage(join()); assert.equal((await p).id, id); };
+  await opened(); posted.length = 0;
+  // Review: "close" and "open" in the same moment, while the request takes its time
+  let go = () => {}; hold = new Promise((r) => { go = r; });
+  const c = k.act("close", { game_id: id }), o = k.act("open", { game_id: id });
+  await nap(5); assert.ok(!k.games.has(id)); go(); await c; await nap(5);
+  assert.deepEqual(posted, ["UNJOIN_REQUEST", "JOIN_REQUEST"], "left first, then joined again");
+  await k.onMessage({ type: "UNJOIN", channelId: id }); await k.onMessage(join());            // KGS's answers, in its order
+  assert.equal((await o).id, id); assert.ok(k.games.has(id) && k.watching.has(id));
+  // left, opened, left, opened; then KGS drops the game for real right after a leave
+  for (let i = 0; i < 2; i++) { const a = k.act("close", { game_id: id }), b = k.act("open", { game_id: id }); await a; await nap(5); await k.onMessage({ type: "UNJOIN", channelId: id }); await k.onMessage(join()); await b; }
+  await k.act("close", { game_id: id }); let p = k.act("open", { game_id: id }); await nap(5);
+  await k.onMessage({ type: "UNJOIN", channelId: id }); await k.onMessage({ type: "UNJOIN", channelId: id }); await assert.rejects(p, /isn't on KGS any more/);
+  // a leave KGS never answers: another refusal counts at once, an UNJOIN after a while
+  await opened(); await k.act("close", { game_id: id }); p = k.act("open", { game_id: id }); await nap(5); await k.onMessage({ type: "CLOSE", channelId: id }); await assert.rejects(p, /isn't on KGS any more/);
+  await opened(); await k.act("close", { game_id: id }); await nap(90); p = k.act("open", { game_id: id }); await nap(5); await k.onMessage({ type: "UNJOIN", channelId: id }); await assert.rejects(p, /isn't on KGS any more/);
+  // the request to leave didn't go out: we're still in it, and opening it needs no join
+  await opened(); fail = true; await assert.rejects(k.act("close", { game_id: id })); fail = false; posted.length = 0; assert.equal((await k.act("open", { game_id: id })).id, id); assert.deepEqual(posted, []);
+  assert.ok(!page.got.some((m) => m.ev === "gone"));
+});
+
 test("KGS: opening a game KGS no longer has fails clearly instead of loading for ever", async () => {
   const { k } = await signedIn();
   const p = k.act("open", { game_id: 1234 });

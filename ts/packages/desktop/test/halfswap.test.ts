@@ -112,6 +112,18 @@ const st = setTimeout; globalThis.setTimeout = (f, ms, ...a) => st(f, ms > 1000 
   assert.equal(updatedSince(null, "x"), false); assert.equal(updatedSince("x", null), false, "can't be read just now"); assert.equal(updatedSince("x", "x"), false);
 });
 
+test("another start looks at the port just when the files are put right: tried again, never started with mixed files", { timeout: 60000 }, async () => {
+  await Promise.all([1, 4].map(async (busy) => {
+    const b = box(2), port = await freePort();
+    // (the first look at the port is fine; the next ones, to hold it, meet the other start)
+    const o = run(b, port, ["serve"], `const net = require("node:net"), listen = net.Server.prototype.listen; let n = 0;
+net.Server.prototype.listen = function (...a) { if (n++ && n <= 1 + ${busy}) { process.nextTick(() => this.emit("error", Object.assign(new Error("taken"), { code: "EADDRINUSE" }))); return this; } return listen.apply(this, a); };`);
+    assert.equal(await until(() => page(port), 15000), "old page", o.out);
+    assert.ok(!existsSync(b.at(".swapping")) && !existsSync(b.at(".new")));
+    await stop(port);
+  }));
+});
+
 test("another program on the port that closes every connection at once: said in words, never a silent end", { timeout: 60000 }, async () => {
   const all = await Promise.all([1, 2, 3, 4].map(async () => {
     const b = box(4), other = createServer((c) => c.destroy()); await new Promise<void>((r) => other.listen(0, "127.0.0.1", r));
@@ -121,12 +133,13 @@ test("another program on the port that closes every connection at once: said in 
 });
 
 test("`gobana stop`: a login item that waited for the port and takes over is stopped too; without one nothing is waited for", async () => {
-  const world = (item: boolean, waiting: boolean) => {
+  const world = (item: boolean, waiting: boolean, after = 600) => {
     const w = { up: "hand" as string | null, unloads: 0, asks: 0 };
     return { w, o: { up: async () => w.up !== null, item: () => item, unload: () => { w.unloads++; w.up = null; return true; }, waitMs: 1500,
-      ask: async () => { w.asks++; if (!w.up) return null; if (w.up === "hand") { w.up = null; if (waiting) setTimeout(() => { w.up = "item"; }, 600); return { ok: true, managed: false }; } return { ok: true, managed: true }; } } };
+      ask: async () => { w.asks++; if (!w.up) return null; if (w.up === "hand") { w.up = null; if (waiting && after) setTimeout(() => { w.up = "item"; }, after); else if (waiting) w.up = "item"; return { ok: true, managed: false }; } return { ok: true, managed: true }; } } };
   };
   const a = world(true, true); assert.equal(await stopRunning(a.o), true); assert.deepEqual([a.w.up, a.w.unloads], [null, 1]);
+  const now = world(true, true, 0); assert.equal(await stopRunning(now.o), true, "at once"); assert.deepEqual([now.w.up, now.w.unloads, now.w.asks], [null, 1, 2]);
   const b = world(true, false); assert.equal(await stopRunning(b.o), true); assert.equal(b.w.unloads, 0, "it wasn't running: left as it is");
   const c = world(false, false), t = Date.now(); assert.equal(await stopRunning(c.o), true); assert.ok(Date.now() - t < 1000);
 });

@@ -25,7 +25,7 @@ function load() {
     takeShot: () => { calls.push("shot"); return new Promise<string>((r) => { resolveShot = r; }); },
     sheet: (id: string) => { calls.push("sheet:" + id); return dlg; },
     reportText: () => "",
-    fetch: async (_u: string, o: any) => { posted.push(JSON.parse(o.body)); return { json: async () => ({ ok: true, id: 7 }) }; },
+    api: async (_u: string, o: any) => { posted.push(JSON.parse(o.body)); return { json: async () => ({ ok: true, id: 7 }) }; },
   };
   vm.createContext(ctx);
   vm.runInContext(fn("openReport") + fn("reportDialog"), ctx);

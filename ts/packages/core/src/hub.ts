@@ -246,6 +246,9 @@ function refused(st: Json): boolean {
     && !netFailure(said) && !/timed? ?out|\b(429|5\d\d)\b|TooManyRequests|InternalError|ServiceUnavailable/i.test(said);
 }
 
+// i18n
+const GONE = "That game isn't on {0} any more — it may have ended";
+
 export class Hub {
   readonly clients = new Set<Client>();
   readonly adapters = new Map<string, Adapter>();
@@ -393,6 +396,11 @@ export class Hub {
   lan: LanLobby | null = null;
   /** Clubs (clubs.ts): what each club keeps, shared at meetups. */
   clubs: Clubs | null = null;
+
+  /** A watched game its server says it doesn't have any more, without how it ended. */
+  gone(server: string, where: string, game_id: string | number): Promise<void> {
+    return this.broadcast({ ev: "gone", server, game_id, text: GONE.replace("{0}", where) });
+  }
 
   private async clubOp(op: string, r: Json): Promise<Json> {
     const c = this.clubs!;

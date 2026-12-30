@@ -72,6 +72,7 @@ export const RESULTS: Record<number, [string | null, string]> = { 0: ["black", "
   7: ["black", "time"], 8: ["white", "time"], 9: [null, "cancelled"], 10: ["white", "judgement"], 11: ["black", "judgement"] };
 const JOIN_ERRORS: Record<number, string> = { 0: "bad packet", 2: "that game has ended", 3: "the room has a password",
   4: "the room is full", 10: "too many people watching" };
+const GAME_ENDED = "Tygem: " + JOIN_ERRORS[2];
 const EVALXOR = [[52, 127, 16, 100], [185, 42, 247, 254]];
 const EVALTRAN = [[1, 3, 0, 2], [3, 0, 2, 1]];
 const EVALADD = [[84, 38, 133, 83], [19, 1, 164, 154]];
@@ -1004,6 +1005,11 @@ export class Tygem implements Adapter {
       await this.hub.broadcast({ ev: "game", server: this.name, game });
     } catch (e) {
       this.hub.platform.log.info(`Tygem room ${room}: not joined again: ${errText(e)}`);
+      if (errText(e) === GAME_ENDED && this.watching.has(room) && !this.games.has(room)) {      // (Tygem says it's over, not how)
+        this.watching.delete(room);
+        await this.hub.gone(this.name, "Tygem", this.gid(room));
+        return;
+      }
       if (old && !this.games.has(room)) this.games.set(room, old);        // (the page still shows it)
     }
   }

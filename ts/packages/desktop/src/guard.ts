@@ -20,8 +20,8 @@ has no password of its own and holds your Go server logins, so it only answers o
 export const HOST_PAGE = `<!doctype html><meta name=viewport content="width=device-width"><title>Gobana</title>
 <body style="font:16px system-ui;background:#14171c;color:#e8ebef;padding:24px;max-width:560px;margin:auto">
 <h2>Gobana doesn't know this address</h2><p>Gobana only answers to addresses it knows: localhost, IP addresses,
-Tailscale names, <code>.local</code> names and this computer's name. That stops other websites from reaching it by
-pointing their own name at your computer.</p><p>If you opened it through your own domain (for example a reverse proxy),
+Tailscale names and this computer's name (also with <code>.local</code>). That stops other websites from reaching it by
+pointing their own name at your computer.</p><p>If you opened it through another name (your own domain, for example),
 add that name to <code>GOBANA_HOSTS</code> (comma-separated, like <code>GOBANA_HOSTS=go.example.com</code>) and
 restart Gobana.</p></body>`;
 
@@ -88,13 +88,13 @@ export function hostName(host: string | undefined): string {
   return h;
 }
 
-export function hostAllowed(host: string | undefined, env = process.env): boolean {
+export function hostAllowed(host: string | undefined, env = process.env, computer = hostname()): boolean {
   const h = hostName(host);
   if (!h) return false;
   if (isIP(h.split("%")[0])) return true;
-  if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".ts.net") || h.endsWith(".local")) return true;
-  const me = hostname().toLowerCase();
-  if (h === me || h === me.split(".")[0]) return true;
+  if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".ts.net")) return true;
+  const me = hostName(computer), short = me.split(".")[0];
+  if (short && [me, short, short + ".local"].includes(h)) return true;
   const extra = (env.GOBANA_HOSTS || "").split(",").filter((x) => x.trim()).map(hostName);
   return extra.includes(h);
 }

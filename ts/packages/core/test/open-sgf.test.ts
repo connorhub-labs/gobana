@@ -20,7 +20,7 @@ function load(hash = "", answer: any = null) {
     toast: (t: string, kind: string) => toasts.push([kind, t]),
     sgfToReview: (text: string, name: string) => { if (!text.includes("(;")) throw new Error("no game record in it"); return { text, name }; },
     closeGame: () => {}, showTab: (t: string) => tabs.push(t), rvAdd: (v: any, _keep: boolean, said: any) => { added.push(v); toasts.push([said.kind, said.text]); }, renderReview: () => {},
-    fetch: async (url: string, o: any) => { fetched.push([url, o.method, JSON.parse(o.body)]); return { json: async () => answer }; },
+    api: async (url: string, o: any) => { fetched.push([url, o.method, JSON.parse(o.body)]); return { json: async () => answer }; },
     setTimeout: (f: Function) => timers.push(f), addEventListener: () => {}, JSON,
   };
   ctx.window = ctx;

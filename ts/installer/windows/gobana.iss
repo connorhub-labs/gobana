@@ -46,6 +46,9 @@ ChangesAssociations=yes
 [Messages]
 WelcomeLabel2=This sets up Gobana {#AppVersion}{#BuildText}, an app for playing on the online Go servers, for your Windows account.%n%nEverything it needs is in this file, so it takes only a moment. Gobana then starts by itself when you log in, with a Go stone icon in the tray, and opens in its own window.%n%nThis file isn't signed, so Windows may have warned you before opening it (More info, then Run anyway). That is expected for Gobana.
 FinishedLabel=Gobana is installed and running. It starts by itself when you log in; use the Go stone icon in the tray or the Gobana shortcut in the Start menu to open it. Gobana updates itself: see Me, then Updates.
+; (the uninstaller's last message: it leaves the data folder alone)
+UninstalledAll=%1 was removed from your computer.%n%nYour saved logins, settings and game logs are still in the folder .gobana in your user folder (C:\Users\your name\.gobana), for when you install Gobana again. Giving this computer away? Delete that folder too.
+UninstalledMost=%1 was removed, but some of its files couldn't be; you can delete them yourself.%n%nYour saved logins, settings and game logs are still in the folder .gobana in your user folder (C:\Users\your name\.gobana). Giving this computer away? Delete that folder too.
 
 [InstallDelete]
 ; the Python version's helper scripts, if this replaces it

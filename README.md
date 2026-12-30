@@ -25,6 +25,7 @@ there and only ever sent to their own Go server. Gobana also contacts GitHub for
 every few hours: a few plain file downloads, no account, nothing about you) and for the computer player's program;
 katagotraining.org for the computer player's networks, only when you first play it; the report service, only when you
 send a report; and a club's own Google Sheet, only in a club whose organizer set one up: your club games' results go there.
+The phone app's Testing channel, off unless you choose it, looks for test versions on go.connorhub.com.
 
 ## Features
 
@@ -55,7 +56,8 @@ Debian 10 or another system at least as new (glibc 2.28), but not Alpine.
 3. Click through the setup. No administrator password is needed.
 
 Gobana opens in its own window, starts by itself when you log in, and has a Go stone icon in the tray. Open it later
-from the Start menu. To remove it: Settings → Apps → Gobana → Uninstall.
+from the Start menu. To remove it: Settings → Apps → Gobana → Uninstall. Your logins, settings and game logs
+stay in the folder `.gobana` in your user folder (`C:\Users\<you>\.gobana`): delete it too if you give the computer away.
 
 ### Mac
 
@@ -246,8 +248,8 @@ also open an issue here.
   copy. A computer's expires after 5 minutes and is served only to your home network. The phone app's is a code (text or
   QR code) that expires after 15 minutes and goes where you send it; it can't be read without the passphrase on your screen.
 - It only accepts its own page: other websites open in your browser can't talk to it. It also only answers to names a
-  website can't take over (localhost, IP addresses, `.local` names, this computer's name), which
-  stops "DNS rebinding" tricks.
+  website can't take over (localhost, IP addresses, Tailscale names, this computer's own name, also with `.local`), which
+  stops "DNS rebinding" tricks. Open it through another name? Add that name to `GOBANA_HOSTS`.
 - **Using your own domain** through a reverse proxy on your home network? Add the name to
   `GOBANA_HOSTS` (comma-separated, for example `GOBANA_HOSTS=go.example.com`). Your proxy must pass the real client
   address in `X-Forwarded-For` (Caddy and nginx do by default).

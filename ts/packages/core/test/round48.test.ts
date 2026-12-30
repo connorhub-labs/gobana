@@ -98,7 +98,7 @@ test("the online copy (a computer's QR code) still works and isn't taken for an 
 test("the page: the app makes an offline code, the passphrase is shown but never copied, receive asks for it", () => {
   const p = page();
   assert.ok(p.includes('<button class="b pri" id="cpstart">${app?"Make copy code":"Show copy code"}</button>'));
-  assert.ok(p.includes('fetch("/api/copy/offline"'));
+  assert.ok(p.includes('api("/api/copy/offline"'));
   assert.ok(p.includes("copyText(r.code,"), "the code goes to the clipboard");
   assert.equal(/writeText\([^)]*pass/.test(p) || /copyText\([^)]*pass/.test(p), false, "the passphrase never does");
   assert.ok(p.includes('id="cppass"') && p.includes("JSON.stringify(off?{code,passphrase:pass}:{code})"));

@@ -17,6 +17,8 @@ function bundle(env: Record<string, string>) {
   const r = spawnSync(process.execPath, [join(TS, "tools", "bundle.js")], { encoding: "utf8", env: { ...clean, GOBANA_BUILD_DIR: dir, ...env } });
   assert.equal(r.status, 0, r.stderr + r.stdout);
   const version = spawnSync(process.execPath, [join(dir, "app", "gobana.js"), "--version"], { encoding: "utf8" }).stdout.trim();
+  const lic = [["THIRD-PARTY-LICENSES.txt"], ["static", "THIRD-PARTY-LICENSES.txt"]].map((p) => readFileSync(join(dir, "app", ...p), "utf8"));
+  assert.ok(lic[0] === lic[1] && /^ws \d/m.test(lic[0]), "the licences beside the program, and for its page");
   const out = { dir, version, build: JSON.parse(readFileSync(join(dir, "app", "BUILD.json"), "utf8")),
                 info: JSON.parse(readFileSync(join(dir, "gobana-app.json"), "utf8")),
                 sha: createHash("sha256").update(readFileSync(join(dir, "gobana-app.tar.gz"))).digest("hex"),

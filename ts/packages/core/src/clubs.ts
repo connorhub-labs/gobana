@@ -138,7 +138,7 @@ export class Clubs {
     const d: ClubDoc = { id, founder: this.me.pub, info: { body: info, by: this.me.pid, sig: await this.me.sign({ club: id, ...info }) },
                          keys: { [this.me.pid]: this.me.pub }, members: {}, results: {}, posts: {} };
     await this.save(d);                             // (first: on a full disk there's no club, and founding it can be tried again)
-    this.clubs.set(id, d);
+    this.clubs.set(id, d); this.left.delete(id);
     return d;
   }
   private readInfo(o: Json, organizers: string[], v: number): ClubInfo {
@@ -191,6 +191,7 @@ export class Clubs {
     const d = doc instanceof Object && [...this.clubs.values()].includes(doc as ClubDoc) ? doc as ClubDoc : await this.merge(doc);
     if (!d) return null;
     return this.one(d.id, async () => {
+      if (this.clubs.get(d.id) !== d) return null;          // (left meanwhile)
       const mine = d.members[this.me.pid]?.body;
       if (name && (!mine || mine.name !== name || canon(mine.ids) !== canon(ids) || canon(mine.ranks || {}) !== canon(ranks))) {
         const neu = await this.memberEntry(d.id, name, ids, ranks);
@@ -199,7 +200,9 @@ export class Clubs {
       return d;
     });
   }
-  async forget(id: string): Promise<void> { return this.one(id, async () => { this.clubs.delete(id); await this.hub.platform.storage.remove(`clubs/${id}`); }); }
+  /** Clubs left just now: copies other members send stay out, until the person joins a lobby (lan.ts). */
+  left = new Set<string>();
+  async forget(id: string): Promise<void> { this.left.add(id); return this.one(id, async () => { this.clubs.delete(id); await this.hub.platform.storage.remove(`clubs/${id}`); }); }
   need(id: string): ClubDoc { const d = this.clubs.get(String(id)); if (!d) throw new Error("You aren't in that club"); return d; }
 
   // ---------- checking and merging copies ----------
@@ -247,6 +250,7 @@ export class Clubs {
     const inc = await this.check(raw);
     if (!inc) return null;
     return this.one(inc.id, async () => {
+      if (this.left.has(inc.id)) return null;
       const cur = this.clubs.get(inc.id);
       if (!cur) { await this.trim(inc); await this.save(inc); this.clubs.set(inc.id, inc); return inc; }
       const was = this.asIs(cur); let changed = false;

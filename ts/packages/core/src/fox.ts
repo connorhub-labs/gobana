@@ -358,7 +358,7 @@ export class Fox implements Adapter {
         backoff = 5;
         this.hub.platform.log.info(`Fox connected as ${(this.user || {}).username || this.guest} (uid ${this.uid})`);
         await this.hub.broadcast(this.hub.status());
-        for (const gid of [...this.watching]) if (!this.mine.has(gid)) void this.enter(gid).catch(() => {});
+        for (const gid of [...this.watching]) if (!this.mine.has(gid)) void this.watchAgain(gid).catch(() => {});
         // our games from before the drop: this is a new session, so enter their rooms again and read the record
         // (moves played while we were away, or whose push went to the old session, would be missing otherwise)
         for (const gid of [...this.mine.keys()]) void this.rejoin(gid).catch(() => {});
@@ -1392,6 +1392,23 @@ export class Fox implements Adapter {
     return v;
   }
 
+  goneAskMs = 3000;
+  /** Connected again: back into a game being watched. One Fox doesn't list, asked twice, ended meanwhile: the page hears it. */
+  private async watchAgain(gid: string): Promise<void> {
+    const conn = this.conn, still = () => this.conn === conn && this.watching.has(gid) && !this.mine.has(gid);
+    for (let n = 1; still(); n++) {
+      this.bsvr.delete(gid);                                          // (asked anew: the server it was on may not have it now)
+      try { await this.enter(gid); return; }
+      catch (e) { if (errText(e) !== UNKNOWN_GAME) throw e; }
+      if (n === 2) break;
+      await sleep(this.goneAskMs);
+    }
+    if (!still()) return;
+    const was = this.games.get(gid);
+    this.watching.delete(gid); this.games.delete(gid);
+    if (was?.phase !== "finished") await this.hub.gone(this.name, "Fox", gid);
+  }
+
   async enter(gid: string): Promise<Json> {
     const [st, sid] = await this.lookupBsvr(gid);
     const raw = await this.request(100, st, fBytes(1, idKey(gid)), sid, 20000);
@@ -1560,8 +1577,8 @@ export class Fox implements Adapter {
       if (this.mine.has(gid) || this.ended.has(gid)) return null;
       this.watching.delete(gid);
       const b = this.bsvr.get(gid);
+      this.games.delete(gid);            // (before the await: opened again meanwhile, it's a new board)
       if (b) { try { await this.send(101, b[0], fBytes(1, idKey(gid)), b[1]); } catch { /* gone */ } }
-      this.games.delete(gid);
       return null;
     }
     if (op === "games") return this.myOverview();

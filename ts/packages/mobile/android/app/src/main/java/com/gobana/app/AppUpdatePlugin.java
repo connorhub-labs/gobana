@@ -50,10 +50,18 @@ public class AppUpdatePlugin extends Plugin {
     static Intent confirm;
 
     private final OkHttpClient http = new OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build();
-    private final ExecutorService pool = Executors.newSingleThreadExecutor();
+    /** One for the whole app: a download goes on when Android makes the page anew, and nothing else touches its files meanwhile. */
+    private static final ExecutorService pool = Executors.newSingleThreadExecutor();
 
     @Override
-    public void load() { live = this; }
+    public void load() {
+        live = this;
+        // half a download from before (cut off with the app, or left on a full phone) only takes up space
+        pool.execute(() -> {
+            File[] old = dir().listFiles();
+            if (old != null) for (File o : old) if (o.getName().endsWith(".part")) o.delete();
+        });
+    }
 
     private File dir() { File d = new File(getContext().getFilesDir(), "updates"); d.mkdirs(); return d; }
 
@@ -127,6 +135,7 @@ public class AppUpdatePlugin extends Plugin {
                 if (!part.renameTo(f)) throw new IOException("couldn't keep the file");
                 done(call, f, hex(md.digest()));
             } catch (Exception e) {
+                new File(dir(), name + ".part").delete();       // (on a full phone it would keep the last free space)
                 call.reject(e.getClass().getSimpleName() + ": " + e.getMessage());
             }
         });

@@ -278,6 +278,7 @@ body.ingame #idlebar{display:none}
 <div id="playseg" hidden><div class="seg" role="tablist" aria-label="Opponent" style="grid-template-columns:repeat(3,minmax(0,1fr))"><button data-pm="people" role="tab">People</button><button data-pm="bots" role="tab">Bots</button><button data-pm="local" role="tab">Wi-Fi & clubs</button></div></div>
 <div id="srvbar" hidden></div>
 <main>
+  <p id="oldbrowser" class="card" hidden>This browser is too old for Gobana. Update it, or open this page in another browser.</p>
   <section id="v-games"></section>
   <section id="v-play" hidden></section>
   <section id="v-bots" hidden></section>
@@ -341,6 +342,8 @@ function pageErr(e){
   PAGE_ERRS.push(line); if(PAGE_ERRS.length>20) PAGE_ERRS.shift();
 }
 window.addEventListener("error",pageErr); window.addEventListener("unhandledrejection",pageErr);
+/** A request to Gobana itself. When it doesn't answer, the browser's own words for that ("Failed to fetch") help nobody. */
+const api=(u,o)=>fetch(u,o).catch(e=>{ throw e instanceof TypeError?new Error("not connected to Gobana"):e; });
 /* ---------- languages: the page is written in English and translated as it appears on screen ----------
    Each language is /static/i18n/<lang>.json: {English piece: translation}, a piece being the text of one text node
    with {0}, {1}… where the code puts a value in ("{0} games on {1}"). ts/tools/i18n-extract.js lists every piece
@@ -413,7 +416,9 @@ const I18N_NOT=/(^|[^a-z’'])(not|never|no longer|cannot|[a-z]+n['’]t)$/i;
 /* The values that are a person's name (or a club's), told by the words around them: a player called "Black", "Won" or "Fox"
    keeps the name. ("Your opponent" and "Friend" are the page's own words for somebody.) */
 const NAME_NEXT=/^(?:'s (?:game|move|lobby|app|offer|connection dropped)\b| (?:challenges you|declined|said no|invites you|wants|offers|asks|asked|has asked|agreed|allowed|also accepted|accepted|accepts|cancelled|joined|left\b(?! to )|is back|is hosting|is invited|is online now|is already one|is on your|from your friends|withdrew|answered (?:your|with)|isn't on (?:IGS|\{)|isn't online|isn't taking messages|plays it|didn't (?:agree|start|answer|accept|share)|hasn't answered the count|\(you\)|\(B\)|\(W\)))/;
-const NAME_PREV=/(?:\b(?:Inviting|Challenging|Accepting|Added|Asked|add|[Cc]hallenge sent to|sent again to|(?:[Cc]hallenge|[Ii]nvitation) to|(?<!sent, )waiting for|inviting|[Hh]osted by|made by|against|vs|game with|conversation with|full for|called|did you mean|(?<!to the )[Cc]lub:|[Yy]our game:|Black team|White team) |· by |\b(?:Black|White) \()$/;
+/* (No lookbehind in the page's patterns: Safari before 16.4 can't read them, and then none of this script runs) */
+const NAME_BEFORE=/(?:\b(?:Inviting|Challenging|Accepting|Added|Asked|add|[Cc]hallenge sent to|sent again to|(?:[Cc]hallenge|[Ii]nvitation) to|waiting for|inviting|[Hh]osted by|made by|against|vs|game with|conversation with|full for|called|did you mean|[Cc]lub:|[Yy]our game:|Black team|White team) |· by |\b(?:Black|White) \()$/;
+const NAME_PREV={test:s=>NAME_BEFORE.test(s)&&!/(?:sent, waiting for|to the [Cc]lub:) $/.test(s)};
 const OWN_WHO=/^(your|the) |^Friend$/i;
 function trPattern(core,label="",dot=false){
   if(core.length>1000) return undefined;            // (none of ours is near as long, and trying them all on such a line takes seconds)
@@ -526,7 +531,7 @@ function i18nBuild(d){
     if(!/\{\d+\}/.test(k)){ I18N.exact.set(k,v); continue; }
     const re=new RegExp("^"+k.replace(/[.*+?^$()|[\]\\]/g,"\\$&").replace(/\{(\d+)\}/g,"(.*?)").replace(/\{|\}/g,m=>"\\"+m)+"$");
     // index by the longest whole literal word (not glued to a value, as in "game{1}"); patterns with none are checked always
-    const words=[...k.toLowerCase().matchAll(/(?<![a-z’'}])[a-z’']{2,}(?![a-z’'{])/g)].map(x=>x[0]);
+    const words=[...k.toLowerCase().matchAll(/(^|[^a-z’'])([a-z’']{2,})(?![a-z’'{])/g)].filter(x=>x[1]!=="}").map(x=>x[2]);
     const bits=k.split(/\{\d+\}/), p={k,re,to:v,names:new Set(bits.slice(1).map((x,i)=>NAME_NEXT.test(x)||NAME_PREV.test(bits[i])?i:-1)),dot:k.includes(" · "),n:k.replace(/\{\d+\}/g,"").length,goes:k.split(/\{\d+\}/).slice(1).map(x=>/^ ?[a-z]/i.test(x))};      // (goes: words follow that value)
     if(!words.length){ if(/[A-Za-z]{2,}/.test(k)) I18N.loose.push(p); continue; }
     const w=words.reduce((a,b)=>b.length>a.length?b:a);
@@ -658,7 +663,7 @@ function openLogins(k){
   setTimeout(()=>{ const c=k?document.querySelector(`[data-card="${k}"]`):$("#mesrv"); if(c) c.scrollIntoView({block:"start",behavior:"smooth"}); },60);
 }
 async function loadSaved(){
-  try{ const r=await fetch("/api/logins",{cache:"no-store"}); S.saved=await r.json(); S.savedErr=null; }
+  try{ const r=await api("/api/logins",{cache:"no-store"}); S.saved=await r.json(); S.savedErr=null; }
   catch(e){ S.savedErr="Couldn't read the saved logins"; }
   if(S.tab==="profile"&&!S.game) meDraw();
   refreshActiveCard();
@@ -688,11 +693,11 @@ function bindAltLogins(){
       <label class="f" style="margin-top:6px">Client ID<input id="oa_cid" autocomplete="off" spellcheck="false" value="${esc(d.client_id||"")}"></label>
       <div class="actions"><button class="b pri" id="oa_go">Connect with OGS</button></div>`;
     $("#oa_go").onclick=async(e)=>{ const b=e.target; b.disabled=true; b.textContent="Sending…"; toast("Opening OGS…","wait",0);
-      try{ const r=await (await fetch("/api/ogs-oauth/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({client_id:$("#oa_cid").value})})).json();
+      try{ const r=await (await api("/api/ogs-oauth/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({client_id:$("#oa_cid").value})})).json();
         if(!r.ok) throw new Error(r.error); location.href=r.url; }
       catch(x){ toast("Couldn't start: "+x.message,"bad",7000); b.disabled=false; b.textContent="Connect with OGS"; } };
     if($("#oa_rm")) $("#oa_rm").onclick=async()=>{ toast("Disconnecting…","wait",0);
-      try{ const r=await fetch("/api/ogs-oauth/remove",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}); const d=await r.json().catch(()=>({}));
+      try{ const r=await api("/api/ogs-oauth/remove",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}); const d=await r.json().catch(()=>({}));
         if(!r.ok||d.ok===false) throw new Error(d.error||("HTTP "+r.status)); toast("Disconnected ✓","ok"); loadSaved(); }catch(x){ toast("Failed: "+x.message,"bad"); } };
   };
   // (as last read at once, so a redraw of Me keeps what's being typed there)
@@ -711,7 +716,7 @@ async function saveLogin(k,remove,btn){
   const lbl=btn.textContent; btn.disabled=true; btn.textContent="Sending…";
   toast(remove?`Removing ${LABEL[k]} login…`:`Saving ${LABEL[k]} login…`,"wait",0);
   try{
-    const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const r=await api("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     const d=await r.json().catch(()=>({}));
     if(!r.ok||!d.ok) throw new Error(d.error||("HTTP "+r.status));
     formDone("p_"+k); if(k==="playgo") formDone("pg_tok");
@@ -810,11 +815,14 @@ function connect(){
   ws.onclose=()=>{ if(ws!==me) return; callsLost(); netShown(); $("#srv").textContent="Gobana offline – retrying"; $("#srv").className="pill bad"; clearTimeout(S.reT); S.reT=setTimeout(connect,2500)};
   ws.onopen=()=>{ for(const w of waiting.values()) if(w.text) me.send(w.text); askAgain(); lanAgain(); if(S.bgw) reopened(S.bgw); if(RV.sub){ const [server,id]=RV.sub; reopened({server,id}); } if(!document.hidden) takeBack(); loadMyPid(); };
 }
+/* what the other servers say to a game they don't have (any more) */
+const GONE_SAYS={"There is no such game.":"IGS","Fox doesn't know that game (it may have ended)":"Fox","Tygem: that game has ended":"Tygem"};
 /* the game on screen, asked for again: many servers only answer with it (KGS, DGS, the computer), so the answer is shown
    like a game the server sent */
 function reopened(g){
   call("open",{server:g.server,game_id:g.id}).then(n=>{ if(n&&n.id!=null&&n.server) onEvent({ev:"game",server:n.server,game:n}); })
-    .catch(e=>{ if(/^That game isn't on KGS any more/.test(e.message)) onEvent({ev:"gone",server:g.server,game_id:g.id,text:e.message}); });
+    .catch(e=>{ const at=/^That game isn't on KGS any more/.test(e.message)?"KGS":g.me||S.game?.me?null:GONE_SAYS[e.message];
+      if(at) onEvent({ev:"gone",server:g.server,game_id:g.id,text:at==="KGS"?e.message:"That game isn't on {0} any more — it may have ended".replace("{0}",at)}); });
 }
 /** The server doesn't have the open game any more, and didn't say how it ended: it stops here, with what is known. If it
  *  comes back, the server's next "game" opens it again. (An adjourned one keeps its Resume.) */
@@ -1042,7 +1050,7 @@ function onEvent(m){
       else { const k=gameKey(m.server,m.game_id), p=S.pending.get(k); if(p&&p.x===m.x&&p.y===m.y) moveForget(k); } break;   // (your move in a game you've left meanwhile)
     case "clock": if(isCur(m,m.game_id)){ S.game.clock=m.clock; S.clockT=mono(); renderPlayers(); renderActions(); } break;
     case "phase": rvOnPhase(m); if(m.phase==="finished"){ markHistStale(); turnClear(m.server,m.game_id); } if(isCur(m,m.game_id)){ if(m.phase==="finished"&&S.game.phase!=="finished"){ play("end"); endedNow(S.game); } S.game.phase=m.phase; S.game.accepted=false; renderGame(); askAgain(); } break;   // (counting ended or began: an accept was for the last one)
-    case "gone": if(isCur(m,m.game_id)) gameGone(m); break;
+    case "gone": rvOnGone(m); if(isCur(m,m.game_id)) gameGone(m); break;
     case "removed": if(isCur(m,m.game_id)){
         // a changed set of dead stones undoes an accept (IGS, OGS and KGS want it again)
         if(typeof m.accepted==="boolean") S.game.accepted=m.accepted;
@@ -1061,17 +1069,17 @@ function onEvent(m){
         if(i>=0) c[i]=m.line; else c.push(m.line); renderChat(); if(!m.line.mine) play("stone"); }
       else if(m.line && !m.line.mine && !bgOne) toast(`${LABEL[m.server]} · ${m.line.user}: ${chatText(m.line)}`,"info",6000);
       break;
-    case "undo": if(isCur(m,m.game_id)){ const was=S.game.undo; S.game.undo=m.undo; renderUndo();
+    case "undo": if(isCur(m,m.game_id)){ const was=S.game.undo; S.game.undo=m.undo; renderActions();
         if(m.undo&&m.undo.state==="asked"&&m.undo.role!==S.game.me) toast(`${m.undo.by||"Your opponent"} asks to undo their last move`,"wait",8000);
         else if(!m.undo&&was&&was.role===S.game.me&&was.state==="asked") m.accepted?toast("Undo accepted ✓","ok",4000):toast(m.timed_out?"No answer in time — your undo request ran out":m.declined?"Undo declined":"Undo request closed","wait",4000); }
       else if(m.undo&&m.undo.state==="asked"&&!bgOne) toast(`${LABEL[m.server]}: ${m.undo.by||"your opponent"} asks for an undo — open the game to answer`,"wait",8000);
       break;
-    case "draw": if(isCur(m,m.game_id)){ const was=S.game.draw; S.game.draw=m.draw; renderDraw();
+    case "draw": if(isCur(m,m.game_id)){ const was=S.game.draw; S.game.draw=m.draw; renderActions();
         if(m.draw&&m.draw.state==="asked"&&m.draw.role!==S.game.me) toast(`${m.draw.by||"Your opponent"} offers a draw`,"wait",8000);
         else if(!m.draw&&was&&was.role===S.game.me&&was.state==="asked") toast(m.timed_out?"No answer in time — your draw offer ran out":m.declined?"Draw offer declined":"Draw offer closed","wait",4000); }
       else if(m.draw&&m.draw.state==="asked"&&!bgOne) toast(`${LABEL[m.server]}: ${m.draw.by||"your opponent"} offers a draw — open the game to answer`,"wait",8000);
       break;
-    case "count": if(isCur(m,m.game_id)){ S.game.count=m.count; renderCount();
+    case "count": if(isCur(m,m.game_id)){ S.game.count=m.count; renderActions();
         if(m.count&&m.count.state==="asked"&&m.count.role!==S.game.me) toast(`${m.count.by||"Your opponent"} asks to count the game`,"wait",8000);
         else if(m.count&&m.count.state==="result") toast(m.count.text||"Fox's count is ready","wait",8000); }
       else if(m.count&&(m.count.state==="asked"||m.count.state==="result")&&!bgOne) toast(`${LABEL[m.server]}: counting in one of your games — open it to answer`,"wait",8000);
@@ -1346,7 +1354,7 @@ function appCard(a){
 /* every submission: Sending… -> Done / Failed */
 async function appUpd(what,body,label,okMsg){
   toast(tr(label)+"…","wait",0);
-  try{ const r=await (await fetch("/api/app-update/"+what,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})})).json();
+  try{ const r=await (await api("/api/app-update/"+what,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})})).json();
     if(!r.ok) throw new Error(r.error||"failed");
     if(S.status?.update) S.status.update.app=r.app;
     if(r.metered){ toastOff(); if(S.tab==="profile"&&!S.game) meDraw(); appMeteredAsk(); return null; }
@@ -1396,18 +1404,18 @@ function bindUpdate(){
   bindAppUpdate();
   const chk=$("#uChk"), run=$("#uRun"), auto=$("#uAuto");
   if(chk) chk.onclick=async()=>{ chk.disabled=true; chk.textContent="Checking…"; S.updChecking=true; toast("Checking for updates…","wait",0);
-    try{ const r=await (await fetch("/api/update/check",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
+    try{ const r=await (await api("/api/update/check",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
       if(!r.ok) throw new Error(r.error||"failed");
       S.updChecking=false; S.status.update=r; toast(r.available?`Version ${r.latest} is available ✓`:"You're up to date ✓","ok"); updDot(); meDraw(); }
     catch(x){ S.updChecking=false; toast("Couldn't check: "+x.message,"bad",7000); const b=$("#uChk")||chk; b.disabled=false; b.textContent="Check now"; } };
   if(auto) auto.onclick=async()=>{ const on=S.updChecks===false; auto.disabled=true; toast(on?"Turning on update checks…":"Turning off update checks…","wait",0);
-    try{ const r=await (await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({update_check:on})})).json();
+    try{ const r=await (await api("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({update_check:on})})).json();
       if(!r.ok) throw new Error(r.error||"failed"); S.updChecks=on; auto.classList.toggle("on",on); auto.setAttribute("aria-checked",on); toast(on?"Update checks on ✓":"Update checks off ✓","ok"); }
     catch(x){ toast("Failed: "+x.message,"bad",7000); } auto.disabled=false; };
   // a computer's channel: Switching… → Channel switched ✓ (then checked at once) / failed
   document.querySelectorAll("[data-uch]").forEach(b=>b.onclick=async()=>{ const c=b.dataset.uch; if(b.classList.contains("on")) return;
     const label=APP_CHANNEL_NAME[c]||APP_CHANNEL_NAME.stable; document.querySelectorAll("[data-uch]").forEach(x=>x.disabled=true); toast(tr(label)+"…","wait",0);
-    try{ const r=await (await fetch("/api/update/channel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({channel:c})})).json();
+    try{ const r=await (await api("/api/update/channel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({channel:c})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
       S.status.update=r; toast(r.error?trT("Channel switched ✓ but couldn't check: {0}",tr(r.error)):tr("Channel switched ✓"),"ok"); updDot(); meDraw(); }
     catch(x){ toast(trT("{0} failed: {1}",tr(label),tr(x.message)),"bad",7000); document.querySelectorAll("[data-uch]").forEach(x=>x.disabled=false); } });
@@ -1417,12 +1425,12 @@ function bindUpdate(){
     if(!await askConfirm(`Update Gobana to ${want}? It restarts, so any game you're playing disconnects for about 30 seconds.`,"Update now")) return;
     if(S.updating) return;
     run.disabled=true; run.textContent="Updating…"; S.updating=true; toast("Updating — Gobana will restart…","wait",0);
-    try{ const r=await (await fetch("/api/update/run",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
+    try{ const r=await (await api("/api/update/run",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
       if(!r.ok) throw new Error(r.error||"failed"); }
     catch(x){ S.updating=false; toast("Update didn't start: "+x.message,"bad",9000); again(); return; }
     const t0=mono(); let wentDown=false;
     const poll=async()=>{
-      let v=null; try{ v=updLabel(await (await fetch("/api/update",{cache:"no-store"})).json()); }catch(e){ wentDown=true; }
+      let v=null; try{ v=updLabel(await (await api("/api/update",{cache:"no-store"})).json()); }catch(e){ wentDown=true; }
       if(v===want){ toast(`Updated to ${want} ✓`,"ok",4000); setTimeout(()=>location.reload(),1200); return; }
       if(mono()-t0>180000){ S.updating=false;
         toast(wentDown&&v?"Gobana restarted but the update didn't install. Me → Report a problem includes the update log.":"The update didn't finish. Try again, or send a report from Me → Report a problem.","bad",0);
@@ -1487,7 +1495,16 @@ function aboutCard(){
   return `<div class="sect">About</div><div class="card" id="about"><b>Gobana</b>
     <div class="sub" style="margin:4px 0 8px">Free software under the GNU General Public License, version 3 or later.</div>
     ${compOn()?`<details style="margin-top:6px"><summary>KataGo, the computer player: MIT licence</summary>${pre(LICENCES.katago)}</details>
-    <details style="margin-top:6px"><summary>KataGo's networks (from katagotraining.org): KataGo Neural Network License</summary>${pre(LICENCES.nets)}</details>`:""}</div>`;
+    <details style="margin-top:6px"><summary>KataGo's networks (from katagotraining.org): KataGo Neural Network License</summary>${pre(LICENCES.nets)}</details>`:""}
+    <details id="otherlic" style="margin-top:6px" ontoggle="otherLicences(this)"><summary>Other software in Gobana: licences</summary>${pre(LICENCES.others||"…")}</details></div>`;
+}
+/** The licences of the packages in this copy: a file made with it (tools/licences.js; a copy run from the source has none) */
+async function otherLicences(d){
+  if(!d.open||LICENCES.others) return;
+  const show=t=>{ const p=$("#otherlic pre"); if(p) p.textContent=t; };
+  try{ const r=await api("/static/THIRD-PARTY-LICENSES.txt"), t=r.ok?await r.text():"";
+    // (the phone answers with the page for a file it doesn't have)
+    if(!t||/^\s*</.test(t)) return show(tr("Couldn't load.")); show(LICENCES.others=t); }catch(e){ show(tr("Couldn't load.")+" "+tr(e.message)); }
 }
 function reportCard(){
   return `<div class="sect">Help</div><div class="card" id="report"><b>Report a problem</b>
@@ -1510,14 +1527,14 @@ function bindReport(){
   const pv=$("#rpreview"), sd=$("#rsend"); if(!pv) return;
   $("#rwhat").oninput=reportShow; reportShow();
   pv.onclick=async()=>{ if(RPT.busy) return; const asked=$("#rwhat").value; Object.assign(RPT,{rep:null,busy:"preview",res:""}); reportShow(); toast("Building the report…","wait",0);
-    try{ const r=await (await fetch("/api/report/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({what:asked})})).json();
+    try{ const r=await (await api("/api/report/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({what:asked})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
       if($("#rwhat")&&$("#rwhat").value!==asked) toast("The description changed — tap Preview again","wait",4000);
       else { RPT.rep=r; RPT.what=asked; toast("Check the report, then tap Send ✓","ok"); } }
     catch(x){ toast("Couldn't build the report: "+x.message,"bad",7000); }
     RPT.busy=""; reportShow(); };
   sd.onclick=async()=>{ const rep=RPT.rep, asked=RPT.what; if(!rep||RPT.busy||$("#rwhat").value!==asked) return; RPT.busy="send"; reportShow(); toast("Sending the report…","wait",0);
-    try{ const r=await (await fetch("/api/report/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:rep.title,body:rep.body})})).json();
+    try{ const r=await (await api("/api/report/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:rep.title,body:rep.body})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
       toast("Report sent ✓ Thank you","ok",5000); RPT.rep=null; if($("#rwhat")?.value===asked) $("#rwhat").value="";
       RPT.res="<span>Sent.</span> "+(r.url?`<span>Reference:</span> <a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(r.url.split("/").pop())}</a> <span>(only the developers can open it)</span>`:""); }
@@ -1597,7 +1614,7 @@ function activeCard(){
 }
 async function setTaking(body,msg){
   toast(msg+"…","wait",0);
-  try{ const r=await (await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})).json();
+  try{ const r=await (await api("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})).json();
     if(!r.ok) throw new Error(r.error||"failed");
     if(S.status){ S.status.active=r.active; S.status.accept=r.accept; }
     toast(msg+" ✓","ok",3000); }
@@ -1617,7 +1634,7 @@ function bindServers(){
     const btns=document.querySelectorAll(`[data-smode="${k}"]`); btns.forEach(x=>x.disabled=true);
     const on=c.mode==="hidden"&&md==="watch";                      // (nobody was signed in: it's only turned on)
     S.srvBusy=true; toast(`${l}: ${md==="hidden"?"Hiding…":on?"Turning on…":md==="watch"?"Signing out…":"Signing in…"}`,"wait",0);
-    try{ const r=await (await fetch("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({server_modes:{[k]:md}})})).json();
+    try{ const r=await (await api("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({server_modes:{[k]:md}})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
       c.mode=md; delete S.signTry[k];                               // (a sign-in still tried for has nothing more to say)
       toast(md==="hidden"?((r.restart_needed||[]).includes(k)?`${l} is hidden ✓ Restart Gobana to disconnect it`:`${l} is hidden and disconnected ✓`):on?`${l}: turned on ✓`:md==="watch"?`${l}: signed out ✓`:`${l}: signing in ✓`,"ok",5000); }
@@ -1654,7 +1671,7 @@ function bindCopy(){
     catch(e){ try{ box.select(); return document.execCommand("copy"); }catch(x){ return false; } } };
   // the phone app: an offline code (no computer needed) — the code as text or QR, the passphrase only on screen
   const startOffline=async()=>{
-    const r=await (await fetch("/api/copy/offline",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
+    const r=await (await api("/api/copy/offline",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
     if(!r.ok) throw new Error(r.error||"failed");
     const what=copiedList(r), pass=String(r.passphrase).match(/.{1,4}/g).join(" ");
     $("#cpout").innerHTML=`<div class="qr">${r.svg?`<div style="width:180px;height:180px;flex:none;background:#fff;border-radius:8px;overflow:hidden">${r.svg.replace("<svg",'<svg width="180" height="180"')}</div>`:""}
@@ -1672,7 +1689,7 @@ function bindCopy(){
     countdown(r.expires_in);
   };
   const startOnline=async()=>{
-    const r=await (await fetch("/api/copy/start",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
+    const r=await (await api("/api/copy/start",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json();
     if(!r.ok) throw new Error(r.error||"failed");
     const what=copiedList(r);
     $("#cpout").innerHTML=`<div class="qr"><div style="width:180px;height:180px;flex:none;background:#fff;border-radius:8px;overflow:hidden">${r.svg.replace("<svg",'<svg width="180" height="180"')}</div>
@@ -1690,7 +1707,7 @@ function bindCopy(){
     const off=isOfflineCode(code), pass=off?($("#cppass").value||"").trim():"";
     if(off&&!pass){ showPass(); $("#cppass").focus(); toast("Type the passphrase shown with the code","bad",6000); btnSay(rv,"Passphrase needed","Receive"); return; }
     rv.disabled=true; rv.textContent="Receiving…"; toast("Receiving your logins…","wait",0); $("#cpres").textContent="";
-    try{ const r=await (await fetch("/api/copy/receive",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(off?{code,passphrase:pass}:{code})})).json();
+    try{ const r=await (await api("/api/copy/receive",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(off?{code,passphrase:pass}:{code})})).json();
       if(!r.ok) throw new Error(r.error||"failed");
       $("#cpcode").value=""; if($("#cppass")) $("#cppass").value=""; showPass(); loadSaved();
       toast(`Copied ✓ ${r.servers.length} login${r.servers.length===1?"":"s"}`,"ok",5000);
@@ -3154,7 +3171,7 @@ function drawBgw(){
   const nm=p=>`<b>${esc(p&&p.name||"?")}</b>${p&&p.rank?` <span class="sub">${esc(rankShow(p.rank))}</span>`:""}`;
   el.innerHTML=`<div class="card" id="wbgc" style="border-color:var(--accent)"><div class="row"><div class="grow"><b>${esc(tr("Still open"))}</b> <span class="sub">${esc(tr("You're still watching this game"))}</span></div><span class="pill">${esc(LABEL[g.server]||g.server)}</span></div>
     <div class="row" style="margin-top:6px"><div class="grow"><span class="dot k"></span>${nm(g.black)}</div><div class="sub">${esc(g.width)}×${esc(g.height)}</div></div>
-    <div class="row"><div class="grow"><span class="dot w"></span>${nm(g.white)}</div><div class="sub">${g.phase==="finished"?esc(tr("Finished")):esc(trT("move {0}",(g.moves||[]).length))}</div></div>
+    <div class="row"><div class="grow"><span class="dot w"></span>${nm(g.white)}</div><div class="sub">${g.gone?esc(tr(g.gone)):g.phase==="finished"?esc(tr("Finished")):esc(trT("move {0}",(g.moves||[]).length))}</div></div>
     <div class="actions" style="margin-top:8px"><button class="b pri" id="wbgo">Back to the game</button><button class="b" id="wbgx">Close</button></div></div>`;
   $("#wbgo").onclick=()=>openGame(g.server,g.id);
   $("#wbgx").onclick=()=>bgClose();
@@ -3308,7 +3325,7 @@ function reportDialog(ctx,st){
   const req=extra=>JSON.stringify({what:what.value,page:ctx.page,info:ctx.info,servers:ctx.servers,game_id:ctx.game_id,page_errors:PAGE_ERRS.slice(),...extra});
   let seq=0, timer=null;
   const showAll=async()=>{ if(!all.open) return; const n=++seq; pre.textContent=tr("Loading…");
-    try{ const r=await (await fetch("/api/report/page",{method:"POST",headers:{"Content-Type":"application/json"},body:req({})})).json();
+    try{ const r=await (await api("/api/report/page",{method:"POST",headers:{"Content-Type":"application/json"},body:req({})})).json();
       if(n!==seq) return; if(!r.ok) throw new Error(r.error||"failed");
       pre.textContent=reportText(r,shotOn()); }
     catch(x){ if(n===seq) pre.textContent=tr("Couldn't build the report")+": "+x.message; } };
@@ -3321,7 +3338,7 @@ function reportDialog(ctx,st){
     send.disabled=true; send.textContent=tr("Sending…"); what.readOnly=true; say("wait",esc(tr("Sending…"))); toast(tr("Sending the bug report…"),"wait",0);
     if(!st.done){ say("wait",esc(tr("Sending… (finishing the screenshot first)"))); await st.ready; }
     try{
-      const r=await (await fetch("/api/report/page",{method:"POST",headers:{"Content-Type":"application/json"},body:req({send:true,screenshot:shotOn()?st.shot:null})})).json();
+      const r=await (await api("/api/report/page",{method:"POST",headers:{"Content-Type":"application/json"},body:req({send:true,screenshot:shotOn()?st.shot:null})})).json();
       if(!r.ok) throw new Error(r.error||tr("the report service refused it"));
       const num=r.id!=null?"#"+r.id:""; S.repDraft="";
       say("ok",esc(num?trT("Sent ✓ Bug report {0}. Thank you!",num):tr("Sent ✓ Thank you!"))+(r.note?`<div class="sub">${esc(tr("Note"))}: ${esc(tr(r.note))}</div>`:""));
@@ -3404,7 +3421,7 @@ async function showGameNotes(g){
 function ginfoHTML(g){
   const board=[`${esc(g.width)}×${esc(g.height)}`, g.rules?esc(RULES_WORD[String(g.rules).toLowerCase()]||g.rules):"",
     g.handicap>1?esc(trT("handicap {0}",g.handicap)):"", g.komi!=null?esc(g.komi<0?trT("komi {0} to Black",-g.komi):trT("komi {0}",g.komi)):""].filter(Boolean).join(" · ");
-  const who=g.archived?"Game record":g.phase==="finished"?"Finished":g.me?"Your game":"Watching";
+  const who=g.archived?"Game record":g.phase==="finished"&&!g.gone?"Finished":g.me?"Your game":"Watching";
   return `<div class="gi-top"><span class="gi-srv">${esc(LABEL[g.server]||g.server)}</span><span class="gi-who">${who}</span>${g.name?`<span class="gi-name" data-noi18n>${esc(String(g.name).slice(0,60))}</span>`:""}</div>
     <div class="gi-row"><span class="gi-k">Board</span><span>${board}</span></div>
     ${g.time?`<div class="gi-row"><span class="gi-k">Time</span><span>${esc(tTime(g.time))}</span></div>`:""}
@@ -3467,7 +3484,7 @@ function renderGame(){
   const removed=new Set(live&&(g.phase==="stone removal"||g.phase==="finished")?(g.removed||[]).map(([x,y])=>x+","+y):[]);
   // a finished game shows its final territory too, from the server's dead stones or Gobana's estimate (#62); not
   // under the estimate's squares, and not while stepping back through the moves
-  const fin=live&&g.phase==="finished"&&!est?finalTerritory(g,st):null;
+  const fin=live&&g.phase==="finished"&&!g.gone&&!est?finalTerritory(g,st):null;
   for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const v=st.b[y][x]; if(!v) continue;
     const dead=removed.has(x+","+y), faded=dead||!!(fin&&fin.dead.has(x+","+y));
     s+=`<circle cx="${pad+x*c}" cy="${pad+y*c}" r="${c*0.47}" fill="url(#${v===1?"gk":"gw"})" ${v===2?'stroke="#999" stroke-width=".5"':""} opacity="${faded?0.45:1}"/>`;
@@ -3846,7 +3863,9 @@ function renderActions(){
   // (a game against the computer that isn't saved says so to the end)
   if(g.phase!=="play"&&g.server==="computer"&&!g.archived&&g.status_note) stt.innerHTML+=`<div class="sub">${esc(trT(g.status_note,...(g.status_vars||[])))}</div>`;
   // (the same buttons: left in place, or a press just as the clock updates would hit nothing)
-  if(a._h!==h||!a.firstChild){ a.innerHTML=h; a._h=h; } a.classList.toggle("g2", g.phase==="play" && !!g.me);
+  if(a._h!==h||!a.firstChild){ const at=document.activeElement, on=at&&at.id&&a.contains(at)?at.id:""; a.innerHTML=h; a._h=h;
+    if(on) document.getElementById(on)?.focus({preventScroll:true}); }                  // (the keyboard stays on its button)
+  a.classList.toggle("g2", g.phase==="play" && !!g.me);
   // two equal columns; an odd one out at the end takes the whole row instead of leaving a gap (gobana-reports#55)
   if(a.classList.contains("g2")){ const bs=[...a.children].filter(e=>e.matches("button.b:not(.quiet)")&&!e.style.gridColumn); if(bs.length%2) bs[bs.length-1].style.gridColumn="1/-1"; }
   const on=(id,f)=>{const e=$("#"+id); if(e) e.onclick=f};
@@ -3956,7 +3975,7 @@ async function saveText(name, text, how){
 const canShare=()=>!!window.GobanaShareFile||!!(navigator.canShare&&matchMedia("(pointer:coarse)").matches);
 const sgfName=(server,id,b,w)=>{ const safe=x=>String(x||"").replace(/[^A-Za-z0-9_-]+/g,"").slice(0,20)||"player"; return `${server||"review"}-${id||Date.now().toString(36)}-${safe(b)}-vs-${safe(w)}.sgf`; };
 /* fair play: no review, game record or AI for your own game while it's still going */
-const myActive=g=>!!(g&&g.me&&!g.archived&&g.phase!=="finished");
+const myActive=g=>!!(g&&g.me&&!g.archived&&(g.phase!=="finished"||g.gone));     // (gone: it may only be adjourned, and go on)
 function saveSgf(g,how){ if(!ready(g)||myActive(g)) return; saveText(sgfName(g.server,g.id,g.black?.name,g.white?.name), gameSgf(g), how||"save"); }
 
 /* ---------- score estimate without AI (gobana-reports#60) ----------
@@ -4441,6 +4460,11 @@ function rvOnPhase(m){
     if(m.phase) rv.src.phase=m.phase;
     if(m.phase==="finished"){ rv.src.live=false; if(m.outcome) rv.src.outcome=m.outcome; if(m.winner) rv.src.winner=m.winner; }
     hit=true; }
+  if(hit){ rvSave(); rvNews(); }
+}
+/** The server doesn't have the game any more: a review of it follows nothing. (Its next "game", if it comes back, is followed again.) */
+function rvOnGone(m){
+  let hit=false; for(const rv of RV.list) if(rv.src&&rv.src.live&&rv.src.server===m.server&&String(rv.src.id)===String(m.game_id)){ rv.src.live=false; hit=true; }
   if(hit){ rvSave(); rvNews(); }
 }
 /* SGF in: variations, setup stones, marks and comments. A damaged file is read as far as it can be: signs that mean nothing
@@ -5800,7 +5824,7 @@ async function openSgfFromHash(){
   const m=/^#open-sgf=([0-9a-f]{24})$/.exec(location.hash||""); if(!m) return;
   history.replaceState(null,"",location.pathname+location.search);
   toast(tr("Opening the game record…"),"wait",0);
-  try{ const r=await fetch("/api/open-sgf",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:m[1]})}).then(x=>x.json());
+  try{ const r=await api("/api/open-sgf",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:m[1]})}).then(x=>x.json());
     if(!r?.ok) throw new Error(r?.error||"not found"); openSgfIn(r); }
   catch(e){ toast(trT("Couldn't open that game record: {0}",e.message||e),"bad",8000); }
 }
@@ -7116,6 +7140,16 @@ fetch("/api/report/status",{cache:"no-store"}).then(r=>r.json()).then(d=>setRepo
 { const o=location.hash.match(/^#ogs-oauth=(\w+)/); if(o){ history.replaceState(null,"",location.pathname);
     setTimeout(()=>{ toast({ok:"Connected to OGS ✓ — signing in…",denied:"OGS sign-in was cancelled",expired:"That OGS sign-in took too long — try again",failed:"OGS didn't accept the sign-in — check the Client ID and Redirect URI"}[o[1]]||"OGS: "+o[1], o[1]==="ok"?"ok":"bad", 8000); showTab("profile"); },400); } }
 openLink(true); window.addEventListener("hashchange",()=>openLink());
+</script>
+<script>
+/* A browser that can't read the script above runs none of it (its first line makes PAGE_ERRS): say so. Only what the oldest browsers know in here. */
+if(!window.PAGE_ERRS) (function(){
+  var p=document.getElementById("oldbrowser"), l=navigator.language||"en", x=new XMLHttpRequest();
+  p.hidden=false; document.getElementById("srv").hidden=true;
+  l=/^zh-(tw|hk|mo|hant)/i.test(l)?"zh-Hant":/^zh/i.test(l)?"zh-Hans":/^pt/i.test(l)?"pt-BR":l.split("-")[0].toLowerCase(); if(l==="en") return;
+  x.onload=function(){ try{ var t=JSON.parse(x.responseText)[p.textContent]; if(t) p.textContent=t; }catch(e){} };
+  x.open("GET","/static/i18n/"+l+".json"); x.send();
+})();
 </script>
 </body>
 </html>
