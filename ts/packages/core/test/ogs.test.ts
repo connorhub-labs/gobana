@@ -1,3 +1,4 @@
+process.env.TZ = "UTC";      // (days and times as this device shows them)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -481,8 +482,8 @@ test("OGS player_info: rank, country, about, online, record, current and recent 
       can_friend: true, can_block: true, friend: true, blocked: false,
     });
     assert.deepEqual(recent, [
-      { opponent: "chris", opponent_rank: "5k", color: "B", result: "won", ended: "2026-11-30 10:00:00", utc: true, game_id: 800, size: 19 },
-      { opponent: "Cy", color: "W", result: "lost", ended: "2026-11-29 09:00:00", utc: true, game_id: 799, size: 9 },
+      { opponent: "chris", opponent_rank: "5k", color: "B", result: "won", ended: "2026-11-30 10:00:00", game_id: 800, size: 19 },
+      { opponent: "Cy", color: "W", result: "lost", ended: "2026-11-29 09:00:00", game_id: 799, size: 9 },
     ]);
     assert.equal(rank_history.kind, "rank"); assert.equal(rank_history.points.length, 3);
     // by id, without a search

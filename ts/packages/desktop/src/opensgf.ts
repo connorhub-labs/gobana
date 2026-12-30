@@ -20,23 +20,31 @@ export function stashSgf(home: string, file: string): string {
   } finally { closeSync(fd); }
   // (UTF-16 has a zero byte with every plain letter; the page finds out how the text is written: sgfText. An empty file, a
   // download that broke off, goes to the page too: it says what's wrong, where a double click shows no terminal)
-  if (bytes.length && !/\(\s*;/.test(bytes.toString("latin1").replace(/\0/g, ""))) throw new Error("that isn't an SGF game record");
+  if (bytes.length && !/\(\s*;/.test(bytes.toString("latin1").replace(/\0/g, ""))) throw new Error("this isn't an SGF file");
+  return keep(home, { name: basename(file), b64: bytes.toString("base64") });
+}
+
+/** What's wrong with a file that wasn't kept, for the page to say (a double click shows no terminal); answers its id. */
+export const stashError = (home: string, file: string, error: string): string => keep(home, { name: basename(file), error });
+
+function keep(home: string, what: { name: string; b64?: string; error?: string }): string {
   const dir = join(home, "open");
   mkdirSync(dir, { recursive: true });
   // (ones never fetched, after a day: gone)
   for (const f of readdirSync(dir)) try { if (Date.now() - statSync(join(dir, f)).mtimeMs > 86400000) unlinkSync(join(dir, f)); } catch { /* in use */ }
   const id = randomBytes(12).toString("hex");
-  writeFileSync(join(dir, id + ".json"), JSON.stringify({ name: basename(file), b64: bytes.toString("base64") }), { mode: 0o600 });
+  writeFileSync(join(dir, id + ".json"), JSON.stringify(what), { mode: 0o600 });
   return id;
 }
 
-/** The file kept under this id, once ({name, b64: its bytes}); null if there's none. */
-export function takeSgf(home: string, id: unknown): { name: string; b64: string } | null {
+/** The file kept under this id, once ({name, b64: its bytes}, or {name, error}); null if there's none. */
+export function takeSgf(home: string, id: unknown): { name: string; b64?: string; error?: string } | null {
   if (typeof id !== "string" || !ID.test(id)) return null;
   const p = join(home, "open", id + ".json");
   try {
     const v = JSON.parse(readFileSync(p, "utf8"));
     unlinkSync(p);
+    if (typeof v?.error === "string") return { name: String(v.name || "game.sgf"), error: v.error };
     return typeof v?.b64 === "string" ? { name: String(v.name || "game.sgf"), b64: v.b64 } : null;
   } catch { return null; }
 }

@@ -1,5 +1,5 @@
 /** OGS (online-go.com): REST + its WebSocket. */
-import type { Adapter, BackgroundCheck, Hub } from "./hub";
+import { accountOf, type Adapter, type BackgroundCheck, type Hub } from "./hub";
 import { steady } from "./clock";
 // i18n: a game's result in Completed
 export const ANNULLED = "Annulled";
@@ -7,7 +7,7 @@ import { Liveness } from "./live";
 import type { WebSocketConn } from "./platform";
 import { checkHeaders, HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
-import { AskAgain, challengeBody, chatFits, decList, enc, errText, isObj, isPage, LOGIN_HELD, playerIdArg, pyInt, rankStr, same, SEARCH_LOST, sleep, tcStr, withTimeout, type Json } from "./util";
+import { AskAgain, challengeBody, chatFits, decList, enc, errText, isObj, isPage, localTime, LOGIN_HELD, playerIdArg, pyInt, rankStr, same, SEARCH_LOST, sleep, tcStr, withTimeout, type Json } from "./util";
 
 export const OGS_OAUTH = "https://online-go.com/oauth2/";
 
@@ -284,6 +284,7 @@ export class OGS implements Adapter {
   /** challenges we sent to one player (or bot): withdrawn under /me/challenges */
   private direct = new Set<Json>();
   private loginGen = 0;
+  turns = { as: "", listed: false };
   private tok: string | null = null;
   private stopped = false;
   private loginChanged = false;     // relogin(): reconnect now, without the backoff wait
@@ -355,6 +356,7 @@ export class OGS implements Adapter {
     if ((cred || tok) && u.id && !u.anonymous) {
       this.jwt = cfg.user_jwt || "";
       this.user = { id: u.id, username: u.username, ranking: u.ranking };
+      this.turns = { as: cred ? accountOf(cred[0]) : accountOf(u.username, true), listed: false };
       if (this.lastUid !== null && this.lastUid !== u.id) this.forgetAccount();
       this.lastUid = u.id;
       if (tok && !cred) {                    // kept with the sign-in, so a problem report leaves the name out (report.ts)
@@ -608,7 +610,7 @@ export class OGS implements Adapter {
       const res = g.annulled === true ? "" : lost && !otherLost ? "lost" : otherLost && !lost ? "won" : "";
       const tcp = parseJson(g.time_control_parameters || "{}");
       const tc = isObj(tcp) ? tcp : {};
-      out.push({ server: this.name, id: g.id, ended: String(g.ended || "").slice(0, 19).replace("T", " "),
+      out.push({ server: this.name, id: g.id, ended: (/[+-]\d\d:?\d\d$/.test(g.ended || "") ? new Date(g.ended).toISOString() : String(g.ended || "")).slice(0, 19).replace("T", " "),
                  t: null, color: me, opponent: opp.username, opponent_rank: rankStr(opp.ranking),
                  result: res, size: `${g.width}x${g.height}`,
                  // "W+Resign", "B+12.5" (a cancelled game has no winner and keeps OGS's word)
@@ -1228,7 +1230,7 @@ export class OGS implements Adapter {
     const about = typeof fu.about === "string" ? fu.about : typeof d.about === "string" ? d.about : "";
     if (about.trim()) out.about = about.trim().slice(0, 2000);
     const last = fu.last_active ?? d.last_active;
-    if (typeof last === "string" && last) out.last_seen = last.slice(0, 19).replace("T", " ");
+    if (typeof last === "string" && last) out.last_seen = localTime(last) ?? last.slice(0, 19).replace("T", " ");
     // the record OGS keeps between this player and us (the "versus" card on their page)
     const vs = isObj(full?.vs) ? full.vs : null;
     if (vs && signed && ["wins", "losses", "draws"].every((k) => typeof vs[k] === "number")) {
@@ -1252,7 +1254,7 @@ export class OGS implements Adapter {
         const lost = black ? g.black_lost : g.white_lost, otherLost = black ? g.white_lost : g.black_lost;
         const result = g.annulled === true ? "" : lost && !otherLost ? "lost" : otherLost && !lost ? "won" : lost && otherLost ? "draw" : "";
         const r: Json = { opponent: String(opp.username ?? ""), color: black ? "B" : "W", result,
-                          ended: String(g.ended || "").slice(0, 19).replace("T", " "), utc: true, game_id: g.id };
+                          ended: localTime(String(g.ended || "")) ?? "", game_id: g.id };
         if (opp.ranking !== undefined && opp.ranking !== null) r.opponent_rank = rankStr(opp.ranking);
         if (g.width) r.size = g.width === g.height ? g.width : `${g.width}x${g.height}`;
         return r;
@@ -1390,6 +1392,7 @@ export class OGS implements Adapter {
     for (const [gid, at] of [...this.closedAt]) if (asked > at) this.closedAt.delete(gid);
     this.ovRaw = ov.active_games || [];
     await this.showOverview();
+    if (gen === this.loginGen) this.turns.listed = true;
     const ids: Json[] = [];
     for (const e of this.ovRaw) for (const c of ["black", "white"]) ids.push(((e.json || {}).players || {})[c]?.id);
     void this.askRanks(ids);
@@ -1602,6 +1605,8 @@ export class OGS implements Adapter {
         if (!g || g.phase !== "play" || !me) throw new Error("Plan moves only in a game you're playing");
         const line = Array.isArray(m.line) ? (m.line as unknown[]) : [];
         if (line.length % 2 || line.length > 40) throw new Error("Each move of theirs needs your reply");
+        // (made for an earlier position: OGS would play the answers in this one)
+        if (line.length && m.at !== undefined && m.at !== (g.moves || []).length) throw new Error("The game has moved on since: open Plan moves again");
         const W = pyInt(g.width ?? 19), H = pyInt(g.height ?? 19);
         const pts = line.map((p) => {
           const a = Array.isArray(p) ? p : [];

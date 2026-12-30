@@ -54,11 +54,11 @@ const FOX_ERRORS: Record<number, string> = {
   109035: "that move can't be taken back", 109050: "the game is over", 109022: "your opponent is offline" };
 const foxErr = (what: string, code: number) => `Fox wouldn't ${what}: ${FOX_ERRORS[code] ?? `code ${code}`}`;
 // automatch "fields" (Chinese rules): (size, Gobana time preset) -> field id
-const FIELDS: Record<string, number> = {
+export const FIELDS: Record<string, number> = {
   "19,blitz": 108, "19,live_fast": 108, "19,live": 100, "19,correspondence": 101,
   "13,blitz": 104, "13,live_fast": 104, "13,live": 123, "13,correspondence": 123,
   "9,blitz": 103, "9,live_fast": 103, "9,live": 103, "9,correspondence": 103 };
-const FIELD_TEXT: Record<number, string> = { 100: "19×19 · 5 min + 3×30s", 101: "19×19 · 20 min + 3×60s", 108: "19×19 · 1 min + 3×20s",
+export const FIELD_TEXT: Record<number, string> = { 100: "19×19 · 5 min + 3×30s", 101: "19×19 · 20 min + 3×60s", 108: "19×19 · 1 min + 3×20s",
   103: "9×9 · 1 min + 3×20s", 104: "13×13 · 1 min + 3×20s", 123: "13×13 · 15 min + 3×30s" };
 const AI_MAX: Record<number, number> = { 19: 26, 13: 20, 9: 18 };
 

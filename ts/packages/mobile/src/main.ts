@@ -1,6 +1,6 @@
 /** The app's start: the core with the phone's platform, the page wired to it, and app lifecycle (OGS sign-in links,
  *  keeping games connected in the background on Android). */
-import { startCore, api, backgroundChecks, type Hub } from "@gobana/core";
+import { startCore, api, turnHandover, type Hub } from "@gobana/core";
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import { CapacitorBarcodeScanner, CapacitorBarcodeScannerTypeHint } from "@capacitor/barcode-scanner";
@@ -146,14 +146,23 @@ for (const [t, ev] of [[window, "online"], [(navigator as any).connection, "chan
 // gobana-reports#45: "your move" with Gobana closed. The page says whether alerts are on, their wording and which games
 // already wait for you (GobanaTurnsBackground); with each signed-in server's background check from the core, Android
 // checks about every 15 minutes (TurnCheckWorker). Handed over again whenever Gobana leaves the screen (sign-ins and
-// tokens may have changed since).
+// tokens may have changed since). A server with a saved login that isn't signed in just now keeps its last check.
 let turnPrefs: { on: boolean; title: string; against: string; known: string[] } | null = null;
 let turnSent = "";
-async function syncTurns(force = false): Promise<void> {
+let turnRun: Promise<void> | null = null, turnAgain = false, turnForce = false;
+/** One at a time; asked for meanwhile: once more afterwards. */
+function syncTurns(force = false): Promise<void> {
+  turnForce ||= force;
+  if (turnRun) { turnAgain = true; return turnRun; }
+  return turnRun = (async () => {
+    do { turnAgain = false; const f = turnForce; turnForce = false; await handTurns(f).catch((e) => log.info(`background turn check: ${String(e?.message ?? e)}`)); } while (turnAgain);
+  })().finally(() => { turnRun = null; });
+}
+async function handTurns(force: boolean): Promise<void> {
   if (Capacitor.getPlatform() !== "android" || !turnPrefs) return;
-  const hub = await hubReady;
-  const checks = turnPrefs.on ? backgroundChecks(hub.adapters.values()) : [];
-  const o = { ...turnPrefs, on: turnPrefs.on && checks.length > 0, checks };
+  const hub = await hubReady, prefs = turnPrefs;
+  const t = prefs.on ? await turnHandover(hub, prefs.known, () => ConnorNet.turnSaved() as Promise<any>) : { checks: [], known: prefs.known };
+  const o = { ...prefs, known: t.known, on: prefs.on && t.checks.length > 0, checks: t.checks };
   const s = JSON.stringify(o);
   if (!force && s === turnSent) return;
   turnSent = s;

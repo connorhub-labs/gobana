@@ -244,7 +244,9 @@ export class PlayOK implements Adapter {
   error: string | null = null;
   tables = new Map<number, PlayokTable>();
   ratings = new Map<string, number>();
-  watching = new Map<number, { vals: number[]; size: number | null; got: boolean; black?: string; white?: string }>();
+  watching = new Map<number, { vals: number[]; size: number | null; got: boolean; black?: string; white?: string; desc?: string;
+    /** the game is over (sure: PlayOK said so; not sure: nobody sits at the table any more), with its record's result */
+    over?: { sure: boolean; re: string | null } | null; /** and the next one has begun: its moves follow */ next?: boolean }>();
   private waiters = new Map<number, (() => void)[]>();
   elsewhere = false;
   user: { username: string; rank: string } | null = null;
@@ -629,10 +631,11 @@ export class PlayOK implements Adapter {
             my.desc = s[0] || my.desc;
           }
           if (my && i[1] === my.t && my.started && !(my.z & 1)) void this.pushGame();   // (whose seat is empty: the note)
+          if ([s[1], s[2]].every((n) => !n || /^#\d$/.test(n))) this.watchedOver(i[1], false);
           this.seeksSoon();
         }
         break;
-      case 72: if (i.length === 2) { this.tables.delete(i[1]); this.seeksSoon(); } break;   // a table closed
+      case 72: if (i.length === 2) { this.watchedOver(i[1], false); this.tables.delete(i[1]); this.seeksSoon(); } break;   // a table closed
       case 27: {
         const n = i[1];
         if (!(n >= 3)) break;
@@ -642,10 +645,10 @@ export class PlayOK implements Adapter {
       case 25: if (s[0] && i.length >= 4) { this.ratings.set(s[0], i[3]); this.onPlayerSeen(s[0]); } break;
       case 73: if (i.length >= 2) this.onJoined(i[1], s); break;
       case 88: if (this.my && i[1] === this.my.t && i.length >= 5) void this.onTableFlags(i[2], i[3], i[4]); break;
-      case 90: if (this.my && i[1] === this.my.t) void this.onState(i); break;
+      case 90: if (this.my && i[1] === this.my.t) void this.onState(i); else this.watchedState(i); break;
       case 93: if (this.my && i[1] === this.my.t) void this.onRequest(i[2] ?? 0); break;
       case 81: if (this.my && i[1] === this.my.t && s[0]) void this.onChat(s[0]); break;
-      case 95: if (this.my && i[1] === this.my.t && s.length >= 2) void this.onRecord(s[1]); break;
+      case 95: if (this.my && i[1] === this.my.t && s.length >= 2) void this.onRecord(s[1]); else if (s.length >= 2) this.watchedRecord(i[1], s[1]); break;
       case 89: {                                          // table settings: names in s, values in i[2…]
         if (this.my && i[1] === this.my.t) {
           for (let k = 0; k < s.length; k++) {
@@ -666,12 +669,16 @@ export class PlayOK implements Adapter {
         if (!w) break;
         const size = w.size || parseDesc(this.tables.get(t)?.desc ?? "").size || 19;
         const before = decodeMoves(w.vals, size);
-        w.vals = i[0] === 91 ? i.slice(2) : w.vals.concat(i.slice(2));
+        const fresh = i[0] === 91 || Boolean(w.next), was = w.over;
+        w.vals = fresh ? i.slice(2) : w.vals.concat(i.slice(2));
+        w.next = false;
+        // a new game at this table, or players who came back to theirs: not over (the same game sent again still is)
+        if (was && (fresh ? JSON.stringify(decodeMoves(w.vals, size)) !== JSON.stringify(before) : !was.sure)) w.over = null;
         w.got = true;
         for (const f of this.waiters.get(t) || []) f();
         this.waiters.delete(t);
         const after = decodeMoves(w.vals, size);
-        const extends_ = i[0] === 92 && after.moves.length >= before.moves.length && before.first === after.first
+        const extends_ = i[0] === 92 && Boolean(w.over) === Boolean(was) && after.moves.length >= before.moves.length && before.first === after.first
           && after.initial.black.length === before.initial.black.length
           && before.moves.every((m, k) => m[0] === after.moves[k][0] && m[1] === after.moves[k][1]);
         if (extends_) {                                   // new moves on the end: send them one by one, like other servers
@@ -720,6 +727,30 @@ export class PlayOK implements Adapter {
   private otherSeen = new Set<number>();
   /** while opening a table: the text of frames we don't know, PlayOK's likely reason when no table comes */
   private openNotes: string[] | null = null;
+  /** A watched game is over: it stays on screen as it ended. PlayOK may not send a table's visitors its state [90] and
+   *  record [95]; two empty seats say it too. */
+  private watchedOver(t: number, sure: boolean, re: string | null = null) {
+    const w = this.watching.get(t);
+    if (!w?.got || (w.over && !re && (w.over.sure || !sure)) || !this.norm(t).moves.length) return;
+    w.over = { sure: sure || Boolean(w.over?.sure), re: re ?? w.over?.re ?? null };
+    void this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(t) });
+  }
+
+  private watchedState(i: number[]) {
+    const w = this.watching.get(i[1]), st = w ? parse90(i, w.size || 19) : null;
+    if (!w || !st) return;
+    if (st.turn === -1) { w.next = false; this.watchedOver(i[1], true); return; }
+    if (!w.over) return;
+    if (w.over.sure) { w.next = true; return; }           // (the next game: said with its moves, not over the last one's board)
+    w.over = null; void this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(i[1]) });
+  }
+
+  /** (a record that isn't of the game on screen, one from before we came for example, says nothing about it) */
+  private watchedRecord(t: number, sgf: string) {
+    const w = this.watching.get(t), re = sgfProp(sgf, "RE");
+    if (w && re && !w.next && (w.over?.sure || (sgf.match(/;\s*[BW]\[/g) || []).length === this.norm(t).moves.length)) this.watchedOver(t, true, re);
+  }
+
   private onOther(i: number[], s: string[]) {
     const t = i[0];
     const text = s.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim().slice(0, 200));
@@ -1356,19 +1387,21 @@ export class PlayOK implements Adapter {
   norm(t: number): Json {
     const tb = this.tables.get(t) || { desc: "", black: "", white: "", flag: 0 };
     const w = this.watching.get(t);
-    if (w) {                       // PlayOK clears a seat when a player steps away: keep the names for the open game
+    if (w && !w.over) {            // PlayOK clears a seat when a player steps away: keep the names for the open game
       if (tb.black) w.black = tb.black;
       if (tb.white) w.white = tb.white;
+      if (tb.desc) w.desc = tb.desc;
     }
-    const black = tb.black || w?.black || "", white = tb.white || w?.white || "";
-    const { time, size: dsize } = parseDesc(tb.desc);
+    const black = (!w?.over && tb.black) || w?.black || "", white = (!w?.over && tb.white) || w?.white || "";
+    const { time, size: dsize } = parseDesc(tb.desc || w?.desc || "");
     const size = w?.size || dsize || 19;
     const { initial, first, moves } = decodeMoves(w?.vals || [], size);
+    const end = w?.over?.re ? pokResult(w.over.re) : { winner: null, outcome: "" };
     return {
       server: this.name, id: String(t), name: `Table #${t}`, width: size, height: size,
       black: this.player(black), white: this.player(white), initial, initial_player: first,
       handicap: initial.black.length, free_handicap: initial.black.length > 0, komi: null, rules: "",
-      moves, phase: "play", removed: [], outcome: "", winner: null, clock: null, speed: "live", time,
+      moves, phase: w?.over ? "finished" : "play", removed: [], outcome: end.outcome, winner: end.winner, clock: null, speed: "live", time,
       me: null, url: PAGE, can_mark: false,
     };
   }

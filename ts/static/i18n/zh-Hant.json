@@ -246,8 +246,6 @@
 "10 min + 3×30s": "10 分 + 3×30 秒",
 "13×13 rating": "13×13 等級分",
 "19×19 rating": "19×19 等級分",
-"19×19: 20 min + 3×60s": "19×19：20 分 + 3×60 秒",
-"19×19: 5 min + 3×30s · 13×13: 15 min": "19×19：5 分 + 3×30 秒 · 13×13：15 分",
 "2. Paste its Client ID and tap Connect. OGS asks you to allow Gobana, then sends you back here.": "2. 貼上它的 Client ID，然後點「連線」。OGS 會請你授權 Gobana，接著把你帶回這裡。",
 "20 min + 3×30s": "20 分 + 3×30 秒",
 "3×10s byo-yomi only": "僅讀秒 3×10 秒",
@@ -3395,6 +3393,8 @@
 "Play PlayGo's AI": "與 PlayGo 的 AI 對局",
 "), up": "), +",
 "), down": "), −",
+"15 min + 3×30s": "15 分 + 3×30 秒",
+"20 min + 3×60s": "20 分 + 3×60 秒",
 "{0} is damaged or cut short. What could be read is open, up to move {1}.": "{0} 已損壞或不完整。已開啟能讀取的部分，到第 {1} 手。",
 "its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "棋盤為 {0}×{1}，而 Gobana 支援顯示 2×2 到 25×25 的棋盤",
 "the computer player's program isn't on this computer: download it again": "這台電腦上沒有電腦棋手的程式：請重新下載",
@@ -3431,5 +3431,8 @@
 "That game isn't on {0} any more — it may have ended": "這盤棋已不在 {0} 上——可能已經結束",
 "The club couldn't be saved on this device: {0}": "無法在此裝置上儲存棋社：{0}",
 "The club couldn't be saved on this device:": "無法在此裝置上儲存棋社：",
-"Other software in Gobana: licences": "Gobana 中的其他軟體：授權條款"
+"Other software in Gobana: licences": "Gobana 中的其他軟體：授權條款",
+"The game has moved on since: open Plan moves again": "對局已經繼續：請重新開啟「預排著手」",
+"They get it in": "對方會在",
+"They get it in {0} and choose whether to accept.": "對方會在 {0} 收到邀請，並決定是否接受。"
 }

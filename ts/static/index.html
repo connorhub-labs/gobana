@@ -703,8 +703,9 @@ function bindAltLogins(){
       <div class="actions"><button class="b pri" id="oa_go">Connect with OGS</button></div>`;
     $("#oa_go").onclick=async(e)=>{ const b=e.target; b.disabled=true; b.textContent="Sending…"; toast("Opening OGS…","wait",0);
       try{ const r=await (await api("/api/ogs-oauth/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({client_id:$("#oa_cid").value})})).json();
-        if(!r.ok) throw new Error(r.error); location.href=r.url; }
-      catch(x){ toast("Couldn't start: "+x.message,"bad",7000); b.disabled=false; b.textContent="Connect with OGS"; } };
+        if(!r.ok) throw new Error(r.error); location.href=r.url;
+        const n=toastN; setTimeout(()=>{ oaReady(); if(n===toastN) toastOff(); },4000); }      // (the phone app stays here while the browser has OGS)
+      catch(x){ toast("Couldn't start: "+x.message,"bad",7000); oaReady(); } };
     if($("#oa_rm")) $("#oa_rm").onclick=async()=>{ toast("Disconnecting…","wait",0);
       try{ const r=await api("/api/ogs-oauth/remove",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}); const d=await r.json().catch(()=>({}));
         if(!r.ok||d.ok===false) throw new Error(d.error||("HTTP "+r.status)); toast("Disconnected ✓","ok"); loadSaved(); }catch(x){ toast("Failed: "+x.message,"bad"); } };
@@ -716,6 +717,14 @@ function bindAltLogins(){
   const pg=$("#pg_save");
   if(pg) pg.onclick=async()=>{ const t=$("#pg_tok").value.trim(); if(t.length<100){ toast("That doesn't look like a refresh token — copy the whole value","bad",6000); return; }
     $("#u_playgo").value="refresh-token"; $("#p_playgo").value=t; saveLogin("playgo",false,pg); };
+}
+const oaReady=()=>{ const b=$("#oa_go"); if(b){ b.disabled=false; b.textContent="Connect with OGS"; } };
+/** OGS's answer to Connect with OGS (#ogs-oauth=…): the page is loaded with it, or the phone app puts it here */
+function oaAnswer(){
+  const o=location.hash.match(/^#ogs-oauth=(\w+)/); if(!o) return;
+  history.replaceState(null,"",location.pathname); oaReady();
+  toast({ok:"Connected to OGS ✓ — signing in…",denied:"OGS sign-in was cancelled",expired:"That OGS sign-in took too long — try again",failed:"OGS didn't accept the sign-in — check the Client ID and Redirect URI"}[o[1]]||"OGS: "+o[1], o[1]==="ok"?"ok":"bad", 8000);
+  if(S.tab==="profile"&&!S.game) meDraw(); else if(!S.game) showTab("profile");
 }
 async function saveLogin(k,remove,btn){
   const body={server:k};
@@ -763,17 +772,19 @@ let ws, reqId = 0; const waiting = new Map();
 
 /* ---------- feedback ---------- */
 let toastT;
-let toastN=0;      // (which message is on screen)
+let toastN=0, toastAsk=0;      // (which message is on screen; until when it's why the browser asks something: no "Loading…" or "loaded" over that)
+const toastAsking=()=>toastAsk>0&&mono()<toastAsk;
 /** "Loading…" at once, for something that can take a while. Call what it gives back when that has ended: it's gone, unless
  *  another message has come since. */
 function loadingSay(){ toast("Loading…","wait",0); const n=toastN; return ()=>{ if(n===toastN) toastOff(); }; }
 function toast(msg, kind="ok", ms=2600){
+  if(toastAsk){ if(kind==="wait"&&toastAsking()) return void toastN++; toastAsk=0; }
   const t=$("#toast"); t.className=kind; t.textContent=msg; toastN++;
   if(kind==="bad"){ try{ if(ws&&ws.readyState===1) ws.send(JSON.stringify({id:0,op:"clientlog",server:S.game?S.game.server:S.srv,game_id:S.game?S.game.id:null,text:msg,
       extra:ready(S.game)?{moves:(S.game.moves||[]).length,phase:S.game.phase,me:S.game.me,to_move:S.game.clock&&S.game.clock.to_move,view:S.view,pending:(p=>p&&[p.x,p.y])(movePending(S.game))}:null})); }catch(e){} }
   clearTimeout(toastT); if(ms) toastT=setTimeout(toastOff, ms);
 }
-function toastOff(){ const t=$("#toast"); if(t) t.textContent=""; }
+function toastOff(){ if(toastAsking()) return; const t=$("#toast"); if(t) t.textContent=""; }
 /* every submission: Sending… -> Done / Failed. The same one sent again while the first waits for its answer (a double
    tap) is the first: it goes out once. When the answer got lost, it may well have worked: that isn't called failed. */
 const SUBMITS=new Map();
@@ -1027,7 +1038,7 @@ function onEvent(m){
         const keepView=S.view, was=S.game, same=ready(was)&&m.game.phase===was.phase&&(m.game.moves||[]).length===(was.moves||[]).length; if(S.game.phase&&S.game.phase!=="finished"&&m.game.phase==="finished") endedNow(m.game);
         marksCame(gameKey(m.server,m.game.id),m.game.removed);
         chatKeep(was,m.game);
-        S.game=m.server==="computer"?compNames(m.game):m.game; S.clockT=0; if(!same) S.sel=null; S.view=keepView; renderGame();   // (nothing played since: a stone placed but not confirmed stays)
+        S.game=m.server==="computer"?compNames(m.game):m.game; S.clockT=0; if(!same) S.sel=null; S.view=was.phase==="finished"&&m.game.phase!=="finished"?null:keepView; renderGame();   // (nothing played since: a stone placed but not confirmed stays)
         if(!m.game.me&&S.bgw) bgDrop();   // (another game to watch, sent after opening it: it takes the kept one's place)
       } else if(m.game && m.game.me && m.game.phase!=="finished" && m.game.rematch_of!=null && S.game && !S.game.archived && S.game.server===m.server && S.game.id==m.game.rematch_of){
         // the rematch of the game on screen started (its own id): go to it, or its board takes no moves
@@ -1153,7 +1164,7 @@ function goHome(){ if(bgOk(S.game)) closeGame(true,true); showTab("games"); wind
 $("#hhome").onclick=goHome;
 $("#playseg").onclick=e=>{const b=e.target.closest("button"); if(!b) return; S.playMode=b.dataset.pm; try{localStorage.setItem("cg_pm",S.playMode)}catch(x){} showTab(S.playMode==="bots"?"bots":S.playMode==="local"?"local":"play")};
 function showTab(t){
-  S.tab=t; closeGame(true); if(t==="profile"&&!RK.live) rkSoon();
+  S.tab=t; closeGame(true); S.listAt=S.listY=null; if(t==="profile"&&!RK.live) rkSoon();
   if(t!=="watch" && S.srv==="all") S.srv=W.lastReal||"ogs";     // "All servers" is only for watching
   if(t==="watch" && S.srv==="all" && W.kind==="corr") S.srv=tabServers(t)[0]?.[0]||"ogs";   // "All live" is only in Live
   { const list=tabServers(t); if(S.srv!=="all" && list.length && !list.some(([k])=>k===S.srv)) S.srv=list[0][0]; }   // this tab doesn't show that server
@@ -1370,19 +1381,25 @@ async function appUpd(what,body,label,okMsg){
     toast(typeof okMsg==="function"?okMsg(r.app):tr(okMsg),"ok"); updDot(); if(S.tab==="profile"&&!S.game) meDraw(); return r.app; }
   catch(x){ toast(trT("{0} failed: {1}",tr(label),tr(x.message)),"bad",7000); if(S.tab==="profile"&&!S.game) meDraw(); return null; }
 }
+/** What a tap on Install did: "started" only when something was */
+function auStarted(a){
+  if(a.status==="failed") throw new Error(a.error||"failed");
+  return a.status==="needs_permission"?tr("First allow Gobana to install apps (Android asks once), then tap Install."):a.status==="ready"&&a.waiting?trT("Waiting: {0}",tr(a.waiting))
+    :a.status==="up_to_date"?tr("You're up to date ✓"):a.status==="nothing"?tr("Checked ✓ Nothing on this channel yet"):tr("Update started ✓");
+}
 /* on mobile data a new version waits for a yes, like the computer player's download */
 function appMeteredAsk(){
   const el=sheet("aumetered","On mobile data",`<b>You're on mobile data</b>
     <div style="margin:8px 0 14px">The new version is a big download. On mobile data that uses your data allowance and can cost money.</div>
     <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="b" id="am_wait">Wait for Wi-Fi</button><button class="b pri" id="am_go">Download anyway</button></div>`);
   el.querySelector("#am_wait").onclick=()=>el.remove();
-  el.querySelector("#am_go").onclick=()=>{ el.remove(); appUpd("install",{metered_ok:true},"Starting the update","Update started ✓"); };
+  el.querySelector("#am_go").onclick=()=>{ el.remove(); appUpd("install",{metered_ok:true},"Starting the update",auStarted); };
   setTimeout(()=>el.querySelector("#am_go")?.focus(),0);
 }
 function bindAppUpdate(){
   const chk=$("#auChk"), inst=$("#auInst"), allow=$("#auAllow"), auto=$("#auAuto");
   if(chk) chk.onclick=()=>{ chk.disabled=true; appUpd("check",{},"Checking for updates",a=>a.status==="failed"?trT("Couldn't check: {0}",tr(a.error||"")):a.status==="nothing"?tr("Checked ✓ Nothing on this channel yet"):a.offer&&a.offer.versionCode>(a.installed?.code||0)?trT("Version {0} is available ✓",a.offer.version):tr("You're up to date ✓")); };
-  if(inst) inst.onclick=()=>{ inst.disabled=true; appUpd("install",{},"Starting the update",a=>a.status==="ready"&&a.waiting?trT("Waiting: {0}",tr(a.waiting)):tr("Update started ✓")); };
+  if(inst) inst.onclick=()=>{ inst.disabled=true; appUpd("install",{},"Starting the update",auStarted); };
   if(allow) allow.onclick=()=>appUpd("allow",{},"Opening Android's settings","Turn on Allow from this source, then come back ✓");
   if(auto) auto.onclick=()=>{ const on=!auto.classList.contains("on"); auto.disabled=true;
     appUpd("settings",{auto:on},on?"Turning on automatic updates":"Turning off automatic updates",on?"Automatic updates on ✓":"Automatic updates off ✓"); };
@@ -1403,7 +1420,7 @@ function appUpdNotices(){
     const perm=a.status==="needs_permission";
     const el=sheet("auReady","Gobana update ready",`<b>Gobana update ready: tap to install</b><div class="sub" style="margin-top:6px">${perm?"First allow Gobana to install apps (Android asks once), then tap Install.":`Version ${esc(a.offer?.version||"")} is downloaded. Android asks you to confirm.`}</div>
       <div class="actions">${perm?`<button class="b" id="auRAllow">Allow</button>`:""}<button class="b pri" id="auRInst">Install</button><button class="b" id="auRLater">Later</button></div>`);
-    el.querySelector("#auRInst").onclick=()=>{ el.remove(); appUpd("install",{},"Starting the update","Update started ✓"); };
+    el.querySelector("#auRInst").onclick=()=>{ el.remove(); appUpd("install",{},"Starting the update",auStarted); };
     const al=el.querySelector("#auRAllow"); if(al) al.onclick=()=>appUpd("allow",{},"Opening Android's settings","Turn on Allow from this source, then come back ✓");
     el.querySelector("#auRLater").onclick=()=>el.remove();
     a.banner=false; seen("banner");
@@ -1841,8 +1858,8 @@ function renderGames(){
   el.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{ const t=b.dataset.go; if(t!=="watch"){ S.playMode=t==="bots"?"bots":"people"; } if(t==="watch") S.srv="all"; showTab(t); });
   $("#refresh").onclick=async()=>{ toast("Refreshing games…","wait",0);
     const r=await Promise.allSettled(LOGINS.filter(([k])=>srvState(k)[0]==="ok"&&(modeOf(k)==="play"||S.games.get(k)?.length)).map(([k])=>call("games",{server:k})));
-    const bad=r.filter(x=>x.status==="rejected"); bad.length?toast("Some servers didn't answer: "+bad.map(b=>b.reason.message).join("; "),"bad",6000):toast("Games refreshed ✓","ok"); };
-  el.querySelectorAll("[data-g]").forEach(c=>c.onclick=()=>openGame(c.dataset.s, c.dataset.g));
+    const bad=r.filter(x=>x.status==="rejected"); bad.length?toast("Some servers didn't answer: "+bad.map(b=>b.reason.message).join("; "),"bad",6000):toastAsking()||toast("Games refreshed ✓","ok"); };
+  el.querySelectorAll("[data-g]").forEach(c=>c.onclick=()=>listTap(c.dataset.s, c.dataset.g));
   el.querySelectorAll("[data-wg]").forEach(c=>c.onclick=()=>netOpen(c.dataset.wg));
   bindOffers(el,S.homeOffers||[],redrawHome);
   el.querySelectorAll("[data-adj]").forEach(b=>b.onclick=async()=>{ if(b.disabled) return; b.disabled=true; b.textContent="Resuming…";
@@ -1876,9 +1893,9 @@ function formHTML(prefix,k){
     </details>`:"";
   return `<div class="grid2">
     <label class="f">Board<select id="${prefix}size">${SIZES.map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select></label>
-    <label class="f">Time<select id="${prefix}time">${TIMES.map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select></label>
+    <label class="f">Time<select id="${prefix}time">${TIMES.filter(([v])=>k!=="kgs"||v!=="correspondence").map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select></label>
     <label class="f">Your colour<select id="${prefix}color"><option value="automatic">Automatic</option><option value="black">Black</option><option value="white">White</option></select></label>
-    <label class="f">Ranked<select id="${prefix}ranked"><option value="0">No</option><option value="1">Yes</option></select></label></div>${more}`;
+    ${k==="igs"?"":`<label class="f">Ranked<select id="${prefix}ranked"><option value="0">No</option><option value="1">Yes</option></select></label>`}</div>${more}`;      // (an IGS request can't say which)
 }
 /* Number fields (data-dec; data-int: whole numbers). A comma is a decimal sign too, in every language, and full-width
    digits and signs are ordinary ones: text fields, as a number field gives nothing back for those in some browsers.
@@ -1889,8 +1906,10 @@ const decIn=e=>{ let v=decimal(e&&e.value); if(Number.isNaN(v)) return v; if(e.d
 const numOf=(id,d)=>{ const v=decIn($("#"+id)); return Number.isNaN(v)?d:v; };
 document.addEventListener("change",e=>{ const i=e.target; if(!i.matches?.("input[data-dec]")||!i.value.trim()) return;
   const v=decIn(i); i.value=Number.isNaN(v)?i.defaultValue:String(v); },true);
+/** Fox's automatch times go with the board (fox.ts, FIELDS) */
+const foxTimes=n=>(n===9?[["live","1 min + 3×20s"]]:n===13?[["live","15 min + 3×30s"],["blitz","1 min + 3×20s"]]:[["live","5 min + 3×30s"],["correspondence","20 min + 3×60s"],["blitz","1 min + 3×20s"]]).map(([v,l])=>`<option value="${v}">${l}</option>`).join("");
 function formVals(prefix){
-  const v={size:+$("#"+prefix+"size").value, time:$("#"+prefix+"time").value, color:$("#"+prefix+"color").value, ranked:$("#"+prefix+"ranked").value==="1"};
+  const v={size:+$("#"+prefix+"size").value, time:$("#"+prefix+"time").value, color:$("#"+prefix+"color").value}, rk=$("#"+prefix+"ranked"); if(rk) v.ranked=rk.value==="1";
   const val=id=>{ const e=$("#"+prefix+id); return e?e.value.trim():""; }, chk=id=>{ const e=$("#"+prefix+id); return !!(e&&e.checked); };
   if($("#"+prefix+"handicap")) v.handicap=+val("handicap");
   const km=decIn($("#"+prefix+"komi")), mn=decIn($("#"+prefix+"main"));
@@ -2009,7 +2028,7 @@ function renderPlay(){
       <div class="actions"><button class="b pri" id="post">Post game</button></div></div>${playCaps(k)?.automatch?automatchHTML(k):""}`;
   else if(k==="fox") top=`<div class="card"><b>Automatch on Fox</b><div class="sub" style="margin-bottom:8px">Fox pairs you with someone near your rank (Chinese rules). The match is accepted automatically. Keep this page open while it searches — and don't have the Fox app open at the same time, or Fox will sign one of them out.</div>
       <div class="grid2"><label class="f">Board<select id="s_size">${SIZES.map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select></label>
-      <label class="f">Time<select id="s_time"><option value="live">19×19: 5 min + 3×30s · 13×13: 15 min</option><option value="correspondence">19×19: 20 min + 3×60s</option><option value="blitz">1 min + 3×20s</option></select></label></div>
+      <label class="f">Time<select id="s_time">${foxTimes(SIZES[0])}</select></label></div>
       <div class="actions"><button class="b pri" id="post">Find opponent</button></div></div>
       <div id="invites"></div><div class="card"><b>Invite a player</b><div class="sub" style="margin-bottom:8px">A friendly (unranked) game, Chinese rules. They get the invitation in Fox and have about 30 seconds to accept.</div>
       <div class="grid2"><label class="f">Their Fox name<input id="fi_opp" autocomplete="off" autocapitalize="off"></label>
@@ -2065,6 +2084,7 @@ function renderPlay(){
       ${PULL.has(k)&&k!=="igs"?`<button class="b" id="sref">Refresh</button>`:""}</div>
       <div id="seeklist"></div>`;
   if($("#fs")) $("#fs").value=playFilter.size;
+  if(k==="fox"&&$("#s_time")) $("#s_size").onchange=e=>{ const t=$("#s_time"), was=t.value; t.innerHTML=foxTimes(+e.target.value); if([...t.options].some(o=>o.value===was)) t.value=was; };
   if($("#post")) $("#post").onclick=()=>(k==="playgo"||k==="fox")
       ? submit("Starting search","create_seek",{size:+$("#s_size").value,time:$("#s_time").value},`Searching ✓ — the game opens on Home when ${LABEL[k]} finds someone`).catch(()=>{})
       : (()=>{ const v=formVals("s_");
@@ -2964,7 +2984,7 @@ async function loadWatch(fresh){
     // a game opened meanwhile (a link, a tap on a card): the list's own "loaded" would read as if the game had opened
     // (PlayOK: the room picked in the room menu — PlayOK shows a room's tables only to those in it)
     const d=await submit("Loading games","watchlist",{list:W.list,size:W.size,hide_bots:W.hide_bots,phase:W.phase,from:W.from,limit:50,...(k==="playok"&&W.room?{room:W.room}:{})},
-      ()=>{ if(!S.game) return "Games loaded ✓"; const t=$("#toast"); if(t.className==="wait"&&t.textContent===tr("Loading games")+"…") toastOff(); return null; });
+      ()=>{ if(!S.game) return toastAsking()?null:"Games loaded ✓"; const t=$("#toast"); if(t.className==="wait"&&t.textContent===tr("Loading games")+"…") toastOff(); return null; });
     if(W.srv!==k||W.phase!==ph||W.gen!==gen) return;
     if(d.counts) Object.entries(d.counts).forEach(([s,c])=>W.counts[s]=c);
     else if(W.from===0) W.counts[k]=Object.assign(W.counts[k]||{},{total:d.total});
@@ -2974,7 +2994,7 @@ async function loadWatch(fresh){
     else { const has=new Set(W.data.games.map(g=>(g.server||k)+":"+g.id));      // (the list moved on between two pages: no game twice)
       W.data.games=W.data.games.concat(d.games.filter(g=>!has.has((g.server||k)+":"+g.id))); W.data.total=d.total; }
     W.data.next=next; W.data.end=!d.games.length;
-    drawWatch();
+    drawWatch(); if(S.listY!=null&&!S.game&&S.tab==="watch"){ window.scrollTo(0,S.listY); S.listY=null; }
   }catch(e){
     if(!fresh&&W.data&&W.gen===gen&&$("#wm")){      // (Show more failed: the games already here stay)
       const b=$("#wm"); b.disabled=false; b.textContent="Try again";
@@ -3009,9 +3029,9 @@ function drawWatch(){
   // the recently finished ones, under their own heading below the live ones (not with a stage filter: "Finished" has them)
   const recent=apart&&!ph&&d.recent.length?`<div class="sect" id="wrecent">${esc(trT("Recently finished on {0}",srvName(L)))}</div>`+d.recent.map(card).join(""):"";
   if(!d.games.length){ $("#wl").innerHTML=(apart&&!ph?`<div class="empty">${esc(trT("No {0} pro games are live right now.",srvName(L)))}</div>`:`<div class="empty">No games match.</div>`)+recent; $("#wmore").innerHTML="";
-    $("#wl").querySelectorAll("[data-w]").forEach(c=>c.onclick=()=>openGame(c.dataset.ws,c.dataset.w)); return; }
+    $("#wl").querySelectorAll("[data-w]").forEach(c=>c.onclick=()=>listTap(c.dataset.ws,c.dataset.w)); return; }
   $("#wl").innerHTML=friendsFirst(d.games,k).map(card).join("")+recent;
-  $("#wl").querySelectorAll("[data-w]").forEach(c=>c.onclick=()=>openGame(c.dataset.ws,c.dataset.w));
+  $("#wl").querySelectorAll("[data-w]").forEach(c=>c.onclick=()=>listTap(c.dataset.ws,c.dataset.w));
   $("#wmore").innerHTML = (d.next??d.games.length)<d.total&&!d.end ? `<div class="actions"><button class="b" id="wm">Show more</button></div>` : "";
   if($("#wm")) $("#wm").onclick=e=>{ if(W.loadingMore) return; W.loadingMore=true; e.target.disabled=true; e.target.textContent="Loading…";
     W.from=d.next??d.games.length; loadWatch(false).finally(()=>{ W.loadingMore=false; }); };
@@ -3121,8 +3141,13 @@ function closeGame(silent,keep){
   $("#game").style.display="none"; $("#tabs").style.display=""; document.body.classList.remove("ingame"); history.replaceState(null,"",location.pathname);
   if(keep) bgKeep(was);                       // (still subscribed: see "a watched game kept open" below)
   else if(!archived) call("close",{server,game_id:id}).catch(()=>{});
-  if(!silent){ showTab(S.tab); if(archived&&S.tab==="games"&&S.gtab==="done") window.scrollTo(0,S.histAt||0); }
+  if(!silent){ const at=S.listAt; showTab(S.tab); if(S.tab==="games"&&S.gtab==="done"){ if(archived) window.scrollTo(0,S.histAt||0); } else if(at&&at.tab===S.tab) listBack(at.y); }
 }
+/* Back from a game tapped in Home's list or in Watch: the list is where it was. When Watch reads its list anew, that's once it's
+   there, unless the person has scrolled or tapped meanwhile. A tab chosen afresh starts where it does (showTab). */
+const listTap=(srv,id)=>{ S.listAt={tab:S.tab,y:window.scrollY}; openGame(srv,id); };
+function listBack(y){ window.scrollTo(0,y); S.listY=S.tab==="watch"&&!$("#wl [data-w]")?y:null; }
+for(const t of ["wheel","touchstart","pointerdown","keydown"]) window.addEventListener(t,()=>{ S.listY=null; },{capture:true,passive:true});
 $("#back").onclick=()=>closeGame(false);
 /* A link to a game (#ogs/123): the page started with it, or it was typed or clicked while the page is open (Gobana's own
    changes of the address use replaceState, which isn't heard here). With a dialog open the game waits till it's closed. */
@@ -4677,7 +4702,8 @@ function rvTreeSvg(rv){
   walk(rv.root,[],0,0);
   const d=18, cur=rv.path.join(".");
   // (nothing for a screen reader: the buttons beside it do the same, with names)
-  let s=`<svg id="rtree" aria-hidden="true" width="${(maxX+2)*d}" height="${(rows+1)*d+8}" style="display:block">`;
+  // (the size in its own style: the page's rule for drawings would squeeze it to the box, and there'd be nothing to scroll)
+  let s=`<svg id="rtree" aria-hidden="true" style="display:block;width:${(maxX+2)*d}px;height:${(rows+1)*d+8}px">`;
   s+=`<circle cx="${d/2}" cy="${d/2+4}" r="5" fill="#556" data-p=""${cur===""?' stroke="var(--accent)" stroke-width="3"':""}/>`;
   for(const [x1,y1,x2,y2] of lines) s+=`<line x1="${x1*d+d/2}" y1="${y1*d+d/2+4}" x2="${x2*d+d/2}" y2="${y2*d+d/2+4}" stroke="#4a525d" stroke-width="1.5"/>`;
   for(const [x,y,c,p,main,note] of dots) s+=`<circle cx="${x*d+d/2}" cy="${y*d+d/2+4}" r="6" fill="${c===1?"#111":"#eee"}" stroke="${p===cur?"var(--accent)":main?"#777":"#9a7"}" stroke-width="${p===cur?3:1}" data-p="${p}"/>${note?`<circle cx="${x*d+d/2+5}" cy="${y*d+d/2-1}" r="2.5" fill="var(--warn)"/>`:""}`;
@@ -4885,10 +4911,11 @@ function localEnd(rv,resigned){
   const L=rv.local; L.over=true;
   L.result=localResultText(rv);
   rv.src=Object.assign(rv.src||{},{sgfRE:resigned?(resigned===1?"W+R":"B+R"):""});
-  if(L.kind==="net"&&L.gid){ if(resigned&&L.me===resigned) netSend(rv,{t:"end",result:L.result,resigned}); if(resigned&&L.club) reportClubResult(rv,resigned===1?"white":"black");
+  if(L.kind==="net"&&L.gid){ const said=resigned&&L.me===resigned?netSend(rv,{t:"end",result:L.result,resigned}):Promise.resolve(true); if(resigned&&L.club) reportClubResult(rv,resigned===1?"white":"black");
     // both sides know the result now (a resignation is sent, two passes are on both boards): close the game's connection
-    // once the last message is through. A club game keeps it until both results are signed (the core closes it then).
-    if(!L.club){ const gid=L.gid; setTimeout(()=>call("lan_game_end",{gid}).catch(()=>{}),2000); } }
+    // once the last message is through (one that couldn't be sent: netState says it again). A club game keeps it until both
+    // results are signed (the core closes it then).
+    if(!L.club){ const gid=L.gid; said.then(ok=>ok&&setTimeout(()=>call("lan_game_end",{gid}).catch(()=>{}),2000)); } }
 }
 /** A finished game on this device in the words every game uses (#16): who resigned, or the count here. */
 function localResult(rv){
@@ -5077,14 +5104,28 @@ async function pzCountAll(cols){
     catch(e){ (PZ.countFail=PZ.countFail||{})[c.id]=1; } show(c); };
   for(let i=0;i<todo.length;i+=3){ if(PZ.countSeq!==seq) return; await Promise.all(todo.slice(i,i+3).map(one)); }
 }
+/** A collection is read 100 problems at a time, 5000 at most */
+const PZ_PAGES=50, pzPage=(cid,page)=>ogsGet(`/api/v1/puzzles/?collection=${cid}&page_size=100${page>1?"&page="+page:""}`);
+/** The rest of an open collection, while its first problem is on screen: the count and Next follow */
+async function pzRest(coll,rows,page,lc){
+  for(let miss=0;page<=PZ_PAGES&&PZ.coll===coll;){
+    let d; try{ d=await pzPage(coll.id,page); }catch(e){ if(++miss>3) return; await new Promise(r=>setTimeout(r,3000*miss)); continue; }
+    if(PZ.coll!==coll) return;
+    rows.push(...(d.results||[])); const {ids,sol}=pzSplit(rows); coll.ids.splice(0,coll.ids.length,...ids); coll.sol=sol; page++; miss=0;      // (the same list: the problem on screen has it)
+    const i=PZ.puz?ids.indexOf(PZ.puz.of??PZ.puz.id):-1, of=$("#pzof"), nx=$("#pznext"); if(of&&i>=0) of.textContent=trT("{0} of {1}",i+1,ids.length); if(nx&&i>=0) nx.disabled=i>=ids.length-1;
+    if(!d.next){ if(lc&&rows.length===lc.puzzle_count) pzCountKeep(lc,rows); return; }
+  }
+}
 async function pzOpenCollection(cid,seed){
   const here=pzWanted(); toast("Opening the collection…","wait",0); const n=toastN, gone=()=>{ if(here()) return false; if(n===toastN) toastOff(); return true; };
-  try{ const rows=[]; for(let page=1;page<=5;page++){ const d=await ogsGet(`/api/v1/puzzles/?collection=${cid}&page_size=100${page>1?"&page="+page:""}`); rows.push(...(d.results||[])); if(!d.next) break; }
-    if(gone()) return;
-    const {ids,sol}=pzSplit(rows); if(!ids.length) throw new Error("it's empty");
-    const lc=(PZ.list||[]).find(c=>c.id===cid); if(lc&&rows.length===lc.puzzle_count) pzCountKeep(lc,rows);
-    PZ.coll={id:cid,ids,sol,name:(PZ.list||[]).find(c=>c.id===cid)?.name||"Problems"};
-    const s=pzStore(), next=seed!=null?ids[seed%ids.length]:(ids.find(i=>!(s.solved||{})[i])??ids[0]); await pzOpen(next).catch(e=>toast("Couldn't open it: "+(e.message||e),"bad",6000)); }
+  try{ const rows=[], s=pzStore(), todo=i=>!(s.solved||{})[i]; let page=1, more, ids, sol;
+    // (no further than the first problem still to solve: the rest is read while that one is on screen)
+    for(;;page++){ const d=await pzPage(cid,page); if(gone()) return; rows.push(...(d.results||[])); ({ids,sol}=pzSplit(rows)); more=d.next&&page<PZ_PAGES;
+      if(!more||(seed!=null?page>=5:ids.some(todo))) break; }
+    if(!ids.length) throw new Error("it's empty");
+    const lc=(PZ.list||[]).find(c=>c.id===cid), coll=PZ.coll={id:cid,ids,sol,name:lc?.name||"Problems"};
+    if(more) void pzRest(coll,rows,page+1,lc); else if(lc&&rows.length===lc.puzzle_count) pzCountKeep(lc,rows);
+    const next=seed!=null?ids[seed%ids.length]:(ids.find(todo)??ids[0]); await pzOpen(next).catch(e=>toast("Couldn't open it: "+(e.message||e),"bad",6000)); }
   catch(e){ if(!gone()) toast("Couldn't open it: "+(e.message||e),"bad",6000); }
 }
 /** A problem or a collection is asked for: whether it's still wanted when OGS answers (another one asked for since, the list
@@ -5159,7 +5200,7 @@ function renderPuzzle(el,head){
   const solId=of==null?PZ.coll?.sol?.[PZ.puz.id]:null;
   let svg=rvBoardSvg(rv,pos,null).replace(/viewBox="[^"]*"/,`viewBox="${cr.x0*30} ${cr.y0*30} ${(cr.x1-cr.x0)*30+60} ${(cr.y1-cr.y0)*30+60}"`);
   el.innerHTML=head+`<div class="card" style="padding:10px 12px"><div class="row" style="justify-content:space-between;gap:8px"><div class="grow"><b>${esc(PZ.puz.name)}</b>
-      <div class="sub">${esc(PZ.coll?.name||"")}${i>=0?` · ${i+1} of ${ids.length}`:""}${PZ.puz.rank!=null?" · "+esc(rankShow(pzRank(PZ.puz.rank))):""}${pzStore().solved?.[PZ.puz.id]?" · solved before ✓":""}</div></div>
+      <div class="sub">${esc(PZ.coll?.name||"")}${i>=0?` · <span id="pzof">${esc(trT("{0} of {1}",i+1,ids.length))}</span>`:""}${PZ.puz.rank!=null?" · "+esc(rankShow(pzRank(PZ.puz.rank))):""}${pzStore().solved?.[PZ.puz.id]?" · solved before ✓":""}</div></div>
       <button class="b" id="pzlist">All collections</button></div>
       ${PZ.puz.desc&&!rv.path.length?`<div class="sub" style="margin-top:6px;white-space:pre-line;max-height:7.5em;overflow:auto">${esc(PZ.puz.desc.slice(0,800))}</div>`:""}</div>
     <div id="rvboard">${svg}</div>
@@ -5661,10 +5702,10 @@ function turnAskTap(e){
   if(e.target.closest?.("input,textarea,select,#lknotify")||document.querySelector("[aria-modal=true]")) return;      // (typing, or a question is open)
   TURN.asked=true;
   try{ if(localStorage.getItem("cg_notask")==="1") return; localStorage.setItem("cg_notask","1"); }catch(e){}
-  const t=$("#toast"); if(!t.textContent||t.className==="ok") toast("Your browser asks whether Gobana may tell you when it's your move","wait",8000);
+  const t=$("#toast"); if(!t.textContent||t.className!=="bad"){ toast("Your browser asks whether Gobana may tell you when it's your move","wait",8000); toastAsk=mono()+7900; }
   void noteAsk();
 }
-async function noteAsk(){ try{ await Notification.requestPermission(); }catch(e){} noteShow(); }
+async function noteAsk(){ try{ await Notification.requestPermission(); }catch(e){} toastAsk=0; noteShow(); }
 /** The app, alerts on: ask Android once for permission to post them, when there's a game of yours to hear about */
 function turnAskOnce(){
   if(TURN.asked||LOOK.notify===false||!window.GobanaNotifyPermission||document.hidden) return;
@@ -5680,6 +5721,7 @@ TURN.chipAt=new Map();
 function turnChip(k,g){
   if(!g) return;
   const key=k+":"+g.id, t=mono();
+  if(CHIPS.some(c=>c.start&&c.key===key)) return;      // (it says the game has started: that stays)
   if(t-(TURN.chipAt.get(key)||0)<60000) return;
   TURN.chipAt.set(key,t);
   const opp=typeof g.opponent==="string"?g.opponent:(g.opponent&&g.opponent.name)||"";
@@ -5768,7 +5810,7 @@ function planMoves(g){
       plan.push([x,y]); draw(); };
     el.querySelector("#plundo").onclick=()=>{ if(!plan.length) return; plan.pop(); const par=rvNode(rv,rv.path.slice(0,-1)); par.ch.pop(); rv.path.pop(); draw(); };
     el.querySelector("#plx").onclick=()=>el.remove();
-    el.querySelector("#plsend").onclick=()=>gsubmit("Sending your plan","conditional_moves",{line:plan},"Plan sent ✓ OGS answers for you if they play it").then(()=>el.remove()).catch(()=>{});
+    el.querySelector("#plsend").onclick=()=>gsubmit("Sending your plan","conditional_moves",{line:plan,at:base},"Plan sent ✓ OGS answers for you if they play it").then(()=>el.remove()).catch(()=>{});
     el.querySelector("#plclear").onclick=()=>gsubmit("Clearing your plan","conditional_moves",{line:[]},"Plan cleared ✓").catch(()=>{});
   };
   draw();
@@ -6184,6 +6226,7 @@ function netState(m){
     hit=true; rv.path=rv.path.slice(0,k); rvNode(rv).ch=[];
     for(const mv of want.slice(k)){ theirs=rvToPlay(rv,rvNode(rv))!==L.me; if(!localMove(rv,[+mv[0],+mv[1]])) break; }
     L.passes=lastPasses(rv); }
+  if(!gone&&m.going&&L.over&&L.resigned===L.me) localEnd(rv,L.me);      // (given up here while Gobana couldn't be reached: said again)
   if(gone&&!L.over){ hit=true; L.resigned=gone; localEnd(rv,gone); if(L.resigned!==L.me) toast(L.result,"ok",5000); }
   if(L.left&&!L.over){ L.over=true; L.result=localResultText(rv); toast(L.result,"wait",8000); }
   // who won, as this device has said it: another window's answer, or none any more (the two sides' answers differed)
@@ -6198,7 +6241,7 @@ function netShown(){ if(S.tab==="review"&&!S.game&&(RV.mode||"reviews")==="revie
 function lanAgain(){ const was=LANS.started; LANS.started=false; LANS.st=null; if(was) lanStart(); }
 function mainMoves(rv){ const out=[]; let n=rv.root; for(const i of rv.path){ n=n.ch[i]; if(!n) break; out.push(n.m); } return out; }
 const netLinked=rv=>!!(rv.local?.gid&&ws&&ws.readyState===1&&(LANS.st?.games||[]).find(g=>g.gid===rv.local.gid&&g.connected));
-function netSend(rv,o){ if(!rv.local?.gid) return; try{ turnWatch(); }catch(e){} call("lan_game_send",{gid:rv.local.gid,msg:o}).catch(e=>toast("Couldn't reach your opponent: "+e.message,"bad",5000)); }
+async function netSend(rv,o){ if(!rv.local?.gid) return false; try{ turnWatch(); }catch(e){} try{ await call("lan_game_send",{gid:rv.local.gid,msg:o}); return true; }catch(e){ toast("Couldn't reach your opponent: "+e.message,"bad",5000); return false; } }
 /** A club game is over: both players say who won; it counts on the club ladder once both apps agree. */
 function reportClubResult(rv,winner){
   const L=rv.local; if(!L?.club||!L.gid||L.reported||L.gone) return;
@@ -6794,11 +6837,11 @@ function showCopy(label,text){
   const el=$("#askdlg"); el.querySelector("#askin").select(); el.querySelector("[data-a]").onclick=()=>el._fin(true);
   return p; }
 function challengeDialog(k,name,pid){
-  const corr=k==="littlegolem"||k==="dgs", times=k==="ogs"||k==="kgs"?[["live","Live (about 10 min each)"],["blitz","Blitz"],["correspondence","Correspondence"]]:k==="igs"||k==="tygem"?[["live","Live (10 min)"],["live_fast","Faster (5 min)"],["blitz","Blitz (1 min)"]]:[];
+  const corr=k==="littlegolem"||k==="dgs", times=k==="ogs"||k==="kgs"?[["live","Live (about 10 min each)"],["blitz","Blitz"],...(k==="ogs"?[["correspondence","Correspondence"]]:[])]:k==="igs"||k==="tygem"?[["live","Live (10 min)"],["live_fast","Faster (5 min)"],["blitz","Blitz (1 min)"]]:[];
   const el=sheet("chdlg","Challenge",`<b>Challenge ${esc(name)} ${k==="wifi"?"on this Wi-Fi":"on "+esc(LABEL[k]||k)}</b>
-    <div class="sub" style="margin:4px 0 8px">${k==="wifi"?"They get it in Gobana straight away.":corr?"A turn-based game: days per move.":`A friendly (unrated) game. They get it in ${esc(LABEL[k]||k)} and choose whether to accept.`}</div>
+    <div class="sub" style="margin:4px 0 8px">${k==="wifi"?"They get it in Gobana straight away.":corr?"A turn-based game: days per move.":k==="igs"?`They get it in ${esc(LABEL[k]||k)} and choose whether to accept.`:`A friendly (unrated) game. They get it in ${esc(LABEL[k]||k)} and choose whether to accept.`}</div>
     ${k==="dgs"?dgsFormHTML("chd_",false):`<div class="grid2"><label class="f">Board<select id="chsize">${[19,13,9].map(n=>`<option value="${n}">${n}×${n}</option>`).join("")}</select></label>
-      <label class="f">You play<select id="chcolor">${k==="littlegolem"?"":`<option value="automatic">Either</option>`}<option value="black">Black</option><option value="white">White</option></select></label>
+      ${k==="playok"?"":`<label class="f">You play<select id="chcolor">${k==="littlegolem"?"":`<option value="automatic">Either</option>`}<option value="black">Black</option><option value="white">White</option></select></label>`}
       ${times.length?`<label class="f">Time<select id="chtime">${times.map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select></label>`:""}
       ${k==="kgs"?`<label class="f">Handicap<select id="chhc">${[0,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}">${n?`${n} stones`:"None"}</option>`).join("")}</select></label>
       <label class="f">Komi<input id="chkomi" inputmode="decimal" data-dec data-min="-100" data-max="100" autocomplete="off" value="6.5"></label>`:""}</div>`}
@@ -6814,7 +6857,7 @@ function challengeDialog(k,name,pid){
   el.querySelector("#chgo").onclick=()=>{
     if(k==="dgs"){ const v=dgsFormVals("chd_"); if(!v) return; el.remove();
       submit(`Inviting ${name}`,"create_seek",{server:k,...v,opponent:name},`Invitation sent ✓ — the game appears on Home once ${name} accepts`).catch(back); return; }
-    const size=+$("#chsize").value, color=$("#chcolor").value, time=$("#chtime")?.value||"live";
+    const size=+$("#chsize").value, color=$("#chcolor")?.value, time=$("#chtime")?.value||"live";
     let op="create_seek", args={opponent:name,size}, ok=`Challenge sent ✓ The game opens in Home if ${name} accepts`;
     if(k==="wifi"){ op="lan_challenge"; args={to:pid,size,color:color==="automatic"?"auto":color}; ok=`Challenge sent to ${name} ✓`; }
     else if(k==="ogs"||k==="kgs") Object.assign(args,{time,color,ranked:false,private:true},
@@ -7004,6 +7047,7 @@ function renderReviewInner(head){
     $("#rvback").onclick=()=>{ rvUnsub(); const {server,id}=rv.src; openGame(server,id); };
     return;
   }
+  const tree=$("#rvtree"), at=tree&&RV.treeOf===rv?[tree.scrollLeft,tree.scrollTop]:[0,0]; RV.treeOf=rv;
   const pos=rvPos(rv), node=pos.node||rv.root, toPlay=rvToPlay(rv,node);
   // Gobana's estimate at once; KataGo's instead once it has answered for this position (#60). Its answer redraws the
   // review unless a note is being written (the next redraw shows it then)
@@ -7025,11 +7069,14 @@ function renderReviewInner(head){
     <div class="seg" role="radiogroup" aria-label="Tool" style="grid-template-columns:repeat(8,minmax(0,1fr));margin-top:10px">${RV_TOOLS.map(([k,l])=>`<button data-rvt="${k}" role="radio" aria-checked="${RV.tool===k}" class="${RV.tool===k?"on":""}" style="padding:8px 0">${l}</button>`).join("")}</div>
     <div class="actions"><button class="b" id="rvpass">Pass</button><button class="b${RV.est?" pri":""}" id="rvest">${RV.est?"Hide estimate":"Estimate score"}</button><button class="b danger" id="rvdel">Delete this move</button></div>
     <label class="f" style="margin-top:8px">Note on this move<textarea id="rvcm" rows="2" style="width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit">${esc(node.cm||"")}</textarea></label>
-    <div class="sub" style="margin-top:10px">Moves and variations (tap to jump)</div><div id="rvtree" style="overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px">${rvTreeSvg(rv)}</div>
+    <div class="sub" style="margin-top:10px">Moves and variations (tap to jump)</div><div id="rvtree" style="overflow:auto;max-height:40vh;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px">${rvTreeSvg(rv)}</div>
     <div class="actions"><button class="b pri" id="rvai">Analyze with AI</button><button class="b" id="rvsave">Save SGF</button>${canShare()?`<button class="b" id="rvshare">Share</button>`:""}<button class="b" id="rvopen">Open SGF</button><button class="b" id="rvpic">Picture</button></div><input type="file" id="rvfile" accept=".sgf,application/x-go-sgf,text/plain" hidden>`;
   rvBind(rv,pos);
   $("#rvpic").onclick=()=>saveBoardPicture($("#rsvg"),`${(rv.title||`${rv.black.name} ${rv.white.name}`).slice(0,60).replace(/[^A-Za-z0-9]+/g,"-")}-move${pos.n}.png`,"save");
-  const cur=$("#rtree [stroke-width='3']"), box=$("#rvtree"); if(cur&&box){ const cx=+cur.getAttribute("cx"); if(cx<box.scrollLeft+20||cx>box.scrollLeft+box.clientWidth-20) box.scrollLeft=Math.max(0,cx-box.clientWidth/2); }
+  const cur=$("#rtree [stroke-width='3']"), box=$("#rvtree"); if(cur&&box){ [box.scrollLeft,box.scrollTop]=at;           // (where it was, and the move on screen stays in view)
+    const cx=+cur.getAttribute("cx")+6, cy=+cur.getAttribute("cy")+6;
+    if(cx<box.scrollLeft+20||cx>box.scrollLeft+box.clientWidth-20) box.scrollLeft=cx-box.clientWidth/2;
+    if(cy<box.scrollTop+14||cy>box.scrollTop+box.clientHeight-14) box.scrollTop=cy-box.clientHeight/2; }
 }
 function rvGo(rv,path){ while(!rvNode(rv,path)) path=path.slice(0,-1);         // (a move another window deleted meanwhile)
   rv.path=path; rvSave(); renderReview(); }
@@ -7278,8 +7325,7 @@ setInterval(()=>{ if(S.game && !S.game.loading && S.game.phase==="play") renderP
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden && S.tab==="games" && !S.game) for(const [k] of LOGINS) if(srvState(k)[0]==="ok"&&(modeOf(k)==="play"||S.games.get(k)?.length)) call("games",{server:k}).catch(()=>{}); });
 i18nStart(); connect(); showTab("games");
 fetch("/api/report/status",{cache:"no-store"}).then(r=>r.json()).then(d=>setReportMode(d&&d.testing===true)).catch(()=>{});   // the testing switch
-{ const o=location.hash.match(/^#ogs-oauth=(\w+)/); if(o){ history.replaceState(null,"",location.pathname);
-    setTimeout(()=>{ toast({ok:"Connected to OGS ✓ — signing in…",denied:"OGS sign-in was cancelled",expired:"That OGS sign-in took too long — try again",failed:"OGS didn't accept the sign-in — check the Client ID and Redirect URI"}[o[1]]||"OGS: "+o[1], o[1]==="ok"?"ok":"bad", 8000); showTab("profile"); },400); } }
+setTimeout(oaAnswer,400); window.addEventListener("hashchange",oaAnswer);
 openLink(true); window.addEventListener("hashchange",()=>openLink());
 </script>
 <script>

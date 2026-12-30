@@ -68,6 +68,15 @@ public class TurnCheckWorker extends Worker {
         wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, r);
     }
 
+    /** The checks as they were last set, and the games known to wait. */
+    static com.getcapacitor.JSObject saved(Context c) {
+        SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        com.getcapacitor.JSObject r = new com.getcapacitor.JSObject();
+        try { r.put("checks", new JSONObject(sp.getString("config", "{}")).optJSONArray("checks")); } catch (Exception e) { /* none */ }
+        r.put("known", new JSONArray(sp.getStringSet("known", new HashSet<>())));
+        return r;
+    }
+
     @NonNull
     @Override
     public Result doWork() {

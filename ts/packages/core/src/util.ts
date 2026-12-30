@@ -314,6 +314,17 @@ export function stripTags(s: string): string {
   return out;
 }
 
+/** A server's time "YYYY-MM-DD HH:MM:SS" (or with a T, and a Z or its own offset; UTC without one) in this device's time
+ *  zone, for a person to read; null when it isn't one. */
+export function localTime(utc: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:([+-])(\d\d):?(\d\d)$)?/.exec(utc);
+  if (!m) return null;
+  const off = m[7] ? (m[7] === "-" ? 1 : -1) * (+m[8] * 60 + +m[9]) : 0;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5] + off, +m[6]));
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
 /** Python-style "%b %d %H:%M" of a UTC "YYYY-MM-DD HH:MM", in this device's time zone; unchanged if it doesn't parse. */
 export function localShort(t: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(t);

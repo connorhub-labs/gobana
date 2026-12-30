@@ -484,7 +484,7 @@ export class AppUpdater {
     if (this.waitTimer) { clearInterval(this.waitTimer); this.waitTimer = null; }
     if (asked && this.state.status === "needs_user" && await this.d.native.prompt().catch(() => false)) return;
     await this.change((st) => { st.app_pending_code = offer.versionCode; st.app_pending_notes = offer.notes; });
-    if (!this.offered(offer) || !this.file) return;
+    if (!this.offered(offer) || !this.file || (this.state.status as AppStatus) === "installing") return;     // (tapped twice: once is enough)
     this.asked = asked;
     this.set({ status: "installing", waiting: null, error: null, banner: false });
     this.d.log.info(`app update: installing ${offer.version} (${offer.versionCode})`);

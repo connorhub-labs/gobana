@@ -8,7 +8,7 @@ import { steady } from "./clock";
 import { HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
 import { readData } from "./store";
-import { chatFits, Deferred, errText, isObj, isPage, LOGIN_HELD, MARKS_CHANGED, pyInt, pyStr, pyTitle, same, SEARCH_LOST, Signal, sleep, stripTags, withTimeout, type Json } from "./util";
+import { chatFits, Deferred, errText, isObj, isPage, localTime, LOGIN_HELD, MARKS_CHANGED, pyInt, pyStr, pyTitle, same, SEARCH_LOST, Signal, sleep, stripTags, withTimeout, type Json } from "./util";
 
 export const KGS_URL = "https://www.gokgs.com/json/access";
 /** KGS's answers to joining a channel that can't be joined (the JSON protocol's names; any that never come are harmless). */
@@ -330,6 +330,10 @@ export class KGS implements Adapter {
   /** automatch is on with these preferences */
   automatch: Json | null = null;
   pendingAccept = new Map<number, Deferred<Json>>();
+  /** whose challenge each of those is */
+  private pendingFrom = new Map<number, string>();
+  /** both invited each other and both accepted: an answer to our (later) challenge, kept while theirs is being answered */
+  private heldAnswer: Json | null = null;
   waiters = new Map<string, Deferred<Json>[]>();
   /** one-off answers matched by content (a callback key, a user's name), not only by type */
   private expects: { match: (m: Json) => boolean; d: Deferred<Json> }[] = [];
@@ -692,7 +696,7 @@ export class KGS implements Adapter {
     const about = [det.personalName, det.personalInfo].map((s) => String(s ?? "").trim()).filter(Boolean).join("\n\n");
     if (about) out.about = about.slice(0, 2000);
     out.online = typeof u.flags === "string" ? u.flags.includes("c") : null;
-    if (det.lastOn) out.last_seen = String(det.lastOn);
+    if (det.lastOn) out.last_seen = localTime(String(det.lastOn)) ?? String(det.lastOn);
 
     const recent: Json[] = [], playing: Json[] = [];
     const seen = new Set<number>();
@@ -724,10 +728,10 @@ export class KGS implements Adapter {
       const hid = `${ts}|${w.name}|${b.name}`;
       this.archive.set(hid, g);                               // so the game opens from the card (historyGame)
       recent.push({ opponent: opp.name ?? null, opponent_rank: opp.rank ?? "", color, result,
-                    ended: ts.slice(0, 19).replace("T", " "), utc: true, game_id: hid, size: `${g.size ?? 19}x${g.size ?? 19}` });
+                    ended: ts, game_id: hid, size: `${g.size ?? 19}x${g.size ?? 19}` });
     }
     recent.sort((a, b) => (a.ended < b.ended ? 1 : a.ended > b.ended ? -1 : 0));
-    out.recent = recent.slice(0, 30);
+    out.recent = recent.slice(0, 30).map((r) => ({ ...r, ended: localTime(r.ended) ?? r.ended }));
     out.playing = playing;
 
     // rank graph: one value a day up to midnight GMT; 30k is 0..99, 29k 100..199 …, 0x7fff no rank.
@@ -1306,7 +1310,9 @@ export class KGS implements Adapter {
       // Only the owner sends CHALLENGE_PROPOSAL; CHALLENGE_SUBMIT is the challenger's message, and KGS ignores it
       // from the owner (open games posted from Gobana never started until this was fixed).
       const who = pyStr((m.user || {}).name);
-      if (this.invitee && who !== this.invitee) {
+      if (this.invitee && who === this.invitee && [...this.pendingAccept].some(([c, f]) => !f.done && c < cid && this.pendingFrom.get(c) === who)) {
+        this.heldAnswer = m;            // (we're answering theirs, which came first: one game, not two)
+      } else if (this.invitee && who !== this.invitee) {
         await this.post({ type: "CHALLENGE_DECLINE", channelId: cid, name: who });     // not the player we invited
       } else if (this.autoAccept || this.invitee) {
         let diff = kgsTermsDiff(this.termsBase(), m.proposal || {}, this.user.username);
@@ -1350,7 +1356,12 @@ export class KGS implements Adapter {
       const fut = this.pendingAccept.get(cid);
       this.pendingAccept.delete(cid);
       fut?.resolve(gid);
-      if (cid === this.myChallenge) { this.myChallenge = null; this.answers.clear(); this.invitee = null; await this.myGameChanged(); }
+      // both invited each other (Rematch on both sides): with one game on, the other invitation is over
+      const own = this.myChallenge, who = cid === own ? this.invitee : this.pendingFrom.get(cid);
+      if (gid && who) for (const [c, f] of this.pendingAccept) if (this.pendingFrom.get(c) === who) f.resolve(gid);
+      const over = gid && own !== null && cid !== own && this.invitee !== null && who === this.invitee;
+      if (over) void this.post({ type: "UNJOIN_REQUEST", channelId: own }).catch(() => {});
+      if (cid === own || over) { this.myChallenge = null; this.answers.clear(); this.invitee = null; await this.myGameChanged(); }
       if (gid) this.watching.add(gid);
       this.refreshOverview();
     } else if (ty === "UNJOIN" || ty === "CLOSE") {
@@ -1816,7 +1827,7 @@ export class KGS implements Adapter {
         } catch (e) {
           done();
           // (another open of it may still be waiting, or a page may show it from before a lost connection; and it may still come)
-          if (last && !o.was && !this.games.has(gid) && this.watching.delete(gid) && this.session === s && errText(e) !== KGS_NOT_THERE) this.late.add(gid);
+          if (last && !o.was && !this.games.has(gid) && this.watching.delete(gid) && (this.session === s || this.rejoining.has(gid)) && errText(e) !== KGS_NOT_THERE) this.late.add(gid);
           throw e;
         } finally {
           if (last && this.joinWait.get(gid) === d) this.joinWait.delete(gid);
@@ -2119,12 +2130,18 @@ export class KGS implements Adapter {
         }
         const fut = new Deferred<Json>();
         this.pendingAccept.set(cid, fut);
+        this.pendingFrom.set(cid, String((((this.challenges.get(cid) || this.roomChallenges.get(cid) || {}).players || {}).challengeCreator || {}).name ?? ""));
+        let begun = false;
         try {
           await this.post({ type: "JOIN_REQUEST", channelId: cid });
           const game = await withTimeout(fut.promise, 45000, "no answer from the challenge owner yet — try another game");
+          begun = true;
           return { game_id: game };
         } finally {
           if (this.pendingAccept.get(cid) === fut) this.pendingAccept.delete(cid);
+          if (!this.pendingAccept.has(cid)) this.pendingFrom.delete(cid);
+          const held = this.heldAnswer;
+          if (held) { this.heldAnswer = null; if (!begun && held.channelId === this.myChallenge) void this.onMessage(held).catch(() => {}); }
         }
       }
       case "create_seek": {

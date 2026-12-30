@@ -51,6 +51,8 @@ export interface ConnorNetPlugin {
   /** Android (gobana-reports#45): the "your move" check with Gobana closed, about every 15 minutes (WorkManager,
    *  TurnCheckWorker.java): one GET per check; known = "server:gameid" of games already waiting for you. on false, or
    *  no checks, stops it. */
+  /** what turnWatch was last given (checks), and the games known to wait by now (Android's own check adds to them) */
+  turnSaved(): Promise<{ checks?: unknown[]; known?: string[] }>;
   turnWatch(o: { on: boolean; checks: unknown[]; title: string; against: string; known: string[] }): Promise<void>;
   /** Android: the page's language ("de", "zh-Hans", …), for the names of Gobana's notification channels. */
   setLanguage(o: { lang: string }): Promise<void>;

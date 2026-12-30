@@ -46,8 +46,11 @@ public class AppUpdatePlugin extends Plugin {
     private static final String CHANNEL = "updates";
     /** The plugin while the page is running (install results go to it). */
     static AppUpdatePlugin live;
-    /** Android's install prompt waiting for the person, from the last session that needed them. */
-    static Intent confirm;
+    /** Android's install prompt waiting for the person, from the last session that needed them, and that session's number. */
+    static volatile Intent confirm;
+    private static volatile int asks = -1;
+    /** The install session under way (0: one is being made; -1: none since the app started): an older one's end is no news. */
+    private static volatile int session = -1;
 
     private final OkHttpClient http = new OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build();
     /** One for the whole app: a download goes on when Android makes the page anew, and nothing else touches its files meanwhile. */
@@ -161,6 +164,8 @@ public class AppUpdatePlugin extends Plugin {
         pool.execute(() -> {
             PackageInstaller pi = c.getPackageManager().getPackageInstaller();
             int id = -1;
+            session = 0;
+            forget(c);
             try {
                 for (PackageInstaller.SessionInfo s : pi.getMySessions()) try { pi.abandonSession(s.getSessionId()); } catch (Exception ignored) { }
                 PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
@@ -168,6 +173,7 @@ public class AppUpdatePlugin extends Plugin {
                 p.setSize(f.length());
                 if (Build.VERSION.SDK_INT >= 31) p.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
                 id = pi.createSession(p);
+                session = id;
                 try (PackageInstaller.Session s = pi.openSession(id)) {
                     try (InputStream in = new FileInputStream(f); OutputStream out = s.openWrite("base.apk", 0, f.length())) {
                         byte[] buf = new byte[65536];
@@ -187,17 +193,28 @@ public class AppUpdatePlugin extends Plugin {
         });
     }
 
+    /** The question of a session that has ended (cancelled, failed, replaced) is never shown again: Android would close it unseen. */
+    private static void forget(Context c) {
+        confirm = null;
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.cancel("update", 1);              // ("update ready: tap to install" may open that same question)
+    }
+
     /** From UpdateReceiver: PackageInstaller's answer. */
-    static void result(Intent i) {
+    static void result(Context c, Intent i) {
+        int of = i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
+        if (session != -1 && of != -1 && of != session) return;         // (one that install() replaced)
         int status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         JSObject r = new JSObject();
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             @SuppressWarnings("deprecation") Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT);
             confirm = ask;
+            asks = of;
             r.put("status", "needs_user");
         } else if (status == PackageInstaller.STATUS_SUCCESS) {
             r.put("status", "success");
         } else {
+            forget(c);
             r.put("status", "failed");
             r.put("code", status);
             r.put("message", i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
@@ -205,10 +222,11 @@ public class AppUpdatePlugin extends Plugin {
         if (live != null) live.notifyListeners("result", r, true);
     }
 
-    /** Show Android's install prompt (the person asked for it). */
+    /** Show Android's install prompt (the person asked for it), if its session is still there; else install() starts a new one. */
     @PluginMethod
     public void prompt(PluginCall call) {
         JSObject r = new JSObject();
+        if (confirm != null && asks != -1 && getContext().getPackageManager().getPackageInstaller().getSessionInfo(asks) == null) forget(getContext());
         Intent ask = confirm;
         if (ask == null || getActivity() == null) { r.put("shown", false); call.resolve(r); return; }
         try {

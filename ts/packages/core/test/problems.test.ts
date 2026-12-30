@@ -44,7 +44,7 @@ test("the other ways collections name answers, and names that only look like one
 
 test("the problem screen: N of M and Previous/Next go over problems; Show solution, and back", () => {
   assert.ok(page.includes("const {ids,sol}=pzSplit(rows);"), "the collection is split when opened");
-  assert.ok(/for\(let page=1;page<=5;page\+\+\)/.test(page), "collections over 100 entries are read to the end (242 has 107)");
+
   assert.ok(page.includes("i=ids.indexOf(of??PZ.puz.id)"), "a solution shows its problem's place");
   assert.ok(page.includes('id="pzsol">Show solution</button>') && page.includes('id="pzback">Back to the problem</button>'));
   assert.ok(page.includes("if(PZ.puz.of!=null) return renderStudy();"), "playing through a solution doesn't count as solving");

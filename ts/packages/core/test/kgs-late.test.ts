@@ -54,6 +54,13 @@ test("a page shows a game while the connection is lost: another page's open that
   assert.equal(k.watching.has(id), false, "left by all"); await comes(); await nap(50); assert.equal(left(), 1);
 });
 
+test("the connection was lost and came back while a game was being opened: it's still watched when it comes", async () => {
+  const { k, id, comes, left } = await kgs(), a = end(k.act("open", { game_id: id })); await nap(1000);
+  k.session = { other: true }; k.games.clear(); k.rejoining.add(id);          // (signed in again: the games being watched are asked for)
+  await nap(12000); assert.match(await a, /didn't send that game/); await comes(); await nap(50);
+  assert.ok(k.watching.has(id) && k.games.has(id)); assert.equal(left(), 0);
+});
+
 test("a game KGS says it doesn't have leaves nothing behind", async () => {
   const { k, id } = await kgs(), a = end(k.act("open", { game_id: id })), b = end(k.act("open", { game_id: id })); await nap(10);
   await k.onMessage({ type: "CLOSE", channelId: id }); assert.match(await a, /isn't on KGS any more/); assert.match(await b, /isn't on KGS any more/);

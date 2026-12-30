@@ -1,3 +1,4 @@
+process.env.TZ = "UTC";      // (days and times as this device shows them)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -728,12 +729,12 @@ test("KGS player card: details, rank graph, recent games and the game going on n
   };
   const p = await k.act("player_info", { server: "kgs", name: "ann" });
   assert.equal(p.name, "ann"); assert.equal(p.rank, "4k"); assert.equal(p.country, "DE");
-  assert.equal(p.about, "Ann Lee\n\nPlays on Sundays."); assert.equal(p.online, true); assert.equal(p.last_seen, "2026-12-02T20:00:00.000Z");
+  assert.equal(p.about, "Ann Lee\n\nPlays on Sundays."); assert.equal(p.online, true); assert.equal(p.last_seen, "2026-12-02 20:00:00");
   assert.equal(p.profile_url, "https://www.gokgs.com/gameArchives.jsp?user=ann");
   assert.equal(p.report_url, undefined);
   assert.deepEqual(p.recent.map((r: any) => [r.opponent, r.color, r.result, r.ended, r.size]), [
     ["yo", "W", "won", "2026-12-01 10:00:00", "9x9"], ["zed", "B", "lost", "2026-11-30 10:00:00", "19x19"], ["xi", "W", "draw", "2026-11-29 10:00:00", "13x13"]]);
-  assert.equal(p.recent[0].utc, true);
+  assert.equal(p.recent[0].utc, undefined);
   assert.equal(p.recent[0].game_id, "2026-12-01T10:00:00.000Z|ann|yo");
   assert.ok((k as any).archive.has(p.recent[0].game_id), "opens from the card");
   assert.deepEqual(p.playing, [{ game_id: 4000, opponent: "bob", opponent_rank: "6k" }]);

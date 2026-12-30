@@ -246,8 +246,6 @@
 "10 min + 3×30s": "10 min + 3×30s",
 "13×13 rating": "Rating 13×13",
 "19×19 rating": "Rating 19×19",
-"19×19: 20 min + 3×60s": "19×19: 20 min + 3×60s",
-"19×19: 5 min + 3×30s · 13×13: 15 min": "19×19: 5 min + 3×30s · 13×13: 15 min",
 "2. Paste its Client ID and tap Connect. OGS asks you to allow Gobana, then sends you back here.": "2. Cole o Client ID dele e toque em Conectar. O OGS pede que você autorize o Gobana e depois traz você de volta.",
 "20 min + 3×30s": "20 min + 3×30s",
 "3×10s byo-yomi only": "Só byo-yomi 3×10s",
@@ -3395,6 +3393,8 @@
 "Play PlayGo's AI": "Jogar contra a IA do PlayGo",
 "), up": "), +",
 "), down": "), −",
+"15 min + 3×30s": "15 min + 3×30s",
+"20 min + 3×60s": "20 min + 3×60s",
 "{0} is damaged or cut short. What could be read is open, up to move {1}.": "{0} está danificado ou incompleto. O que deu para ler foi aberto, até o lance {1}.",
 "its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "o tabuleiro é {0}×{1}, e o Gobana mostra tabuleiros de 2×2 a 25×25",
 "the computer player's program isn't on this computer: download it again": "o programa do jogador computador não está neste computador: baixe-o de novo",
@@ -3431,5 +3431,8 @@
 "That game isn't on {0} any more — it may have ended": "Essa partida não está mais no {0} — pode ter terminado",
 "The club couldn't be saved on this device: {0}": "Não foi possível salvar o clube neste dispositivo: {0}",
 "The club couldn't be saved on this device:": "Não foi possível salvar o clube neste dispositivo:",
-"Other software in Gobana: licences": "Outros softwares no Gobana: licenças"
+"Other software in Gobana: licences": "Outros softwares no Gobana: licenças",
+"The game has moved on since: open Plan moves again": "A partida avançou nesse meio-tempo: abra “Planejar lances” de novo",
+"They get it in": "A pessoa a recebe em",
+"They get it in {0} and choose whether to accept.": "A pessoa a recebe em {0} e decide se aceita."
 }

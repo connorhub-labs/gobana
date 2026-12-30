@@ -156,7 +156,7 @@ export class LanLobby {
   /** club games: what each side said about who won, signed. One answer each per round, so both devices compare the same two;
    *  when they differ, the next round begins on both (before: our answer of the last round). old: the other side's Gobana
    *  knows no rounds, so its one answer stays, and ours can still come to agree with it. */
-  private results = new Map<string, { round: number; mine?: SignedResult; theirs?: SignedResult; before?: SignedResult; old?: boolean; done?: boolean }>();
+  private results = new Map<string, { round: number; mine?: SignedResult; theirs?: SignedResult; before?: SignedResult; old?: boolean; stale?: boolean; done?: boolean }>();
   /** games already on the ladder */
   private counted = new Set<string>();
 
@@ -844,7 +844,7 @@ export class LanLobby {
         const s = this.resultOf(gid);
         if (x.n === undefined) s.old = true;
         // (one of an earlier round, sent again after a drop, is no answer to this one)
-        if (x.n === undefined || x.n === s.round) { s.theirs = { body: x.body, sig: x.sig, sgf: typeof x.sgf === "string" ? x.sgf : undefined }; void this.tryResult(gid).catch((e) => this.hub.platform.log.warn(`Wi-Fi result: ${errText(e)}`)); }
+        if (x.n === undefined || x.n === s.round) { s.stale = false; s.theirs = { body: x.body, sig: x.sig, sgf: typeof x.sgf === "string" ? x.sgf : undefined }; void this.tryResult(gid).catch((e) => this.hub.platform.log.warn(`Wi-Fi result: ${errText(e)}`)); }
       }
       else if (x.t === "end") {                                         // they closed it: the game is over on both sides
         const over = () => {
@@ -961,7 +961,8 @@ export class LanLobby {
   /** The page says how a club game ended: sign it and send it to the opponent; it counts once both have signed. The first
    *  answer of a round stays (a double tap, another window); after two different answers both are asked again. */
   async result(gid: unknown, winner: unknown, sgf: unknown): Promise<Json> {
-    if (this.counted.has(String(gid))) return { club: true, recorded: true };
+    // (or their device counted it, and the club's copy with it came here)
+    if (this.counted.has(String(gid)) || [...this.clubs.clubs.values()].some((d) => Object.hasOwn(d.results, String(gid)))) return { club: true, recorded: true };
     const g = this.games.get(String(gid));
     // (given up, and their answer never came: ours can't reach them any more)
     if (!g || (g.ended && !this.results.get(g.info.gid)?.theirs)) throw new Error("That game isn't here any more");
@@ -984,7 +985,8 @@ export class LanLobby {
     if (!s || !a || !b || !g) return "waiting";
     if (s.done) return "counted";
     if (canon(a.body) !== canon(b.body)) {
-      s.round++; s.before = a; s.mine = undefined; if (!s.old) s.theirs = undefined;
+      if (s.stale) return "waiting";                 // (an older Gobana's answer from before both were asked again: they choose anew)
+      s.round++; s.before = a; s.mine = undefined; if (s.old) s.stale = true; else s.theirs = undefined;
       const r = this.records.get(gid); if (r) this.emit(this.stateMsg(r));
       this.emit({ ev: "lan_notice", text: "You and your opponent said different things about who won this game: both choose again, and it counts once you agree" });
       return "differs";

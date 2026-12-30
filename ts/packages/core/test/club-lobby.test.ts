@@ -51,6 +51,20 @@ test("the host left the club, its lobby still open: who joins gets the club all 
   } finally { await m.stop(); }
 });
 
+test("an older Gobana on the other side, two different answers: its old one isn't compared with our next one, and a game the club has is counted", async () => {
+  const m = await meeting("Ann", "Bo"), [a, b] = m.ds;
+  try {
+    await m.join(b); await until(() => m.members(a) === 2 && m.members(b) === 2, 20000); const gid = await m.pair(a, b);
+    const line = b.hub.lan.games.get(gid).line, send = line.send.bind(line); line.send = (x: any) => { if (x.t === "res") delete x.n; return send(x); };       // (it numbers no rounds)
+    const differs = () => a.events.filter((e: any) => e.ev === "lan_notice" && /different things/.test(e.text)).length;
+    await b.call("lan_result", { gid, winner: "white" }); await nap(30); assert.equal((await a.call("lan_result", { gid, winner: "black" })).differs, true); await nap(30);
+    assert.deepEqual(await a.call("lan_result", { gid, winner: "black" }), { club: true, recorded: false }); await nap(30); assert.equal(differs(), 1, "said once");
+    await b.call("lan_result", { gid, winner: "black" }); await until(() => [a, b].every((x) => x.hub.clubs.clubs.get(m.id).results[gid]), 20000);
+    // (counted by the other side first: it's on the ladder, whatever is left of the game here)
+    a.hub.lan.counted.clear(); a.hub.lan.games.delete(gid); assert.deepEqual(await a.call("lan_result", { gid, winner: "white" }), { club: true, recorded: true });
+  } finally { await m.stop(); }
+});
+
 test("joining a club's lobby with a full disk: the reason is said, and a club game counts for both once there's room", async () => {
   const m = await meeting("Ann", "Bo"), [a, b] = m.ds;
   try {

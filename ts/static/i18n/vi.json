@@ -246,8 +246,6 @@
 "10 min + 3×30s": "10 phút + 3×30s",
 "13×13 rating": "Điểm xếp hạng 13×13",
 "19×19 rating": "Điểm xếp hạng 19×19",
-"19×19: 20 min + 3×60s": "19×19: 20 phút + 3×60s",
-"19×19: 5 min + 3×30s · 13×13: 15 min": "19×19: 5 phút + 3×30s · 13×13: 15 phút",
 "2. Paste its Client ID and tap Connect. OGS asks you to allow Gobana, then sends you back here.": "2. Dán Client ID của nó rồi nhấn Kết nối. OGS sẽ hỏi bạn có cho phép Gobana không, rồi đưa bạn trở lại đây.",
 "20 min + 3×30s": "20 phút + 3×30s",
 "3×10s byo-yomi only": "Chỉ byo-yomi 3×10s",
@@ -3395,6 +3393,8 @@
 "Play PlayGo's AI": "Chơi với AI của PlayGo",
 "), up": "), +",
 "), down": "), −",
+"15 min + 3×30s": "15 phút + 3×30s",
+"20 min + 3×60s": "20 phút + 3×60s",
 "{0} is damaged or cut short. What could be read is open, up to move {1}.": "{0} bị hỏng hoặc bị cắt cụt. Đã mở phần đọc được, đến nước {1}.",
 "its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "bàn cờ là {0}×{1}, còn Gobana hiển thị bàn cờ từ 2×2 đến 25×25",
 "the computer player's program isn't on this computer: download it again": "chương trình của người chơi máy không có trên máy tính này: hãy tải lại",
@@ -3431,5 +3431,8 @@
 "That game isn't on {0} any more — it may have ended": "Ván đó không còn trên {0} nữa — có thể đã kết thúc",
 "The club couldn't be saved on this device: {0}": "Không lưu được câu lạc bộ trên thiết bị này: {0}",
 "The club couldn't be saved on this device:": "Không lưu được câu lạc bộ trên thiết bị này:",
-"Other software in Gobana: licences": "Phần mềm khác trong Gobana: giấy phép"
+"Other software in Gobana: licences": "Phần mềm khác trong Gobana: giấy phép",
+"The game has moved on since: open Plan moves again": "Ván cờ đã đi tiếp: hãy mở lại “Lên kế hoạch nước đi”",
+"They get it in": "Đối thủ nhận được lời mời trong",
+"They get it in {0} and choose whether to accept.": "Đối thủ nhận được lời mời trong {0} và tự chọn có chấp nhận hay không."
 }

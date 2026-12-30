@@ -40,7 +40,7 @@
  *   401 = the cookie lapsed; 404 = the service is off. Daily offers have no time setting of their own.
  */
 import { steady } from "./clock";
-import type { Adapter, BackgroundCheck, Hub } from "./hub";
+import { accountOf, type Adapter, type BackgroundCheck, type Hub } from "./hub";
 import { checkHeaders, HttpSession, parseJson } from "./session";
 import { resultCode } from "./sgf";
 import { chatFits, errText, isObj, playerIdArg, pyInt, sleep, stripTags, unescapeHtml, type Json } from "./util";
@@ -239,6 +239,7 @@ export class LittleGolem implements Adapter {
   async stop() { this.stopped = true; if (this.timer) clearTimeout(this.timer); }
   /** counts the logins saved or removed: a sign-in begun with an earlier one ends without a session */
   private loginGen = 0;
+  turns = { as: "", listed: false };
   async relogin() {
     this.loginGen++;
     if (this.refreshing) await this.refreshing.catch(() => {});       // (one under way is still the last account's)
@@ -276,7 +277,7 @@ export class LittleGolem implements Adapter {
     this.webOk = false;
     this.user = { id: Number(s.plid), username: String(s.name || cred[0]), rank: "" };
     this.account = { country: typeof s.country === "string" ? s.country : "", vacationDays: vacationDays(s.vacation_days) };
-    this.connected = true; this.error = null;
+    this.connected = true; this.error = null; this.turns = { as: accountOf(cred[0]), listed: false };
     await this.hub.broadcast(this.hub.status());
     return true;
   }
@@ -316,7 +317,7 @@ export class LittleGolem implements Adapter {
         const p = d.player || {};
         this.user = { id: p.plid, username: p.real_name || cred[0], rank: "" };
         this.account = { country: typeof p.country === "string" ? p.country : "", vacationDays: vacationDays(d.vacation) };
-        this.connected = true; this.error = null;
+        this.connected = true; this.error = null; this.turns = { as: accountOf(cred[0]), listed: false };
         await this.hub.store.writeSession(this.name, { email: cred[0], token: d.token, plid: p.plid ?? null, name: this.user.username,
                                                        country: this.account.country, vacation_days: this.account.vacationDays })
           .catch((e) => this.hub.platform.log.warn(`Little Golem: couldn't keep the sign-in: ${errText(e)}`));
@@ -530,7 +531,7 @@ export class LittleGolem implements Adapter {
 
   private async doRefresh() {
     if (!this.token && !(await this.login())) return;
-    const mine: Json = await this.call("GET", "/games/mygames");
+    const gen = this.loginGen, mine: Json = await this.call("GET", "/games/mygames");
     const entries = new Map<number, string>();
     for (const k of ["onmove", "waiting", "recent"]) for (const g of (isObj(mine) ? mine[k] : null) || [])
       if (isObj(g) && g.gtid === "go19" && LG_VARIANTS[g.variant] && !entries.has(g.gid)) entries.set(g.gid, lgEntrySig(k, g));
@@ -574,6 +575,7 @@ export class LittleGolem implements Adapter {
     }
     await this.loadInvitations();
     this.refreshOverview();
+    if (gen === this.loginGen) this.turns.listed = true;
   }
 
   /** Reload a game's chat; Little Golem's count line arriving there finishes the result on the page. */

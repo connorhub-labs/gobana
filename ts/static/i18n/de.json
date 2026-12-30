@@ -246,8 +246,6 @@
 "10 min + 3×30s": "10 Min. + 3×30s",
 "13×13 rating": "13×13-Wertung",
 "19×19 rating": "19×19-Wertung",
-"19×19: 20 min + 3×60s": "19×19: 20 Min. + 3×60s",
-"19×19: 5 min + 3×30s · 13×13: 15 min": "19×19: 5 Min. + 3×30s · 13×13: 15 Min.",
 "2. Paste its Client ID and tap Connect. OGS asks you to allow Gobana, then sends you back here.": "2. Füge die zugehörige Client ID ein und tippe auf „Verbinden“. OGS bittet dich, Gobana zuzulassen, und schickt dich dann hierher zurück.",
 "20 min + 3×30s": "20 Min. + 3×30s",
 "3×10s byo-yomi only": "Nur 3×10s Byo-Yomi",
@@ -3395,6 +3393,8 @@
 "Play PlayGo's AI": "Gegen die KI von PlayGo spielen",
 "), up": "), +",
 "), down": "), −",
+"15 min + 3×30s": "15 Min. + 3×30s",
+"20 min + 3×60s": "20 Min. + 3×60s",
 "{0} is damaged or cut short. What could be read is open, up to move {1}.": "{0} ist beschädigt oder unvollständig. Geöffnet ist, was lesbar war, bis Zug {1}.",
 "its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "das Brett ist {0}×{1}, Gobana zeigt Bretter von 2×2 bis 25×25",
 "the computer player's program isn't on this computer: download it again": "das Programm des Computerspielers ist nicht auf diesem Computer: Lade es noch einmal herunter",
@@ -3431,5 +3431,8 @@
 "That game isn't on {0} any more — it may have ended": "Diese Partie ist nicht mehr auf {0} — vielleicht ist sie beendet",
 "The club couldn't be saved on this device: {0}": "Der Club konnte auf diesem Gerät nicht gespeichert werden: {0}",
 "The club couldn't be saved on this device:": "Der Club konnte auf diesem Gerät nicht gespeichert werden:",
-"Other software in Gobana: licences": "Weitere Software in Gobana: Lizenzen"
+"Other software in Gobana: licences": "Weitere Software in Gobana: Lizenzen",
+"The game has moved on since: open Plan moves again": "Die Partie ist inzwischen weitergegangen: „Züge planen“ neu öffnen",
+"They get it in": "Die Einladung kommt in",
+"They get it in {0} and choose whether to accept.": "Die Einladung kommt in {0} an, und die Person entscheidet, ob sie annimmt."
 }

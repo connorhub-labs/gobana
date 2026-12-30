@@ -246,8 +246,6 @@
 "10 min + 3×30s": "10 นาที + 3×30 วิ",
 "13×13 rating": "เรตติ้ง 13×13",
 "19×19 rating": "เรตติ้ง 19×19",
-"19×19: 20 min + 3×60s": "19×19: 20 นาที + 3×60 วิ",
-"19×19: 5 min + 3×30s · 13×13: 15 min": "19×19: 5 นาที + 3×30 วิ · 13×13: 15 นาที",
 "2. Paste its Client ID and tap Connect. OGS asks you to allow Gobana, then sends you back here.": "2. วาง Client ID แล้วแตะเชื่อมต่อ OGS จะขอให้คุณอนุญาต Gobana แล้วส่งคุณกลับมาที่นี่",
 "20 min + 3×30s": "20 นาที + 3×30 วิ",
 "3×10s byo-yomi only": "เบียวโยมิ 3×10 วิ เท่านั้น",
@@ -3395,6 +3393,8 @@
 "Play PlayGo's AI": "เล่นกับ AI ของ PlayGo",
 "), up": "), +",
 "), down": "), −",
+"15 min + 3×30s": "15 นาที + 3×30 วิ",
+"20 min + 3×60s": "20 นาที + 3×60 วิ",
 "{0} is damaged or cut short. What could be read is open, up to move {1}.": "{0} เสียหายหรือไม่ครบ เปิดเท่าที่อ่านได้ ถึงตาที่ {1}",
 "its board is {0}×{1}, and Gobana shows boards from 2×2 to 25×25": "กระดานมีขนาด {0}×{1} แต่ Gobana แสดงกระดานได้ตั้งแต่ 2×2 ถึง 25×25",
 "the computer player's program isn't on this computer: download it again": "ไม่มีโปรแกรมของผู้เล่นคอมพิวเตอร์ในคอมพิวเตอร์นี้ โปรดดาวน์โหลดอีกครั้ง",
@@ -3431,5 +3431,8 @@
 "That game isn't on {0} any more — it may have ended": "เกมนั้นไม่อยู่บน {0} แล้ว — อาจจบไปแล้ว",
 "The club couldn't be saved on this device: {0}": "บันทึกชมรมลงในอุปกรณ์นี้ไม่ได้: {0}",
 "The club couldn't be saved on this device:": "บันทึกชมรมลงในอุปกรณ์นี้ไม่ได้:",
-"Other software in Gobana: licences": "ซอฟต์แวร์อื่นใน Gobana: สัญญาอนุญาต"
+"Other software in Gobana: licences": "ซอฟต์แวร์อื่นใน Gobana: สัญญาอนุญาต",
+"The game has moved on since: open Plan moves again": "เกมเดินต่อไปแล้ว: เปิด “วางแผนหมาก” อีกครั้ง",
+"They get it in": "อีกฝ่ายจะได้รับใน",
+"They get it in {0} and choose whether to accept.": "อีกฝ่ายจะได้รับใน {0} และเลือกได้ว่าจะตอบรับหรือไม่"
 }

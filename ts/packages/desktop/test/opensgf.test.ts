@@ -11,7 +11,7 @@ import { Hub } from "@gobana/core";
 import { nodePlatform, fileLogger } from "../src/platform-node";
 import { makeServer } from "../src/server";
 import { findStatic } from "../src/main";
-import { stashSgf, takeSgf } from "../src/opensgf";
+import { stashError, stashSgf, takeSgf } from "../src/opensgf";
 
 const SGF = "(;GM[1]FF[4]SZ[19]PB[Alice]PW[Bob];B[pd];W[dp])";
 
@@ -22,7 +22,7 @@ test("stash and take: once, by a well-formed id; not a game record or too big: r
   assert.match(id, /^[0-9a-f]{24}$/);
   assert.deepEqual(takeSgf(home, id), { name: "Game One.sgf", b64: Buffer.from(SGF).toString("base64") });
   const wide = join(home, "wide.sgf"); writeFileSync(wide, "\ufeff" + SGF, "utf16le");       // the bytes as they are, in any encoding
-  assert.deepEqual(Buffer.from(takeSgf(home, stashSgf(home, wide))!.b64, "base64"), readFileSync(wide));
+  assert.deepEqual(Buffer.from(takeSgf(home, stashSgf(home, wide))!.b64!, "base64"), readFileSync(wide));
   assert.equal(takeSgf(home, id), null);                         // once
   assert.equal(takeSgf(home, "../../etc/passwd"), null);
   assert.equal(readdirSync(join(home, "open")).length, 0);
@@ -32,6 +32,8 @@ test("stash and take: once, by a well-formed id; not a game record or too big: r
   assert.deepEqual(takeSgf(home, stashSgf(home, none)), { name: "none.sgf", b64: "" });
   const big = join(home, "big.sgf"); writeFileSync(big, "(;" + "C[x]".repeat(600000) + ")");
   assert.throws(() => stashSgf(home, big), /too big/);
+  // what was wrong with a file goes to the page the same way, once
+  const why = stashError(home, big, "that file is too big for a game record"); assert.deepEqual(takeSgf(home, why), { name: "big.sgf", error: "that file is too big for a game record" }); assert.equal(takeSgf(home, why), null);
 });
 
 test("POST /api/open-sgf: from the page, the file once; from another origin, refused", async () => {
@@ -54,6 +56,7 @@ test("POST /api/open-sgf: from the page, the file once; from another origin, ref
     const ok = await post(`http://localhost:${port}`, { id });
     assert.deepEqual([ok.status, ok.json.ok, ok.json.name, Buffer.from(ok.json.b64, "base64").toString()], [200, true, "g.sgf", SGF]);
     assert.equal((await post(`http://localhost:${port}`, { id })).status, 404);
+    const no = await post(`http://localhost:${port}`, { id: stashError(home, f, "this isn't an SGF file") }); assert.deepEqual(no.json, { ok: true, name: "g.sgf", error: "this isn't an SGF file" });      // (openSgfIn shows it)
   } finally { server.close(); }
 });
 
