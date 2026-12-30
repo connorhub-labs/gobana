@@ -84,9 +84,16 @@ test("PlayGo: another login empties Home at once, also while PlayGo's lists don'
   const hub = new Hub(fakePlatform([]).platform), sent: any[] = [];
   hub.broadcast = async (m: any) => { sent.push(m); };
   const p = new PlayGo(hub);
-  (p as any).overview = [{ id: "g1" }];
+  (p as any).overview = [{ id: "g1" }]; p.listed.set("g1", { active: true, color: "black", size: 9 });
   await p.relogin();
   assert.deepEqual(sent.filter((m) => m.server === "playgo" && Array.isArray(m.games)).map((m) => m.games), [[]]);
+  // signed in as somebody else, and the lists fail: the last account's game isn't put back; nor by its answer that comes late
+  const q = p as any; q.connected = true; q.user = { id: "b", username: "bert" }; q.rest = async () => { throw Object.assign(new Error("busy"), { status: 500 }); };
+  await p.refreshOverview(0, true); assert.deepEqual(q.overview, []); q.listsAgain.stop();
+  let late: (d: any) => void = () => {}; q.rest = (_m: string, path: string) => /\/users\/bert/.test(path) ? new Promise((r) => { late = r; }) : Promise.resolve({});
+  const old = p.refreshOverview(0, true); await wait(5); await p.relogin(); q.user = { id: "a", username: "ann" };
+  late({ games: [{ gameId: "g6", size: 9, playerBlackName: "bert", playerWhiteName: "x", gameEnded: false }] }); await old;
+  assert.deepEqual([q.overview, p.listed.size], [[], 0]);
 });
 
 const line = (o: any) => JSON.stringify(o) + "\n";

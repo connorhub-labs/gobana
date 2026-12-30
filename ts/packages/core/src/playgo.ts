@@ -129,7 +129,7 @@ export class PlayGo implements Adapter {
   async relogin() {
     this.loginGen++;
     this.user = null; this.idToken = null; this.tokens = null;
-    this.overview = [];
+    this.overview = []; this.listed.clear(); this.listsAt = 0;
     void this.hub.broadcast({ ev: "games", server: this.name, games: [] });       // (the lists may not come for a while)
     this.received.clear(); this.sentCh.clear();       // (signed in again, those still open are asked for and shown)
     this.ws?.close();
@@ -764,6 +764,8 @@ export class PlayGo implements Adapter {
     if (!this.user) return;
     // a list that didn't come (the network, PlayGo busy; not PlayGo's own no) is asked for again a little later
     const gen = this.loginGen; let missed = false;
+    // (what comes for the last login after another one was saved is nobody's any more)
+    const ask = async (path: string) => { const d = await this.rest("GET", path); if (gen !== this.loginGen) throw new Error("the login changed"); return d; };
     const noList = (what: string, e: unknown) => {
       const st = (e as { status?: number }).status;
       missed ||= st === undefined || st === 429 || st >= 500;
@@ -771,7 +773,7 @@ export class PlayGo implements Adapter {
     };
     const ids = new Set<string>();
     try {
-      const d = await this.rest("GET", "/me/active-game");
+      const d = await ask("/me/active-game");
       this.noteList("/me/active-game", d);
       const gid = d.gameId || (d.game || {}).gameId;
       if (gid) ids.add(gid);
@@ -780,7 +782,7 @@ export class PlayGo implements Adapter {
     // including games from a challenge (they last until played) ...
     const ourMove = new Set<string>();
     try {
-      const d = await this.rest("GET", "/me/correspondence-games");
+      const d = await ask("/me/correspondence-games");
       this.noteList("/me/correspondence-games", d);
       for (const it of Array.isArray(d.games) ? d.games : []) if (isObj(it) && it.gameId) {
         const gid = String(it.gameId);
@@ -794,7 +796,7 @@ export class PlayGo implements Adapter {
       this.listsAt = now();
       const name = this.user.display || this.user.username;
       if (name) try {
-        const d = await this.rest("GET", `/users/${encodeURIComponent(name)}/games?limit=50`);
+        const d = await ask(`/users/${encodeURIComponent(name)}/games?limit=50`);
         this.noteList("/users/<you>/games", Array.isArray(d.games)
           ? d.games.map((g: Json) => isObj(g) ? { gameId: g.gameId, size: g.size, black: g.playerBlackName, white: g.playerWhiteName, gameEnded: g.gameEnded, moves: Array.isArray(g.moves) ? g.moves.length : g.moveCount } : g)
           : d);
@@ -818,7 +820,7 @@ export class PlayGo implements Adapter {
     }
     // ... and our challenges accepted while we were away (not marked seen: that's the PlayGo app's own notice)
     try {
-      const d = await this.rest("GET", "/challenges/accepted");
+      const d = await ask("/challenges/accepted");
       let was = false;
       for (const it of Array.isArray(d.challenges) ? d.challenges : []) if (isObj(it) && it.gameId) {
         ids.add(String(it.gameId));
@@ -828,7 +830,8 @@ export class PlayGo implements Adapter {
     } catch (e) { noList("challenges/accepted", e); }
     // (after the accepted ones: one accepted is gone from the sent list too, and isn't "not open any more")
     if (doLists) try { await this.loadSent(); } catch (e) { noList("challenges/sent", e); }
-    if (gen === this.loginGen && this.connected) { if (missed) this.listsAgain.failed(); else if (doLists) this.listsAgain.stop(); }
+    if (gen !== this.loginGen) return;
+    if (this.connected) { if (missed) this.listsAgain.failed(); else if (doLists) this.listsAgain.stop(); }
     for (const gid of ids) {
       this.logMine(gid, "in PlayGo's list of our games");
       if (!this.games.has(gid)) {
