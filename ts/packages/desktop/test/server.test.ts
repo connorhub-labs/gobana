@@ -10,6 +10,7 @@ import { Hub } from "@gobana/core";
 import { nodePlatform, fileLogger } from "../src/platform-node";
 import { makeServer } from "../src/server";
 import { findStatic } from "../src/main";
+import { domainToASCII } from "node:url";
 import { privateIp, hostAllowed, hostName } from "../src/guard";
 
 let home: string, port: number, server: ReturnType<typeof makeServer>;
@@ -55,6 +56,12 @@ test("addresses: this computer's name, as it is now, with and without .local", (
     for (const h of ["example-pc", "EXAMPLE-PC:8101", "example-pc.local", "Example-PC.local.:8101", name]) assert.equal(hostAllowed(h, {}, name), true, name + " " + h);
     for (const h of ["other.local", "local", ".local", "x.example-pc.local", "example-pc.local.example.com", "example-pc.example"]) assert.equal(hostAllowed(h, {}, name), false, name + " " + h);
   }
+  for (const name of ["Müller-PC", "Живко"]) {
+    const a = domainToASCII(name); assert.match(a, /^xn--/);
+    for (const h of [a, a + ":8101", a + ".local", a.toUpperCase() + ".LOCAL.", name]) assert.equal(hostAllowed(h, {}, name), true, h);
+    for (const h of ["xn--mnchen-3ya.local", "x." + a, a + ".example"]) assert.equal(hostAllowed(h, {}, name), false, h);
+  }
+  assert.equal(hostAllowed("evil.example", {}, "bad name%"), false); assert.equal(hostAllowed("", {}, "bad name%"), false);
   assert.equal(hostAllowed(".local", {}, ""), false); assert.equal(hostAllowed("pi.local", { GOBANA_HOSTS: "Pi.local" }, "x"), true);
 });
 
