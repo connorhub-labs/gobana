@@ -13,7 +13,7 @@ const val = (m: number[], i: number) => (m[0] + 19 * m[1]) * 4 + (i % 2);
 
 /** PlayOK's side: one table (164) with a game of acorn1 (black, seat 0) and xylophone on it, as far as the test says. */
 class Server {
-  names = ["acorn1", "xylophone"]; moves: number[][] = []; on = true; seat = 0; seated = true; private = false; there = true;
+  names = ["acorn1", "xylophone"]; moves: number[][] = []; on = true; seat = 0; seated = true; /** other tables with our name that don't answer */ dead: number[] = []; private = false; there = true;
   /** a connection that breaks before it says anything about the table */
   dropFirst = false;
   /** how long PlayOK's list, and the table, take to come */
@@ -32,7 +32,7 @@ class Server {
     if (i[0] === 1721) {
       const listed = this.there && !this.private;
       ws.push({ i: [18, 0], s: ["acorn1"] });
-      const list = () => ws.push({ i: [71, 4, 3, ...(listed ? [164, 1, 1, 1] : []), 170, 1, 1, 1], s: [...(listed ? ["5+1m, 9, x", ...this.names] : []), "15+1m", "kim", "lee"] });
+      const list = () => ws.push({ i: [71, 4, 3, ...this.dead.flatMap((t) => [t, 1, 1, 1]), ...(listed ? [164, 1, 1, 1] : []), 170, 1, 1, 1], s: [...this.dead.flatMap(() => ["5+1m, 9", "acorn1", "zoe"]), ...(listed ? ["5+1m, 9, x", ...this.names] : []), "15+1m", "kim", "lee"] });
       if (this.listMs) setTimeout(list, this.listMs); else list();
     }
     if (i[0] === 71) ws.push({ i: [73, 164, 0, 0, 0], s: ["5+1m, 9, x", "", ""] });
@@ -108,6 +108,11 @@ test("PlayOK after a restart: a new table asked for before PlayOK's list has com
     await assert.rejects(x.a.act("create_seek", { size: 9 }), /already playing/);
     assert.equal(x.a.overview[0].id, id); assert.ok(!sv.asked.some((i: any) => i[0] === 71)); await x.a.stop();
   }
+});
+
+test("PlayOK after a restart: old tables that don't answer don't use up the wait: the table from our log is asked first", async () => {
+  const sv = new Server(), { id, files } = await played(sv); sv.dead = [50, 51, 52]; const x = await boot(sv, files);
+  await assert.rejects(x.a.act("create_seek", { size: 9 }), /already playing/); assert.equal(x.a.overview[0].id, id); await x.a.stop();
 });
 
 test("PlayOK: a table asked for while we're being signed in isn't answered with 'save a login'", async () => {

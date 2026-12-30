@@ -510,7 +510,8 @@ export class PlayOK implements Adapter {
     const me = this.user.username.toLowerCase(), logged = await this.unfinished;
     const listed = [...this.tables].filter(([, tb]) => tb.black && tb.white && [tb.black, tb.white].some((n) => n.toLowerCase() === me)).map(([t]) => t);
     const ours = logged.filter((u) => [u.game.black?.name, u.game.white?.name].some((n) => String(n ?? "").toLowerCase() === me));
-    for (const t of new Set([...listed, ...ours.slice(0, 3).map((u) => pokTable(u.id))])) {
+    // (the newest one in our log first: a listed table that doesn't answer takes most of the time looked() waits)
+    for (const t of new Set([...ours.slice(0, 1).map((u) => pokTable(u.id)), ...listed, ...ours.slice(0, 3).map((u) => pokTable(u.id))])) {
       if (!here()) return;
       if (!Number.isInteger(t)) continue;
       const asking = this.asking = this.askTable(t, ws, ours.filter((u) => pokTable(u.id) === t));
