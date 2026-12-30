@@ -1605,6 +1605,8 @@ export class OGS implements Adapter {
         if (!g || g.phase !== "play" || !me) throw new Error("Plan moves only in a game you're playing");
         const line = Array.isArray(m.line) ? (m.line as unknown[]) : [];
         if (line.length % 2 || line.length > 40) throw new Error("Each move of theirs needs your reply");
+        // (made for an earlier position: OGS would play the answers in this one)
+        if (line.length && m.at !== undefined && m.at !== (g.moves || []).length) throw new Error("The game has moved on since: open Plan moves again");
         const W = pyInt(g.width ?? 19), H = pyInt(g.height ?? 19);
         const pts = line.map((p) => {
           const a = Array.isArray(p) ? p : [];

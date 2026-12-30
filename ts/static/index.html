@@ -5809,7 +5809,7 @@ function planMoves(g){
       plan.push([x,y]); draw(); };
     el.querySelector("#plundo").onclick=()=>{ if(!plan.length) return; plan.pop(); const par=rvNode(rv,rv.path.slice(0,-1)); par.ch.pop(); rv.path.pop(); draw(); };
     el.querySelector("#plx").onclick=()=>el.remove();
-    el.querySelector("#plsend").onclick=()=>gsubmit("Sending your plan","conditional_moves",{line:plan},"Plan sent ✓ OGS answers for you if they play it").then(()=>el.remove()).catch(()=>{});
+    el.querySelector("#plsend").onclick=()=>gsubmit("Sending your plan","conditional_moves",{line:plan,at:base},"Plan sent ✓ OGS answers for you if they play it").then(()=>el.remove()).catch(()=>{});
     el.querySelector("#plclear").onclick=()=>gsubmit("Clearing your plan","conditional_moves",{line:[]},"Plan cleared ✓").catch(()=>{});
   };
   draw();

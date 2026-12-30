@@ -1,9 +1,10 @@
-/** The Play forms and the Challenge dialog offer only what the server can be asked for. */
+/** The Play forms and the Challenge dialog offer only what the server can be asked for; a plan goes out only for its own position. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FIELD_TEXT, FIELDS } from "../src/fox";
 import { Hub } from "../src/hub";
 import { IGS } from "../src/igs";
+import { OGS } from "../src/ogs";
 import { fakePlatform } from "./fake";
 import { plain, run } from "./page";
 
@@ -47,4 +48,13 @@ test("Fox's automatch: each board's times are those its field has", () => {
 test("an IGS request isn't marked as ranked or unranked", () => {
   const a = new IGS(new Hub(fakePlatform([]).platform)); (a as any).requests.set("xena", { id: "r1", cmd: "match xena W 19 10 10", desc: "" });
   assert.equal(a.seeksMsg().seeks[0].ranked, null);
+});
+
+test("OGS: a plan made before the opponent's move isn't sent for the position after it; clearing one always goes", async () => {
+  const a: any = new OGS(new Hub(fakePlatform([]).platform)), sent: any[] = []; a.user = { id: 1 }; a.send = async (_c: string, d: any) => { sent.push(d); };
+  a.games.set(9, { phase: "play", width: 19, height: 19, players: { black: { id: 1 }, white: { id: 2 } }, moves: [[3, 3, 0]] });
+  const plan = (o: any) => a.act("conditional_moves", { game_id: 9, line: [[15, 15], [2, 5]], at: 1, ...o });
+  await plan({}); assert.deepEqual([sent.length, sent[0].move_number], [1, 1]);
+  a.games.get(9).moves.push([15, 3, 0]); await assert.rejects(plan({}), /moved on since/); assert.equal(sent.length, 1);
+  await plan({ line: [] }); assert.deepEqual(sent[1].conditional_moves, [null, {}]);
 });
