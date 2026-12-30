@@ -147,7 +147,7 @@ html,body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 [hidden]{display:none!important}
 .grid2>*{min-width:0}.grid2 input,.grid2 select{width:100%;min-width:0}
 #srvbar{flex-wrap:wrap;overflow:visible}
-.rvtabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center}.rvtab{display:inline-flex;align-items:center;background:#232931;border:1px solid #333c48;border-radius:99px;overflow:hidden}
+.rvtabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center}.rvtabs .b{min-height:40px}.rvtab{display:inline-flex;align-items:center;background:#232931;border:1px solid #333c48;border-radius:99px;overflow:hidden}
 .rvtab button{background:none;border:0;color:var(--dim);font:inherit;font-size:14px;padding:7px 4px 7px 12px;min-height:38px}.rvtab button+button{padding:7px 12px 7px 6px}
 .rvtab.on{background:#1f3a33;border-color:var(--accent)}.rvtab.on button{color:var(--text)}#rvboard svg{width:100%;height:auto;display:block}
 .mcard{padding:0}.mhead{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:12px 14px;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -6707,10 +6707,60 @@ function pmHistory(k,name){
 function renderReview(){ RV.late=false; renderStudy(); }
 /** News for the review on screen: drawn at once, or once the note being written is done */
 function rvNews(){ if(S.tab!=="review"||S.game) return; if(document.activeElement?.id==="rvcm") RV.late=true; else renderReview(); }
+const rvUsed=r=>r.used||r.created||0;
+/** What tells reviews with the same name apart, by id: the date, and a number too when that's the same */
+function rvNotes(){
+  const out=new Map(), group=(l,key)=>{ const m=new Map(); for(const r of l){ const k=key(r); if(m.has(k)) m.get(k).push(r); else m.set(k,[r]); } return m; };
+  const day=r=>{ const d=new Date(r.created||0); return d.toLocaleDateString(uiLoc(),{month:"short",day:"numeric",...(d.getFullYear()===new Date().getFullYear()?{}:{year:"numeric"})}); };
+  for(const l of group(RV.list,rvTitle).values()) if(l.length>1) for(const [d,g] of group(l,day)) g.forEach((r,i)=>out.set(r.id," · "+d+(g.length>1?` (${i+1})`:"")));
+  return out;
+}
+/** The reviews that have a tab: all when there are no more than six, else the open one and the three used last. The others are behind All reviews. */
+function rvTabs(rv){ const l=RV.list; if(l.length<=6) return l;
+  const last=l.filter(r=>r!==rv).sort((a,b)=>rvUsed(b)-rvUsed(a)).slice(0,3); return l.filter(r=>r===rv||last.includes(r)); }
+/** The tabs take two lines at most: those that don't fit, the ones not used for longest first, are behind All reviews too */
+function rvFit(){
+  const box=$(".rvtabs"), all=$("#rvall"); if(!box||!all) return;
+  const tabs=[...box.querySelectorAll(".rvtab")], rest=tabs.filter(t=>!t.classList.contains("on")).sort((a,b)=>a.dataset.rvu-b.dataset.rvu);
+  const lines=()=>{ let n=0, end=-1; for(const c of box.children) if(!c.hidden){ const b=c.offsetTop+c.offsetHeight; if(c.offsetTop>=end){ n++; end=b; } else end=Math.max(end,b); } return n; };
+  tabs.forEach(t=>{ t.hidden=false; }); all.hidden=tabs.length>=RV.list.length;
+  while(rest.length&&lines()>2){ rest.shift().hidden=true; all.hidden=false; }
+}
+window.addEventListener("resize",()=>{ if(S.tab==="review"&&!S.game) rvFit(); });
+const rvGoing=r=>!!(r.local&&r.local.kind==="net"&&!r.local.over);          // a Wi-Fi game still on
+function rvDrop(ids){
+  RV.list=RV.list.filter(r=>!ids.includes(r.id)); if(ids.includes(RV.cur)) RV.cur=RV.list[RV.list.length-1]?.id||null; rvSave(); renderReview();
+  toast(ids.length>1?"Reviews closed":"Review closed","ok"); }
+async function rvClose(id){ const r=RV.list.find(x=>x.id===id); if(!r) return;
+  if(await askConfirm(rvGoing(r)?"This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.":`Close the review “${rvTitle(r)+(rvNotes().get(id)||"")}”? Its variations and notes go with it (save it as SGF first to keep them).`,rvGoing(r)?"Close":"Close review")) rvDrop([id]); }
+/** Every review, the newest first: open one, close one, or several at once */
+function rvAllDialog(){
+  const picked=new Set(), el=sheet("rvadlg","All reviews",`<div class="row" style="gap:8px"><b class="grow">All reviews</b><label class="row" style="gap:8px;min-height:44px"><input type="checkbox" id="rvaall" style="width:22px;height:22px;flex:none;margin:0"><span>Select all</span></label></div>
+    <div id="rvalist" style="max-height:58vh;overflow:auto"></div><div class="actions"><button class="b danger" id="rvagone" disabled>Close selected</button><button class="b" id="rvax">Done</button></div>`);
+  const list=el.querySelector("#rvalist"), all=el.querySelector("#rvaall"), gone=el.querySelector("#rvagone"), can=()=>RV.list.filter(r=>!rvGoing(r));
+  const count=()=>{ gone.disabled=!picked.size; all.checked=picked.size>0&&picked.size===can().length; };
+  const draw=()=>{ const notes=rvNotes(), at=list.scrollTop; for(const id of picked) if(!can().some(r=>r.id===id)) picked.delete(id);
+    list.innerHTML=RV.list.slice().reverse().map(r=>{ const n=notes.get(r.id)||"", name=esc(rvTitle(r)+n); return `<div class="row" style="gap:8px;padding:5px 0;border-bottom:1px solid var(--line)"><input type="checkbox" id="rva_${r.id}" data-rva="${r.id}" aria-label="${name}" style="width:22px;height:22px;flex:none;margin:0 4px"${picked.has(r.id)?" checked":""}${rvGoing(r)?" disabled":""}>
+      <button class="b${r.id===RV.cur?" pri":""}" data-rvo="${r.id}" style="flex:1;min-width:0;text-align:left;overflow-wrap:anywhere">${esc(rvTitle(r))}${n?`<span data-noi18n>${esc(n)}</span>`:""} <span data-noi18n style="font-weight:400;font-size:13px">· ${esc(trT("move {0}",mainMoves(r).length))}</span></button><button class="b" data-rvd="${r.id}" aria-label="Close ${name}">×</button></div>`; }).join("");
+    list.scrollTop=at; count(); };
+  const changed=()=>{ if(!el.isConnected) return; if(RV.list.length) draw(); else el.remove(); };
+  all.onchange=()=>{ picked.clear(); if(all.checked) for(const r of can()) picked.add(r.id); draw(); };
+  list.addEventListener("change",e=>{ const id=e.target.dataset.rva; if(!id) return; if(e.target.checked) picked.add(id); else picked.delete(id); count(); });
+  list.addEventListener("click",async e=>{ const b=e.target.closest("button"); if(!b) return;
+    if(b.dataset.rvd){ await rvClose(b.dataset.rvd); return changed(); }
+    if(!RV.list.some(r=>r.id===b.dataset.rvo)) return changed();            // (closed in another window)
+    RV.cur=b.dataset.rvo; RV.est=false; rvSave(); el.remove(); renderReview(); });
+  gone.onclick=async()=>{ const l=()=>can().filter(r=>picked.has(r.id));
+    if(l().some(rvOwn)&&!await askConfirm("Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).","Close reviews")) return;
+    const ids=l().map(r=>r.id); if(ids.length) rvDrop(ids); changed(); };
+  el.querySelector("#rvax").onclick=()=>el.remove(); draw();
+}
 function renderReviewInner(head){
   const el=$("#v-review"); if(!el) return;
   const rv=RV.cur==="__new"?null:(rvNow()||RV.list[RV.list.length-1]||null); if(rv) RV.cur=rv.id;
-  const chips=(head||"")+`<div class="rvtabs">${RV.list.map(r=>`<span class="rvtab${r===rv?" on":""}"><button data-rv="${r.id}">${esc(rvTitle(r))}${r.src&&r.src.live?' <span class="sd ok"></span>':""}</button><button data-rvx="${r.id}" aria-label="Close ${esc(rvTitle(r))}">×</button></span>`).join("")}
+  const notes=rvNotes(), tabs=rvTabs(rv);
+  const chips=(head||"")+`<div class="rvtabs">${tabs.map(r=>{ const n=notes.get(r.id)||""; return `<span class="rvtab${r===rv?" on":""}" data-rvu="${rvUsed(r)}"><button data-rv="${r.id}">${esc(rvTitle(r))}${n?`<span data-noi18n>${esc(n)}</span>`:""}${r.src&&r.src.live?' <span class="sd ok"></span>':""}</button><button data-rvx="${r.id}" aria-label="Close ${esc(rvTitle(r)+n)}">×</button></span>`; }).join("")}
+    <button class="b" id="rvall" data-noi18n${tabs.length<RV.list.length?"":" hidden"}>${esc(trT("All reviews ({0})",RV.list.length))}</button>
     <button class="b" id="rvnew">+ New</button></div>`;
   // a game on this device: its own board and buttons, and the tabs above it work as on any review (gobana-reports#17:
   // they were never bound here, so tapping another tab, × or + New did nothing)
@@ -6759,10 +6809,9 @@ function rvGo(rv,path){ while(!rvNode(rv,path)) path=path.slice(0,-1);         /
   rv.path=path; rvSave(); renderReview(); }
 function rvBind(rv,pos){
   document.querySelectorAll("[data-rv]").forEach(b=>b.onclick=()=>{ RV.cur=b.dataset.rv; RV.est=false; rvSave(); renderReview(); });
-  document.querySelectorAll("[data-rvx]").forEach(b=>b.onclick=async()=>{ const r=RV.list.find(x=>x.id===b.dataset.rvx); if(!r) return;
-    const on=r.local&&r.local.kind==="net"&&!r.local.over;          // (closing it doesn't end the game)
-    if(!await askConfirm(on?"This Wi-Fi game is still going on. Closing it here doesn't end it: it comes back with the next move, without your notes.":`Close the review “${rvTitle(r)}”? Its variations and notes go with it (save it as SGF first to keep them).`,on?"Close":"Close review")) return;
-    RV.list=RV.list.filter(x=>x!==r); if(RV.cur===r.id) RV.cur=RV.list[RV.list.length-1]?.id||null; rvSave(); renderReview(); toast("Review closed","ok"); });
+  document.querySelectorAll("[data-rvx]").forEach(b=>b.onclick=()=>rvClose(b.dataset.rvx));
+  const all=$("#rvall"); if(all) all.onclick=rvAllDialog;
+  rvFit(); if(I18N.lang!=="en") requestAnimationFrame(rvFit);              // (the names are put in the page's language after this)
   const nw=$("#rvnew"); if(nw) nw.onclick=()=>{ RV.cur="__new"; RV.est=false; renderReview(); };
   document.querySelectorAll("[data-rvb]").forEach(b=>b.onclick=()=>{ const n=+b.dataset.rvb; rvAdd(newReview({W:n,H:n,komi:n===19?6.5:n===13?6.5:5.5,title:`Empty ${n}×${n}`})); renderReview(); });
   const op=$("#rvopen"), fi=$("#rvfile");

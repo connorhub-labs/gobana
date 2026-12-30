@@ -3410,5 +3410,12 @@
 "Closed a review you hadn't used for a while ({0}) to make room": "Đã đóng một bản phân tích lâu không dùng ({0}) để lấy chỗ",
 "Annulled": "Đã hủy kết quả",
 "the download was damaged (its checksum didn't match): try again": "tệp tải về bị hỏng (mã kiểm tra không khớp): hãy thử lại",
-"couldn't keep the file": "không lưu được tệp"
+"couldn't keep the file": "không lưu được tệp",
+"All reviews": "Tất cả bản xem lại",
+"All reviews ({0})": "Tất cả bản xem lại ({0})",
+"Select all": "Chọn tất cả",
+"Close selected": "Đóng mục đã chọn",
+"Close reviews": "Đóng các bản xem lại",
+"Reviews closed": "Đã đóng các bản xem lại",
+"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "Đóng các bản xem lại đã chọn? Ít nhất một bản có ghi chú hoặc biến của bạn, hoặc là ván chơi trên thiết bị này. Những bản đó không thể mở lại (hãy lưu thành SGF trước nếu muốn giữ)."
 }

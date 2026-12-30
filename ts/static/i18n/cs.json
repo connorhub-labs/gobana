@@ -3410,5 +3410,12 @@
 "Closed a review you hadn't used for a while ({0}) to make room": "Kvůli uvolnění místa byl zavřen déle nepoužívaný rozbor ({0})",
 "Annulled": "Anulováno",
 "the download was damaged (its checksum didn't match): try again": "stažený soubor byl poškozený (nesouhlasil kontrolní součet): zkus to znovu",
-"couldn't keep the file": "soubor se nepodařilo uložit"
+"couldn't keep the file": "soubor se nepodařilo uložit",
+"All reviews": "Všechny rozbory",
+"All reviews ({0})": "Všechny rozbory ({0})",
+"Select all": "Vybrat vše",
+"Close selected": "Zavřít vybrané",
+"Close reviews": "Zavřít rozbory",
+"Reviews closed": "Rozbory zavřeny",
+"Close the selected reviews? At least one has your own notes or variations, or is a game played on this device. Those can't be opened again (save them as SGF first to keep them).": "Zavřít vybrané rozbory? Aspoň jeden obsahuje tvoje poznámky nebo varianty, nebo je to partie hraná na tomto zařízení. Takové už nepůjde znovu otevřít (chceš-li si je nechat, ulož je nejdřív jako SGF)."
 }
