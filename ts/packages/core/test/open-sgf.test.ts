@@ -19,12 +19,12 @@ function load(hash = "", answer: any = null) {
     tr: (s: string) => s, trT: (k: string, ...v: unknown[]) => k.replace(/\{(\d+)\}/g, (_, i) => String(v[+i] ?? "")),
     toast: (t: string, kind: string) => toasts.push([kind, t]),
     sgfToReview: (text: string, name: string) => { if (!text.includes("(;")) throw new Error("no game record in it"); return { text, name }; },
-    closeGame: () => {}, showTab: (t: string) => tabs.push(t), rvAdd: (v: any) => added.push(v), renderReview: () => {},
+    closeGame: () => {}, showTab: (t: string) => tabs.push(t), rvAdd: (v: any, _keep: boolean, said: any) => { added.push(v); toasts.push([said.kind, said.text]); }, renderReview: () => {},
     fetch: async (url: string, o: any) => { fetched.push([url, o.method, JSON.parse(o.body)]); return { json: async () => answer }; },
     setTimeout: (f: Function) => timers.push(f), addEventListener: () => {}, JSON,
   };
   ctx.window = ctx;
-  ctx.openedSgf = (_v: any, name: string) => `Opened ${name} ✓`;
+  ctx.openedSgf = (_v: any, name: string) => ({ text: `Opened ${name} ✓`, kind: "ok", ms: 2600 });
   vm.createContext(ctx);
   vm.runInContext(cut("/* A .sgf file opened with Gobana (gobana-reports#36)", "const PROFILE_URL="), ctx);
   return { ctx, toasts, added, tabs, fetched, run: async () => { for (const f of timers) await f(); await new Promise((r) => setImmediate(r)); } };

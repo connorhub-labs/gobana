@@ -4202,8 +4202,11 @@ function rvMerge(){
   rvCut();
   return changed;
 }
-/** Twelve reviews at most: one goes (rvOldest), and it says so */
-function rvCut(added){ while(RV.list.length>12){ const old=RV.list.splice(rvOldest(added),1)[0]; toast(trT("Closed a review you hadn't used for a while ({0}) to make room",rvTitle(old)),"wait",7000); } }
+/** Over twelve reviews, one goes (rvOldest) and it says so, together with what the caller has to say; more than twelve stay
+ *  when there's something of the person's own in them. */
+function rvCut(added,said){ const gone=[];
+  for(let i;RV.list.length>12&&(i=rvOldest(added))>=0;) gone.push(trT("Closed a review you hadn't used for a while ({0}) to make room",rvTitle(RV.list.splice(i,1)[0])));
+  if(gone.length||said) toast([...(said?[said.text]:[]),...gone].join(" "),gone.length?"wait":said.kind,gone.length?7000:said.ms); }
 window.addEventListener("storage",e=>{ if(e.key==="cg_reviews"&&rvMerge()&&S.tab==="review"&&!S.game&&(RV.mode||"reviews")==="reviews"&&(document.activeElement?.id==="rvcm"||!/TEXTAREA|INPUT/.test(document.activeElement?.tagName||""))) rvNews(); });
 let rvSaveT=0;
 function rvSave(){ clearTimeout(rvSaveT); rvSaveT=setTimeout(rvSaveNow,300); }
@@ -4254,19 +4257,17 @@ function rvSig(rv){ let h=0; const add=s=>{ for(let i=0;i<s.length;i++) h=(h*31+
   return h; }
 /** Is there something of the person's own in it, that opening the game or the file again wouldn't bring back? */
 const rvOwn=rv=>rvSig(rv)!==(rv.sig||0)||!rv.src?.server&&!rv.src?.file&&rv.root.ch.length>0;
-/** The review to close when there are too many: not the one shown, the one just added, nor a Wi-Fi game still going. One
- *  with nothing of the person's own first, then the one not used for the longest time (one used in the last ten minutes
- *  only when there's no other: it may be open in another window). */
-function rvOldest(added){ const l=RV.list, now=Date.now(), used=r=>r.used||r.created||0;
-  const can=l.filter(r=>r.id!==RV.cur&&r.id!==added&&!(r.local&&r.local.gid&&!r.local.over)), late=r=>now-used(r)<600000?1:0;
-  if(!can.length) return l.findIndex(r=>r.id!==RV.cur);
-  const own=new Map(can.map(r=>[r,rvOwn(r)?1:0]));
-  return l.indexOf(can.reduce((a,b)=>(late(b)-late(a)||own.get(b)-own.get(a)||used(b)-used(a))<0?b:a)); }
-/** keep: the one on screen stays there */
-function rvAdd(rv,keep){
+/** The review to close when there are too many (-1: none): not the one shown, the one just added, nor a Wi-Fi game still
+ *  going, and never one with something of the person's own. The one not used for the longest time (one used in the last ten
+ *  minutes only for a new one and when there's no other: it may be open in another window, or be looked at in turns). */
+function rvOldest(added){ const l=RV.list, now=Date.now(), used=r=>r.used||r.created||0, late=r=>now-used(r)<600000?1:0;
+  const can=l.filter(r=>r.id!==RV.cur&&r.id!==added&&!(r.local&&r.local.gid&&!r.local.over)&&!rvOwn(r)&&(added||!late(r)));
+  return can.length?l.indexOf(can.reduce((a,b)=>(late(b)-late(a)||used(b)-used(a))<0?b:a)):-1; }
+/** keep: the one on screen stays there; said: {text, kind, ms}, what to say about it */
+function rvAdd(rv,keep,said){
   rv.used=Date.now(); rv.sig=rvSig(rv);
   RV.list.push(rv); if(!keep||!RV.cur) RV.cur=rv.id;
-  rvCut(rv.id); rvSave();
+  rvCut(rv.id,said); rvSave();
 }
 /* the game's moves as the main line; new moves of a live game are added as they come */
 function rvSync(rv,g){
@@ -4393,7 +4394,9 @@ function sgfText(buf){
   return (ca&&!/^utf-?8$/i.test(ca)?read(ca,true)??read(ca):null)??read(own,true)??read("gb18030",true)??read("utf-8");
 }
 /** What to say once a record is open: which game it is when the file holds several */
-const openedSgf=(v,name)=>{ const n=v.more||0; delete v.more; if(v.src?.odd) return trT("{0} is damaged or cut short. What could be read is open, up to move {1}.",name,rvMain(v).length); return n?trT("Opened {0} ✓ The file holds {1} games: this is the first.",name,n+1):trT("Opened {0} ✓",name); };
+const openedSgf=(v,name)=>{ const n=v.more||0, odd=v.src?.odd; delete v.more;
+  const text=odd?trT("{0} is damaged or cut short. What could be read is open, up to move {1}.",name,rvMain(v).length):n?trT("Opened {0} ✓ The file holds {1} games: this is the first.",name,n+1):trT("Opened {0} ✓",name);
+  return {text,kind:odd?"wait":"ok",ms:text.length>60?6000:2600}; };
 /** The first node's properties that a review has a place of its own for */
 const SGF_OWN=/^(GM|FF|CA|AP|SZ|GN|PB|BR|PW|WR|KM|RU|RE|DT|PL|AB|AW|AE|B|W|C|TR|SQ|CR|MA|LB)$/;
 function sgfToReview(text,fname){
@@ -5639,7 +5642,7 @@ function openSgfIn(r){
   if(!r||(!r.b64&&!r.text&&!r.error)) return;
   if(r.error) return toast(trT("Couldn't open that game record: {0}",tr(r.error)),"bad",8000);
   const name=String(r.name||"game.sgf");
-  try{ const v=sgfToReview(r.b64?sgfText(Uint8Array.from(atob(r.b64),c=>c.charCodeAt(0))):String(r.text),name), said=openedSgf(v,name); closeGame(true); RV.mode="reviews"; showTab("review"); rvAdd(v); renderReview(); toast(said,v.src?.odd?"wait":"ok",said.length>60?6000:2600); }
+  try{ const v=sgfToReview(r.b64?sgfText(Uint8Array.from(atob(r.b64),c=>c.charCodeAt(0))):String(r.text),name), said=openedSgf(v,name); closeGame(true); RV.mode="reviews"; showTab("review"); rvAdd(v,false,said); renderReview(); }
   catch(e){ toast(trT("Couldn't open that game record: {0}",e.message||e),"bad",8000); }
 }
 window.GobanaOpenSgf=openSgfIn;
@@ -6685,7 +6688,7 @@ function rvBind(rv,pos){
   document.querySelectorAll("[data-rvb]").forEach(b=>b.onclick=()=>{ const n=+b.dataset.rvb; rvAdd(newReview({W:n,H:n,komi:n===19?6.5:n===13?6.5:5.5,title:`Empty ${n}×${n}`})); renderReview(); });
   const op=$("#rvopen"), fi=$("#rvfile");
   if(op&&fi){ op.onclick=()=>fi.click(); fi.onchange=async()=>{ const f=fi.files[0]; if(!f) return; toast(`Opening ${f.name}…`,"wait",0);
-    try{ if(f.size>2e6) throw new Error("that file is too big for a game record"); const v=sgfToReview(sgfText(await f.arrayBuffer()),f.name), said=openedSgf(v,f.name); rvAdd(v); toast(said,v.src?.odd?"wait":"ok",said.length>60?6000:2600); renderReview(); }
+    try{ if(f.size>2e6) throw new Error("that file is too big for a game record"); const v=sgfToReview(sgfText(await f.arrayBuffer()),f.name), said=openedSgf(v,f.name); rvAdd(v,false,said); renderReview(); }
     catch(e){ toast("Couldn't open it: "+e.message,"bad",7000); } fi.value=""; }; }
   if(!rv) return;
   const node=pos.node||rv.root;

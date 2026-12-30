@@ -76,7 +76,7 @@ test("SGF files from other programs: komi, stones set up later, several games, o
   assert.equal(rv.komi, 7.5); assert.equal(rv.firstColor, 2);
   assert.deepEqual(plain([count([]), count([0]), count([0, 0]), count([0, 0, 0])]), [[1, 1], [1, 2], [2, 2], [2, 3]]);
   const out = c.reviewSgf(rv); assert.equal(c.reviewSgf(open(out)), out);
-  const two = open("(;SZ[9];B[aa])\n(;SZ[9];B[bb])"); assert.match(c.openedSgf(two, "x.sgf"), /2 games/); assert.equal(two.more, undefined);
+  const two = open("(;SZ[9];B[aa])\n(;SZ[9];B[bb])"); assert.match(c.openedSgf(two, "x.sgf").text, /2 games/); assert.equal(two.more, undefined);
   assert.equal(open("(;SZ[19]AB[dd][pp])").firstColor, 2);
   const bytes = (...p: (string | number[])[]) => Uint8Array.from(p.flatMap((x) => (typeof x === "string" ? [...Buffer.from(x, "latin1")] : x)));
   assert.match(c.sgfText(bytes("(;CA[GB2312]PB[", [0xbf, 0xc2, 0xbd, 0xe0], "])")), /PB\[柯洁\]/);
@@ -152,7 +152,7 @@ test("what a file says about its game stays in it: event, place, time, text, lon
 });
 
 test("SGF files with a first move in the first node, damaged ones, and files that are none", () => {
-  const c = run(RVF), open = (s: string) => { const rv = c.sgfToReview(s, "x.sgf"); return [c.rvMain(rv).length, rv.firstColor, c.openedSgf(rv, "x.sgf")]; };
+  const c = run(RVF), open = (s: string) => { const rv = c.sgfToReview(s, "x.sgf"); return [c.rvMain(rv).length, rv.firstColor, c.openedSgf(rv, "x.sgf").text]; };
   const bad = (n: number) => `x.sgf is damaged or cut short. What could be read is open, up to move ${n}.`, good = "Opened x.sgf ✓";
   assert.deepEqual(open("(;SZ[9]B[ee]C[first];W[cc];B[gg];W[dd])"), [4, 1, good]);
   assert.deepEqual(open("(;SZ[9]AB[aa]W[ee](;B[cc])(;B[dd]))"), [2, 2, good]);

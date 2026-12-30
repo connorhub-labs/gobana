@@ -51,7 +51,7 @@ test("the day streak is over once a day was missed", () => {
 const RVS = ["newReview", "rvStored", "rvJson", "rvKnown", "rvNode", "rvKey", "rvMoves", "rvFind", "rvMerge", "rvCut", "rvSaveT", "rvSave", "rvSaveNow", "rvSig", "rvOwn", "rvOldest", "rvTitle", "PNAMES", "pName", "rvAdd"];
 const node = (x: number, o = {}) => ({ m: [x, x], c: 1, ch: [], mk: {}, cm: "", ...o });
 
-test("a 13th review closes the one not used for longest, and one with nothing of your own in it first", () => {
+test("a 13th review closes the one not used for longest, and never one with something of your own in it", () => {
   const c = run(RVS), ids = () => plain(c.RV.list.map((r: any) => r.id)), H = 3600e3, now = Date.now();
   const add = (id: string, src: object = { server: "ogs", id }, keep = false) => c.rvAdd(c.newReview({ id, title: id, W: 9, H: 9, src }), keep);
   for (let i = 0; i < 12; i++) add("g" + i);
@@ -60,13 +60,23 @@ test("a 13th review closes the one not used for longest, and one with nothing of
   c.RV.list[1].root.cm = "my note"; c.RV.list[2].root.ch.push(node(2));  // notes; a variation of one's own
   add("new1"); assert.equal(ids().includes("g3"), false); assert.match(c.toasts.at(-1), /\(g3\)/);
   for (const r of c.RV.list) if (r.id !== "g1") r.root.cm = "note"; c.RV.list.at(-1).used = now - 2 * H;
-  add("new2", undefined, true);                                        // a game that came by itself: not the one closed
-  assert.ok(ids().includes("new2")); assert.equal(ids().includes("g1"), false, "all have notes: the one unused for longest");
+  const n = c.toasts.length; add("new2", undefined, true);             // a game that came by itself: not the one closed
+  assert.equal(ids().length, 13); assert.ok(ids().includes("new2")); assert.ok(ids().includes("g1"), "all have notes: none goes"); assert.equal(c.toasts.length, n);
   // a file's own notes and variations aren't the person's
   const f = c.newReview({ id: "f", src: { file: "a.sgf" } }); f.root.cm = "from the file"; f.root.ch.push(node(1), node(2)); f.sig = c.rvSig(f); assert.equal(c.rvOwn(f), false);
   f.root.ch[0].cm = "mine"; assert.equal(c.rvOwn(f), true);
   // a game played on this device is nowhere else
   const l = c.newReview({ id: "l" }); assert.equal(c.rvOwn(l), false); l.root.ch.push(node(1, { main: true })); assert.equal(c.rvOwn(l), true);
+});
+
+test("a dozen files opened within minutes don't push out last week's notes, and what was closed is said with what was opened", () => {
+  const c = run(RVS), names = () => plain(c.RV.list.map((r: any) => r.title)), now = Date.now();
+  const add = (title: string) => c.rvAdd(c.newReview({ title, W: 9, H: 9, src: { file: title } }), false, { text: `Opened ${title} ✓`, kind: "ok", ms: 2600 });
+  for (let i = 0; i < 3; i++) { add("old" + i); const r = c.RV.list.at(-1); r.root.cm = "my note"; r.used = now - 7 * 86400e3; }
+  for (let i = 0; i < 12; i++) { add("new" + i); c.RV.list.at(-1).used = now - (12 - i) * 20e3; }
+  assert.equal(names().length, 12); assert.deepEqual(names().slice(0, 3), ["old0", "old1", "old2"]);
+  assert.equal(c.toasts[0], "Opened old0 ✓");
+  assert.match(c.toasts.at(-1), /^Opened new11 ✓ Closed a review you hadn't used for a while \(new\d+\) to make room$/);
 });
 
 test("a review opened in one window counts as used in the other", () => {
