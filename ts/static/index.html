@@ -3490,47 +3490,6 @@ function kbInit(){
 /** The board has the keyboard again after a question, with its cursor as it was */
 function kbBack(){ const el=$("#boardwrap"); if(!el) return; KB.ptr=!KB.back; el.focus({preventScroll:true}); }
 kbInit();
-/* The boards of Study and of games on this device, the same way: Tab, arrows, Enter. Such a board is drawn anew after each
-   step, so a new drawing takes the keyboard over from the one it replaces. */
-const RB={on:false,had:false,ptr:false,x:0,y:0,last:"",n:0,seen:new Map()};
-const rbEl=()=>[...document.querySelectorAll("#rsvg")].filter(e=>e.getClientRects().length).pop()||null;
-const rbAt=el=>RB.seen.get(+el.dataset.n);
-/** The points the drawing shows (a problem shows only its part of the board) */
-function rbIn(el){ const v=el.viewBox.baseVal, {rv}=rbAt(el); return {x0:Math.max(0,Math.ceil((v.x-15)/30)),y0:Math.max(0,Math.ceil((v.y-15)/30)),x1:Math.min(rv.W-1,Math.floor((v.x+v.width-45)/30)),y1:Math.min(rv.H-1,Math.floor((v.y+v.height-45)/30))}; }
-function rbText({rv,pos,est},x,y){
-  const v=pos.b[y][x], p=LET[x]+(rv.H-y); let t=trT(v===1?"{0}, black stone":v===2?"{0}, white stone":"{0}, empty",p);
-  if(pos.last&&pos.last[0]===x&&pos.last[1]===y) t=trT("{0}, last move",t);
-  if(v&&est&&est.dead.has(x+","+y)) t=trT("{0}, marked dead",t);
-  return t;
-}
-function rbDraw(el){ const r=el.querySelector("#rcur"); if(!r) return; r.setAttribute("x",30+RB.x*30-14.1); r.setAttribute("y",30+RB.y*30-14.1); r.setAttribute("visibility",RB.on?"visible":"hidden"); }
-/** The board has the keyboard: on the last move or in the middle, or where the cursor was in the drawing before it (again) */
-function rbFocus(el,again){
-  const at=rbAt(el); if(!at) return; const q=rbIn(el), l=at.pos.last&&at.pos.last[0]>=0?at.pos.last:null, last=l?l.join():"";
-  if(!again){ RB.x=l?l[0]:(q.x0+q.x1)>>1; RB.y=l?l[1]:(q.y0+q.y1)>>1; }
-  RB.x=Math.max(q.x0,Math.min(q.x1,RB.x)); RB.y=Math.max(q.y0,Math.min(q.y1,RB.y)); RB.on=RB.had=true; RB.el=el; rbDraw(el);
-  kbSay(again&&l&&last!==RB.last?rbText(at,l[0],l[1]):rbText(at,RB.x,RB.y)); RB.last=last;      // (the answer to your move is read out)
-}
-/** A board is about to be drawn: once it's on the page it has the keyboard, if the one before it had */
-function rbKeep(){
-  if(!RB.had) return;
-  setTimeout(()=>{ const el=rbEl(), a=document.activeElement; if(!RB.had||!el||a&&a!==document.body&&a!==el) return; RB.again=true; if(a===el) rbFocus(el,true); else el.focus({preventScroll:true}); RB.again=false; },0);
-}
-document.addEventListener("focusin",e=>{ if(e.target.id!=="rsvg"){ RB.had=RB.on=false; return; } if(!RB.ptr) rbFocus(e.target,RB.again||RB.had&&RB.el===e.target); });
-document.addEventListener("focusout",e=>{ if(e.target.id==="rsvg"){ RB.on=false; rbDraw(e.target); } });
-document.addEventListener("pointerdown",e=>{ RB.ptr=true; RB.had=false; if(RB.on){ RB.on=false; const el=rbEl(); if(el) rbDraw(el); } },true);
-document.addEventListener("keydown",e=>{
-  if(e.key==="Tab") RB.ptr=false;
-  const el=e.target; if(!el||el.id!=="rsvg"||e.altKey||e.ctrlKey||e.metaKey||!rbAt(el)) return;
-  const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key], enter=e.key==="Enter"||e.key===" ";
-  if(!enter&&!(d&&RB.on)) return;
-  e.preventDefault(); e.stopPropagation(); if(enter&&e.repeat) return;
-  if(!RB.on){ RB.ptr=false; return rbFocus(el); }
-  if(d){ const q=rbIn(el); RB.x=Math.max(q.x0,Math.min(q.x1,RB.x+d[0])); RB.y=Math.max(q.y0,Math.min(q.y1,RB.y+d[1])); rbDraw(el); return kbSay(rbText(rbAt(el),RB.x,RB.y)); }
-  // what a tap there does
-  const p=el.createSVGPoint(); p.x=30+RB.x*30; p.y=30+RB.y*30; const s=p.matrixTransform(el.getScreenCTM());
-  el.querySelector("#rhit").dispatchEvent(new MouseEvent("click",{bubbles:true,clientX:s.x,clientY:s.y}));
-},true);
 /* ---------- zoom and pan on the game board (gobana-reports#51) ----------
    Two fingers pinch to zoom (up to 4×) around the point between them; one finger drags the board while it's zoomed
    in (not zoomed, it scrolls the page as before); "Whole board" goes back. On a computer, a trackpad pinch (or
@@ -4656,6 +4615,47 @@ async function saveBoardPicture(svg,name,how){
   catch(e){ toast("Couldn't make the picture: "+(e.message||e),"bad",6000); return; }
   await saveBinary(name,b64,"image/png",how||"save");
 }
+/* The boards of Study and of games on this device, the same way: Tab, arrows, Enter. Such a board is drawn anew after each
+   step, so a new drawing takes the keyboard over from the one it replaces. */
+const RB={on:false,had:false,ptr:false,x:0,y:0,last:"",n:0,seen:new Map()};
+const rbEl=()=>[...document.querySelectorAll("#rsvg")].filter(e=>e.getClientRects().length).pop()||null;
+const rbAt=el=>RB.seen.get(+el.dataset.n);
+/** The points the drawing shows (a problem shows only its part of the board) */
+function rbIn(el){ const v=el.viewBox.baseVal, {rv}=rbAt(el); return {x0:Math.max(0,Math.ceil((v.x-15)/30)),y0:Math.max(0,Math.ceil((v.y-15)/30)),x1:Math.min(rv.W-1,Math.floor((v.x+v.width-45)/30)),y1:Math.min(rv.H-1,Math.floor((v.y+v.height-45)/30))}; }
+function rbText({rv,pos,est},x,y){
+  const v=pos.b[y][x], p=LET[x]+(rv.H-y); let t=trT(v===1?"{0}, black stone":v===2?"{0}, white stone":"{0}, empty",p);
+  if(pos.last&&pos.last[0]===x&&pos.last[1]===y) t=trT("{0}, last move",t);
+  if(v&&est&&est.dead.has(x+","+y)) t=trT("{0}, marked dead",t);
+  return t;
+}
+function rbDraw(el){ const r=el.querySelector("#rcur"); if(!r) return; r.setAttribute("x",30+RB.x*30-14.1); r.setAttribute("y",30+RB.y*30-14.1); r.setAttribute("visibility",RB.on?"visible":"hidden"); }
+/** The board has the keyboard: on the last move or in the middle, or where the cursor was in the drawing before it (again) */
+function rbFocus(el,again){
+  const at=rbAt(el); if(!at) return; const q=rbIn(el), l=at.pos.last&&at.pos.last[0]>=0?at.pos.last:null, last=l?l.join():"";
+  if(!again){ RB.x=l?l[0]:(q.x0+q.x1)>>1; RB.y=l?l[1]:(q.y0+q.y1)>>1; }
+  RB.x=Math.max(q.x0,Math.min(q.x1,RB.x)); RB.y=Math.max(q.y0,Math.min(q.y1,RB.y)); RB.on=RB.had=true; RB.el=el; rbDraw(el);
+  kbSay(again&&l&&last!==RB.last?rbText(at,l[0],l[1]):rbText(at,RB.x,RB.y)); RB.last=last;      // (the answer to your move is read out)
+}
+/** A board is about to be drawn: once it's on the page it has the keyboard, if the one before it had */
+function rbKeep(){
+  if(!RB.had) return;
+  setTimeout(()=>{ const el=rbEl(), a=document.activeElement; if(!RB.had||!el||a&&a!==document.body&&a!==el) return; RB.again=true; if(a===el) rbFocus(el,true); else el.focus({preventScroll:true}); RB.again=false; },0);
+}
+document.addEventListener("focusin",e=>{ if(e.target.id!=="rsvg"){ RB.had=RB.on=false; return; } if(!RB.ptr) rbFocus(e.target,RB.again||RB.had&&RB.el===e.target); });
+document.addEventListener("focusout",e=>{ if(e.target.id==="rsvg"){ RB.on=false; rbDraw(e.target); } });
+document.addEventListener("pointerdown",e=>{ RB.ptr=true; RB.had=false; if(RB.on){ RB.on=false; const el=rbEl(); if(el) rbDraw(el); } },true);
+document.addEventListener("keydown",e=>{
+  if(e.key==="Tab") RB.ptr=false;
+  const el=e.target; if(!el||el.id!=="rsvg"||e.altKey||e.ctrlKey||e.metaKey||!rbAt(el)) return;
+  const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key], enter=e.key==="Enter"||e.key===" ";
+  if(!enter&&!(d&&RB.on)) return;
+  e.preventDefault(); e.stopPropagation(); if(enter&&e.repeat) return;
+  if(!RB.on){ RB.ptr=false; return rbFocus(el); }
+  if(d){ const q=rbIn(el); RB.x=Math.max(q.x0,Math.min(q.x1,RB.x+d[0])); RB.y=Math.max(q.y0,Math.min(q.y1,RB.y+d[1])); rbDraw(el); return kbSay(rbText(rbAt(el),RB.x,RB.y)); }
+  // what a tap there does
+  const p=el.createSVGPoint(); p.x=30+RB.x*30; p.y=30+RB.y*30; const s=p.matrixTransform(el.getScreenCTM());
+  el.querySelector("#rhit").dispatchEvent(new MouseEvent("click",{bubbles:true,clientX:s.x,clientY:s.y}));
+},true);
 /* the app on Android: saved in the background to Pictures/Gobana (a picture; then opened in the image viewer) or
    Download/Gobana, with no file picker (that left the app and could leave an empty file: gobana-reports#35) */
 async function saveMedia(name,mime,ext,data,open){
