@@ -29,7 +29,7 @@ function json(obj, status = 200) {
 function redact(t) {
   return t
     // (the app has the same line: ts/packages/core/src/report.ts, EMAIL)
-    .replace(/(?<![\p{L}\p{N}\p{M}_.+%!#'&\/~-])[\p{L}\p{N}\p{M}_.+%!#'&\/~-]+@(?:[\p{L}\p{N}\p{M}_-]+\.)+(?!(?:png|jpe?g|gif|svg|webp|js|ts|css|json)(?![\p{L}\p{N}]))(?:xn--[a-z0-9-]+|[\p{L}\p{M}]{2,})/giu, "<email>")
+    .replace(/(?<![\p{L}\p{N}\p{M}_.+%!#'&\/~-])[\p{L}\p{N}\p{M}_.+%!#'&\/~-]+(?:@|%40|＠)(?:[\p{L}\p{N}\p{M}_-]+\.)+(?!(?:png|jpe?g|gif|svg|webp|js|ts|css|json)(?![\p{L}\p{N}]))(?:xn--[a-z0-9-]+|[\p{L}\p{M}]{2,})/giu, "<email>")
     .replace(/\b(eyJ[\w-]+\.[\w-]+\.[\w-]+|[A-Za-z0-9_\-]{40,})\b/g, "<token>")
     // any drive, single or doubled backslashes, names with spaces
     .replace(/(?:\b[a-z]:[\\/]+Users|(?<![\w.])\/(?:Users|home))[\\/]+(?:[^\\/:*?"<>|\r\n]{1,64}(?=[\\/])|[^\\/:*?"<>|\s]{1,64})/gi, "~")
