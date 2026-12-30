@@ -1,37 +1,34 @@
 # Changelog
 
-ConnorGo checks this file and the version in `pyproject.toml` to tell you about updates (Me → Updates).
+Gobana checks this file and the version in `pyproject.toml` to tell you about updates (Me → Updates).
 To release: on a branch, add a `## x.y.z` section at the top with short bullet points people will read and bump
 `version` in `pyproject.toml` to match, then open a pull request into `main` and merge it once its checks pass. Every
 install sees it within a day.
 
 ## 1.0.0
 
-- **While Gobana is in testing, there's a Report button on every screen** (in the top bar, on cards, and in a game in
+- **ConnorGo is now called Gobana.** Your logins, settings and games move along by themselves.
+- **While Gobana is in testing, there's a 🐞 Bug button on every screen** (in the top bar, on cards, and in a game in
   place of Log). It takes a picture of the whole screen, asks what's wrong, and sends both with that screen's log (a
   game's connection log, or the app log lines about the server you're looking at) and the usual diagnostics, with names,
   emails, IP addresses and passwords removed. You can leave the picture out and see everything before it's sent; it
   says when the report is sending, sent (with its number) or failed (Try again keeps your text).
 - **Players → People has an Add contact button**: open the profile file someone sent you, scan their code, paste
   their message, add a friend by username, or meet them in a Wi-Fi lobby or club. The Android app also accepts
-  profile cards shared to it (Share → ConnorGo). Every install now has its own id from the first launch, so profiles
+  profile cards shared to it (Share → Gobana). Every install now has its own id from the first launch, so profiles
   shared by people who never opened a Wi-Fi lobby or club can be added too.
-- **Languages:** Me → Settings → Language. ConnorGo is translated into Simplified and Traditional Chinese,
+- **Languages:** Me → Settings → Language. Gobana is translated into Simplified and Traditional Chinese,
   Korean, Japanese, Russian, Ukrainian, German, French, Polish, Czech, Vietnamese, Thai, Spanish and Brazilian
   Portuguese, with the Go terms players of each language actually use. Messages from the Go servers themselves,
   player names and chat stay as sent. Mistakes in a translation can be reported from
   Me → Report a problem.
-- Me → Servers: choose **Play**, **Watch** or **Hidden** for each server, and see whether it has live or
-  correspondence games. Play signs in with your login; Watch watches as a guest (your login isn't used) and shows the
-  server only under Watch; Hidden disconnects it. KGS and DGS need an account even to watch. Saving a login for a
-  server you only watch switches it to Play. The experimental servers start hidden.
 - KGS: an open game you post now starts when someone answers it (before, the game never began).
-- KGS: after ConnorGo restarts, your unfinished games are back in My games; the clock shows your byo-yomi periods
+- KGS: after Gobana restarts, your unfinished games are back in My games; the clock shows your byo-yomi periods
   during main time (it showed none).
 - KGS games: **Ask for undo** (your opponent can allow or decline), **chat** with your opponent under the board,
   **Give 1 min** to your opponent's clock, and **Rematch** at the end (same rules, colours swapped).
 - KGS new games: under More options choose handicap, komi, rules, your own main time and byo-yomi, private, and
-  **Invite a player** by name (they get the invitation in ConnorGo, or as a KGS message). Tick **Let me choose who
+  **Invite a player** by name (they get the invitation in Gobana, or as a KGS message). Tick **Let me choose who
   plays** to pick from the people who answer instead of starting with the first. **Automatch** has its own card.
 - OGS games: **Ask for undo** (allow, decline, or withdraw your own request), **chat** with your opponent (earlier
   messages show when you open the game), **Pause** / **Resume clock**, **Cancel game** at the very start (no result),
@@ -47,19 +44,19 @@ install sees it within a day.
   opponent go with your next move, and theirs show under the board (your private notes stay out); **Cancel game**
   deletes a game in its first moves; DGS errors read in plain words.
 - Fox (experimental): **invite a player** by their Fox name (board, time, colour, handicap) from Play, and
-  invitations to you show as cards to accept or ignore — before, Fox didn't treat ConnorGo as online, so they never
+  invitations to you show as cards to accept or ignore — before, Fox didn't treat Gobana as online, so they never
   arrived. In games against people: **Ask for undo** on your turn (Fox takes back your move and the reply, as the
   Fox app does), **Offer draw**, **Ask to count** (if your opponent agrees, Fox counts the board and you both accept its count or keep
   playing; two passes in a row also end the game with Fox's count), **chat** with your opponent, and **Rematch** at the
   end (a rematch request to you shows as an invitation). You're told when your invitation is declined and when your
   opponent loses their connection. Komi and winning margins now show in points (Fox counts Chinese-rules games in
-  stones, so they showed half). A game picked up again after ConnorGo restarts shows its moves so far (it started from
+  stones, so they showed half). A game picked up again after Gobana restarts shows its moves so far (it started from
   an empty board). A very short game shows as void, as Fox scores it.
 - Tygem (experimental) games against people: **Ask for undo**, **Offer draw**, **Ask to count** (your opponent
   agrees or keeps playing; two passes also start counting), and **chat** with your opponent. Checked against Tygem's
-  own client: moves after an undo now arrive (ConnorGo dropped them), colours match what you agreed, and games in
+  own client: moves after an undo now arrive (Gobana dropped them), colours match what you agreed, and games in
   Tygem's newer rooms work. **Handicap games** (2 to 9 stones, no komi, White moves first) — the Tygem app offers
-  handicap whenever your ranks differ, and before, ConnorGo couldn't accept. Watching a Tygem handicap game shows its
+  handicap whenever your ranks differ, and before, Gobana couldn't accept. Watching a Tygem handicap game shows its
   stones. A second game right after the first now starts (Tygem refused it), a declined challenge says why in plain
   words, and a game resigned in its first few moves shows as cancelled, as Tygem records it.
 - PlayGo (experimental) games against people: **Challenge a player** by their PlayGo name (board, time, colour,
@@ -70,8 +67,8 @@ install sees it within a day.
   winning margin (it was blank). **Emotes**: send the ones on your PlayGo emote wheel (the four free ones if you
   haven't set one), one every 10 seconds, until 15 seconds after the game ends; your opponent's show on their name
   for a few seconds. PlayGo has no chat, so there's no chat box.
-- **Me** is one card per server: status, rank and record, Play / Watch / Hidden and the saved login together (tap to
-  open). Each server shows once; the separate logins page is gone.
+- **Me** is one card per server: status, rank and record, and the saved login together (tap to open). Each server shows
+  once; the separate logins page is gone.
 - **Watch** has a Live / Correspondence switch, each with only its own servers (OGS in both). **All live** is one list,
   strongest players first across servers. Game-stage buttons only show where the server says how far along games are.
   **Little Golem** games can be watched without an account.
@@ -80,7 +77,7 @@ install sees it within a day.
   board. Try other moves (each becomes a variation), mark points (triangle, square, circle, X, letters, numbers), write
   notes, jump around a move tree, and save it all as SGF. Several reviews stay open as tabs. Return to game goes back;
   a live game's new moves join the review as they're played. **Estimate score** (no AI) shows who is ahead and by how much.
-- **Analyze with AI** on every game and review: ConnorGo doesn't run an AI, it hands the game to what you use: AI Sensei,
+- **Analyze with AI** on every game and review: Gobana doesn't run an AI, it hands the game to what you use: AI Sensei,
   ZBaduk, the game's own server (OGS has AI review on its game page), an app on your device (KaTrain, Sabaki, BadukAI...)
   or any website you name. Ask each time, or set your choice once in Me → Settings → AI analysis.
 - **Study** (was Review) has three parts: your reviews and games, **Problems** (thousands of life-and-death and tesuji
@@ -89,10 +86,11 @@ install sees it within a day.
   with notes; ideal, good, mistake and trick moves shown in colour). No account needed.
 - **Play on this device:** two people on one phone, or the **practice bot** (a simple rule-based player, not an AI,
   that works offline). Pass, undo, resign; at the end tap groups to mark them dead and see the count.
-- **Wi-Fi & clubs** (Play → Wi-Fi & clubs), on phones, tablets and computers: open a **lobby** anyone with ConnorGo on
+- **Play the computer:** KataGo on your own computer or Android phone, from 20 kyu to very strong. It downloads its files
+  the first time and then works offline.
+- **Wi-Fi & clubs** (Play → Wi-Fi & clubs), on phones, tablets and computers: open a **lobby** anyone with Gobana on
   the same Wi-Fi can see and join. Chat, post game offers or tap **Match me**, and play each other directly. If the
-  host leaves, the lobby moves to the next member. No server or account involved. (iPhones and iPads join and host by
-  address: Apple doesn't let apps announce themselves on the Wi-Fi without special permission.)
+  host leaves, the lobby moves to the next member. No server or account involved.
 - **Clubs** that meet on the Wi-Fi: start one, open its lobby at meetings, and everyone's copy catches up: roster
   (with each member's usernames on every server), announcements and meetings from the organizers, a **ladder** from
   games both players confirmed, and the games' records. Nothing is stored on a server; the founder's signature
@@ -130,7 +128,8 @@ install sees it within a day.
 - **Pro games** (Study): links to the big pro game collections (Go4Go, GoBase, GoGoD, Andries Brouwer's database,
   Waltheri's pattern search, GoKifu); download a game there and open it here.
 - **"Your move" alerts** when it's your turn in a game you don't have open (Me → Settings). On a computer
-  they come once you allow Gobana's notifications in your browser: it asks you.
+  they come once you allow Gobana's notifications in your browser: it asks you. On Android they also come with Gobana
+  closed, for OGS, DGS and Little Golem (checked about every 15 minutes).
 - **Board look** (Me → Settings): board colour, flat stones, coordinates on or off. **Voice countdown** says the last
   ten seconds of your own byo-yomi out loud.
 - **Picture** on every game, review and problem saves a PNG of the board to send or post.
@@ -154,15 +153,15 @@ install sees it within a day.
   agrees or goes back to play), **Rematch**, and leaving the table afterwards. In byo-yomi the clock shows the
   stones left in the period. New PlayOK accounts can't chat at
   first; PlayOK says so when you try.
-- ConnorGo is now one program for every device, rewritten in TypeScript: Windows, Mac, Linux, and new **Android and
-  iPhone/iPad apps** that run everything on the phone itself, so you don't need a computer that stays on.
+- Gobana is now one program for every device, rewritten in TypeScript: Windows, Mac, Linux, and a new **Android
+  app** that runs everything on the phone itself, so you don't need a computer that stays on.
 - The computer downloads carry everything they need: setup takes seconds and downloads nothing more. New: a Linux
   installer (x64 and ARM64, e.g. a Raspberry Pi) and a Mac app in Applications.
 - Updating is faster: Update now downloads the new version, checks it and restarts in a few seconds.
 - Update now from an older version moves you to this one, keeping your logins, settings and game history. On a Mac it
   opens the installer, which asks for your password once.
 - **Copy to another device:** a QR code on your computer puts your saved logins and settings on your phone (scan it in
-  the app) or another computer, encrypted and once, over your home network. Tailscale isn't part of ConnorGo any more:
+  the app) or another computer, encrypted and once, over your home network. Tailscale isn't part of Gobana any more:
   phones use the app.
 - Everything else works as before: every server, the experimental ones (still opt-in), game logs, problem reports,
   the tray icon and the commands.

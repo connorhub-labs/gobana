@@ -34,6 +34,10 @@ The phone app's Testing channel, off unless you choose it, looks for test versio
   Shows your rank on each server, with a "within 2 ranks of me" filter.
 - **Watch**: live games on every server in one list ("All live"), filtered by stage (opening, middle game, endgame,
   finished, by the usual move counts for the board's size) with how many games each server has going on.
+- **Play the computer**: KataGo on your own device, from 20 kyu to stronger than any person, offline once its files are
+  there (not on every phone or older Linux).
+- **Study**: reviews with variations and notes, .sgf files, life-and-death problems and the joseki explorer.
+- **Wi-Fi games and clubs**: play people on the same Wi-Fi without any server.
 - **Game screen** with clocks, move navigation, scoring and sounds (stone, capture, pass, start, end).
 - **Me**: rank and record on every server, logins, phone access, settings.
 - Works on phones and tablets (the page is built mobile-first).
