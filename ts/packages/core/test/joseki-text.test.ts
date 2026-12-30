@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import vm from "node:vm";
+import { run } from "./page";
 
 const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8");
 
@@ -92,6 +93,15 @@ test("our own explanations: real move paths, whole sentences, none copied from O
   // the screenshot's position, and the first moves a learner meets
   for (const k of [".root.Q16", ".root.R16", ".root.R17", ".root.Q16.R14", ".root.Q16.R14.O17", ".root.Q16.R17"]) assert.ok(JOSEKI_LESSON[k], k);
   assert.doesNotMatch(Object.values(JOSEKI_LESSON).join(" "), /Modern Go emphasizes|Infinite possibilities|territorial response/);
+});
+
+test("a position that can't be loaded: Try again, and Back to the one before; at the start only Try again", async () => {
+  for (const deep of [true, false]) {
+    const els: any = {}, el: any = { innerHTML: "", querySelector: () => null }, JS: any = { path: deep ? [{ id: 5, placement: "Q16" }] : [], nodes: {} }; let drawn = 0;
+    const c = run(["renderJoseki"], { JS, RV: { mode: "joseki" }, S: { tab: "review", game: null }, esc: String, jNode: async () => { throw new Error("offline"); }, renderStudy: () => { drawn++; }, $: (s: string) => (el.innerHTML.includes(`id="${s.slice(1)}"`) ? (els[s] ??= {}) : null) });
+    await c.renderJoseki(el, ""); els["#jretry"].onclick(); assert.equal(drawn, 1); assert.equal(!!els["#jleave"], deep); assert.equal(/id="jleave"/.test(el.innerHTML), deep);
+    if (deep) { els["#jleave"].onclick(); assert.deepEqual([JS.path.length, drawn], [0, 2]); }
+  }
 });
 
 test("the explorer shows our explanation, the data's sentences and OGS's note apart, the note credited and not translated", () => {

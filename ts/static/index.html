@@ -1289,7 +1289,7 @@ const APP_CHANNELS=[["stable","Stable","For everyone: finished releases."],
   ["beta","Beta","For beta testers: new versions before they're released, and each release."],
   ["testing","Testing","For the developer: test builds. Only works on the developer's home network."]];
 const APP_CHANNEL_NAME={stable:"Switching to the Stable channel",beta:"Switching to the Beta channel",testing:"Switching to the Testing channel"};
-const appWhen=t=>t?new Date(t*1000).toLocaleString([],{dateStyle:"short",timeStyle:"short"}):"";
+const appWhen=t=>t?new Date(t*1000).toLocaleString(uiLoc(),{dateStyle:"short",timeStyle:"short"}):"";
 function appCard(a){
   const o=a.offer, v=o?o.version:"", newer=!!o&&o.versionCode>(a.installed?.code||0);
   let line="", btn="";
@@ -5386,7 +5386,7 @@ async function renderJoseki(el,head){
   const step=st=>{ if(!jHere()) return; if(st) JS.path.push(st); else JS.path.pop(); renderStudy(); };
   if(!el.querySelector("#jback")) el.innerHTML=head+`<div class="empty">Loading…</div>`;      // (just opened: the tab shows at once)
   const done=!JS.nodes[id]&&el.querySelector("#jback")?loadingSay():()=>{};      // (the position before is still on screen)
-  let n; try{ n=await jNode(id); }catch(e){ done(); if(!jHere()) return; el.innerHTML=head+`<div class="empty">Couldn't load the joseki dictionary: ${esc(e.message||e)}.<div style="margin-top:8px"><button class="b" id="jretry">Try again</button></div></div>`; if(!jHere()) return; $("#jretry").onclick=()=>renderStudy(); return; }
+  let n; try{ n=await jNode(id); }catch(e){ done(); if(!jHere()) return; el.innerHTML=head+`<div class="empty">Couldn't load the joseki dictionary: ${esc(e.message||e)}.<div style="margin-top:8px"><button class="b" id="jretry">Try again</button>${depth?` <button class="b" id="jleave">← Back</button>`:""}</div></div>`; if(!jHere()) return; $("#jretry").onclick=()=>renderStudy(); if(depth) $("#jleave").onclick=()=>step(); return; }
   done(); if(!jHere()) return;
   const rv=newReview({W:19,H:19}); let c=1, node=rv.root;
   for(const st of JS.path){ const p=jPt(st.placement); const ch={m:p||[-1,-1],c,ch:[],mk:{},cm:""}; node.ch.push(ch); node=ch; rv.path.push(0); c=3-c; }
@@ -5629,7 +5629,7 @@ function ratingSvg(rows){
   const W=320,H=120,p=26, ts=rows.map(r=>r.t), rs=rows.map(r=>r.rating), t0=Math.min(...ts), t1=Math.max(...ts), lo=Math.min(...rs)-20, hi=Math.max(...rs)+20;
   const X=t=>p+(W-p-6)*(t1===t0?1:(t-t0)/(t1-t0)), Y=r=>6+(H-24)*(1-(r-lo)/(hi-lo));
   const pts=rows.map(r=>`${X(r.t).toFixed(1)},${Y(r.rating).toFixed(1)}`).join(" "), last=rows[rows.length-1], first=rows[0];
-  const d=s=>new Date(s*1000).toLocaleDateString(undefined,{month:"short",year:"2-digit"});
+  const d=s=>new Date(s*1000).toLocaleDateString(uiLoc(),{month:"short",year:"2-digit"});
   const n=Math.round(last.rating), rk=rankShow(ogsRankOf(last.rating)), by=Math.round(last.rating-first.rating), from=d(first.t);
     return `<div class="sub">${by>=0?`Rating · ${rows.length} rated games · now ${n} (${rk}), up ${by} since ${from}`:`Rating · ${rows.length} rated games · now ${n} (${rk}), down ${-by} since ${from}`}</div>
     <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:520px;display:block" role="img" aria-label="Rating over time">
@@ -5649,7 +5649,7 @@ function eventsCard(){
 function eventsBody(){
   if(EV.err) return `<div class="sub" style="margin-top:8px">Couldn't load them: ${esc(EV.err)}</div>`;
   if(!EV.t||!EV.l) return `<div class="sub" style="margin-top:8px">Loading…</div>`;
-  const when=s=>s?new Date(s).toLocaleString(undefined,{weekday:"short",hour:"numeric",minute:"2-digit",month:"short",day:"numeric"}):"";
+  const when=s=>s?new Date(s).toLocaleString(uiLoc(),{weekday:"short",hour:"numeric",minute:"2-digit",month:"short",day:"numeric"}):"";
   const tl=EV.t.slice(0,15).map(t=>{ const tc=t.time_control_parameters||{}, sp=tc.speed||t.schedule?.time_control_parameters?.speed||"";
     return `<a class="row" href="https://online-go.com/tournament/${esc(t.id)}" target="_blank" rel="noopener" style="padding:7px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none"><div class="grow"><b>${esc(t.name)}</b><div class="sub">${esc([when(t.time_start),t.board_size?t.board_size+"×"+t.board_size:"",sp,String(t.tournament_type||"").replace(/^s_/,"").replace(/_/g," ")].filter(Boolean).join(" · "))}${t.player_count!=null?` · ${esc(t.player_count)} signed up`:""}</div></div><span class="sub">›</span></a>`; }).join("")||`<div class="sub">No upcoming tournaments listed.</div>`;
   const ll=EV.l.map(l=>`<a class="row" href="https://online-go.com/ladder/${esc(l.id)}" target="_blank" rel="noopener" style="padding:7px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none"><div class="grow"><b>${esc(l.name)}</b><div class="sub">${esc(l.size)} players${l.player_rank>0?` · you're #${esc(l.player_rank)}`:""}</div></div><span class="sub">›</span></a>`).join("");
@@ -5897,9 +5897,9 @@ function clubCard(c){
     if(t==="news") inner=(c.organizer?`<label class="f">Post to the club<textarea id="cpost" rows="2" maxlength="600" style="width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit" placeholder="An announcement, or a meeting's details"></textarea></label>
         <div class="grid2"><label class="f">Meeting when (optional)<input id="cwhen" maxlength="40" placeholder="Thu Dec 10, 7pm"></label><label class="f">Where (optional)<input id="cwhere" maxlength="80"></label></div>
         <div class="actions"><button class="b pri" id="cpostgo">Post</button></div><div class="sub">Members get it the next time they meet anyone who has it.</div>`:"")+
-      (c.posts.map(p=>`<div style="padding:8px 0;border-bottom:1px solid var(--line)">${p.kind==="meeting"?`<b>📅 ${esc(p.when||"Meeting")}</b>${p.where?` · ${esc(p.where)}`:""}<br>`:""}<span style="white-space:pre-wrap">${esc(p.text)}</span><div class="sub">${new Date(p.at).toLocaleDateString()}${c.organizer?` · <a href="#" data-cdel="${esc(p.id)}" style="color:var(--dim)">remove</a>`:""}</div></div>`).join("")||`<div class="sub">No announcements yet.</div>`);
+      (c.posts.map(p=>`<div style="padding:8px 0;border-bottom:1px solid var(--line)">${p.kind==="meeting"?`<b>📅 ${esc(p.when||"Meeting")}</b>${p.where?` · ${esc(p.where)}`:""}<br>`:""}<span style="white-space:pre-wrap">${esc(p.text)}</span><div class="sub">${new Date(p.at).toLocaleDateString(uiLoc())}${c.organizer?` · <a href="#" data-cdel="${esc(p.id)}" style="color:var(--dim)">remove</a>`:""}</div></div>`).join("")||`<div class="sub">No announcements yet.</div>`);
     else if(t==="ladder") inner=c.standings.length?`<div class="sub" style="margin-bottom:4px">From games played in the club's lobby; both players' apps confirm each result.</div>`+c.standings.map((s,i)=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b style="width:28px">${i+1}</b><div class="grow"><b>${esc(s.name)}</b> <span class="sub">${s.won}–${s.lost}</span></div><b>${s.rating}</b></div>`).join(""):`<div class="sub">No club games yet. Games played in the club's lobby count once both players' apps agree on the result.</div>`;
-    else if(t==="games") inner=c.results.length?c.results.map(r=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="grow">${esc(nm(r.black))} (B) – ${esc(nm(r.white))} (W) <span class="sub">${r.size}×${r.size} · ${r.winner==="black"?"Black":"White"} won · ${new Date(r.at).toLocaleDateString()}</span></div>${r.sgf?`<button class="b" data-csgf="${esc(r.gid)}" style="min-height:32px;padding:2px 10px">Review</button>`:""}</div>`).join(""):`<div class="sub">No club games yet.</div>`;
+    else if(t==="games") inner=c.results.length?c.results.map(r=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="grow">${esc(nm(r.black))} (B) – ${esc(nm(r.white))} (W) <span class="sub">${r.size}×${r.size} · ${r.winner==="black"?"Black":"White"} won · ${new Date(r.at).toLocaleDateString(uiLoc())}</span></div>${r.sgf?`<button class="b" data-csgf="${esc(r.gid)}" style="min-height:32px;padding:2px 10px">Review</button>`:""}</div>`).join(""):`<div class="sub">No club games yet.</div>`;
     else if(t==="members") inner=c.members.map(m=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="row" style="gap:8px"><b class="grow">${esc(m.name)}${c.organizers.includes(m.pid)?` <span class="sub">${trT("organizer")}</span>`:""}</b>
         ${c.mine&&m.pid!==c.founder?`<button class="b" data-corg="${esc(m.pid)}" style="min-height:32px;padding:2px 10px">${c.organizers.includes(m.pid)?"Not organizer":"Make organizer"}</button>`:""}</div><div>${idChips(m.ids)}</div></div>`).join("")||`<div class="sub">Members show here once they've joined the club's lobby.</div>`;
     else if(t==="sheet"){ const sd=c.sheet_data; inner=`<div class="sub" style="margin-bottom:6px">From the club's Google Sheet: for anyone who missed a meeting.</div><div class="actions"><button class="b" id="csheet">Refresh from the sheet</button></div>`+
@@ -6159,7 +6159,7 @@ function overallBlock(kind){
   if(!o) return `<div style="margin-top:10px"><b>${title}</b> <span class="sub">${kind==="live"?"no live rank yet":"no correspondence rank yet (OGS correspondence or DGS games)"}</span></div>`;
   const learned=Object.entries(RK.bias[kind]||{}).filter(([,b])=>Math.abs(b)>=0.25);
   return `<div style="margin-top:10px"><div class="row" style="gap:10px;align-items:baseline"><b>${title}</b><b style="font-size:26px">${esc(rankShow(o.rank))}</b><span class="sub">give or take ${o.sd} stone${o.sd===1?"":"s"}</span></div>
-    ${o.parts.sort((a,b)=>b.weight-a.weight).map(x=>`<div class="row" style="gap:8px;padding:4px 0;border-top:1px solid var(--line)"><b style="min-width:84px">${esc(LABEL[x.server]||x.server)}</b><span class="grow">${esc(rankShow(x.rank))}${x.server!=="ogs"?` <span class="sub">≈ ${esc(rankShow(x.as_ogs))} on OGS</span>`:""}${x.games!=null?` <span class="sub">· ${esc(x.games)} games</span>`:""}</span><span class="sub">${x.weight}%</span></div>${myRanks()[x.key]?.last?`<div class="sub" style="margin:-2px 0 4px 92px">last seen ${esc(new Date(myRanks()[x.key].last).toLocaleDateString())} (signed out)</div>`:""}`).join("")}
+    ${o.parts.sort((a,b)=>b.weight-a.weight).map(x=>`<div class="row" style="gap:8px;padding:4px 0;border-top:1px solid var(--line)"><b style="min-width:84px">${esc(LABEL[x.server]||x.server)}</b><span class="grow">${esc(rankShow(x.rank))}${x.server!=="ogs"?` <span class="sub">≈ ${esc(rankShow(x.as_ogs))} on OGS</span>`:""}${x.games!=null?` <span class="sub">· ${esc(x.games)} games</span>`:""}</span><span class="sub">${x.weight}%</span></div>${myRanks()[x.key]?.last?`<div class="sub" style="margin:-2px 0 4px 92px">last seen ${esc(new Date(myRanks()[x.key].last).toLocaleDateString(uiLoc()))} (signed out)</div>`:""}`).join("")}
     ${learned.length?`<div class="sub">Gaps tuned from people you know: ${learned.map(([k,b])=>{ const L=esc(LABEL[k.replace(/\.c$/,"")]||k), sg=b>0?"+":"", v=b.toFixed(1), n=RK.seen[kind][k]; return n===1?`${L} ${sg}${v} (1 person)`:`${L} ${sg}${v} (${n} people)`; }).join(", ")}</div>`:""}</div>`;
 }
 function overallCard(){
