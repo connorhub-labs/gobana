@@ -113,7 +113,7 @@ test("gobana-reports#29: KGS automatch is 19x19 only; the page says so before se
   assert.ok(!("size" in posted[0]) && !("boardSize" in posted[0]), "AUTOMATCH_CREATE has no size field to fill in");
   const PAGE = readFileSync(join(__dirname, "..", "..", "..", "..", "static", "index.html"), "utf8").replace(/\r\n/g, "\n");
   assert.ok(PAGE.includes('${amOnly19(k)?`<div class="sub" style="margin-bottom:8px"><b>Board: 19×19 only</b>'), "the card says 19x19 only");
-  assert.ok(PAGE.includes('if(on()) return submit("Stopping automatch","automatch_stop",{},"Automatch stopped ✓").catch(()=>{});\n    if(!await amSizeOk(k)) return;'),
+  assert.ok(PAGE.includes('if(on()) return submit("Stopping automatch","automatch_stop",{},"Automatch stopped ✓").catch(failed);\n    if(!await amSizeOk(k)) return;'),
     "Start automatch asks first when the board picked above isn't 19x19");
   assert.ok(PAGE.includes("upd.onclick=async()=>{\n    if(!await amSizeOk(k)) return;"), "so does Update search");
   assert.ok(PAGE.includes('const z=+($("#s_size")?.value||19); if(z===19) return true;'));
