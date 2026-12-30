@@ -44,6 +44,18 @@ test("a post, a new name and a new entry on a full disk aren't there either, and
   const again = new Clubs(new Hub(f.platform)); await again.load(); assert.deepEqual(plain(again.clubs.get(d.id)), plain(c.clubs.get(d.id)), "the same after a restart");
 });
 
+test("two changes to a club at once, one of which can't be saved: what's shown is what's on the disk", async () => {
+  for (const fails of [[1], [2], [1, 2], [1, 3]]) {
+    const { c, f } = await device(), d = await c.create({ name: "Made-up club" }), set = f.platform.storage.set.bind(f.platform.storage);
+    for (let i = 0; i < 100; i++) await c.post(d.id, { text: "Post " + i });
+    const had = Object.keys(c.clubs.get(d.id)!.posts); let n = 0; f.platform.storage.set = async (k, v) => { const mine = ++n; await new Promise((r) => setTimeout(r, 3)); if (fails.includes(mine)) throw new Error("ENOSPC"); return set(k, v); };
+    const r = await Promise.allSettled([c.post(d.id, { text: "One" }), c.update(d.id, { name: "Two" }), c.join(d, "Ann", {})]); f.platform.storage.set = set;
+    assert.deepEqual(r.map((x, i) => x.status === "rejected" ? i + 1 : 0).filter(Boolean), fails);
+    const now = c.clubs.get(d.id)!, texts = Object.values(now.posts).map((p) => p.body.text); assert.equal(texts.length, 100); assert.equal(texts.includes("One"), !fails.includes(1)); assert.equal(had.filter((k) => now.posts[k]).length, fails.includes(1) ? 100 : 99, "the oldest is back too");
+    const again = new Clubs(new Hub(f.platform)); await again.load(); const disk = plain(again.clubs.get(d.id)); assert.deepEqual([disk.info.body.name, Object.keys(disk.posts).sort(), Object.keys(disk.members)], [now.info.body.name, Object.keys(now.posts).sort(), Object.keys(now.members)], String(fails));
+  }
+});
+
 test("a club founded on a full disk isn't there, and can be founded again", async () => {
   const { c, f } = await device(), set = f.platform.storage.set;
   f.platform.storage.set = async () => { throw Object.assign(new Error("no space"), { code: "ENOSPC" }); };
