@@ -37,7 +37,7 @@ test("the computer player's download finishing leaves a live game on screen", as
     c.compEv({ ready: 3 }); await new Promise((r) => setImmediate(r));
     if (!game) { assert.deepEqual(did, ["new_game", "open computer 9"]); assert.equal(chips.length, 0); continue; }
     assert.deepEqual(did, []); assert.equal(chips.length, 1); assert.equal(c.S.game, live);
-    chips[0].open(); await new Promise((r) => setImmediate(r)); assert.deepEqual(did, ["close", "new_game", "open computer 9"]);
+    chips[0].open(); await new Promise((r) => setImmediate(r)); assert.deepEqual(did, ["new_game", "open computer 9"]);
   }
 });
 
