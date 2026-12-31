@@ -212,6 +212,16 @@ test("Android wants the person to confirm: asked once a day, a notification in t
   assert.equal(r.calls.at(-1), "prompt");
 });
 
+test("Android's question waits: the next looks leave it and its notification alone, a day later it's said again; after Cancel it's asked anew", async () => {
+  const r = rig(), few = async () => { for (let i = 0; i < 20; i++) await new Promise((x) => setImmediate(x)); }, count = (w: string) => r.calls.filter((c) => c.startsWith(w)).length;
+  await r.u.start(); await r.u.check(); await r.u.whenIdle(); r.result({ status: "needs_user" }); await few();
+  assert.deepEqual([count("install"), count("notify")], [1, 1]);
+  for (let i = 1; i <= 5; i++) { r.tick(6 * 3600_000); await r.u.check(); await few(); assert.deepEqual([r.u.state.status, count("install"), count("notify")], ["needs_user", 1, i < 4 ? 1 : 2]); }
+  r.s.busy = "a game"; r.tick(24 * 3600_000); await r.u.check(); await few(); assert.equal(count("notify"), 2);
+  r.s.busy = null; r.result({ status: "failed", code: 3, message: "User rejected permissions" }); await few();
+  await r.u.check(); await few(); r.u.stop(); assert.equal(count("install"), 2);
+});
+
 test("install refused (signed with another key): says why and keeps the current version", async () => {
   const r = rig();
   await r.u.start(); await r.u.check(); await r.u.whenIdle(); r.u.stop();
