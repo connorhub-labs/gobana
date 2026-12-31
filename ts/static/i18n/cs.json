@@ -2365,7 +2365,6 @@
 ") — play or decline in the Play tab": ") — hraj, nebo odmítni na kartě Hrát",
 "{0} answered your KGS game with different terms ({1}) — play or decline in the Play tab": "{0} odpověděl na tvou partii na KGS s jinými podmínkami ({1}) — hraj, nebo odmítni na kartě Hrát",
 "{0} game": "partie {0}",
-"{0} rules": "pravidla {0}",
 "{0}'s game settings — accept to start the game": "Nastavení partie od {0} — přijmi a partie začne",
 "{0}'s game settings weren't answered in time — Gobana said no and left the room": "Na nastavení partie od {0} nikdo včas neodpověděl — Gobana odmítl a opustil místnost",
 "a fixed colour": "pevná barva",
@@ -3434,5 +3433,16 @@
 "Other software in Gobana: licences": "Další software v Gobana: licence",
 "The game has moved on since: open Plan moves again": "Partie mezitím pokročila: otevři znovu „Naplánovat tahy“",
 "They get it in": "Soupeř ji dostane v",
-"They get it in {0} and choose whether to accept.": "Soupeř ji dostane v {0} a rozhodne, jestli ji přijme."
+"They get it in {0} and choose whether to accept.": "Soupeř ji dostane v {0} a rozhodne, jestli ji přijme.",
+"Japanese rules": "japonská pravidla",
+"Chinese rules": "čínská pravidla",
+"Korean rules": "korejská pravidla",
+"AGA rules": "pravidla AGA",
+"New Zealand rules": "novozélandská pravidla",
+"Ing rules": "pravidla Ing",
+"Open games on {0}": "Otevřené partie na {0}",
+"played as {0}": "hráno jako {0}",
+"Agree on komi on the DGS website": "Domluvte se na komi na webu DGS",
+"This game hasn't begun yet: see it on the DGS website": "Tato partie ještě nezačala: najdeš ji na webu DGS",
+"Part of this collection couldn't be loaded.": "Část této sbírky se nepodařilo načíst."
 }

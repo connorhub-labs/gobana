@@ -28,6 +28,19 @@ function translator(l: string) {
   return ctx;
 }
 
+test("the headings over a server's games and the rules under a count, in every language: whole texts, no word twice", () => {
+  const code = between("const listHead=", "\nfunction formHTML"), rules = between("const RULES_FULL=", "\n");
+  for (const l of LANGS) {
+    const t = translator(l), d = lang(l); t.esc = String; vm.runInContext(code + rules + "\nthis.listHead=listHead; this.RULES_FULL=RULES_FULL;", t);
+    // each heading is its own words and the server's name: nothing left in English, and no other text's word (the Open button's)
+    const own: Record<string, string> = { igs: "Players & requests", tygem: "Players & requests", dgs: "Game offers", fox: "Your search", playgo: "Your search", playok: "Tables waiting for an opponent", littlegolem: "Invitations you've sent" };
+    for (const [k, words] of Object.entries(own)) assert.equal(t.tr(t.listHead(k, "XGS")), d["{0} on {1}"].replace("{0}", d[words]).replace("{1}", "XGS"), l + " " + k);
+    for (const s of ["OGS", "KGS"]) { const h = t.tr(t.listHead(s.toLowerCase(), s)); assert.equal(h, d["Open games on {0}"].replace("{0}", s)); assert.equal(t.tr(`Open games on ${s}`), h); }
+    for (const r of Object.values<string>(t.RULES_FULL)) { const v = t.tr(r); assert.equal(v, d[r]); assert.ok(v && !/rules/.test(v)); assert.doesNotMatch(v, /(ルール|规则|規則).*\1/); }
+  }
+  assert.equal(lang("zh-Hant")["by {0} points"].includes("勝"), false, "the sentence around it says that already");
+});
+
 test("a translation isn't translated again (fr Confirmer stays Confirmer)", () => {
   const t = translator("fr");
   const once = t.tr("Confirm");

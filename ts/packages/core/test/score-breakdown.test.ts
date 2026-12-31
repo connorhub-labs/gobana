@@ -31,7 +31,7 @@ test("OGS: a finished game passes on OGS's own count; a bad or missing one isn't
 
 function page(estimate?: () => any) {
   const i = PAGE.indexOf("/* ---------- how a finished game was counted"), j = PAGE.indexOf("function outcomeWord(", i);
-  const k = PAGE.indexOf("const RULES_WORD="), rw = PAGE.slice(k, PAGE.indexOf("\n", k));
+  const k = PAGE.indexOf("const RULES_FULL="), rw = PAGE.slice(k, PAGE.indexOf("\n", k));
   const ctx: any = { esc: (s: unknown) => String(s), tr: (s: string) => s, trT: (s: string, ...v: unknown[]) => s.replace(/\{(\d+)\}/g, (_, n) => String(v[+n])),
     LABEL: { ogs: "OGS", kgs: "KGS" }, console, estimateScore: estimate || (() => { throw new Error("not needed: the dead stones are marked"); }) };
   vm.createContext(ctx);

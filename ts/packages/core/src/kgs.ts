@@ -197,7 +197,9 @@ export function upstream(prop: Json): Json {
 // i18n: the words for how an answer's terms differ ("Their terms: …" on the page, which passes each through tr();
 // {0} is the value, translated on its own)
 const TERMS_WORDS = { random: "random colours", play: "you play {0}", fixed: "a fixed colour", game: "{0} game",
-  handicap: "handicap {0}", komi: "komi {0}", rules: "{0} rules", time: "other time settings" };
+  handicap: "handicap {0}", komi: "komi {0}", time: "other time settings" };
+// i18n: whole texts (a language may write them without the word "rules")
+const RULES_WORDS: Json = { japanese: "Japanese rules", chinese: "Chinese rules", aga: "AGA rules", new_zealand: "New Zealand rules" };
 const termsWord = (k: keyof typeof TERMS_WORDS, v?: unknown) => TERMS_WORDS[k].replace("{0}", String(v ?? ""));
 
 export function kgsTermsDiff(mine: Json | null, theirs: Json, me: string): string[] {
@@ -211,7 +213,7 @@ export function kgsTermsDiff(mine: Json | null, theirs: Json, me: string): strin
   if (mr.size !== tr.size) d.push(`${tr.size}×${tr.size}`);
   if ((mr.handicap || 0) !== (tr.handicap || 0)) d.push(termsWord("handicap", tr.handicap || 0));
   if (mr.komi !== tr.komi) d.push(termsWord("komi", tr.komi));
-  if ((mr.rules || "japanese") !== (tr.rules || "japanese")) d.push(termsWord("rules", tr.rules));
+  if ((mr.rules || "japanese") !== (tr.rules || "japanese")) d.push(RULES_WORDS[tr.rules || "japanese"] ?? String(tr.rules));
   if (["timeSystem", "mainTime", "byoYomiTime", "byoYomiPeriods", "byoYomiStones"].some((k) => mr[k] !== tr[k])) d.push(termsWord("time"));
   return d;
 }

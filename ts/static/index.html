@@ -1876,6 +1876,11 @@ function renderGames(){
 const SIZES=[19,13,9];
 const TIMES=[["live","Live ~10 min"],["live_fast","Live ~5 min"],["blitz","Blitz"],["correspondence","Correspondence / slow"]];
 function playCaps(k){ return S.status?.servers?.[k]?.play_caps||null; }
+/** The heading over a server's games or players on Play. ("Open games" has a text of its own: with only "Games on {1}: {0}" to go by, its "Open" was the button's.) */
+const listHead=(k,l)=>{
+  const w=k==="igs"||k==="tygem"?"Players & requests":k==="dgs"?"Game offers":(k==="playgo"||k==="fox")?"Your search":k==="playok"?"Tables waiting for an opponent":k==="littlegolem"?"Invitations you've sent":"";
+  return w?`${w} on ${l}`:esc(trT("Open games on {0}",l));
+};
 function formHTML(prefix,k){
   const c=k?playCaps(k):null;
   const more=c?`<details class="more" id="${prefix}more"><summary>More options</summary><div class="grid2">
@@ -1893,7 +1898,7 @@ function formHTML(prefix,k){
     </details>`:"";
   return `<div class="grid2">
     <label class="f">Board<select id="${prefix}size">${SIZES.map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select></label>
-    <label class="f">Time<select id="${prefix}time">${TIMES.filter(([v])=>k!=="kgs"||v!=="correspondence").map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select></label>
+    <label class="f">Time<select id="${prefix}time">${TIMES.filter(([v])=>(k!=="kgs"&&k!=="igs")||v!=="correspondence").map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select></label>
     <label class="f">Your colour<select id="${prefix}color"><option value="automatic">Automatic</option><option value="black">Black</option><option value="white">White</option></select></label>
     ${k==="igs"?"":`<label class="f">Ranked<select id="${prefix}ranked"><option value="0">No</option><option value="1">Yes</option></select></label>`}</div>${more}`;      // (an IGS request can't say which)
 }
@@ -2078,7 +2083,7 @@ function renderPlay(){
       <div class="actions"><button class="b pri" id="dgpost">Post offer</button></div></div>`;
   // without a login the forms can't be used: only what's needed shows (Little Golem's Waiting Room and ladders are public)
   const locked=S.playLocked=needsLogin(k); if(locked&&k!=="littlegolem") top="";
-  tapSeen(); el.innerHTML=`<div id="tinvites"></div><div id="reqtop"></div>`+activeCard()+srvNote(k,true)+(k==="ogs"?eventsCard():"")+(locked?"":myRankCard(k))+top+(locked?"":pfNoteHTML(k))+`<h2>${k==="igs"||k==="tygem"?"Players & requests":k==="dgs"?"Game offers":(k==="playgo"||k==="fox")?"Your search":k==="playok"?"Tables waiting for an opponent":k==="littlegolem"?"Invitations you've sent":"Open games"} on ${l}</h2>
+  tapSeen(); el.innerHTML=`<div id="tinvites"></div><div id="reqtop"></div>`+activeCard()+srvNote(k,true)+(k==="ogs"?eventsCard():"")+(locked?"":myRankCard(k))+top+(locked?"":pfNoteHTML(k))+`<h2>${listHead(k,l)}</h2>
       ${k==="igs"||k==="tygem"?igsFilterHTML():""}<div class="row" style="gap:8px;margin-bottom:8px${k==="igs"||k==="tygem"?";display:none":""}"><select id="fs" aria-label="Board size"><option value="all">All sizes</option>${SIZES.map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select>
       ${k==="ogs"||k==="kgs"?`<select id="fsp" aria-label="Speed"><option value="all">All speeds</option><option value="live">Live</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="correspondence">Correspondence</option></select>`:""}
       ${PULL.has(k)&&k!=="igs"?`<button class="b" id="sref">Refresh</button>`:""}</div>
@@ -2894,7 +2899,7 @@ function finalTerritory(g,st){
 }
 function scoreBreakdownHTML(g){
   const r=scoreBreakdown(g); if(!r) return "";
-  const rw=RULES_WORD[String(r.rules||"").toLowerCase()]||"";
+  const rw=RULES_FULL[String(r.rules||"").toLowerCase()]||"";
   const how=r.area?"area: stones on the board + territory, and komi for White":"territory + captures (dead stones included), and komi for White";
   const head=`<div class="sub"><b>How it was counted</b> · ${rw?esc(trT("{0} rules",tr(rw)))+" · ":""}${how}</div>`;
   if(!r.score) return `<div class="scorebd" id="gscore">${head}${g.komi!=null&&g.komi!==""?`<div class="sub">${esc(trT("Komi: {0}",String(g.komi)))}</div>`:""}</div>`;
@@ -2920,6 +2925,7 @@ const capFirst=s=>String(s||"").replace(/^\p{Ll}/u,c=>c.toUpperCase());
 const SPEED_WORD={live:"Live",correspondence:"Correspondence",blitz:"Blitz",rapid:"Rapid"};
 const RULES_WORD={japanese:"Japanese",chinese:"Chinese",korean:"Korean",aga:"AGA",nz:"New Zealand",ing:"Ing"};
 const STAGE_WORD={opening:"Opening","middle game":"Middle game",endgame:"Endgame"};
+const RULES_FULL={japanese:"Japanese rules",chinese:"Chinese rules",korean:"Korean rules",aga:"AGA rules",nz:"New Zealand rules",ing:"Ing rules"};
 /** A watch-list game's stage line with the stage the filter uses (the hub's ph, by move count) in place of the
  *  server's own (OGS's in_beginning / in_middle / in_end): the card and the Opening / Middle game / Endgame buttons
  *  agree (gobana-reports#50). no-i18n: PH_STAGE holds STAGE_WORD's keys, which stageText translates. */

@@ -2365,7 +2365,6 @@
 ") — play or decline in the Play tab": ") — เล่นหรือปฏิเสธในแท็บเล่น",
 "{0} answered your KGS game with different terms ({1}) — play or decline in the Play tab": "{0} ตอบเกม KGS ของคุณด้วยเงื่อนไขที่ต่างออกไป ({1}) — เล่นหรือปฏิเสธในแท็บเล่น",
 "{0} game": "เกม{0}",
-"{0} rules": "กติกา{0}",
 "{0}'s game settings — accept to start the game": "การตั้งค่าเกมของ {0} — รับเพื่อเริ่มเกม",
 "{0}'s game settings weren't answered in time — Gobana said no and left the room": "ไม่ได้ตอบการตั้งค่าเกมของ {0} ทันเวลา — Gobana จึงปฏิเสธและออกจากห้อง",
 "a fixed colour": "สีที่กำหนดไว้",
@@ -3434,5 +3433,16 @@
 "Other software in Gobana: licences": "ซอฟต์แวร์อื่นใน Gobana: สัญญาอนุญาต",
 "The game has moved on since: open Plan moves again": "เกมเดินต่อไปแล้ว: เปิด “วางแผนหมาก” อีกครั้ง",
 "They get it in": "อีกฝ่ายจะได้รับใน",
-"They get it in {0} and choose whether to accept.": "อีกฝ่ายจะได้รับใน {0} และเลือกได้ว่าจะตอบรับหรือไม่"
+"They get it in {0} and choose whether to accept.": "อีกฝ่ายจะได้รับใน {0} และเลือกได้ว่าจะตอบรับหรือไม่",
+"Japanese rules": "กติกาญี่ปุ่น",
+"Chinese rules": "กติกาจีน",
+"Korean rules": "กติกาเกาหลี",
+"AGA rules": "กติกา AGA",
+"New Zealand rules": "กติกานิวซีแลนด์",
+"Ing rules": "กติกาอิง",
+"Open games on {0}": "เกมที่เปิดรับบน {0}",
+"played as {0}": "เล่นในชื่อ {0}",
+"Agree on komi on the DGS website": "ตกลงโคมิบนเว็บไซต์ DGS",
+"This game hasn't begun yet: see it on the DGS website": "เกมนี้ยังไม่เริ่ม: ดูได้บนเว็บไซต์ DGS",
+"Part of this collection couldn't be loaded.": "โหลดบางส่วนของชุดนี้ไม่ได้"
 }

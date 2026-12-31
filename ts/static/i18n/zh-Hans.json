@@ -2365,7 +2365,6 @@
 ") — play or decline in the Play tab": "）——请到“对弈”页对局或拒绝",
 "{0} answered your KGS game with different terms ({1}) — play or decline in the Play tab": "{0} 以不同的条件回应了你的 KGS 对局（{1}）——请到“对弈”页对局或拒绝",
 "{0} game": "{0}对局",
-"{0} rules": "{0}规则",
 "{0}'s game settings — accept to start the game": "{0} 的对局设置——接受即开始对局",
 "{0}'s game settings weren't answered in time — Gobana said no and left the room": "{0} 的对局设置未及时回应——Gobana 已拒绝并离开房间",
 "a fixed colour": "固定执子",
@@ -3434,5 +3433,16 @@
 "Other software in Gobana: licences": "Gobana 中的其他软件：许可证",
 "The game has moved on since: open Plan moves again": "对局已经继续：请重新打开“预设着法”",
 "They get it in": "对方会在",
-"They get it in {0} and choose whether to accept.": "对方会在 {0} 中收到邀请，并决定是否接受。"
+"They get it in {0} and choose whether to accept.": "对方会在 {0} 中收到邀请，并决定是否接受。",
+"Japanese rules": "日本规则",
+"Chinese rules": "中国规则",
+"Korean rules": "韩国规则",
+"AGA rules": "AGA 规则",
+"New Zealand rules": "新西兰规则",
+"Ing rules": "应氏规则",
+"Open games on {0}": "{0} 上的约战列表",
+"played as {0}": "以 {0} 的身份对局",
+"Agree on komi on the DGS website": "请在 DGS 网站上商定贴目",
+"This game hasn't begun yet: see it on the DGS website": "这盘棋还没有开始：请到 DGS 网站查看",
+"Part of this collection couldn't be loaded.": "此题集有一部分未能加载。"
 }

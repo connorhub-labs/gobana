@@ -2365,7 +2365,6 @@
 ") — play or decline in the Play tab": ") — играй или откажись на вкладке «Играть»",
 "{0} answered your KGS game with different terms ({1}) — play or decline in the Play tab": "{0} ответил на твою партию на KGS с другими условиями ({1}) — играй или откажись на вкладке «Играть»",
 "{0} game": "партия {0}",
-"{0} rules": "правила {0}",
 "{0}'s game settings — accept to start the game": "Настройки партии от {0} — прими, чтобы начать партию",
 "{0}'s game settings weren't answered in time — Gobana said no and left the room": "На настройки партии от {0} не ответили вовремя — Gobana отказался и вышел из комнаты",
 "a fixed colour": "фиксированный цвет",
@@ -3434,5 +3433,16 @@
 "Other software in Gobana: licences": "Другие программы в составе Gobana: лицензии",
 "The game has moved on since: open Plan moves again": "Партия уже продвинулась: открой «Запланировать ходы» заново",
 "They get it in": "Соперник получит приглашение в",
-"They get it in {0} and choose whether to accept.": "Соперник получит приглашение в {0} и решит, принять ли его."
+"They get it in {0} and choose whether to accept.": "Соперник получит приглашение в {0} и решит, принять ли его.",
+"Japanese rules": "японские правила",
+"Chinese rules": "китайские правила",
+"Korean rules": "корейские правила",
+"AGA rules": "правила AGA",
+"New Zealand rules": "новозеландские правила",
+"Ing rules": "правила Инга",
+"Open games on {0}": "Открытые партии на {0}",
+"played as {0}": "сыграно под именем {0}",
+"Agree on komi on the DGS website": "Договорись о коми на сайте DGS",
+"This game hasn't begun yet: see it on the DGS website": "Эта партия ещё не началась: посмотри её на сайте DGS",
+"Part of this collection couldn't be loaded.": "Часть этой коллекции не удалось загрузить."
 }
