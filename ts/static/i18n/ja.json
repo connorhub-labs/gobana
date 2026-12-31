@@ -2365,7 +2365,6 @@
 ") — play or decline in the Play tab": "）— 「対局」タブで打つか断ってください",
 "{0} answered your KGS game with different terms ({1}) — play or decline in the Play tab": "{0}が条件を変えてKGSの対局に応じました（{1}）。「対局」タブで打つか断ってください",
 "{0} game": "{0}対局",
-"{0} rules": "{0}ルール",
 "{0}'s game settings — accept to start the game": "{0}の対局設定 — 受けると対局が始まります",
 "{0}'s game settings weren't answered in time — Gobana said no and left the room": "{0}の対局設定に時間内に返答しなかったため、Gobanaが断って部屋を出ました",
 "a fixed colour": "決まった手番",
@@ -3434,5 +3433,16 @@
 "Other software in Gobana: licences": "Gobanaに含まれるその他のソフトウェア: ライセンス",
 "The game has moved on since: open Plan moves again": "その間に対局が進みました。「着手を予約」をもう一度開いてください",
 "They get it in": "相手は",
-"They get it in {0} and choose whether to accept.": "相手は{0}で受け取り、承諾するかどうかを選びます。"
+"They get it in {0} and choose whether to accept.": "相手は{0}で受け取り、承諾するかどうかを選びます。",
+"Japanese rules": "日本ルール",
+"Chinese rules": "中国ルール",
+"Korean rules": "韓国ルール",
+"AGA rules": "AGAルール",
+"New Zealand rules": "ニュージーランドルール",
+"Ing rules": "応氏ルール",
+"Open games on {0}": "{0}で募集中の対局",
+"played as {0}": "{0}として対局",
+"Agree on komi on the DGS website": "DGSのウェブサイトでコミを決めてください",
+"This game hasn't begun yet: see it on the DGS website": "この対局はまだ始まっていません。DGSのウェブサイトで確認してください",
+"Part of this collection couldn't be loaded.": "この問題集の一部を読み込めませんでした。"
 }

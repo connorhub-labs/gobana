@@ -350,7 +350,13 @@ export class AppUpdater {
       if (!busyWith) { this.retry = false; this.set({ status: "checking", error: null }); }
       // (the channel changed, or Install now was tapped meanwhile: what this check found no longer counts)
       const gone = () => this.state.channel !== channel, mine = () => !gone() && !busyWith && this.state.status === "checking";
-      const hold = () => { this.wanted = false; this.set({ status: was, error: wasError }); void this.maybeInstall(); };
+      // (Android has asked and nobody has answered yet: that question and its notification stay, said again once a day.
+      // Installing again would replace the question, and take the notification away)
+      const hold = () => {
+        this.wanted = false; this.set({ status: was, error: wasError });
+        if (was !== "needs_user" || wasError) void this.maybeInstall();
+        else if (this.state.auto && !this.d.busy()) void this.nag();
+      };
       try {
         const offer = await this.latest(channel);
         if (gone()) return;

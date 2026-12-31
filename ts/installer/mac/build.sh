@@ -55,7 +55,10 @@ PLIST
 cp "$HERE/uninstall.sh" "$APP/Contents/Resources/uninstall.sh"
 cp "$HERE/postinstall" "$WORK/scripts/postinstall"
 chmod 755 "$WORK/scripts/postinstall"
-pkgbuild --root "$ROOT" --scripts "$WORK/scripts" --identifier com.gobana.installer --version "$VERSION" \
+# always into Applications: without this, macOS puts the new version where another copy of Gobana.app happens to be
+pkgbuild --analyze --root "$ROOT" "$WORK/component.plist"
+/usr/libexec/PlistBuddy -c "Set :0:BundleIsRelocatable false" "$WORK/component.plist"
+pkgbuild --root "$ROOT" --component-plist "$WORK/component.plist" --scripts "$WORK/scripts" --identifier com.gobana.installer --version "$VERSION" \
     --install-location / "$WORK/gobana-core.pkg"
 cat > "$WORK/distribution.xml" <<EOF2
 <?xml version="1.0" encoding="utf-8"?>

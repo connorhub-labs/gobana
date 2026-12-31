@@ -866,7 +866,7 @@ setInterval(heartbeat, 20000);
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ heartbeat(); takeBack(); clearShownTurn(); } });
 window.addEventListener("focus",()=>clearShownTurn());
 /* back on screen with a game open: its "Your move" alert has been seen */
-function clearShownTurn(){ try{ if(ready(S.game)&&S.game.me&&!S.game.archived) turnClear(S.game.server,S.game.id); }catch(e){} }
+function clearShownTurn(){ try{ if(ready(S.game)&&S.game.me&&!S.game.archived) turnClear(S.game.server,S.game.id); const k=S.game?"":shownKey(); if(k) turnClear("wifi",k.slice(5)); }catch(e){} }
 /* this device is the one being used. A server that allows one sign-in comes back here (the other device steps aside) only
    where a live game is in progress on this device; otherwise the other device keeps it and the page offers Use it here */
 function takeBack(){ call("take_back",{server:"all",live_only:true}).then(r=>{ if(r?.taken?.length) toast("Signing in here: "+srvList(r.taken.map(k=>LABEL[k]||k)),"ok",4000); }).catch(()=>{}); }
@@ -1802,7 +1802,7 @@ function renderHistory(el){
   else for(const g of d.games.slice(0,show)){
     const pill = g.result==="won"?`<span class="pill ok">Won</span>`:g.result==="lost"?`<span class="pill bad">Lost</span>`:`<span class="pill">Ended</span>`;
     h+=`<div class="card row" data-hs="${g.server}" data-hg="${esc(g.id)}" data-hl="${esc(g.log||"")}"><div class="grow"><div><span class="dot ${g.color==="white"?"w":"k"}"></span><b>${esc(g.opponent||"?")}</b> <span class="sub">${esc(rankShow(g.opponent_rank))}</span></div>
-      <div class="sub">${esc(LABEL[g.server]||g.server)} · ${esc(g.size||"")}${g.outcome?" · "+esc(outcomeWord(g.outcome)):""}${g.ranked?" · ranked":""} · ${esc(fmtWhen(g.ended))}</div></div>${pill}</div>`;
+      <div class="sub">${esc(LABEL[g.server]||g.server)} · ${esc(g.size||"")}${g.outcome?" · "+esc(outcomeWord(g.outcome)):""}${g.ranked?" · ranked":""} · ${esc(fmtWhen(g.ended))}${g.played_as?` · <span data-noi18n>${esc(trT("played as {0}",g.played_as))}</span>`:""}</div></div>${pill}</div>`;
   }
   const wait=!!S.histOld&&show>=n;
   if(older) h+=`<div class="actions"><button class="b" id="holder"${wait?" disabled":""}>${wait?"Loading…":"Show older"}</button></div>`;
@@ -1876,6 +1876,11 @@ function renderGames(){
 const SIZES=[19,13,9];
 const TIMES=[["live","Live ~10 min"],["live_fast","Live ~5 min"],["blitz","Blitz"],["correspondence","Correspondence / slow"]];
 function playCaps(k){ return S.status?.servers?.[k]?.play_caps||null; }
+/** The heading over a server's games or players on Play. ("Open games" has a text of its own: with only "Games on {1}: {0}" to go by, its "Open" was the button's.) */
+const listHead=(k,l)=>{
+  const w=k==="igs"||k==="tygem"?"Players & requests":k==="dgs"?"Game offers":(k==="playgo"||k==="fox")?"Your search":k==="playok"?"Tables waiting for an opponent":k==="littlegolem"?"Invitations you've sent":"";
+  return w?`${w} on ${l}`:esc(trT("Open games on {0}",l));
+};
 function formHTML(prefix,k){
   const c=k?playCaps(k):null;
   const more=c?`<details class="more" id="${prefix}more"><summary>More options</summary><div class="grid2">
@@ -1893,7 +1898,7 @@ function formHTML(prefix,k){
     </details>`:"";
   return `<div class="grid2">
     <label class="f">Board<select id="${prefix}size">${SIZES.map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select></label>
-    <label class="f">Time<select id="${prefix}time">${TIMES.filter(([v])=>k!=="kgs"||v!=="correspondence").map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select></label>
+    <label class="f">Time<select id="${prefix}time">${TIMES.filter(([v])=>(k!=="kgs"&&k!=="igs")||v!=="correspondence").map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select></label>
     <label class="f">Your colour<select id="${prefix}color"><option value="automatic">Automatic</option><option value="black">Black</option><option value="white">White</option></select></label>
     ${k==="igs"?"":`<label class="f">Ranked<select id="${prefix}ranked"><option value="0">No</option><option value="1">Yes</option></select></label>`}</div>${more}`;      // (an IGS request can't say which)
 }
@@ -2078,7 +2083,7 @@ function renderPlay(){
       <div class="actions"><button class="b pri" id="dgpost">Post offer</button></div></div>`;
   // without a login the forms can't be used: only what's needed shows (Little Golem's Waiting Room and ladders are public)
   const locked=S.playLocked=needsLogin(k); if(locked&&k!=="littlegolem") top="";
-  tapSeen(); el.innerHTML=`<div id="tinvites"></div><div id="reqtop"></div>`+activeCard()+srvNote(k,true)+(k==="ogs"?eventsCard():"")+(locked?"":myRankCard(k))+top+(locked?"":pfNoteHTML(k))+`<h2>${k==="igs"||k==="tygem"?"Players & requests":k==="dgs"?"Game offers":(k==="playgo"||k==="fox")?"Your search":k==="playok"?"Tables waiting for an opponent":k==="littlegolem"?"Invitations you've sent":"Open games"} on ${l}</h2>
+  tapSeen(); el.innerHTML=`<div id="tinvites"></div><div id="reqtop"></div>`+activeCard()+srvNote(k,true)+(k==="ogs"?eventsCard():"")+(locked?"":myRankCard(k))+top+(locked?"":pfNoteHTML(k))+`<h2>${listHead(k,l)}</h2>
       ${k==="igs"||k==="tygem"?igsFilterHTML():""}<div class="row" style="gap:8px;margin-bottom:8px${k==="igs"||k==="tygem"?";display:none":""}"><select id="fs" aria-label="Board size"><option value="all">All sizes</option>${SIZES.map(s=>`<option value="${s}">${s}×${s}</option>`).join("")}</select>
       ${k==="ogs"||k==="kgs"?`<select id="fsp" aria-label="Speed"><option value="all">All speeds</option><option value="live">Live</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="correspondence">Correspondence</option></select>`:""}
       ${PULL.has(k)&&k!=="igs"?`<button class="b" id="sref">Refresh</button>`:""}</div>
@@ -2410,7 +2415,8 @@ function myGameOn(){
 }
 function wifiGameOn(){
   if(S.tab!=="review"||(RV.mode||"reviews")!=="reviews") return false;
-  const L=rvNow()?.local; return !!(L&&L.gid&&!L.over&&(LANS.st?.games||[]).some(g=>g.gid===L.gid));
+  // (just connected again: what was known counts till Gobana has said which there are)
+  const L=rvNow()?.local, gs=LANS.st?LANS.st.games:LANS.had&&mono()-LANS.hadAt<10000?LANS.had:null; return !!(L&&L.gid&&!L.over&&(gs||[]).some(g=>g.gid===L.gid));
 }
 /** A game found by automatch on this server that hasn't opened yet (for two minutes at most) */
 function amFoundFor(k){ const f=S.amFound?.[k]; return !!f && mono()-f.at<120000; }
@@ -2663,7 +2669,7 @@ async function compStart(meteredOk){
   if($("#c_komi")) f.komi=$("#c_komi").value;                        // (as it stands there, also when a redraw put it back)
   f.komi=compKomi(f); if($("#c_komi")) $("#c_komi").value=f.komi;
   const args={server:"computer",level:f.level,size:+f.size,color:f.color,handicap:+f.hc,komi:+f.komi,rules:f.rules};
-  S.cwant=null;
+  S.cwant=null; S.cready=false;
   try{ const d=await submit("Starting a game against the computer","new_game",meteredOk?{...args,metered_ok:true}:args,
                             d=>d&&d.metered?null:d&&d.downloading?tr("Downloading the computer player…"):"Game started ✓");
     if(d&&d.game_id){ S.cwifi=false; compOpen(d.game_id); return; }
@@ -2686,10 +2692,11 @@ function compOpen(id){
  *  comes once more when that game is over or left. */
 function compReady(){
   const a=S.cwant, again=S.cready; S.cready=false;
-  const go=()=>{ S.cwant=null; submit("Starting a game against the computer","new_game",a,"Game started ✓").then(d=>{ if(d&&d.game_id) compOpen(d.game_id); else redrawComputerCard(); }).catch(()=>redrawComputerCard()); };
+  // (tapped: the game asked for opens, whatever is on screen, and only once it has started)
+  const go=tapped=>{ S.cwant=null; submit("Starting a game against the computer","new_game",a,"Game started ✓").then(d=>{ if(!d||!d.game_id) redrawComputerCard(); else if(tapped) openGame("computer",d.game_id,true); else compOpen(d.game_id); }).catch(()=>redrawComputerCard()); };
   if(!myGameOn()&&!again){ toast("Downloaded ✓ — starting the game","ok"); return go(); }
   if(again) S.cwant=null; else S.cready=true;
-  goChip("computer:",tr("The computer player is ready"),()=>{ S.cready=false; closeGame(true); go(); },60000,{start:true,still:()=>again||S.cwant===a});
+  goChip("computer:",tr("The computer player is ready"),()=>{ S.cready=false; go(true); },60000,{start:true,still:()=>again||S.cwant===a});
 }
 /** The core's computer events: download progress, ready (then the game the person asked for starts), failed. */
 function compEv(m){
@@ -2894,9 +2901,9 @@ function finalTerritory(g,st){
 }
 function scoreBreakdownHTML(g){
   const r=scoreBreakdown(g); if(!r) return "";
-  const rw=RULES_WORD[String(r.rules||"").toLowerCase()]||"";
+  const rw=RULES_FULL[String(r.rules||"").toLowerCase()]||"";
   const how=r.area?"area: stones on the board + territory, and komi for White":"territory + captures (dead stones included), and komi for White";
-  const head=`<div class="sub"><b>How it was counted</b> · ${rw?esc(trT("{0} rules",tr(rw)))+" · ":""}${how}</div>`;
+  const head=`<div class="sub"><b>How it was counted</b> · ${rw?esc(tr(rw))+" · ":""}${how}</div>`;
   if(!r.score) return `<div class="scorebd" id="gscore">${head}${g.komi!=null&&g.komi!==""?`<div class="sub">${esc(trT("Komi: {0}",String(g.komi)))}</div>`:""}</div>`;
   const s=r.score, n=v=>String(Math.round((+v||0)*10)/10), any=k=>!!(+s.black[k]||+s.white[k]);
   const row=(label,k,show)=>show?`<tr><td>${label}</td><td>${n(s.black[k])}</td><td>${n(s.white[k])}</td></tr>`:"";
@@ -2918,6 +2925,7 @@ function outcomeWord(o){ o=String(o||"").trim();
   return m?({resign:"by resignation",resignation:"by resignation",time:trT("on time"),timeout:trT("on time"),forfeit:"by forfeit",cancellation:"game cancelled",cancelled:"game cancelled",disqualification:"by disqualification",abandonment:"game abandoned","moderator decision":"by moderator decision"})[m[1].toLowerCase()]:o; }
 const capFirst=s=>String(s||"").replace(/^\p{Ll}/u,c=>c.toUpperCase());
 const SPEED_WORD={live:"Live",correspondence:"Correspondence",blitz:"Blitz",rapid:"Rapid"};
+const RULES_FULL={japanese:"Japanese rules",chinese:"Chinese rules",korean:"Korean rules",aga:"AGA rules",nz:"New Zealand rules",ing:"Ing rules"};
 const RULES_WORD={japanese:"Japanese",chinese:"Chinese",korean:"Korean",aga:"AGA",nz:"New Zealand",ing:"Ing"};
 const STAGE_WORD={opening:"Opening","middle game":"Middle game",endgame:"Endgame"};
 /** A watch-list game's stage line with the stage the filter uses (the hub's ph, by move count) in place of the
@@ -3085,7 +3093,10 @@ async function openArchived(srv,id,log){
   clearPlayers();
   const req=S.game={server:srv,id,loading:true,archived:true};
   // (log: the file the Completed row came from — two games can share an id when a server reuses its numbers)
-  try{ const g=await call("history_game",log?{server:srv,game_id:id,log}:{server:srv,game_id:id}); if(S.game===req){ g.archived=true; S.game=g; S.view=null; renderGame(); } }
+  try{ const g=await call("history_game",log?{server:srv,game_id:id,log}:{server:srv,game_id:id}); if(S.game===req){ g.archived=true;
+      // (a record from the device's log doesn't say its day: Completed's row does)
+      if(!g.date&&!g.ended) g.ended=(S.hist?.games||[]).find(x=>x.server===srv&&String(x.id)===String(id)&&(x.log||"")===(log||""))?.ended;
+      S.game=g; S.view=null; renderGame(); } }
   catch(e){ toast("Couldn't load that game: "+e.message,"bad",7000);
     if(S.game===req){ req.loading=false; req.failed=e.message||"failed"; }
     if(S.game===req) $("#boardwrap").innerHTML=`<div class="empty">Couldn't load this game record: ${esc(e.message)}<br><br><button class="b" id="gretry">Try again</button></div>`;
@@ -3386,7 +3397,7 @@ function reportDialog(ctx,st){
 function boardState(g,upto){
   // sizes and coordinates come from the Go server: keep them to real board sizes and whole numbers
   const clamp=v=>Math.min(52,Math.max(1,(v|0)||19)), W=clamp(g.width), H=clamp(g.height);
-  const b=Array.from({length:H},()=>Array(W).fill(0)); let caps={1:0,2:0};
+  const b=Array.from({length:H},()=>Array(W).fill(0)); let caps={1:+g.initial.taken?.[0]||0,2:+g.initial.taken?.[1]||0};      // (taken: before a position the game starts from, in a KGS lesson)
   const on=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<W&&y<H;
   for(const [x,y] of g.initial.black) if(on(x,y)) b[+y|0][+x|0]=1;
   for(const [x,y] of g.initial.white) if(on(x,y)) b[+y|0][+x|0]=2;
@@ -3789,7 +3800,7 @@ function boardPoint(g,x,y){
   }
   if(movePending(g)){ toast(tr("Your move is still being sent"),"wait"); return; }    // (one move at a time: not twice, nor another point meanwhile)
   if(g.phase==="finished"){ toast("The game is over","wait"); return; }
-  if(!myTurn(g)){ toast(g.me?"Not your turn":"You're watching this game","wait"); return; }
+  if(!myTurn(g)){ toast(g.me?(g.phase==="setup"&&g.status_note)||"Not your turn":"You're watching this game","wait"); return; }
   if(g._st.b[y][x]){ toast("That point is taken","wait"); return; }
   if(S.sel && S.sel[0]===x && S.sel[1]===y){ playMove(x,y); return; }
   S.sel=[x,y]; renderGame();
@@ -3908,6 +3919,8 @@ function renderActions(){
       h+= caps.resign_my_turn && !myTurn(g) ? `<button class="b quiet" id="a-res" style="grid-column:1/-1" disabled title="${esc(tr(String(caps.resign_my_turn)))}">Resign… <span class="sub">${esc(trT("on your turn"))}</span></button>`
         : `<button class="b quiet" id="a-res" style="grid-column:1/-1">Resign…</button>`;
     } else stt.innerHTML=`<span>Watching live</span> · <span>move ${g.moves.length}</span>`+(g.clock&&g.clock.to_move?` · <span>${esc(trT("{0} to play",g.clock.to_move==="black"?g.black.name:g.white.name))}</span>`:"");
+  } else if(g.phase==="setup"){                                  // (DGS: not begun; its page is behind "open on DGS")
+    stt.innerHTML=`<b>${esc(tr(g.status_note))}</b>`;
   } else if(g.phase==="stone removal" && g.server==="playok"){
     const pc=g.pok_count;
     // (each sentence its own piece of text, so each is translated: joined, they matched no translation)
@@ -4414,7 +4427,7 @@ function rvFind(rv,path,ms){ const out=[]; let n=rv.root;
   for(let k=0;k<path.length;k++){ const is=c=>!!c&&rvKey(c)===ms[k], i=is(n.ch[path[k]])?path[k]:n.ch.findIndex(is); if(i<0) return null; out.push(i); n=n.ch[i]; }
   return out; }
 function rvPos(rv,path){
-  const W=rv.W,H=rv.H,b=Array.from({length:H},()=>Array(W).fill(0)),caps={1:0,2:0},on=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<W&&y<H;
+  const W=rv.W,H=rv.H,b=Array.from({length:H},()=>Array(W).fill(0)),caps={1:+rv.initial.taken?.[0]||0,2:+rv.initial.taken?.[1]||0},on=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<W&&y<H;
   for(const [x,y] of rv.initial.black||[]) if(on(x,y)) b[+y|0][+x|0]=1;
   for(const [x,y] of rv.initial.white||[]) if(on(x,y)) b[+y|0][+x|0]=2;
   // (st: stones a record put on or took off the board there, after the move: [x, y, 0 empty / 1 black / 2 white])
@@ -4458,6 +4471,8 @@ function rvAdd(rv,keep,said){
   RV.list.push(rv); if(!keep||!RV.cur) RV.cur=rv.id;
   rvCut(rv.id,said); rvSave();
 }
+/** The position a KGS lesson is shown from ("" for every other game): when that changes, its moves are others */
+const rvBase=g=>g.initial?.taken?JSON.stringify([g.initial,g.initial_player]):"";
 /* the game's moves as the main line; new moves of a live game are added as they come */
 function rvSync(rv,g){
   // the game's moves must carry on this review's main line. Moves taken back are the same game: the line follows it, and
@@ -4465,6 +4480,7 @@ function rvSync(rv,g){
   // (Yike rooms do), or a server that sent something else, isn't: then the review keeps what it has and stops following.
   const src=rv.src=rv.src||{}, gm=g.moves||[], path=[]; let n=rv.root, cut=-1;
   const stop=()=>{ Object.assign(src,{live:false,moved_on:true}); return false; };
+  if(g.initial){ const at=rvBase(g); if(src.n!=null&&(src.base||"")!==at) return stop(); if(at) src.base=at; }
   if(g.free_handicap!==undefined) src.free=g.free_handicap?+g.handicap||0:0;
   if(g.handicap!==undefined) src.ha=+g.handicap||0;
   const who={initial_player:rv.firstColor===2?"white":"black",free_handicap:!!src.free,handicap:src.free||0};
@@ -4493,17 +4509,17 @@ function rvSync(rv,g){
 function openReviewFromGame(g){
   if(!ready(g)) return;
   if(myActive(g)){ toast("Your game is still going: review it when it's over","wait",4000); return; }
-  let rv=RV.list.find(r=>r.src&&r.src.server===g.server&&String(r.src.id)===String(g.id));
+  let rv=RV.list.find(r=>r.src&&r.src.server===g.server&&String(r.src.id)===String(g.id)&&(r.src.base||"")===rvBase(g));
   if(!rv){
     rv=newReview({W:g.width,H:g.height,komi:g.komi??null,rules:g.rules||"",black:{name:g.black?.name||"Black",rank:g.black?.rank||""},
-      white:{name:g.white?.name||"White",rank:g.white?.rank||""},initial:{black:(g.initial?.black||[]).map(p=>[p[0],p[1]]),white:(g.initial?.white||[]).map(p=>[p[0],p[1]])},
+      white:{name:g.white?.name||"White",rank:g.white?.rank||""},initial:{black:(g.initial?.black||[]).map(p=>[p[0],p[1]]),white:(g.initial?.white||[]).map(p=>[p[0],p[1]]),...(g.initial?.taken?{taken:g.initial.taken}:{})},
       firstColor:g.initial_player==="white"?2:1, src:{server:g.server,id:g.id,archived:!!g.archived,url:g.url||""}});
     rvSync(rv,g); rvAdd(rv);
   } else { rvSync(rv,g); RV.cur=rv.id; }
   rv.src.date=gameDay(g)||rv.src.date||""; rv.src.name=g.name||"";
   const upto=S.view==null?g.moves.length:S.view;           // start where you were looking
   rv.path=[]; let n=rv.root; for(let i=0;i<upto;i++){ const j=n.ch.findIndex(c=>c.main); if(j<0) break; rv.path.push(j); n=n.ch[j]; }
-  rvSave(); showTab("review");
+  RV.mode="reviews"; rvSave(); showTab("review");
 }
 function rvUnsub(){ if(RV.sub){ const [server,id]=RV.sub; RV.sub=null; if(!bgSame(server,id)) call("close",{server,game_id:id}).catch(()=>{}); } }   // (kept open: it goes on)
 function rvLiveSub(rv){
@@ -4882,7 +4898,11 @@ function startLocal(n,kind,me,extra){
   if(kind==="bot"&&me===2) setTimeout(()=>botTurn(rv),400);
   return rv;
 }
-const rvToPlay=(rv,node)=>node.pl||(node===rv.root?rv.firstColor:(node.c===2?1:2));
+const rvToPlay=(rv,node)=>{
+  if(node.pl) return node.pl; if(node===rv.root) return rv.firstColor;
+  // (the first stones of a server game's free handicap: that side goes on until the last one)
+  if(node.main) for(let n=rv.root,i=1;i<(+rv.src?.free||0);i++){ n=n.ch.find(c=>c.main); if(!n) break; if(n===node) return node.c; }
+  return node.c===2?1:2; };
 function koBlocked(rv,path,m){
   // simple ko: the move may not bring back the position before the opponent's last move
   if(path.length<2) return false;
@@ -5109,10 +5129,11 @@ const PZ_PAGES=50, pzPage=(cid,page)=>ogsGet(`/api/v1/puzzles/?collection=${cid}
 /** The rest of an open collection, while its first problem is on screen: the count and Next follow */
 async function pzRest(coll,rows,page,lc){
   for(let miss=0;page<=PZ_PAGES&&PZ.coll===coll;){
-    let d; try{ d=await pzPage(coll.id,page); }catch(e){ if(++miss>3) return; await new Promise(r=>setTimeout(r,3000*miss)); continue; }
+    let d; try{ d=await pzPage(coll.id,page); }catch(e){ if(++miss>3){ if(PZ.coll===coll){ coll.rest=()=>{ coll.rest=null; renderStudy(); void pzRest(coll,rows,page,lc); }; if($("#pznext")) renderStudy(); } return; } await new Promise(r=>setTimeout(r,3000*miss)); continue; }
     if(PZ.coll!==coll) return;
     rows.push(...(d.results||[])); const {ids,sol}=pzSplit(rows); coll.ids.splice(0,coll.ids.length,...ids); coll.sol=sol; page++; miss=0;      // (the same list: the problem on screen has it)
     const i=PZ.puz?ids.indexOf(PZ.puz.of??PZ.puz.id):-1, of=$("#pzof"), nx=$("#pznext"); if(of&&i>=0) of.textContent=trT("{0} of {1}",i+1,ids.length); if(nx&&i>=0) nx.disabled=i>=ids.length-1;
+    if(nx&&i>=0&&PZ.puz.of==null&&sol?.[PZ.puz.id]!=null&&!$("#pzsol")) renderStudy();      // (its answer stood further on: "Show solution")
     if(!d.next){ if(lc&&rows.length===lc.puzzle_count) pzCountKeep(lc,rows); return; }
   }
 }
@@ -5208,7 +5229,9 @@ function renderPuzzle(el,head){
     <div class="actions" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr))"><button class="b" id="pzundo"${PZ.hist?.length?"":" disabled"}>↶ Back a move</button><button class="b" id="pzretryp">Try again</button></div>
     <div class="actions" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:8px"><button class="b" id="pzprev"${i<=0?" disabled":""}>◀ Previous</button><button class="b pri" id="pznext"${i<0||i>=ids.length-1?" disabled":""}>Next ▶</button><button class="b" id="rvpic">Picture</button></div>
     ${solId!=null?`<div class="actions"><button class="b" id="pzsol">Show solution</button></div>`:of!=null?`<div class="actions"><button class="b" id="pzback">Back to the problem</button></div>`:""}
+    ${PZ.coll?.rest?`<div class="row" style="gap:8px;margin-top:8px"><div class="sub grow">Part of this collection couldn't be loaded.</div><button class="b" id="pzrest">Try again</button></div>`:""}
     <div class="sub">${pzSource()}</div>`;
+  $("#pzrest")?.addEventListener("click",()=>PZ.coll?.rest?.());
   $("#pzlist").onclick=()=>{ pzWanted(); PZ.puz=null; renderStudy(); };
   $("#pzsol")?.addEventListener("click",()=>pzGo(solId,PZ.puz.id));
   $("#pzback")?.addEventListener("click",()=>pzGo(of));
@@ -6220,12 +6243,16 @@ function netState(m){
   while(k<mine.length&&k<want.length&&mine[k][0]===want[k][0]&&mine[k][1]===want[k][1]) k++;
   const differs=k<mine.length||k<want.length, gone=+m.resigned||0;
   if(m.left&&!L.over){ hit=true; L.left=true; }
+  // (given up here while Gobana couldn't be reached, but the other side had passed too by then: that ended it, and the count stands)
+  const counted=!gone&&!m.going&&!m.left&&differs&&L.over&&L.resigned===L.me&&want.length>1&&want.slice(-2).every(x=>x[0]<0);
+  if(counted){ L.over=false; L.resigned=0; L.result=""; L.reported=null; }
   // (over here, but not as Gobana has it: a move that was still on its way, or both resigned at once)
   if(L.over&&(gone?differs||L.resigned!==gone:k<mine.length&&!L.resigned)){ L.over=false; L.result=""; }
   if(differs){
     hit=true; rv.path=rv.path.slice(0,k); rvNode(rv).ch=[];
     for(const mv of want.slice(k)){ theirs=rvToPlay(rv,rvNode(rv))!==L.me; if(!localMove(rv,[+mv[0],+mv[1]])) break; }
     L.passes=lastPasses(rv); }
+  if(counted&&L.over&&L.result) toast(L.result,"wait",8000);
   if(!gone&&m.going&&L.over&&L.resigned===L.me) localEnd(rv,L.me);      // (given up here while Gobana couldn't be reached: said again)
   if(gone&&!L.over){ hit=true; L.resigned=gone; localEnd(rv,gone); if(L.resigned!==L.me) toast(L.result,"ok",5000); }
   if(L.left&&!L.over){ L.over=true; L.result=localResultText(rv); toast(L.result,"wait",8000); }
@@ -6238,7 +6265,7 @@ function netState(m){
 /** The Wi-Fi game on screen, drawn again (its connection or its position changed) */
 function netShown(){ if(S.tab==="review"&&!S.game&&(RV.mode||"reviews")==="reviews"&&rvNow()?.local?.gid) renderReview(); }
 /** Connected to Gobana (again): what it said about Wi-Fi play before may be out of date, and it says it anew */
-function lanAgain(){ const was=LANS.started; LANS.started=false; LANS.st=null; if(was) lanStart(); }
+function lanAgain(){ const was=LANS.started; if(LANS.st){ LANS.had=LANS.st.games; LANS.hadAt=mono(); } LANS.started=false; LANS.st=null; if(was) lanStart(); }
 function mainMoves(rv){ const out=[]; let n=rv.root; for(const i of rv.path){ n=n.ch[i]; if(!n) break; out.push(n.m); } return out; }
 const netLinked=rv=>!!(rv.local?.gid&&ws&&ws.readyState===1&&(LANS.st?.games||[]).find(g=>g.gid===rv.local.gid&&g.connected));
 async function netSend(rv,o){ if(!rv.local?.gid) return false; try{ turnWatch(); }catch(e){} try{ await call("lan_game_send",{gid:rv.local.gid,msg:o}); return true; }catch(e){ toast("Couldn't reach your opponent: "+e.message,"bad",5000); return false; } }
@@ -6592,6 +6619,7 @@ function acctNews(now){
   if(!ch) return;
   try{ localStorage.setItem("cg_accts",JSON.stringify(ACCT)); localStorage.setItem("cg_accts_from",JSON.stringify(first)); }catch(e){}
   PL.at=0; PL.again=PL.busy;                  // (their friends: looked up now, not at the next minute)
+  if(S.profiles) loadProfiles(false);         // (the rank Play shows is the account's)
   gone.forEach(acctGone); pmBadge(); if(S.tab==="players"&&!S.game) renderPlayersTab();
 }
 /** What was kept before it said whose: it goes to whoever is signed in there now, or to nobody */

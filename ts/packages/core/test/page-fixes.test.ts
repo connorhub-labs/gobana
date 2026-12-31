@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PAGE, plain, run } from "./page";
 
-const RVF = ["nb", "group", "isPassMove", "moveColor", "rvNode", "rvPos", "rvMain", "rvToPlay", "rvSync", "newReview", "parseSgf", "sgfKomi", "sgfText", "openedSgf", "SGF_OWN", "sgfToReview", "resultSgf", "gameDay", "dayKey", "gameKey", "rvResult", "rvDay", "reviewSgf"];
+const RVF = ["nb", "group", "isPassMove", "moveColor", "rvNode", "rvPos", "rvMain", "rvToPlay", "rvBase", "rvSync", "newReview", "parseSgf", "sgfKomi", "sgfText", "openedSgf", "SGF_OWN", "sgfToReview", "resultSgf", "gameDay", "dayKey", "gameKey", "rvResult", "rvDay", "reviewSgf"];
 const NEW = `function nr(g){ return newReview({W:9,H:9,black:{name:g.black.name},white:{name:g.white.name},firstColor:g.initial_player==="white"?2:1,src:{server:g.server,id:g.id}}); }`;
 const game = (o: object = {}) => ({ server: "ogs", id: 1, width: 9, height: 9, phase: "play", initial: { black: [], white: [] }, initial_player: "black", black: { name: "Ann" }, white: { name: "Bob" }, moves: [] as number[][], ...o });
 

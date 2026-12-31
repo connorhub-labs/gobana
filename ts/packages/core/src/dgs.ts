@@ -186,6 +186,11 @@ export function pickStats(d: Json, out: Json): Json {
   return out;
 }
 
+/** A game DGS lists before it can be played: the komi is still being agreed, or not everybody has said yes. */
+const notBegun = (status: unknown) => status === "KOMI" || status === "SETUP" || status === "INVITED";
+// i18n: said in place of whose turn it is
+const NOT_BEGUN = { komi: "Agree on komi on the DGS website", other: "This game hasn't begun yet: see it on the DGS website" };
+
 /** A row of DGS's game list as a Home card. A game in PASS (the opponent passed) is also ours to answer, and so is a
  *  score (SCORE / SCORE2) DGS has passed to us: we accept it or change the marks, which passes it back (#73). */
 export function overviewRow(g: Json, server = "dgs"): Json {
@@ -194,7 +199,7 @@ export function overviewRow(g: Json, server = "dgs"): Json {
   const scoring = g.status === "SCORE" || g.status === "SCORE2", ours = g.move_uid === g.my_id;
   return { server, id: g.id, size: `${g.size}x${g.size}`, opponent: opp.handle ?? null, opponent_rank: rk(opp.rating),
            color: me, my_turn: ours && (g.status === "PLAY" || g.status === "PASS" || scoring),
-           phase: scoring ? "stone removal" : "play",
+           phase: scoring ? "stone removal" : notBegun(g.status) ? "setup" : "play",
            speed: "correspondence", moves: g.move_count ?? 0, ...(ours && scoring ? { score_turn: true } : {}) };
 }
 
@@ -745,16 +750,18 @@ export class DGS implements Adapter {
   private async keep(gid: number, g: DgsGame, push: boolean): Promise<DgsGame> {
     const old = this.games.get(gid), { info, moves } = g;
     if (old && (old.seq ?? 0) > (g.seq ?? 0)) return old;            // (asked later, answered sooner: that one is newer)
+    const start = (x: DgsGame) => [x.root.AB || [], x.root.AW || [], this.firstPlayer(x)];
+    const begins = !old || same(start(g), start(old));               // (Black's handicap stones came: not a move, another start)
     this.games.set(gid, g);
     if (push && old && this.watching.has(gid)) {
       for (const line of (g.chat || []).slice((old.chat || []).length))
         await this.hub.broadcast({ ev: "chat", server: this.name, game_id: gid, line });
-      if (moves.length === old.moves.length + 1 && info.status === old.info.status) {
+      if (begins && moves.length === old.moves.length + 1 && info.status === old.info.status) {
         const [x, y] = moves[moves.length - 1][1];
         // can_cancel: otherwise the page keeps the game snapshot's value and offers deleting the game long after move 10
         await this.hub.broadcast({ ev: "move", server: this.name, game_id: gid, x, y, can_cancel: this.norm(gid).can_cancel });
         await this.hub.broadcast({ ev: "clock", server: this.name, game_id: gid, clock: this.clock(gid) });
-      } else if (!same(moves, old.moves) || info.status !== old.info.status || !same(g.score ?? null, old.score ?? null)) {
+      } else if (!begins || !same(moves, old.moves) || info.status !== old.info.status || !same(g.score ?? null, old.score ?? null)) {
         await this.hub.broadcast({ ev: "game", server: this.name, game: this.norm(gid) });
       } else if (info.move_color !== old.info.move_color || info.move_id !== old.info.move_id) {
         // (a move that came between DGS's two answers last time: its record was there already, whose turn it is only now)
@@ -762,6 +769,12 @@ export class DGS implements Adapter {
       }
     }
     return g;
+  }
+
+  /** Who has the first move: as played, or before that whose turn DGS says it is (a Shape game's stones say nothing about it). */
+  private firstPlayer(g: DgsGame): "black" | "white" {
+    const c = g.moves.length ? g.moves[0][0] : g.info.status === "FINISHED" ? "" : g.info.move_color;
+    return c === "W" ? "white" : c === "B" ? "black" : (g.root.AB || []).length ? "white" : "black";
   }
 
   clock(gid: number): Json {
@@ -779,7 +792,7 @@ export class DGS implements Adapter {
     const size = pyInt((root.SZ && root.SZ.length ? root.SZ : [info.size ?? 19])[0]);
     const init = { black: (root.AB || []).map((v) => [...sgfXy(v)]), white: (root.AW || []).map((v) => [...sgfXy(v)]) };
     const st = info.status;
-    const phase = st === "FINISHED" ? "finished" : st === "SCORE" || st === "SCORE2" ? "stone removal" : "play";
+    const phase = st === "FINISHED" ? "finished" : st === "SCORE" || st === "SCORE2" ? "stone removal" : notBegun(st) ? "setup" : "play";
     let me: string | null = null;
     if ((info.black_user || {}).id === info.my_id) me = "black";
     else if ((info.white_user || {}).id === info.my_id) me = "white";
@@ -796,9 +809,10 @@ export class DGS implements Adapter {
     return {
       server: this.name, id: gid, name: null, width: size, height: size,
       black: pl("black"), white: pl("white"), initial: init,
-      initial_player: moves.length ? (moves[0][0] === "W" ? "white" : "black") : (init.black.length ? "white" : "black"),
+      initial_player: this.firstPlayer(g),
       handicap: info.handicap ?? 0, free_handicap: false, komi: info.komi ?? null,
       rules: String(info.ruleset || "").toLowerCase(), moves: moves.map((m) => [...m[1]]),
+      ...(phase === "setup" ? { status_note: st === "KOMI" ? NOT_BEGUN.komi : NOT_BEGUN.other } : {}),
       phase, removed, outcome: resultCode(winner, ss),          // DGS's "W+R" -> "W+Resign", as KGS and IGS say it
       winner, clock: this.clock(gid), speed: "correspondence", time: info.time_limit ?? null,
       me, url: `${DGS_BASE}game.php?gid=${gid}`, can_mark: true,

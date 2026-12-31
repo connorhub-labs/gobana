@@ -10,9 +10,10 @@ import { plain, run } from "./page";
 
 const values = (html: string, id: string) => { const m = new RegExp(`<select id="${id}">(.*?)</select>`).exec(html); return m ? [...m[1].matchAll(/value="([^"]*)"/g)].map((x) => x[1]) : null; };
 
-test("the form: IGS has no Ranked, KGS no correspondence; OGS has both", () => {
+test("the form: IGS has no Ranked, IGS and KGS no correspondence; OGS has both", () => {
   const c = run(["TIMES", "SIZES", "formHTML"], { playCaps: () => null, LABEL: {} });
   assert.deepEqual([values(c.formHTML("s_", "igs"), "s_ranked"), values(c.formHTML("s_", "kgs"), "s_ranked"), values(c.formHTML("s_", "ogs"), "s_ranked")], [null, ["0", "1"], ["0", "1"]]);
+  assert.deepEqual(values(c.formHTML("s_", "igs"), "s_time"), ["live", "live_fast", "blitz"]);
   assert.deepEqual([values(c.formHTML("s_", "kgs"), "s_time"), values(c.formHTML("s_", "ogs"), "s_time"), values(c.formHTML("b_"), "b_time")!.length], [["live", "live_fast", "blitz"], ["live", "live_fast", "blitz", "correspondence"], 4]);
   const f: any = { "#s_size": { value: "13" }, "#s_time": { value: "live" }, "#s_color": { value: "white" } };
   const v = run(["decimal", "decIn", "numOf", "formVals"], { $: (q: string) => f[q] ?? null });

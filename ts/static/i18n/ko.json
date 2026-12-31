@@ -2365,7 +2365,6 @@
 ") — play or decline in the Play tab": ") — 대국 탭에서 두거나 거절하세요",
 "{0} answered your KGS game with different terms ({1}) — play or decline in the Play tab": "{0}님이 조건을 바꿔 KGS 대국에 응했어요({1}) — 대국 탭에서 두거나 거절하세요",
 "{0} game": "{0} 대국",
-"{0} rules": "{0} 규칙",
 "{0}'s game settings — accept to start the game": "{0}님의 대국 설정 — 수락하면 대국이 시작돼요",
 "{0}'s game settings weren't answered in time — Gobana said no and left the room": "{0}님의 대국 설정에 제시간에 답하지 않아 Gobana가 거절하고 방을 나왔어요",
 "a fixed colour": "정해진 흑백",
@@ -3434,5 +3433,16 @@
 "Other software in Gobana: licences": "Gobana에 포함된 다른 소프트웨어: 라이선스",
 "The game has moved on since: open Plan moves again": "그사이 대국이 진행됐어요. ‘수 예약’을 다시 열어 주세요",
 "They get it in": "상대는",
-"They get it in {0} and choose whether to accept.": "상대는 {0}에서 초대를 받고 수락할지 정해요."
+"They get it in {0} and choose whether to accept.": "상대는 {0}에서 초대를 받고 수락할지 정해요.",
+"Japanese rules": "일본식 규칙",
+"Chinese rules": "중국식 규칙",
+"Korean rules": "한국식 규칙",
+"AGA rules": "AGA 규칙",
+"New Zealand rules": "뉴질랜드 규칙",
+"Ing rules": "응씨 규칙",
+"Open games on {0}": "{0}에서 대기 중인 대국",
+"played as {0}": "{0} 계정으로 둠",
+"Agree on komi on the DGS website": "DGS 웹사이트에서 덤을 정하세요",
+"This game hasn't begun yet: see it on the DGS website": "이 대국은 아직 시작되지 않았습니다. DGS 웹사이트에서 확인하세요",
+"Part of this collection couldn't be loaded.": "이 모음의 일부를 불러오지 못했습니다."
 }

@@ -2365,7 +2365,6 @@
 ") — play or decline in the Play tab": ") — hãy chơi hoặc từ chối trong tab Chơi",
 "{0} answered your KGS game with different terms ({1}) — play or decline in the Play tab": "{0} đã trả lời ván KGS của bạn với điều kiện khác ({1}) — hãy chơi hoặc từ chối trong tab Chơi",
 "{0} game": "ván {0}",
-"{0} rules": "luật {0}",
 "{0}'s game settings — accept to start the game": "Thiết lập ván của {0} — nhận để bắt đầu ván",
 "{0}'s game settings weren't answered in time — Gobana said no and left the room": "Thiết lập ván của {0} không được trả lời kịp — Gobana đã từ chối và rời phòng",
 "a fixed colour": "một màu cố định",
@@ -3434,5 +3433,16 @@
 "Other software in Gobana: licences": "Phần mềm khác trong Gobana: giấy phép",
 "The game has moved on since: open Plan moves again": "Ván cờ đã đi tiếp: hãy mở lại “Lên kế hoạch nước đi”",
 "They get it in": "Đối thủ nhận được lời mời trong",
-"They get it in {0} and choose whether to accept.": "Đối thủ nhận được lời mời trong {0} và tự chọn có chấp nhận hay không."
+"They get it in {0} and choose whether to accept.": "Đối thủ nhận được lời mời trong {0} và tự chọn có chấp nhận hay không.",
+"Japanese rules": "luật Nhật Bản",
+"Chinese rules": "luật Trung Quốc",
+"Korean rules": "luật Hàn Quốc",
+"AGA rules": "luật AGA",
+"New Zealand rules": "luật New Zealand",
+"Ing rules": "luật Ứng Thị",
+"Open games on {0}": "Ván đang chờ trên {0}",
+"played as {0}": "chơi bằng tài khoản {0}",
+"Agree on komi on the DGS website": "Hãy thỏa thuận komi trên trang web DGS",
+"This game hasn't begun yet: see it on the DGS website": "Ván này chưa bắt đầu: xem trên trang web DGS",
+"Part of this collection couldn't be loaded.": "Không tải được một phần của bộ sưu tập này."
 }

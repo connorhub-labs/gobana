@@ -31,6 +31,10 @@ when they do.
 - Uninstalling on Windows says where your logins and games stay
 - Android: Install works again after you tapped Cancel, and "Your move" alerts go on after Gobana was opened offline
 - The servers' times are shown in your own time, and Back returns to your place in the list
+- Study: collections of more than 500 problems open completely (up to 5000)
+- Android: Connect with OGS says whether it worked
+- Review on a finished game always opens the review, and a computer game you waited for opens at once
+- KGS and DGS: handicap games, lessons and reviews show the right stones
 - Clearer messages, in all 15 languages
 
 ## Install

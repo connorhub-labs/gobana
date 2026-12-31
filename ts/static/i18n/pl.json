@@ -2365,7 +2365,6 @@
 ") — play or decline in the Play tab": ") — zagraj lub odrzuć w karcie Graj",
 "{0} answered your KGS game with different terms ({1}) — play or decline in the Play tab": "{0} odpowiedział na twoją grę na KGS z innymi warunkami ({1}) — zagraj lub odrzuć w karcie Graj",
 "{0} game": "gra {0}",
-"{0} rules": "zasady {0}",
 "{0}'s game settings — accept to start the game": "Ustawienia gry od {0} — przyjmij, aby zacząć grę",
 "{0}'s game settings weren't answered in time — Gobana said no and left the room": "Na ustawienia gry od {0} nie odpowiedziano na czas — Gobana odmówił i opuścił pokój",
 "a fixed colour": "stały kolor",
@@ -3434,5 +3433,16 @@
 "Other software in Gobana: licences": "Inne oprogramowanie w Gobana: licencje",
 "The game has moved on since: open Plan moves again": "Partia poszła dalej: otwórz ponownie „Zaplanuj ruchy”",
 "They get it in": "Przeciwnik dostanie ją w",
-"They get it in {0} and choose whether to accept.": "Przeciwnik dostanie ją w {0} i zdecyduje, czy ją przyjąć."
+"They get it in {0} and choose whether to accept.": "Przeciwnik dostanie ją w {0} i zdecyduje, czy ją przyjąć.",
+"Japanese rules": "zasady japońskie",
+"Chinese rules": "zasady chińskie",
+"Korean rules": "zasady koreańskie",
+"AGA rules": "zasady AGA",
+"New Zealand rules": "zasady nowozelandzkie",
+"Ing rules": "zasady Ing",
+"Open games on {0}": "Otwarte partie na {0}",
+"played as {0}": "grane jako {0}",
+"Agree on komi on the DGS website": "Uzgodnij komi na stronie DGS",
+"This game hasn't begun yet: see it on the DGS website": "Ta partia jeszcze się nie zaczęła: zobacz ją na stronie DGS",
+"Part of this collection couldn't be loaded.": "Nie udało się wczytać części tej kolekcji."
 }

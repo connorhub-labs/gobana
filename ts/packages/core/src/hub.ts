@@ -415,7 +415,7 @@ export class Hub {
   private leaving = new Map<string, Json>();
   private accountOf(k: string): string | null | undefined {
     if ((this.modes[k] ?? "play") !== "play") return null;                  // (watching, or hidden: nobody's)
-    const st = this.adapters.get(k)?.status(), own = st?.user?.username;
+    const st = this.adapters.get(k)?.status?.(), own = st?.user?.username;
     if (st?.signed_in && typeof own === "string" && own && st.user !== this.leaving.get(k)) { this.accounts.set(k, own); this.leaving.delete(k); }
     return this.accounts.get(k);
   }
@@ -842,6 +842,15 @@ export class Hub {
     }
     this.histKept = o.all ? null : got;
     const errors = got.errors;
+    // a game in this device's log that was played with another account than the one signed in there now says so
+    // (Fox, Tygem and PlayGo can know a person by another name than the login's: there only when nobody is signed in)
+    const users = new Map<string, string | null | undefined>();
+    const logged = (g: Json) => {
+      if (!users.has(g.server)) users.set(g.server, this.accountOf(g.server));
+      const now = users.get(g.server), as = g.my_name, sure = now === null || !["fox", "tygem", "playgo"].includes(g.server);
+      g.source = "log"; if (typeof as === "string" && as && now !== undefined && sure && as.toLowerCase() !== (now ?? "").toLowerCase()) g.played_as = as;
+      out.push(g);
+    };
     for (const [name, games] of Object.entries(got.rows)) { fromServer.add(name); serverRows[name] = games.map((g) => ({ ...g, source: "server" })); out.push(...serverRows[name]); }
     const seen = new Set<string>(), check: Record<string, Json[]> = {};
     for (const g of await this.gamelog.history(o.all ? Infinity : undefined, left)) {
@@ -850,7 +859,7 @@ export class Hub {
       const key = UNIQUE_IDS.has(srv) ? `${srv}|${g.id}` : `${srv}|${g.id}|${g.started_t ?? g.log}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      if (!fromServer.has(srv)) { g.source = "log"; out.push(g); continue; }
+      if (!fromServer.has(srv)) { logged(g); continue; }
       // the server's own list is only its most recent games: keep logged games older than all of them
       const rows = serverRows[srv] || [];
       const ids = new Set(rows.map((r) => String(r.id)));
@@ -860,17 +869,17 @@ export class Hub {
       if (UNIQUE_IDS.has(srv)) {
         // ids are never reused: the server lists this game itself if it has its id, whatever the names say (the
         // opponent may have renamed their account since: gobana-reports#75); if it doesn't, it hasn't filed it yet
-        if (!ids.has(String(g.id))) { g.source = "log"; out.push(g); }
+        if (!ids.has(String(g.id))) logged(g);
         continue;
       }
       // the server lists this game itself — unless the id is all they share (a reused game number): then both stay.
       // Older than the whole server list, or newer but not in it (yet): a server can take a while to file a game it
       // has just finished (KGS), and KGS lists it under another id than the live game, so look for the same game
       const older = ended !== null && oldest !== null && ended < oldest && !rows.some((r) => String(r.id) === String(g.id) && sameGame(r, g));
-      if (!rows.length || older) { g.source = "log"; out.push(g); }
+      if (!rows.length || older) logged(g);
       else (check[srv] ??= []).push(g);
     }
-    for (const [srv, list] of Object.entries(check)) for (const g of notListed(serverRows[srv] || [], list, srv === "kgs")) { g.source = "log"; out.push(g); }
+    for (const [srv, list] of Object.entries(check)) for (const g of notListed(serverRows[srv] || [], list, srv === "kgs")) logged(g);
     const at = new Map<Json, number>();    // (ordered by the instant: with the clocks put back, an hour's local times come twice)
     for (const g of out) {                 // server lists are in UTC; show everything in this device's local time
       const utc = g.utc; delete g.utc;

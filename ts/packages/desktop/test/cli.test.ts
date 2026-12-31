@@ -73,6 +73,17 @@ test("a second `gobana` says it's already running and where, and ends well; `gob
   assert.equal(d.o.out.trim(), "Gobana is not running");
 });
 
+// (not tried with uninstall and autostart: should this ever break again, the test would do it for real)
+test("--help or -h after a command: only the help", { timeout: 60000 }, async () => {
+  const port = await freePort(), a = start(port, ["serve"]); await up(a.o);
+  const help = start(port, ["--help"]); await help.ended; assert.match(help.o.out, /uninstall/);
+  await Promise.all([["stop", "--help"], ["stop", "-h"], ["serve", "--help"], ["open", "-h"], ["report", "some words", "--help"]].map(async (args) => {
+    const c = start(port, args); await c.ended; assert.deepEqual([c.o.code, c.o.out], [0, help.o.out], args.join(" "));
+  }));
+  assert.equal(a.o.code, undefined, "still running");
+  const s = start(port, ["stop"]); await s.ended; assert.match(s.o.out, /^Gobana is stopped\./); await a.ended;
+});
+
 test("started several times at once: one runs, the others say so and end", { timeout: 60000 }, async () => {
   const port = await freePort(), all = [1, 2, 3].map(() => start(port, ["serve"]));
   while (all.filter((a) => a.o.code !== undefined).length < 2) await new Promise((r) => setTimeout(r, 50));
