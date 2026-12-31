@@ -1312,7 +1312,7 @@ export class KGS implements Adapter {
       if (who !== this.user?.username) {
         const inv = /\(KGS challenge (\d+) in room (\d+)\)/.exec(String(m.text ?? ""));
         if (inv) { this.inviteFrom.set(Number(inv[1]), who); if (this.inviteFrom.size > 50) this.inviteFrom.delete(this.inviteFrom.keys().next().value!); }
-    if (inv) await this.hub.broadcast({ ev: "invite", server: this.name, from: who, challenge_id: Number(inv[1]),
+        if (inv) await this.hub.broadcast({ ev: "invite", server: this.name, from: who, challenge_id: Number(inv[1]),
                                              room_id: Number(inv[2]), text: kgsInviteTerms(String(m.text).replace(inv[0], "")) });
         else await this.hub.broadcast({ ev: "pm", server: this.name, from: who, text: pyStr(m.text).slice(0, 1000), at: Date.now() });
       }
