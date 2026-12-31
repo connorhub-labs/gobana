@@ -15,6 +15,9 @@ $startup = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup
 if ($args -contains '--check') { [void][System.Drawing.Icon]::new((Join-Path $PSScriptRoot 'icon.ico')); 'tray ok'; exit 0 }
 
 function Test-Running {
+    # (Windows takes over two seconds to say that nobody answers on a port, and the menu would wait for it)
+    $c = New-Object System.Net.Sockets.TcpClient
+    try { if (-not $c.ConnectAsync('127.0.0.1', [int]$port).Wait(300)) { return $false } } catch { return $false } finally { $c.Close() }
     try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 $probe).StatusCode -eq 200 } catch { $false }
 }
 function Open-Gobana { Start-Process -WindowStyle Hidden -FilePath $node -ArgumentList @("`"$entry`"", 'open') }
