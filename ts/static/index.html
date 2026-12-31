@@ -3386,7 +3386,7 @@ function reportDialog(ctx,st){
 function boardState(g,upto){
   // sizes and coordinates come from the Go server: keep them to real board sizes and whole numbers
   const clamp=v=>Math.min(52,Math.max(1,(v|0)||19)), W=clamp(g.width), H=clamp(g.height);
-  const b=Array.from({length:H},()=>Array(W).fill(0)); let caps={1:0,2:0};
+  const b=Array.from({length:H},()=>Array(W).fill(0)); let caps={1:+g.initial.taken?.[0]||0,2:+g.initial.taken?.[1]||0};      // (taken: before a position the game starts from, in a KGS lesson)
   const on=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<W&&y<H;
   for(const [x,y] of g.initial.black) if(on(x,y)) b[+y|0][+x|0]=1;
   for(const [x,y] of g.initial.white) if(on(x,y)) b[+y|0][+x|0]=2;
@@ -4414,7 +4414,7 @@ function rvFind(rv,path,ms){ const out=[]; let n=rv.root;
   for(let k=0;k<path.length;k++){ const is=c=>!!c&&rvKey(c)===ms[k], i=is(n.ch[path[k]])?path[k]:n.ch.findIndex(is); if(i<0) return null; out.push(i); n=n.ch[i]; }
   return out; }
 function rvPos(rv,path){
-  const W=rv.W,H=rv.H,b=Array.from({length:H},()=>Array(W).fill(0)),caps={1:0,2:0},on=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<W&&y<H;
+  const W=rv.W,H=rv.H,b=Array.from({length:H},()=>Array(W).fill(0)),caps={1:+rv.initial.taken?.[0]||0,2:+rv.initial.taken?.[1]||0},on=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<W&&y<H;
   for(const [x,y] of rv.initial.black||[]) if(on(x,y)) b[+y|0][+x|0]=1;
   for(const [x,y] of rv.initial.white||[]) if(on(x,y)) b[+y|0][+x|0]=2;
   // (st: stones a record put on or took off the board there, after the move: [x, y, 0 empty / 1 black / 2 white])
@@ -4458,6 +4458,8 @@ function rvAdd(rv,keep,said){
   RV.list.push(rv); if(!keep||!RV.cur) RV.cur=rv.id;
   rvCut(rv.id,said); rvSave();
 }
+/** The position a KGS lesson is shown from ("" for every other game): when that changes, its moves are others */
+const rvBase=g=>g.initial?.taken?JSON.stringify([g.initial,g.initial_player]):"";
 /* the game's moves as the main line; new moves of a live game are added as they come */
 function rvSync(rv,g){
   // the game's moves must carry on this review's main line. Moves taken back are the same game: the line follows it, and
@@ -4465,6 +4467,7 @@ function rvSync(rv,g){
   // (Yike rooms do), or a server that sent something else, isn't: then the review keeps what it has and stops following.
   const src=rv.src=rv.src||{}, gm=g.moves||[], path=[]; let n=rv.root, cut=-1;
   const stop=()=>{ Object.assign(src,{live:false,moved_on:true}); return false; };
+  if(g.initial){ const at=rvBase(g); if(src.n!=null&&(src.base||"")!==at) return stop(); if(at) src.base=at; }
   if(g.free_handicap!==undefined) src.free=g.free_handicap?+g.handicap||0:0;
   if(g.handicap!==undefined) src.ha=+g.handicap||0;
   const who={initial_player:rv.firstColor===2?"white":"black",free_handicap:!!src.free,handicap:src.free||0};
@@ -4493,10 +4496,10 @@ function rvSync(rv,g){
 function openReviewFromGame(g){
   if(!ready(g)) return;
   if(myActive(g)){ toast("Your game is still going: review it when it's over","wait",4000); return; }
-  let rv=RV.list.find(r=>r.src&&r.src.server===g.server&&String(r.src.id)===String(g.id));
+  let rv=RV.list.find(r=>r.src&&r.src.server===g.server&&String(r.src.id)===String(g.id)&&(r.src.base||"")===rvBase(g));
   if(!rv){
     rv=newReview({W:g.width,H:g.height,komi:g.komi??null,rules:g.rules||"",black:{name:g.black?.name||"Black",rank:g.black?.rank||""},
-      white:{name:g.white?.name||"White",rank:g.white?.rank||""},initial:{black:(g.initial?.black||[]).map(p=>[p[0],p[1]]),white:(g.initial?.white||[]).map(p=>[p[0],p[1]])},
+      white:{name:g.white?.name||"White",rank:g.white?.rank||""},initial:{black:(g.initial?.black||[]).map(p=>[p[0],p[1]]),white:(g.initial?.white||[]).map(p=>[p[0],p[1]]),...(g.initial?.taken?{taken:g.initial.taken}:{})},
       firstColor:g.initial_player==="white"?2:1, src:{server:g.server,id:g.id,archived:!!g.archived,url:g.url||""}});
     rvSync(rv,g); rvAdd(rv);
   } else { rvSync(rv,g); RV.cur=rv.id; }

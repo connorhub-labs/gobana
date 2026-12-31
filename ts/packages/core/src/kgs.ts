@@ -5,6 +5,7 @@
  */
 import type { Adapter, Hub } from "./hub";
 import { steady } from "./clock";
+import { ogsGroup } from "./ogs";
 import { HttpSession, parseJson } from "./session";
 import { resultCode, toSnapshot } from "./sgf";
 import { readData } from "./store";
@@ -68,6 +69,8 @@ export class Tree {
   parent = new Map<Json, Json>();
   root: Json = null;
   active: Json = null;
+  /** the node a game of ours ended at: its line stays the one to there, wherever KGS's active node goes afterwards */
+  held: Json = undefined;
 
   private propsOf(nid: Json): Json[] {
     let p = this.props.get(nid);
@@ -106,7 +109,7 @@ export class Tree {
   }
 
   path(): Json[] {
-    let n = this.active !== null ? this.active : this.root;
+    let n = this.held !== undefined ? this.held : this.active !== null ? this.active : this.root;
     const out: Json[] = [];
     const seen = new Set<Json>();
     while (n !== null && n !== undefined && !seen.has(n)) {
@@ -1142,6 +1145,7 @@ export class KGS implements Adapter {
       }
       if (this.actives.has(cid)) Object.assign(g.summary, this.actives.get(cid));
       this.updateState(g, m);
+      this.endedAgain(cid, g, m);
       this.rejoining.delete(cid);
       this.joinWait.get(cid)?.resolve(cid);
       this.joinWait.delete(cid);
@@ -1176,9 +1180,9 @@ export class KGS implements Adapter {
       await this.hub.broadcast({ ev: "chat", server: this.name, game_id: cid, line });
     } else if (ty === "GAME_UPDATE" && this.games.has(cid)) {
       const g0 = this.games.get(cid)!;
-      const before = this.moves(cid);
+      const before = this.moves(cid), { moves: had, ...headWas } = this.line(cid), dead = this.dead(cid);
       g0.tree.apply(m.sgfEvents);
-      const mv = this.moves(cid);
+      const mv = this.moves(cid), { moves: now, ...head } = this.line(cid);
       // players' chat arrives as the COMMENT on the current move, not as CHAT
       for (const line of this.commentLines(g0, m.sgfEvents)) {
         (g0.chat ||= []).push(line);
@@ -1187,8 +1191,11 @@ export class KGS implements Adapter {
       }
       // a move (or a take-back) answers any open undo request; a chat line doesn't
       if (g0.undo && !same(mv, before)) { g0.undo = null; await this.hub.broadcast({ ev: "undo", server: this.name, game_id: cid, undo: null }); }
-      if (mv.length === before.length + 1 && same(mv.slice(0, -1), before)) {
-        await this.hub.broadcast({ ev: "move", server: this.name, game_id: cid, x: mv[mv.length - 1][0], y: mv[mv.length - 1][1] });
+      if (g0.tree.held !== undefined && same(mv, before) && same(head, headWas) && same(this.dead(cid), dead)) {
+        // (a finished game of ours in which the opponent goes back, or shows other moves: it stays as it ended)
+      } else if (same(head, headWas) && now.length === had.length + 1 && same(now.slice(0, -1), had)) {
+        // (the whole game instead when what the colours go by has changed: the first stones of a handicap, stones set up)
+        await this.hub.broadcast({ ev: "move", server: this.name, game_id: cid, x: now[now.length - 1][0], y: now[now.length - 1][1] });
         await this.hub.broadcast({ ev: "removed", server: this.name, game_id: cid, removed: this.dead(cid) });
       } else {
         await this.gameChanged(cid);
@@ -1199,6 +1206,8 @@ export class KGS implements Adapter {
       const oldPhase = this.phase(g), oldDone = g.state.doneId, wasHalted = this.halted(g);
       const doneSent = () => `${!!g.state.whiteDoneSent},${!!g.state.blackDoneSent}`, oldSent = doneSent();
       this.updateState(g, m);
+      if (oldPhase !== "finished") this.holdEnd(cid, g);
+      else if ((m.actions || []).some((a: Json) => a.action === "MOVE")) g.tree.held = undefined;      // (being played again)
       // a new phase, or adjourned/paused began or ended: the game view's Adjourned note and Resume come and go
       if (this.halted(g) !== wasHalted) this.hub.platform.log.info(`KGS game ${cid} ${this.halted(g) ? "adjourned or paused" : "running again"}`);
       // adjourned: kept on Home → Active (Resume) from now on, across a restart, even before KGS's archive lists it
@@ -1214,9 +1223,10 @@ export class KGS implements Adapter {
       }
       this.refreshOverview();
     } else if (ty === "GAME_OVER" && this.games.has(cid)) {
-      const g = this.games.get(cid)!;
+      const g = this.games.get(cid)!, first = this.phase(g) !== "finished";
       g.state.over = true;
       g.score = m.score ?? null;
+      if (first) this.holdEnd(cid, g);
       this.finishedKeys.add(this.adjournKey(cid));         // (KGS's archive lists it as unfinished for a while yet)
       await this.forgetAdjourned(this.adjournKey(cid));   // (over: nothing to resume)
       await this.gameChanged(cid);
@@ -1399,6 +1409,60 @@ export class KGS implements Adapter {
     return out;
   }
 
+  /** Where our finished games ended, by channel (the newest 50): kept through a lost connection. */
+  private ended = new Map<number, { node: Json; moves: Json[][] }>();
+  /** A game of ours is over. Both players can still go back in it and show other moves on KGS: here it stays as it ended. */
+  private holdEnd(cid: number, g: KgsGame) {
+    if (this.phase(g) !== "finished" || !this.meRole(g.summary.players)) return;
+    const node = g.tree.held = g.tree.active !== null ? g.tree.active : g.tree.root;
+    this.ended.delete(cid); this.ended.set(cid, { node, moves: this.moves(cid) });
+    if (this.ended.size > 50) this.ended.delete(this.ended.keys().next().value!);
+  }
+  /** KGS sent a game anew that had ended here: its end is still the same place (unless it's another game, or goes on). */
+  private endedAgain(cid: number, g: KgsGame, m: Json) {
+    const e = this.ended.get(cid);
+    if (!e || this.phase(g) !== "finished" || !this.meRole(g.summary.players) || (m.actions || []).some((a: Json) => a.action === "MOVE")) return;
+    g.tree.held = e.node;
+    if (!same(this.moves(cid), e.moves)) g.tree.held = undefined;
+  }
+
+  /** The board as the page gets it: starting stones, whose move is first, and moves of [x, y, colour], which the page plays alternately (after
+   *  the stones of a free handicap). A game we watch, a demonstration or a review, can have stones set up anywhere on its line and moves of one
+   *  colour in a row. Then it's the position at the last such place (taken: the stones Black and White had captured by then) and the moves since. */
+  line(cid: number): { initial: Json; initial_player: string; free_handicap: boolean; moves: Json[][] } {
+    const g = this.games.get(cid)!, t = g.tree, rules = this.rules(cid), size = rules.size || g.summary.size || 19;
+    const init: Json = { black: [], white: [] };
+    for (const q of t.props.get(t.root) || [])
+      if (q.name === "ADDSTONE" && (q.color === "black" || q.color === "white")) init[q.color].push([...locXy(q.loc)]);
+    const mv = this.moves(cid), hc = rules.handicap || 0;
+    // KGS handicap stones are placed as Black's first moves
+    const freeHc = hc > 1 && mv.length >= 1 && mv.slice(0, Math.min(hc, mv.length)).every((x) => x[2] === "black");
+    const first = mv.length ? mv[0][2] : (hc && !freeHc ? "white" : "black");
+    const usual = { initial: init, initial_player: first, free_handicap: freeHc, moves: mv };
+    if (this.meRole(g.summary.players)) return usual;
+    const other = (c: Json) => (c === "white" ? "black" : "white"), path = t.path();
+    const turn = (i: number) => ((freeHc ? Math.max(0, i - hc + 1) : i) % 2 ? other(first) : first);
+    if (!path.some((n) => n !== t.root && (t.props.get(n) || []).some((q) => q.name === "ADDSTONE")) && mv.every((x, i) => !x[2] || x[2] === turn(i))) return usual;
+    const b: number[][] = Array.from({ length: size }, () => Array(size).fill(0)), caps = [0, 0];
+    let start = { b: b.map((r) => [...r]), caps: [...caps] }, moves: Json[][] = [], next = "black";
+    const anew = () => { start = { b: b.map((r) => [...r]), caps: [...caps] }; moves = []; };
+    for (const q of path.flatMap((n) => t.props.get(n) || [])) {
+      if (q.name !== "ADDSTONE" && q.name !== "MOVE") continue;
+      const [x, y] = locXy(q.loc), on = b[y]?.[x] !== undefined;
+      if (q.name === "ADDSTONE") { if (on) { b[y][x] = q.color === "black" ? 1 : q.color === "white" ? 2 : 0; anew(); } continue; }
+      const color = q.color ?? next, c = color === "white" ? 2 : 1;
+      if (on && b[y][x]) { b[y][x] = 0; anew(); } else if (moves.length && color !== next) anew();
+      moves.push([x, y, color]); next = other(color);
+      if (!on) continue;
+      b[y][x] = c;
+      const take = (i: number, j: number, by: number) => { const s = ogsGroup(b, i, j); if (s.stones.length && !s.libs) { for (const [u, v] of s.stones) b[v][u] = 0; caps[by - 1] += s.stones.length; } };
+      for (const [i, j] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (b[j]?.[i] === 3 - c) take(i, j, c);
+      take(x, y, 3 - c);
+    }
+    const stones = (c: number) => start.b.flatMap((r, y) => r.flatMap((v, x) => (v === c ? [[x, y]] : [])));
+    return { initial: { black: stones(1), white: stones(2), taken: start.caps }, initial_player: moves.length ? moves[0][2] : next, free_handicap: false, moves };
+  }
+
   dead(cid: number): Json[][] {
     const t = this.games.get(cid)!.tree;
     const path = t.path();
@@ -1575,19 +1639,12 @@ export class KGS implements Adapter {
 
   norm(cid: number): Json {
     const g = this.games.get(cid)!;
-    const t = g.tree;
     const rules = this.rules(cid);
     const size = rules.size || g.summary.size || 19;
-    const init: Json = { black: [], white: [] };
-    for (const q of t.props.get(t.root) || [])
-      if (q.name === "ADDSTONE" && (q.color === "black" || q.color === "white")) init[q.color].push([...locXy(q.loc)]);
     const players = g.summary.players || {};
     const pl = (role: string) => { const u = players[role] || {}; return { id: u.name ?? null, name: u.name ?? null, rank: u.rank ?? "" }; };
-    const mv = this.moves(cid);
+    const { moves: mv, ...head } = this.line(cid);
     const hc = rules.handicap || 0;
-    // KGS handicap stones are placed as Black's first moves
-    const freeHc = hc > 1 && mv.length >= 1 && mv.slice(0, Math.min(hc, mv.length)).every((x) => x[2] === "black");
-    const first = mv.length ? mv[0][2] : (hc && !freeHc ? "white" : "black");
     const score = g.score;
     let winner: string | null = null, outcome: string | null = null;
     if (typeof score === "number") {
@@ -1604,7 +1661,7 @@ export class KGS implements Adapter {
     return {
       server: this.name, id: cid, name: g.summary.name ?? null,
       width: size, height: size, black: pl("black"), white: pl("white"),
-      initial: init, initial_player: first, handicap: hc, free_handicap: freeHc,
+      initial: head.initial, initial_player: head.initial_player, handicap: hc, free_handicap: head.free_handicap,
       komi: rules.komi ?? null, rules: rules.rules ?? null,
       moves: mv.map((x) => [x[0], x[1]]), phase: this.phase(g), removed: this.dead(cid),
       outcome: outcome === null ? null : resultCode(winner, outcome), winner, clock: this.clock(cid),
