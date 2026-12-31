@@ -170,6 +170,8 @@ export async function cli(args: string[]): Promise<number | null> {
     console.log(HELP);
     return 2;
   }
+  // (gobana stop --help: only the help, whatever the command)
+  if (args.slice(1).some((a) => a === "--help" || a === "-h")) { console.log(HELP); return 0; }
   // once: ~/.connorgo (before ConnorGo became Gobana) becomes ~/.gobana, so the logins stay (not for a quick question)
   if (!["-h", "--help", "help", "--version", "status", "stop"].includes(cmd)) {
     try { if (migrateHome()) console.log(`Gobana (formerly ConnorGo): your logins and settings are now in ${HOME}`); }
