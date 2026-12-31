@@ -51,6 +51,18 @@ test("both accept at once: one game, and both are in it", async () => {
   assert.deepEqual([t.games.length, r[0].game_id, r[1].game_id, t.open.size], [1, t.games[0], t.games[0], 0]);
 });
 
+test("Accept just as the game from our own invitation begins (theirs is still being looked up): that game, no wait and no error", async () => {
+  const t = await pair(), a = t.ps.ann.a, i = t.ps.ann.invites[0], post = a.post; assert.ok(i.room_id);
+  a.roomChallenges.clear(); a.challenges.clear(); a.post = async (m: any) => { if (m.type === "JOIN_REQUEST") return; return post(m); };      // (KGS's list takes a while)
+  const p = t.accept("ann"); const game = await t.accept("bob"), r = await p;
+  assert.deepEqual([t.games.length, r.game_id], [1, game.game_id]);
+  assert.deepEqual([a.pendingAccept.size, a.pendingFrom.size], [0, 0]);
+  // (begun already when Accept was pressed)
+  assert.deepEqual(await t.accept("ann"), { game_id: game.game_id });
+  // a game of some time ago isn't it: another invitation from the same player is looked up as always
+  a.begun.at -= 60_000; await assert.rejects(t.accept("ann"), /isn't open any more/);
+});
+
 test("an invitation that can't be withdrawn doesn't stop the game; one for somebody else stays", async () => {
   const t = await pair({ stuck: true }), r = await t.accept("bob"); assert.deepEqual(t.games, [r.game_id]);
   const s = await pair(); s.ps.ann.a.invitee = "cleo"; const own = s.ps.ann.a.myChallenge; await s.accept("ann");

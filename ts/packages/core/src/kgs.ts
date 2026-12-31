@@ -339,6 +339,9 @@ export class KGS implements Adapter {
   private pendingFrom = new Map<number, string>();
   /** both invited each other and both accepted: an answer to our (later) challenge, kept while theirs is being answered */
   private heldAnswer: Json | null = null;
+  /** who sent each invitation (by its challenge), and the last game that began from one: Accept can come just as it begins */
+  private inviteFrom = new Map<number, string>();
+  private begun: { who: string; gid: number; at: number } | null = null;
   waiters = new Map<string, Deferred<Json>[]>();
   /** one-off answers matched by content (a callback key, a user's name), not only by type */
   private expects: { match: (m: Json) => boolean; d: Deferred<Json> }[] = [];
@@ -1308,7 +1311,8 @@ export class KGS implements Adapter {
       const who = pyStr((m.user || {}).name);
       if (who !== this.user?.username) {
         const inv = /\(KGS challenge (\d+) in room (\d+)\)/.exec(String(m.text ?? ""));
-        if (inv) await this.hub.broadcast({ ev: "invite", server: this.name, from: who, challenge_id: Number(inv[1]),
+        if (inv) { this.inviteFrom.set(Number(inv[1]), who); if (this.inviteFrom.size > 50) this.inviteFrom.delete(this.inviteFrom.keys().next().value!); }
+    if (inv) await this.hub.broadcast({ ev: "invite", server: this.name, from: who, challenge_id: Number(inv[1]),
                                              room_id: Number(inv[2]), text: kgsInviteTerms(String(m.text).replace(inv[0], "")) });
         else await this.hub.broadcast({ ev: "pm", server: this.name, from: who, text: pyStr(m.text).slice(0, 1000), at: Date.now() });
       }
@@ -1370,6 +1374,7 @@ export class KGS implements Adapter {
       fut?.resolve(gid);
       // both invited each other (Rematch on both sides): with one game on, the other invitation is over
       const own = this.myChallenge, who = cid === own ? this.invitee : this.pendingFrom.get(cid);
+      if (gid && who) this.begun = { who, gid, at: steady() };
       if (gid && who) for (const [c, f] of this.pendingAccept) if (this.pendingFrom.get(c) === who) f.resolve(gid);
       const over = gid && own !== null && cid !== own && this.invitee !== null && who === this.invitee;
       if (over) void this.post({ type: "UNJOIN_REQUEST", channelId: own }).catch(() => {});
@@ -2181,12 +2186,16 @@ export class KGS implements Adapter {
         const cid = pyInt(m.challenge_id || m.bot_id);
         const old = this.pendingAccept.get(cid);
         if (old && !old.done) throw new Error("Already answering that game — wait a moment");
+        // both invited each other, and the game from the other invitation begins while this one is looked up: that's the game
+        const from = this.inviteFrom.get(cid), since = steady() - 5000;
+        const on = () => (from && this.begun && this.begun.who === from && this.begun.at >= since ? this.begun.gid : null);
         if (m.room_id && !this.challenges.has(cid) && !this.roomChallenges.has(cid)) {
           // an invitation: the private game is only listed in the inviter's room
           await this.post({ type: "JOIN_REQUEST", channelId: pyInt(m.room_id) });
-          for (let i = 0; i < 20 && !this.roomChallenges.has(cid); i++) await sleep(250);
-          if (!this.roomChallenges.has(cid)) throw new Error("That invitation isn't open any more");
+          for (let i = 0; i < 20 && !this.roomChallenges.has(cid) && on() === null; i++) await sleep(250);
+          if (!this.roomChallenges.has(cid) && on() === null) throw new Error("That invitation isn't open any more");
         }
+        if (on() !== null) return { game_id: on() };
         const fut = new Deferred<Json>();
         this.pendingAccept.set(cid, fut);
         this.pendingFrom.set(cid, String((((this.challenges.get(cid) || this.roomChallenges.get(cid) || {}).players || {}).challengeCreator || {}).name ?? ""));
