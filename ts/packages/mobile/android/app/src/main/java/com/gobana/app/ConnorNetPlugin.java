@@ -505,9 +505,12 @@ public class ConnorNetPlugin extends Plugin {
 
     @Override
     public void load() {
-        if (getActivity() != null && isShare(getActivity().getIntent())) shared = getActivity().getIntent();
-        if (getActivity() != null && isSgfView(getActivity().getIntent())) viewing = getActivity().getIntent();
-        if (getActivity() != null) takeOpenExtra(getActivity().getIntent());
+        Intent first = getActivity() != null ? getActivity().getIntent() : null;
+        // (opened again from the recent apps: Android hands over what Gobana was once started with, which was seen to then)
+        if (first == null || (first.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        if (isShare(first)) shared = first;
+        if (isSgfView(first)) viewing = first;
+        takeOpenExtra(first);
     }
 
     @Override
