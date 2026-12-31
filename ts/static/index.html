@@ -5120,7 +5120,7 @@ const PZ_PAGES=50, pzPage=(cid,page)=>ogsGet(`/api/v1/puzzles/?collection=${cid}
 /** The rest of an open collection, while its first problem is on screen: the count and Next follow */
 async function pzRest(coll,rows,page,lc){
   for(let miss=0;page<=PZ_PAGES&&PZ.coll===coll;){
-    let d; try{ d=await pzPage(coll.id,page); }catch(e){ if(++miss>3) return; await new Promise(r=>setTimeout(r,3000*miss)); continue; }
+    let d; try{ d=await pzPage(coll.id,page); }catch(e){ if(++miss>3){ if(PZ.coll===coll){ coll.rest=()=>{ coll.rest=null; renderStudy(); void pzRest(coll,rows,page,lc); }; if($("#pznext")) renderStudy(); } return; } await new Promise(r=>setTimeout(r,3000*miss)); continue; }
     if(PZ.coll!==coll) return;
     rows.push(...(d.results||[])); const {ids,sol}=pzSplit(rows); coll.ids.splice(0,coll.ids.length,...ids); coll.sol=sol; page++; miss=0;      // (the same list: the problem on screen has it)
     const i=PZ.puz?ids.indexOf(PZ.puz.of??PZ.puz.id):-1, of=$("#pzof"), nx=$("#pznext"); if(of&&i>=0) of.textContent=trT("{0} of {1}",i+1,ids.length); if(nx&&i>=0) nx.disabled=i>=ids.length-1;
@@ -5133,6 +5133,7 @@ async function pzOpenCollection(cid,seed){
     // (no further than the first problem still to solve: the rest is read while that one is on screen)
     for(;;page++){ const d=await pzPage(cid,page); if(gone()) return; rows.push(...(d.results||[])); ({ids,sol}=pzSplit(rows)); more=d.next&&page<PZ_PAGES;
       if(!more||(seed!=null?page>=5:ids.some(todo))) break; }
+    if(nx&&i>=0&&PZ.puz.of==null&&sol?.[PZ.puz.id]!=null&&!$("#pzsol")) renderStudy();      // (its answer stood further on: "Show solution")
     if(!ids.length) throw new Error("it's empty");
     const lc=(PZ.list||[]).find(c=>c.id===cid), coll=PZ.coll={id:cid,ids,sol,name:lc?.name||"Problems"};
     if(more) void pzRest(coll,rows,page+1,lc); else if(lc&&rows.length===lc.puzzle_count) pzCountKeep(lc,rows);
@@ -5228,7 +5229,9 @@ function renderPuzzle(el,head){
   $("#pzprev").onclick=()=>{ if(i>0) pzGo(ids[i-1]); };
   $("#pznext").onclick=()=>{ if(i>=0&&i<ids.length-1) pzGo(ids[i+1]); };
   $("#rvpic").onclick=()=>saveBoardPicture($("#rsvg"),`problem-${PZ.puz.id}.png`,"save");
+    ${PZ.coll?.rest?`<div class="row" style="gap:8px;margin-top:8px"><div class="sub grow">Part of this collection couldn't be loaded.</div><button class="b" id="pzrest">Try again</button></div>`:""}
   $("#rhit").onclick=ev=>{ if(PZ.busy) return;                 // (another problem is on its way: a move here would go with this one)
+  $("#pzrest")?.addEventListener("click",()=>PZ.coll?.rest?.());
     if(PZ.state) return toast(PZ.state==="right"?"Solved: tap Next for another":"Tap Try again","wait",1800);
     const svg=$("#rsvg"), pt=svg.createSVGPoint(); pt.x=ev.clientX; pt.y=ev.clientY; const q=pt.matrixTransform(svg.getScreenCTM().inverse());
     const x=Math.round((q.x-30)/30), y=Math.round((q.y-30)/30); if(x<0||y<0||x>=rv.W||y>=rv.H) return; pzPlay(x,y); };

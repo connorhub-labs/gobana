@@ -24,12 +24,12 @@ test("Back from a tapped game: the list's place; Watch waits for a list that's r
   assert.match(PAGE, /S\.tab=t; closeGame\(true\); S\.listAt=S\.listY=null;/);          // (a tab chosen afresh)
 });
 
-function collection(total: number, solved: number, o: { fail?: number } = {}) {
-  const asked: number[] = [], out: any = { opened: [], text: "", disabled: true };
+function collection(total: number, solved: number, o: { fail?: number; answers?: Record<number, number> } = {}) {
+  const asked: number[] = [], out: any = { opened: [], text: "", disabled: true, drawn: 0 };
   const c = run(["PZ_PAGES", "pzRest", "pzOpenCollection"], {
-    PZ: { list: [{ id: 2, name: "Big", puzzle_count: total }] }, $: (q: string) => (q === "#pzof" ? out.of : q === "#pznext" ? out.next : null), toastN: 1, toastOff() {},
+    PZ: { list: [{ id: 2, name: "Big", puzzle_count: total }] }, $: (q: string) => (q === "#pzof" ? out.of : q === "#pznext" ? out.next : q === "#pzsol" ? out.sol : null), renderStudy: () => { out.drawn++; out.sol = c.PZ.coll.sol[c.PZ.puz.id] != null ? {} : null; }, toastN: 1, toastOff() {},
     pzWanted: () => () => true, pzStore: () => ({ solved: Object.fromEntries(Array.from({ length: solved }, (_, i) => [i + 1, 1])) }),
-    pzSplit: (rows: any[]) => ({ ids: rows.map((r) => r.id), sol: {} }), pzCountKeep: (_: any, rows: any[]) => { out.counted = rows.length; },
+    pzSplit: (rows: any[]) => ({ ids: rows.map((r) => r.id), sol: Object.fromEntries(Object.entries(o.answers || {}).filter(([, at]) => rows.length >= at)) }), pzCountKeep: (_: any, rows: any[]) => { out.counted = rows.length; },
     pzOpen: async (id: number) => { out.opened.push([id, asked.length]); c.PZ.puz = { id }; },
     ogsGet: async (u: string) => { const p = +(/&page=(\d+)/.exec(u)?.[1] ?? 1); asked.push(p); if (o.fail && p === 3 && o.fail-- > 0) throw new Error("no answer");
       return { results: Array.from({ length: Math.max(0, Math.min(100, total - (p - 1) * 100)) }, (_, i) => ({ id: (p - 1) * 100 + i + 1 })), next: p * 100 < total ? "x" : null }; },
@@ -47,6 +47,19 @@ test("a collection of 640 problems: the first one at once, the rest behind it", 
   // 500 solved: the 501st is next, found on the sixth page
   const d = collection(640, 500); await d.c.pzOpenCollection(2); await settle();
   assert.equal(d.out.opened[0][0], 501); assert.equal(d.c.PZ.coll.ids.length, 640);
+});
+
+test("the first problem's answer stands far down the list: Show solution comes with it, drawn once", async () => {
+  const { c, out } = collection(640, 0, { answers: { 1: 350 } });
+  await c.pzOpenCollection(2); assert.ok(!out.sol); await settle(); assert.ok(out.sol); assert.equal(out.drawn, 1);
+  const other = collection(640, 0, { answers: { 7: 350 } }); await other.c.pzOpenCollection(2); await settle(); assert.equal(other.out.drawn, 0);
+});
+
+test("part of a collection doesn't come: it's said, and Try again reads the rest", async () => {
+  const { c, out } = collection(640, 0, { fail: 4 }); await c.pzOpenCollection(2); await settle();
+  assert.equal(c.PZ.coll.ids.length, 200); assert.equal(typeof c.PZ.coll.rest, "function"); assert.equal(out.drawn, 1);
+  c.PZ.coll.rest(); assert.equal(c.PZ.coll.rest, null); await settle(); assert.equal(c.PZ.coll.ids.length, 640); assert.equal(out.of.textContent, "1 of 640");
+  assert.match(PAGE, /PZ\.coll\?\.rest\?`[^`]*Part of this collection couldn't be loaded\.[^`]*id="pzrest">Try again/);
 });
 
 test("a page that doesn't come is asked for again; another collection opened stops the reading; 5000 at most; the daily problem as before", async () => {
