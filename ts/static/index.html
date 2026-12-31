@@ -3795,7 +3795,7 @@ function boardPoint(g,x,y){
   }
   if(movePending(g)){ toast(tr("Your move is still being sent"),"wait"); return; }    // (one move at a time: not twice, nor another point meanwhile)
   if(g.phase==="finished"){ toast("The game is over","wait"); return; }
-  if(!myTurn(g)){ toast(g.me?"Not your turn":"You're watching this game","wait"); return; }
+  if(!myTurn(g)){ toast(g.me?(g.phase==="setup"&&g.status_note)||"Not your turn":"You're watching this game","wait"); return; }
   if(g._st.b[y][x]){ toast("That point is taken","wait"); return; }
   if(S.sel && S.sel[0]===x && S.sel[1]===y){ playMove(x,y); return; }
   S.sel=[x,y]; renderGame();
@@ -3919,6 +3919,8 @@ function renderActions(){
     // (each sentence its own piece of text, so each is translated: joined, they matched no translation)
     stt.innerHTML=`<b>Counting.</b> <span>Dead stones are marked ✕; dots show whose territory each point is.</span> `+(!g.me?"":pc==="mark"?`<span>Your turn: tap your opponent's dead groups, then</span> <b>Done</b>. <b>Keep playing</b> <span>goes back to the game.</span>`
       :pc==="agree"?`<span>Your opponent marked the dead groups. Agree, or say no to go back to the game.</span>`:`<span>Waiting for your opponent.</span>`);
+  } else if(g.phase==="setup"){                                  // (DGS: not begun; its page is behind "open on DGS")
+    stt.innerHTML=`<b>${esc(tr(g.status_note))}</b>`;
     if(g.me && pc==="mark") h+=`<button class="b pri" id="a-acc">Done</button><button class="b" id="a-rej">Keep playing</button>`;
     if(g.me && pc==="agree") h+=`<button class="b pri" id="a-acc" data-k="agree">Agree</button><button class="b" id="a-rej" data-k="agree-no">No — keep playing</button>`;
   } else if(g.phase==="stone removal"){
