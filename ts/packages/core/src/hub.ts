@@ -415,7 +415,7 @@ export class Hub {
   private leaving = new Map<string, Json>();
   private accountOf(k: string): string | null | undefined {
     if ((this.modes[k] ?? "play") !== "play") return null;                  // (watching, or hidden: nobody's)
-    const st = this.adapters.get(k)?.status(), own = st?.user?.username;
+    const st = this.adapters.get(k)?.status?.(), own = st?.user?.username;
     if (st?.signed_in && typeof own === "string" && own && st.user !== this.leaving.get(k)) { this.accounts.set(k, own); this.leaving.delete(k); }
     return this.accounts.get(k);
   }
