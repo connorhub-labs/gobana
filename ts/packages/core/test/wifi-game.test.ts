@@ -245,6 +245,22 @@ test("Wi-Fi game: the core takes the moves the page takes (captures, suicide, ko
   assert.ok(tries > 1000 && no > 200);
 });
 
+test("Wi-Fi game: passed, then resigned without a connection while the other side passed too: both sides go by the count", async () => {
+  const net = new FakeNet(), g = await start(net, 10);
+  try {
+    await g.offer(); await until(() => !!g.a.rv() && !!g.b.rv() && g.a.linked() && g.b.linked());
+    g.a.play(0, 0); await agree([g.a, g.b], [[0, 0]]); g.b.play(-1, -1); await agree([g.a, g.b], [[0, 0], [-1, -1]]);
+    const call = g.b.c.call, told: number[] = [];
+    g.b.close(); g.b.c.call = async () => { throw new Error("not connected"); };
+    g.a.play(-1, -1); await until(() => g.a.rv().local.over); g.b.resign(); await new Promise((r) => setTimeout(r, 20));
+    assert.equal(g.b.rv().local.resigned, 2);
+    g.b.c.call = (op: string, o: any) => { if (o.msg?.t === "end") told.push(o.msg.resigned); return call(op, o); };
+    await g.b.open(); await agree([g.a, g.b], [[0, 0], [-1, -1], [-1, -1]]);
+    for (const w of [g.a, g.b]) assert.deepEqual([w.rv().local.over, w.rv().local.resigned || 0, w.rv().src?.sgfRE || ""], [true, 0, ""]);
+    assert.deepEqual(told, []);
+  } finally { await g.stop(); }
+});
+
 test("Wi-Fi game: resigned while the page had no connection to Gobana: told once when that's back", async () => {
   const net = new FakeNet(), g = await start(net, 9);
   try {
