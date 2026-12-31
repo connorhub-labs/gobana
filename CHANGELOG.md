@@ -27,6 +27,9 @@ install sees it within a day.
   during main time (it showed none).
 - KGS games: **Ask for undo** (your opponent can allow or decline), **chat** with your opponent under the board,
   **Give 1 min** to your opponent's clock, and **Rematch** at the end (same rules, colours swapped).
+- KGS: handicap games under Chinese and New Zealand rules, and lessons and reviews you watch, show the right stones; a
+  finished game keeps its record when your opponent goes on to review it.
+- DGS: a game whose komi is still being agreed says so, and your open board gets your opponent's handicap stones.
 - KGS new games: under More options choose handicap, komi, rules, your own main time and byo-yomi, private, and
   **Invite a player** by name (they get the invitation in Gobana, or as a KGS message). Tick **Let me choose who
   plays** to pick from the people who answer instead of starting with the first. **Automatch** has its own card.
@@ -81,8 +84,8 @@ install sees it within a day.
   ZBaduk, the game's own server (OGS has AI review on its game page), an app on your device (KaTrain, Sabaki, BadukAI...)
   or any website you name. Ask each time, or set your choice once in Me → Settings → AI analysis.
 - **Study** (was Review) has three parts: your reviews and games, **Problems** (thousands of life-and-death and tesuji
-  problems from OGS's public collections, by level, with right/wrong answers, a problem of the day and a daily
-  streak), and the **Joseki** explorer (OGS's joseki dictionary: tap a coloured move to follow a corner sequence,
+  problems from OGS's public collections, up to 5000 in one collection, by level, with right/wrong answers, a problem
+  of the day and a daily streak), and the **Joseki** explorer (OGS's joseki dictionary: tap a coloured move to follow a corner sequence,
   with notes; ideal, good, mistake and trick moves shown in colour). No account needed.
 - **Play on this device:** two people on one phone, or the **practice bot** (a simple rule-based player, not an AI,
   that works offline). Pass, undo, resign; at the end tap groups to mark them dead and see the count.
